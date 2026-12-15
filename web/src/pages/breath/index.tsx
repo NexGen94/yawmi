@@ -7,14 +7,19 @@ import { getWeekStart } from '../../lib/calendar';
 import type { BreathSessionOut } from '../../breath/calc';
 import { mergeSessions, useBreathSessions } from '../../breath/data';
 import { PATTERNS, type PatternCode, SAFETY_TEXT } from '../../breath/patterns';
+import { clearBreathRun, peekBreathRun, startBreathRun, useBreathRun } from '../../breath/run';
 import { type Choice, choiceFromPrefs, defaultChoice, prefsOf, sameChoice } from '../../breath/prefs';
 import { type Cue, createCue } from '../../breath/sound';
 import { type BreathEndedPayload, breathPayload, type Feeling } from '../../breath/timing';
 import { endBreath } from '../../data/events';
+import { beginFocus, clearFollowUp, takeFollowUp, useFollowUp } from '../../focus/start';
 import { useOnline, useToday } from '../../goals/data';
+import { navigate } from '../../lib/navigate';
 import { userToday } from '../../lib/today';
+import { fmt } from '../../lib/format';
 import { useSettings } from '../../settings/data';
 import { useDigits } from '../../settings/digits';
+import { holdRun, refreshFocus, useActiveSession, useRun } from '../../shell/session';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { HeroCard } from '../../ui/HeroCard';
@@ -40,6 +45,9 @@ type Stage =
   | { kind: 'idle' }
   | { kind: 'running'; startedMs: number; pattern: PatternCode; rate: number; minutes: number; cue: Cue | null }
   | CheckinStage;
+
+/** The words under «بدء» while another session (a focus, a meditation) runs: two never run at once. */
+const OTHER_RUNNING = 'جلسة أخرى جارية الآن، وتُستكمل من الشريط أسفل الصفحة';
 
 function localSession(id: string, payload: BreathEndedPayload, startedMs: number): BreathSessionOut {
   return {
@@ -68,7 +76,15 @@ export default function BreathPage() {
   const [local, setLocal] = useState<BreathSessionOut[]>([]);
   const [choice, setChoice] = useState<Choice>(() => defaultChoice(Date.now()));
   const touched = useRef(false);
-  const [stage, setStage] = useState<Stage>({ kind: 'idle' });
+  // A session that runs is the shell's (breath/run.ts): leaving the page puts it aside, coming back finds it. This
+  // page keeps only the question after it.
+  const run = useBreathRun();
+  const paused = useRun('breath')?.pausedAt ?? null;
+  const sessionNow = useActiveSession('/breath').session;
+  const elsewhere = sessionNow !== null && sessionNow.kind !== 'breath';
+  const followUp = useFollowUp();
+  const [checkin, setCheckin] = useState<CheckinStage | null>(null);
+  const stage: Stage = checkin ?? (run === null ? { kind: 'idle' } : { kind: 'running', ...run });
   const [active, setActive] = useState<'hold' | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const startRef = useRef<HTMLButtonElement | null>(null);
@@ -128,32 +144,15 @@ export default function BreathPage() {
     };
   }, [settle]);
 
-  const stageRef = useRef(stage);
-  stageRef.current = stage;
-  // Leaving the page (in-app navigation) in the middle of a session records it as one that did not
-  // complete, with the seconds that passed and no feeling: the same as «إنهاء». Under a second it was
-  // nothing. A closed tab cannot be waited for, and may still drop it.
-  useEffect(
-    () => () => {
-      const current = stageRef.current;
-      if (current.kind !== 'running') return;
-      current.cue?.close();
-      const elapsedMs = Date.now() - current.startedMs;
-      if (elapsedMs < 1000) return;
-      record(
-        {
-          kind: 'checkin',
-          pattern: current.pattern,
-          rate: current.rate,
-          startedMs: current.startedMs,
-          elapsedMs,
-          plannedSeconds: current.minutes * 60,
-        },
-        null,
-      );
-    },
-    [record],
-  );
+  // The page holds the run while it is open; leaving it puts the run aside on the session bar, and the shell ends it at
+  // its planned time if nobody is looking. A choice of «تنفّس أولاً» that no session was started for goes with the page.
+  useEffect(() => {
+    const release = holdRun('breath');
+    return () => {
+      release();
+      if (peekBreathRun() === null) clearFollowUp();
+    };
+  }, []);
 
   const saveChoice = (): void => {
     if (!touched.current || !online) return;
@@ -169,17 +168,20 @@ export default function BreathPage() {
       cue = createCue();
       cue.prime();
     }
-    setStage({ kind: 'running', startedMs: Date.now(), pattern: choice.pattern, rate: choice.rate, minutes: choice.minutes, cue });
+    if (startBreathRun({ pattern: choice.pattern, rate: choice.rate, minutes: choice.minutes, cue }) === null) {
+      cue?.close();
+      return;
+    }
     saveChoice();
   };
 
   const endRun = (elapsedMs: number): void => {
-    const current = stageRef.current;
-    if (current.kind !== 'running') return;
-    current.cue?.close();
+    const current = peekBreathRun();
+    if (current === null) return;
     // Nothing happened in under a second: no session and no question.
     if (elapsedMs < 1000) {
-      setStage({ kind: 'idle' });
+      clearBreathRun();
+      clearFollowUp();
       return;
     }
     const session: CheckinStage = {
@@ -191,12 +193,21 @@ export default function BreathPage() {
       plannedSeconds: current.minutes * 60,
     };
     waiting.current = session;
-    setStage(session);
+    setCheckin(session);
+    clearBreathRun();
   };
 
   const answer = (feeling: Feeling | null): void => {
     settle(feeling);
-    setStage({ kind: 'idle' });
+    setCheckin(null);
+    // the focus that was waiting for this breath begins now, and the person is taken to it
+    const next = takeFollowUp();
+    if (next === null) return;
+    void beginFocus(next).then((state) => {
+      if (state === null || !mounted.current) return;
+      refreshFocus();
+      navigate('/focus');
+    });
   };
 
   // The focus follows the stage: the heading of the session, then of the question, then the start.
@@ -210,7 +221,7 @@ export default function BreathPage() {
   }, [stage.kind]);
 
   const target = settings.data?.breath_weekly_target_min ?? null;
-  const busy = stage.kind !== 'idle' || active !== null;
+  const busy = stage.kind !== 'idle' || active !== null || elsewhere;
   const testProps = {
     sessions,
     disabled: stage.kind !== 'idle',
@@ -233,6 +244,12 @@ export default function BreathPage() {
                   <h2 class="card-title" tabIndex={-1} ref={headingRef}>
                     جلسة تنفّس
                   </h2>
+                  {followUp !== null && (
+                    <p class="breath-follow" role="status">
+                      <span>{`بعد هذه الجلسة يبدأ التركيز: ${fmt.count(followUp.minutes, 'minute')}`}</span>
+                      <Button onClick={clearFollowUp}>بلا تركيز بعدها</Button>
+                    </p>
+                  )}
                   <PatternPicker pattern={choice.pattern} rate={choice.rate} onChange={pickPattern} />
                   <SessionSheet
                     choice={choice}
@@ -243,6 +260,7 @@ export default function BreathPage() {
                     onStart={start}
                     startRef={startRef}
                   />
+                  {elsewhere && <p class="breath-hint">{OTHER_RUNNING}</p>}
                 </>
               )}
               {stage.kind === 'running' && (
@@ -256,6 +274,7 @@ export default function BreathPage() {
                     minutes={stage.minutes}
                     startedMs={stage.startedMs}
                     cue={stage.cue}
+                    pausedAt={paused}
                     onEnd={endRun}
                   />
                 </>

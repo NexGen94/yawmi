@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { kvSet } from '../src/data/cache';
 import { QuickAccess } from '../src/pages/home/QuickAccess';
-import { minimiseSession, publishSession, resetSession, resumeSession } from '../src/shell/session';
+import { endRun, holdRun, liveRun, refreshFocus, minimiseSession, pauseSession, resetSession, resumeRun, type RunHooks, startRun } from '../src/shell/session';
 import { SessionBar } from '../src/shell/SessionBar';
 import { closeDb } from '../src/sync/outbox';
 
@@ -38,18 +38,20 @@ describe('the running session bar', () => {
     const bar = await screen.findByRole('region', { name: 'جلسة جارية' });
     expect(bar.getAttribute('data-kind')).toBe('focus');
     expect(bar.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus');
-    // started 20 minutes ago, 25 planned: 5 left
-    await waitFor(() => expect(bar.textContent).toContain('متبقٍ'));
+    // started 20 minutes ago, 25 planned: exactly 5 minutes left
+    await waitFor(() => expect(bar.querySelector('.sess-left')?.textContent).toBe('متبقٍ 05:00'));
     await waitFor(() => expect(document.documentElement.classList.contains('has-sess')).toBe(true));
     cleanup();
     await waitFor(() => expect(document.documentElement.classList.contains('has-sess')).toBe(false));
   });
 
-  it('says no time once the planned minutes have passed (never a negative or a blame)', async () => {
+  it('says no time once the planned minutes have passed, as before (never a negative or a blame)', async () => {
     await kvSet('focus_session', { startedAt: '2026-11-10T08:30:00.000Z', plannedMinutes: 25 });
     render(<SessionBar path="/" />);
     const bar = await screen.findByRole('region', { name: 'جلسة جارية' });
-    expect(bar.textContent).toContain('0:00');
+    // no time to say: neither «متبقٍ», nor a zero clock, nor a negative
+    expect(bar.querySelector('.sess-left')).toBeNull();
+    expect(bar.textContent).not.toContain('متبقٍ');
     expect(bar.textContent).not.toContain('-');
   });
 
@@ -77,63 +79,109 @@ describe('the running session bar', () => {
   });
 });
 
-describe('a session in the shell: one bar for focus, breath and meditation (D-171 #13)', () => {
-  const BREATH = { kind: 'breath', startedAt: '2026-11-10T09:05:00.000Z', plannedMinutes: 10 } as const;
+const NOOP: RunHooks = { finish: () => undefined, drop: () => undefined };
+const BREATH = { kind: 'breath', startedAt: '2026-11-10T09:05:00.000Z', plannedMinutes: 10 } as const;
 
-  it('draws a published breath or meditation session, with its own title and link', () => {
-    act(() => publishSession(BREATH));
+describe('a session in the shell: one bar for focus, breath and meditation (D-171 #13)', () => {
+  it('draws a breath or a meditation run, with its own title and link (the meditation returns to its session page)', () => {
+    expect(startRun(BREATH, NOOP)).toBe(true);
     const { container, rerender } = render(<SessionBar path="/" />);
     expect(container.querySelector('.sess-title')?.textContent).toBe('التنفّس');
     expect(container.querySelector('a.sess-back')?.getAttribute('href')).toBe('/breath');
-    act(() => publishSession({ kind: 'meditate', startedAt: BREATH.startedAt, plannedMinutes: 10 }));
+    expect(container.querySelector('.sess-left')?.textContent).toBe('متبقٍ 05:00');
+    act(() => endRun());
+    act(() => {
+      startRun({ kind: 'meditate', startedAt: BREATH.startedAt, plannedMinutes: 10 }, NOOP);
+    });
     rerender(<SessionBar path="/" />);
     expect(container.querySelector('.sess-title')?.textContent).toBe('التأمل');
-    expect(container.querySelector('a.sess-back')?.getAttribute('href')).toBe('/meditate');
+    expect(container.querySelector('a.sess-back')?.getAttribute('href')).toBe('/meditate/session');
   });
 
-  it('keeps a minimised session on every page the person opens, and steps aside when they return to it', () => {
-    act(() => publishSession(BREATH));
-    act(() => minimiseSession());
+  it('refuses a second run while one runs: two never run at once', () => {
+    expect(startRun(BREATH, NOOP)).toBe(true);
+    expect(startRun({ kind: 'meditate', startedAt: BREATH.startedAt, plannedMinutes: 5 }, NOOP)).toBe(false);
+    expect(liveRun()?.kind).toBe('breath');
+  });
+
+  it('keeps a run on every page when its page is left, and steps aside when the person returns to it', () => {
+    startRun(BREATH, NOOP);
+    const release = holdRun('breath');
     const { container, rerender } = render(<SessionBar path="/breath" />);
-    // minimised: it stays even on its own page
+    expect(container.querySelector('.sess-bar'), 'its own page, held: aside').toBeNull();
+    act(() => release());
+    // the page is gone: the run is minimised, and the bar stays even on /breath until the person returns
+    rerender(<SessionBar path="/breath" />);
     expect(container.querySelector('.sess-bar')).not.toBeNull();
     for (const path of ['/tasks', '/habits', '/calendar', '/settings', '/']) {
       rerender(<SessionBar path={path} />);
       expect(container.querySelector('.sess-bar'), path).not.toBeNull();
     }
-    act(() => resumeSession());
+    act(() => {
+      holdRun('breath');
+    });
     rerender(<SessionBar path="/breath" />);
     expect(container.querySelector('.sess-bar')).toBeNull();
     rerender(<SessionBar path="/tasks" />);
     expect(container.querySelector('.sess-bar'), 'the page is not its own').not.toBeNull();
   });
 
-  it('survives the breath to focus hand-over: the bar follows the new kind and stays minimised', () => {
-    act(() => publishSession(BREATH));
-    act(() => minimiseSession());
+  it('survives the breath to focus hand-over: the bar follows the new kind and stays minimised', async () => {
+    startRun(BREATH, NOOP);
+    const release = holdRun('breath');
+    act(() => release());
     const { container } = render(<SessionBar path="/tasks" />);
     expect(container.querySelector('.sess-title')?.textContent).toBe('التنفّس');
-    // the breath page ends into a focus session: it publishes the focus one, never a null in between
-    act(() => publishSession({ kind: 'focus', startedAt: '2026-11-10T09:10:00.000Z', plannedMinutes: 25 }));
-    expect(container.querySelector('.sess-title')?.textContent).toBe('التركيز');
+    // the breath ends into a focus session saved on the device: the shell keeps «aside» for it, never a gap
+    await kvSet('focus_session', { startedAt: '2026-11-10T09:10:00.000Z', plannedMinutes: 25 });
+    act(() => endRun({ keepAside: true }));
+    act(() => refreshFocus());
+    await waitFor(() => expect(container.querySelector('.sess-title')?.textContent).toBe('التركيز'));
     expect(container.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus');
     // still aside on the focus page itself, since the person never returned to it
     cleanup();
     const onFocus = render(<SessionBar path="/focus" />);
-    expect(onFocus.container.querySelector('.sess-bar')).not.toBeNull();
+    await waitFor(() => expect(onFocus.container.querySelector('.sess-bar')).not.toBeNull());
   });
 
-  it('ends with the session: nothing published, nothing minimised afterwards', () => {
-    act(() => publishSession(BREATH));
-    act(() => minimiseSession());
-    act(() => publishSession(null));
+  it('ends with the session: nothing minimised afterwards, and a new one is not born aside', () => {
+    startRun(BREATH, NOOP);
+    holdRun('breath')();
+    act(() => endRun());
     const { container } = render(<SessionBar path="/tasks" />);
     expect(container.querySelector('.sess-bar')).toBeNull();
-    act(() => publishSession(BREATH));
-    // a new session is not born minimised
+    startRun(BREATH, NOOP);
     cleanup();
     const again = render(<SessionBar path="/breath" />);
     expect(again.container.querySelector('.sess-bar')).toBeNull();
+  });
+
+  it('pauses and resumes from the bar: the clock stands, and the start moves forward by the time it stood', async () => {
+    startRun(BREATH, NOOP);
+    const { container } = render(<SessionBar path="/" />);
+    expect(container.querySelector('.sess-left')?.textContent).toBe('متبقٍ 05:00');
+    const pause = screen.getByRole('button', { name: 'إيقاف الجلسة مؤقتاً' });
+    act(() => pause.click());
+    await waitFor(() => expect(container.querySelector('.sess-left')?.textContent).toBe('متوقفة مؤقتاً'));
+    // two minutes stand still
+    vi.setSystemTime(new Date('2026-11-10T09:12:00.000Z'));
+    await act(async () => resumeRun());
+    expect(liveRun()?.pausedAt).toBeNull();
+    expect(liveRun()?.startedAt).toBe('2026-11-10T09:07:00.000Z');
+    await waitFor(() => expect(container.querySelector('.sess-left')?.textContent).toBe('متبقٍ 05:00'));
+    expect(screen.getByRole('button', { name: 'إيقاف الجلسة مؤقتاً' })).toBeTruthy();
+  });
+
+  it('pauses a stored focus session from the bar, and resumes it with the start moved forward', async () => {
+    await kvSet('focus_session', RUNNING);
+    const { container } = render(<SessionBar path="/" />);
+    await screen.findByRole('region', { name: 'جلسة جارية' });
+    await act(async () => pauseSession());
+    await waitFor(() => expect(container.querySelector('.sess-left')?.textContent).toBe('متوقفة مؤقتاً'));
+    vi.setSystemTime(new Date('2026-11-10T09:15:00.000Z'));
+    await act(async () => resumeRun());
+    // 20 minutes had run, 5 stood still: the start is now 25 minutes back from 09:15
+    await waitFor(() => expect(container.querySelector('.sess-left')?.textContent).toBe('متبقٍ 10:00'));
   });
 });
 

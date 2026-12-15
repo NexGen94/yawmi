@@ -7,31 +7,34 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preac
 
 import type { components } from '../../api/schema';
 import { mayAct, scopeTicket, ticketHolds } from '../../data/cache';
-import { endFocus, logHabit, startFocus } from '../../data/events';
+import { endFocus, logHabit } from '../../data/events';
 import { toOrdinal } from '../../domain/days';
 import { amount } from '../../habits/amount';
 import type { UseHabitsToday } from '../../habits/useHabitsToday';
 import { plantStage } from '../../focus/calc';
+import { beginFocus, type StartInput } from '../../focus/start';
 import {
   clearSession,
   elapsedMinutes,
   type FocusSessionState,
   loadEnding,
   loadSession,
+  onStoredSessionChange,
   recordedMinutes,
+  resumeStored,
   saveEnding,
   saveSession,
 } from '../../focus/timer';
 import { fmt } from '../../lib/format';
 import { userToday } from '../../lib/today';
 
-type FocusStartedPayload = components['schemas']['FocusStartedPayload'];
 type FocusEndedPayload = components['schemas']['FocusEndedPayload'];
 
 /** What «تمديد» adds to the planned time. */
 export const EXTEND_MINUTES = 5;
 /** The server takes references up to 64 characters on these events. */
 const REF_MAX = 64;
+export type { StartInput };
 
 /** How long «تجاهل الجلسة» can be taken back (the app's usual window). Mutable for tests only. */
 export const discardWindow = { ms: 5000 };
@@ -40,13 +43,6 @@ export const OVERFLOW_OFFER_MINUTES = 60;
 /** The server takes a habit day up to seven days back. */
 const HABIT_BACKDATE_DAYS = 7;
 const HABIT_NOT_LOGGED = 'لم تُسجَّل الدقائق في العادة المرتبطة';
-
-export interface StartInput {
-  minutes: number;
-  goalRef?: string | null;
-  habitCode?: string | null;
-  planId?: string | null;
-}
 
 export interface Wrapup {
   rating: number | null;
@@ -75,6 +71,8 @@ export interface UseFocusSession {
   discarding: boolean;
   start(input: StartInput): Promise<void>;
   extend(): Promise<void>;
+  /** «استئناف» for a session paused from the session bar (the clock moves on from where it stood). */
+  resume(): Promise<void>;
   beginEnding(): Promise<void>;
   /** `atPlanned`: record the planned minutes, ending at the planned time (a session left running). */
   save(wrapup: Wrapup, options?: { atPlanned?: boolean }): Promise<void>;
@@ -135,6 +133,22 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
     };
   }, []);
 
+  // The session bar pauses and resumes it, and a hand-over from the breath page starts it, from outside this
+  // page: the page reads the stored session again.
+  useEffect(
+    () =>
+      onStoredSessionChange(() => {
+        void Promise.all([loadSession(), loadEnding()])
+          .then(([stored, ending]) => {
+            setSession(stored);
+            setEndedAt(stored !== null && ending !== null ? new Date(ending) : null);
+            setNow(new Date());
+          })
+          .catch(() => undefined);
+      }),
+    [],
+  );
+
   // Leaving the page inside the undo window leaves the session on the device, as it was.
   useEffect(
     () => () => {
@@ -146,7 +160,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
   // The clock: each reading is the system time, so a tab that slept or a machine that was offline
   // shows the right time on the next tick, on waking, or on coming back to the tab.
   // A layout effect: the clock starts with the first paint of the running view, not after it.
-  const running = session !== null && endedAt === null;
+  const running = session !== null && endedAt === null && session.pausedAt === undefined;
   useLayoutEffect(() => {
     if (!running) return;
     const read = (): void => setNow(new Date());
@@ -178,33 +192,12 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
     (input: StartInput) =>
       once('start', async () => {
         if (session !== null) return;
-        const ticket = scopeTicket();
-        if (!mayAct()) return;
-        const goalRef = fit(input.goalRef);
-        const habitCode = fit(input.habitCode);
-        const state: FocusSessionState = {
-          startedAt: new Date().toISOString(),
-          plannedMinutes: input.minutes,
-          ...(goalRef ? { goalRef } : {}),
-          ...(habitCode ? { habitCode } : {}),
-          ...(input.planId ? { planId: input.planId } : {}),
-        };
-        // The local state first: the running session is never lost to a failed send.
-        if (!(await saveSession(state, ticket))) return;
+        const state = await beginFocus(input);
+        if (state === null) return;
         setSession(state);
         setEndedAt(null);
         setNow(new Date());
         setSaved(null);
-        // The generated type lists the fields with a server default as required (nulls); the server
-        // takes them absent, and an absent one is simply not said.
-        const payload = {
-          planned_minutes: state.plannedMinutes,
-          ...(goalRef ? { goal_ref: goalRef } : {}),
-          ...(habitCode ? { habit_code: habitCode } : {}),
-          ...(input.planId ? { plan_id: input.planId } : {}),
-        };
-        if (!ticketHolds(ticket)) return;
-        await startFocus(payload as FocusStartedPayload);
       }),
     [once, session],
   );
@@ -312,7 +305,15 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
     [once, session, endedAt],
   );
 
-  return { ready, session, endedAt, now, saved, discarding, start, extend, beginEnding, save, discard, undoDiscard };
+  const resume = useCallback(
+    () =>
+      once('resume', async () => {
+        await resumeStored();
+      }),
+    [once],
+  );
+
+  return { ready, session, endedAt, now, saved, discarding, start, extend, resume, beginEnding, save, discard, undoDiscard };
 }
 
 /** «31 دقيقة» for a note. */

@@ -13,6 +13,7 @@ import { sessionsQueryKey } from '../../src/breath/data';
 import { meditationQueryKey } from '../../src/meditate/data';
 import { fmt } from '../../src/lib/format';
 import BreathPage from '../../src/pages/breath';
+import { liveRun, resetSession } from '../../src/shell/session';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { type Handler, json, settings, stubServer } from '../helpers/ai-fixtures';
 
@@ -31,6 +32,7 @@ const SAFETY =
   'يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. وفي حال وجود مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع، يُستشار طبيب.';
 
 beforeEach(() => {
+  resetSession();
   closeDb();
   Object.assign(globalThis, { indexedDB: new IDBFactory() });
   localStorage.clear();
@@ -45,6 +47,7 @@ afterEach(async () => {
     cleanup();
     await new Promise((resolve) => setTimeout(resolve, 25));
   });
+  resetSession();
   closeDb();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -192,7 +195,8 @@ describe('the choices are kept with PATCH /v1/settings (breath_prefs)', () => {
     await waitFor(() => expect(s.of('PATCH', '/v1/settings')).toHaveLength(1));
     expect(s.of('PATCH', '/v1/settings')[0]?.body).toEqual({ breath_prefs: { pattern: 'unwind', minutes: 3, rate: 6, sound: true } });
 
-    // The next visit: the server returns them, and they are the choices.
+    // The next visit (the session is ended first: a running one would be found running): the server returns them.
+    fireEvent.click(screen.getByRole('button', { name: 'إنهاء' }));
     first.unmount();
     at(0);
     serve({ settings: { breath_prefs: { pattern: 'unwind', minutes: 3, rate: 6, sound: true } } });
@@ -305,7 +309,7 @@ describe('a session: the bubble, the clock, the check-in', () => {
     expect((await breathEvents())[0]?.payload).toMatchObject({ feeling: null, duration_seconds: 60 });
   });
 
-  it('leaving the page mid-session records it as not completed, like «إنهاء», with no feeling', async () => {
+  it('leaving the page mid-session records nothing: the session is put aside on the bar (tests/pages/breath-run.test.tsx drives the rest)', async () => {
     serve();
     const view = await openPage();
     chooseMinutes(5);
@@ -315,25 +319,26 @@ describe('a session: the bubble, the clock, the check-in', () => {
     await act(async () => {
       view.unmount();
     });
-    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
-    const [event] = await breathEvents();
-    expect(event?.payload).toMatchObject({ pattern: 'focus', duration_seconds: 95, completed: false, feeling: null, breaths_per_min: 6 });
-    expect(event?.payload.ended_at).toBe(new Date(NOW + 95_000).toISOString());
-  });
-
-  it('leaving a session of under a second records nothing', async () => {
-    serve();
-    const view = await openPage();
-    start();
-    await screen.findByRole('img', { name: /فقاعة التنفّس/ });
-    at(400);
-    await act(async () => {
-      view.unmount();
-    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(await breathEvents()).toHaveLength(0);
+    expect(liveRun()?.kind).toBe('breath');
+  });
+
+  it('ending a session of under a second with «إنهاء» records nothing and asks nothing', async () => {
+    serve();
+    await openPage();
+    start();
+    await screen.findByRole('img', { name: /فقاعة التنفّس/ });
+    at(400);
+    fireEvent.click(screen.getByRole('button', { name: 'إنهاء' }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(await breathEvents()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'تجاوز' })).toBeNull();
+    expect(liveRun()).toBeNull();
   });
 
   it('a session that was ended and answered is not recorded again by leaving', async () => {

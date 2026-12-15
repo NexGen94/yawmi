@@ -5,6 +5,7 @@ import { Ring } from '../../charts/Ring';
 import { type FocusPlanOut, plantStage } from '../../focus/calc';
 import { clockText, elapsedMinutes, elapsedSeconds, phase } from '../../focus/timer';
 import { fmt } from '../../lib/format';
+import { PausedLine } from '../../shell/PausedLine';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { HeroCard } from '../../ui/HeroCard';
@@ -125,6 +126,7 @@ function Active({ focus, plans, goalTitle }: SessionTimerProps) {
       <p class="visually-hidden" role="status">
         {current === 'overflow' ? 'انتهى الوقت المقرر' : ''}
       </p>
+      {session.pausedAt !== undefined && <PausedLine />}
       <div class="focus-actions">
         <Button variant="primary" onClick={() => void focus.beginEnding()}>
           إنهاء
