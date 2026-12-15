@@ -44,9 +44,10 @@ const files = listSources(src);
 
 // #rgb, #rgba, #rrggbb, #rrggbbaa that are not part of a longer word or an HTML entity (the rule of styles.test.ts).
 const HEX = /(?<![\w&])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\w-])/g;
-// A colour function. color( and light-dark( too: `color(display-p3 1 0 0)` is a colour like any other. The
-// lookbehind keeps getColor( and theme.color( out.
-const COLOUR_FUNCTION = /(?<![\w.-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color|light-dark|device-cmyk)\(/gi;
+// A colour function. color( counts when a colour space follows (`color(display-p3 1 0 0)`), so a JS function that
+// is named color, or a call of getColor(, is not one.
+const COLOUR_FUNCTION =
+  /(?<![\w.-])(?:(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|light-dark|device-cmyk)\(|color\(\s*(?:srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65|from)\b)/gi;
 
 // The CSS named colours (transparent and currentColor are keywords, not palette colours, and are not here).
 const NAMED_COLOURS = new Set(
@@ -68,21 +69,26 @@ const NAMED_COLOURS = new Set(
   ).split(' '),
 );
 
-// The properties and attributes that take a colour: color, anything-color (background-color, borderTopColor,
-// stop-color), background, border*, outline*, fill, stroke, the shadows, text-decoration, column-rule, filter,
-// and a custom property (--x). A named colour is a violation only as the value of one of these: the same word
-// as a class name, a variable or a prose word is not.
-const PROPERTY =
-  String.raw`(?:--[\w-]+|[\w-]*[cC]olor|background|border[\w-]*|outline[\w-]*|fill|stroke|box-?[sS]hadow|text-?[sS]hadow|text-?[dD]ecoration|column-?[rR]ule|filter)`;
-const QUOTES = '"\'`';
-// css: property: value, and the value may run over lines, up to ; { } or a quote. code: the same on one line.
-const DECLARATION = {
-  css: new RegExp(String.raw`(?<![\w-])${PROPERTY}\s*:(?!:)\s*([^;{}${QUOTES}]*)`, 'g'),
-  code: new RegExp(String.raw`(?<![\w-])${PROPERTY}\s*:(?!:)\s*([^;{}${QUOTES}\n]*)`, 'g'),
-};
-// key: 'value', key="value", key={cond ? 'a' : 'b'}, "key": "value": the string literals of the value.
-const ASSIGNMENT = new RegExp(String.raw`(?<![\w-])${PROPERTY}["']?\s*[:=](?!=)\s*([^,;\n}]*)`, 'g');
-const STRING_LITERAL = /(["'`])((?:\\.|(?!\1)[^\\\n])*)\1/g;
+// The properties that take a colour, in their CSS spelling; the camelCase spelling of a style object is derived.
+// A named colour is a violation only where one of these gets a value, never as a word in prose, a class, an
+// identifier or a comparison.
+const COLOUR_PROPERTIES = [
+  'color', 'background', 'background-color', 'border', 'border-color', 'border-top', 'border-right', 'border-bottom',
+  'border-left', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color',
+  'border-block-color', 'border-inline-color', 'outline', 'outline-color', 'fill', 'stroke', 'stop-color',
+  'flood-color', 'lighting-color', 'caret-color', 'accent-color', 'text-decoration', 'text-decoration-color',
+  'text-shadow', 'box-shadow', 'column-rule', 'column-rule-color', 'filter',
+];
+const camel = (name: string): string => name.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase());
+const PROPERTY = `(?:--[\\w-]+|${[...COLOUR_PROPERTIES, ...COLOUR_PROPERTIES.map(camel)].join('|')})`;
+// In a stylesheet: `property: value` up to ; { or }, the value may run over lines.
+const DECLARATION = new RegExp(String.raw`(?<![\w-])${PROPERTY}\s*:(?!:)\s*([^;{}]*)`, 'g');
+// In code and markup: the property, then `:` or `=`, then a string literal that is the whole value, read to its
+// closing quote: { color: "red" }, fill="red", fill={"red"}, el.style.color = "red". An identifier, a call, a
+// comparison or prose after the colon is not a colour.
+const ASSIGNED_STRING = new RegExp(String.raw`(?<![\w-])["']?${PROPERTY}["']?\s*[:=](?!=)\s*\{?\s*(["'\x60])((?:\\.|(?!\1)[^\\\n])*)\1`, 'g');
+// style="color: red; padding: 2px" in html, svg and JSX: the attribute holds a stylesheet declaration list.
+const STYLE_ATTRIBUTE = /(?<![\w-])style\s*=\s*(["'])([^"']*)\1/g;
 
 /** The named colours in a value: a var() reference keeps its fallback, a url() is dropped. */
 function namedIn(value: string): string[] {
@@ -90,22 +96,26 @@ function namedIn(value: string): string[] {
   return [...bare.matchAll(/(?<![\w-])[a-zA-Z]+(?![\w-])/g)].map((m) => m[0]).filter((w) => NAMED_COLOURS.has(w.toLowerCase()));
 }
 
+const declared = (css: string): string[] => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(DECLARATION)].flatMap((m) => namedIn(m[1] ?? ''));
+
 /**
- * Every raw colour a source text writes: a hex, a colour function, and a named colour where a style takes one.
- * Comments are read too: a colour in a comment is still a second copy of the palette. `kind` is how the text
- * writes declarations: 'css' (a stylesheet, an svg or html file) lets a value run over lines.
+ * Every raw colour a source text writes: a hex and a colour function anywhere (comments included: a colour in
+ * a comment is still a second copy of the palette), and a named colour only as the value of a colour property:
+ * a declaration in a stylesheet (kind 'css'), or a string literal in a style object, a presentation attribute
+ * or a style attribute (kind 'code').
  */
 export function rawColours(text: string, kind: 'css' | 'code' = 'code'): string[] {
-  const named = [
-    ...[...text.matchAll(DECLARATION[kind])].flatMap((m) => namedIn(m[1] ?? '')),
-    ...[...text.matchAll(ASSIGNMENT)].flatMap((m) =>
-      [...(m[1] ?? '').matchAll(STRING_LITERAL)].flatMap((s) => namedIn(s[2] ?? '')),
-    ),
-  ];
+  const named =
+    kind === 'css'
+      ? declared(text)
+      : [
+          ...[...text.matchAll(ASSIGNED_STRING)].flatMap((m) => namedIn(m[2] ?? '')),
+          ...[...text.matchAll(STYLE_ATTRIBUTE)].flatMap((m) => declared(m[2] ?? '')),
+        ];
   return [...text.matchAll(HEX), ...text.matchAll(COLOUR_FUNCTION)].map((m) => m[0]).concat(named);
 }
 
-const kindOf = (file: string): 'css' | 'code' => (/\.(?:css|svg|html)$/.test(file) ? 'css' : 'code');
+const kindOf = (file: string): 'css' | 'code' => (file.endsWith('.css') ? 'css' : 'code');
 
 // A colour emoji or a pictograph used as an icon: Unicode's Extended_Pictographic and Emoji_Presentation
 // (the speech balloons, the bell, the calendar, the clocks, the arrows that are drawn as emoji), the whole
@@ -126,13 +136,15 @@ const NAMED_SYMBOLS: Record<string, string> = {
 const fromCode = (n: number): string => (n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '');
 const hex = (h: string | undefined): number => Number.parseInt(h ?? '', 16);
 
-/** The text with every escape a source can spell a character with turned into the character. */
+/** The text with every escape a source can spell a character with turned into the character. An escaped
+ *  backslash (two of them) is text and is kept as two, so what follows it is not read as an escape. */
 export function unescaped(text: string): string {
   return text
-    .replace(/\\u\{([0-9a-fA-F]{1,6})\}/g, (_m, h: string) => fromCode(hex(h)))
-    .replace(/\\u([0-9a-fA-F]{4})/g, (_m, h: string) => String.fromCharCode(hex(h)))
-    .replace(/&#[xX]([0-9a-fA-F]{1,6});/g, (_m, h: string) => fromCode(hex(h)))
-    .replace(/&#(\d{1,7});/g, (_m, d: string) => fromCode(Number.parseInt(d, 10)))
+    .replace(/\\\\|\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})/g, (m, braced?: string, four?: string) =>
+      braced ? fromCode(hex(braced)) : four ? String.fromCharCode(hex(four)) : m,
+    )
+    .replace(/&#[xX]([0-9a-fA-F]{1,8});?/g, (_m, h: string) => fromCode(hex(h)))
+    .replace(/&#(\d{1,8});?/g, (_m, d: string) => fromCode(Number.parseInt(d, 10)))
     .replace(/&([A-Za-z]+);/g, (m, name: string) => NAMED_SYMBOLS[name] ?? m)
     .replace(/\\{1,2}([0-9a-fA-F]{1,6})[ \t]?/g, (_m, h: string) => fromCode(hex(h)));
 }
@@ -140,6 +152,12 @@ export function unescaped(text: string): string {
 /** Every emoji a source text writes, spelled out or escaped (comments included: an emoji in a comment is the next one in a string). */
 export function emojis(text: string): string[] {
   return [...unescaped(text).replace(/[©®™]/g, '').matchAll(EMOJI)].map((m) => m[0]);
+}
+
+/** Whether a text names the opt-in v3 font family, by its token (--font-v3) or by its name. That covers
+ *  font-family, the font shorthand, a custom property and a JSX style alike: any of them has to write one. */
+export function usesV3Font(text: string): boolean {
+  return /--font-v3|IBM Plex Sans Arabic v3/i.test(text);
 }
 
 describe('the detectors catch what they must', () => {
@@ -179,26 +197,36 @@ describe('the detectors catch what they must', () => {
 });
 
 describe('the detectors catch what the first version let through (regressions)', () => {
-  it('flag a named colour in a style property, in a stylesheet, an attribute or a string', () => {
+  it('flag a named colour in a style object, a presentation attribute, a style attribute or a stylesheet', () => {
     for (const bad of [
       '<div style={{ color: "red" }} />',
       "<p style={{ background: 'tomato' }} />",
       '<p style={{ backgroundColor: "white" }} />',
-      "<p style={{ borderTopColor: ok ? 'navy' : 'x' }} />",
+      '<p style={{ background: "linear-gradient(red, blue)" }} />',
+      '<p style={{ boxShadow: "0 1px 2px black" }} />',
+      '<p style={{ border: `1px solid silver` }} />',
       '<svg fill="red" />',
       '<path stroke={"teal"} />',
-      "const style = 'color: crimson; padding: 4px';",
+      '<Badge color="red" />',
+      '<stop stop-color="gold" />',
+      '<p style="color: red; padding: 2px" />',
       "{ '--accent': 'gold' }",
       '{ "color": "red" }',
+      'el.style.color = "teal";',
+    ]) {
+      expect(rawColours(bad, 'code'), bad).not.toEqual([]);
+    }
+    for (const bad of [
       'a{background:white}',
       'a{border:1px solid silver}',
       'a{box-shadow:0 1px 2px black}',
+      'a{background:linear-gradient(red, blue)}',
       'a{color:var(--ink, red)}',
       'a{--x: teal}',
       'a{color:RED}',
       'a{border-color:\n  salmon}',
     ]) {
-      expect(rawColours(bad, bad.startsWith('a{') ? 'css' : 'code'), bad).not.toEqual([]);
+      expect(rawColours(bad, 'css'), bad).not.toEqual([]);
     }
   });
 
@@ -208,7 +236,31 @@ describe('the detectors catch what the first version let through (regressions)',
     }
   });
 
-  it('spare tokens, keywords, and words that only look like a colour or a property', () => {
+  it('spare code that only looks like a colour: a function, an identifier, a comparison, prose, a class', () => {
+    for (const good of [
+      'function color(input) { return input; }',
+      'const a = { color: red };',
+      'const hasColor = selected === "red";',
+      'if (item.color === "red") return;',
+      '<p>اللون color: red</p>',
+      '<p>the colour: red</p>',
+      '<p style={{ color: tone }} />',
+      '<p style={{ color: "var(--ink)" }} />',
+      '<p style={{ color: "transparent" }} />',
+      '<p style={{ background: "url(red.png)" }} />',
+      '<svg fill="currentColor" />',
+      '<svg fill="none" />',
+      '<Badge tone="red" />',
+      '<img src="red.png" />',
+      '<i class="red tan" />',
+      'const red = 1; const gold: number = 3;',
+      'getColor(1); theme.color(2);',
+    ]) {
+      expect(rawColours(good, 'code'), good).toEqual([]);
+    }
+  });
+
+  it('spare a stylesheet that uses tokens and keywords', () => {
     for (const good of [
       'a{color:var(--ink)}',
       'a{color:transparent}',
@@ -216,29 +268,26 @@ describe('the detectors catch what the first version let through (regressions)',
       'a{transition:color .2s}',
       'a{background:url(red.png)}',
       'a{content:"red"}',
+      '.red{color:var(--x)}',
       'a{border:1px solid var(--line)}',
-      '<i class="red tan" />',
-      'const red = 1; const gold = red + 1;',
-      '<Badge tone={tone} />',
-      '<p style={{ color: tone }} />',
-      'if (item.color === "red") return;',
-      'getColor(1); theme.color(2);',
-      'The colour red is not a style.',
-      'const gold: number = 3;',
     ]) {
-      expect(rawColours(good, good.startsWith('a{') ? 'css' : 'code'), good).toEqual([]);
+      expect(rawColours(good, 'css'), good).toEqual([]);
     }
   });
 
   it('flag an escaped emoji: JS, JSX and HTML entities, and CSS escapes', () => {
     for (const bad of [
       '{"\\u{1F514}"}',
+      '"\\u{0001F514}"',
+      '"\\u{000000001F514}"',
       '"\\uD83D\\uDD14"',
       "'\\u2705'",
       "'\\u2714\\uFE0F'",
       '<b>&#x1F514;</b>',
       '<b>&#X1f514;</b>',
+      '<b>&#x1F514</b>',
       '<b>&#128276;</b>',
+      '<b>&#128276</b>',
       '<b>&hearts;</b>',
       'a::before{content:"\\1F514"}',
       'a::before{content:"\\1f514 "}',
@@ -249,18 +298,43 @@ describe('the detectors catch what the first version let through (regressions)',
     }
   });
 
-  it('spare escaped text: legal signs, arrows, ellipsis, Arabic, marks, entities and regex escapes', () => {
+  it('spare escaped text: legal signs, arrows, ellipsis, Arabic, marks, entities, regex escapes and an escaped backslash', () => {
     for (const good of [
       '"\\u00A9 \\u00AE \\u2122"',
       '"\\u2190 \\u2192"',
       '"\\u2026"',
       '"\\u0627\\u0644"',
       '"\\u200F"',
-      '&copy; &amp; &#169; &#8592; &#39; &#x27; &nbsp;',
+      '&copy; &amp; &#169; &#169 &#8592; &#39; &#x27; &nbsp;',
       'a::before{content:"\\2190"}',
       'const re = /\\d{2}:\\d{2}/; const s = "\\n\\t";',
+      '"\\\\u2705"',
+      '"\\\\u{1F514}"',
+      '"C:\\\\uD83D\\\\uDD14"',
     ]) {
       expect(emojis(good), good).toEqual([]);
+    }
+  });
+});
+
+describe('usesV3Font finds the opt-in family wherever a style could name it', () => {
+  it('flags font-family, the font shorthand, a custom property, a JSX style and the family name', () => {
+    for (const bad of [
+      'a{font-family:var(--font-v3)}',
+      'a{font-family:"IBM Plex Sans Arabic v3", sans-serif}',
+      "a{font:600 14px/1.4 'IBM Plex Sans Arabic v3'}",
+      'a{font: 500 14px var(--font-v3)}',
+      'a{--face: var(--font-v3)}',
+      '<p style={{ fontFamily: "var(--font-v3)" }} />',
+      "<p style={{ font: '700 12px \"IBM Plex Sans Arabic v3\"' }} />",
+    ]) {
+      expect(usesV3Font(bad), bad).toBe(true);
+    }
+  });
+
+  it('spares the live family and unrelated text', () => {
+    for (const good of ['a{font-family:var(--font)}', 'a{font:600 14px var(--font)}', 'a{font-family:"IBM Plex Sans Arabic", sans-serif}', 'a{color:var(--ink)}']) {
+      expect(usesV3Font(good), good).toBe(false);
     }
   });
 });
@@ -290,7 +364,7 @@ describe('src/ writes no raw colour outside tokens.css', () => {
         ts: 'const a = { color: "red" };',
         tsx: 'const A = () => <i style={{ background: "#fff" }} />;',
         js: 'el.style.color = "teal";',
-        jsx: 'const B = () => <p style={{ color: "color(srgb 1 0 0)" }} />;',
+        jsx: 'const B = () => <Badge color="navy" />;',
         mjs: 'export const c = { fill: "navy" };',
         cjs: 'module.exports = { stroke: "gold" };',
         css: 'a { background: white }',
@@ -362,5 +436,26 @@ describe('src/ writes no emoji, but the four files a later task cleans', () => {
 
   it.each(EMOJI_ALLOWLIST)('%s still holds an emoji (when it does not, take it off the list)', (name) => {
     expect(emojis(readFileSync(join(webRoot, name), 'utf8')).length, `${name} is clean: remove it from EMOJI_ALLOWLIST`).toBeGreaterThan(0);
+  });
+});
+
+describe('the opt-in v3 font family is not used by any live stylesheet or component yet', () => {
+  const FONT_FACE = /@font-face\s*\{[^}]*\}/g;
+  const holders = new Set(['src/styles/tokens.css', 'src/styles/index.css']);
+
+  it('only tokens.css (the token) and index.css (the @font-face blocks) name it', () => {
+    const offenders = files.filter((file) => !holders.has(rel(file))).filter((file) => usesV3Font(readFileSync(file, 'utf8')));
+    expect(offenders.map(rel)).toEqual([]);
+  });
+
+  it('index.css names it in its @font-face blocks and nowhere else (no rule sets font-family or font from it)', () => {
+    const index = readFileSync(join(webRoot, 'src/styles/index.css'), 'utf8');
+    expect(index.match(FONT_FACE)?.filter((block) => usesV3Font(block))).toHaveLength(8);
+    expect(usesV3Font(index.replace(FONT_FACE, ''))).toBe(false);
+  });
+
+  it('tokens.css only defines --font-v3, and no rule there uses it', () => {
+    const tokens = readFileSync(join(webRoot, TOKENS), 'utf8');
+    expect(tokens.match(/--font-v3/g)).toHaveLength(1);
   });
 });

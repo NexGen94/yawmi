@@ -15,6 +15,10 @@ import math
 
 from genpal import CANDS, dark, hexc, light, wcag
 
+ROOT = Path(__file__).resolve().parents[2]
+TOKENS_REL = "src/styles/tokens.css"
+INDEX_REL = "index.html"
+
 P = CANDS["D"]
 Hn_d, cn_d = P["dn"]
 Hn_l, cn_l = P["ln"]
@@ -278,11 +282,11 @@ def build(web):
     lt, dt = light_tokens(), dark_tokens()
     v3, v3_groups = v3_colours(lt, dt)
     files = {}
-    tok = (web / "src/styles/tokens.css").read_text(encoding="utf-8")
+    tok = (web / TOKENS_REL).read_text(encoding="utf-8")
     at = tok.index("@media (prefers-color-scheme: dark)")
     validate(lt, dt, set(re.findall(r"^\s*(--c-[\w-]+): #", tok[:at], flags=re.M)))
     validate_v3(v3)
-    files["src/styles/tokens.css"] = (fill_v3(rewrite_block(tok[:at], lt), v3["light"], v3_groups, V3_SHARED)
+    files[TOKENS_REL] = (fill_v3(rewrite_block(tok[:at], lt), v3["light"], v3_groups, V3_SHARED)
                                       + fill_v3(rewrite_block(tok[at:], dt), v3["dark"], v3_groups))
 
     # old value -> new value, per scheme, from the current tokens.css (one mapping each, checked)
@@ -298,9 +302,9 @@ def build(web):
     mapping(tok[at:], dt)  # the dark roles must also keep sharing values
 
     st = (web / "tests/styles.test.ts").read_text(encoding="utf-8")
-    new_tok = files["src/styles/tokens.css"]
+    new_tok = files[TOKENS_REL]
     palette = list(dict.fromkeys(h.upper() for h in HEX.findall(new_tok.upper())))
-    st = re.sub(r"const PALETTE = \[\n(?:  '#[0-9A-Fa-f]+',\n)+\];",
+    st = re.sub(r"const PALETTE = \[\n(?: {2}'#[0-9A-Fa-f]+',\n)+\];",
                 "const PALETTE = [\n" + "".join(f"  '{h}',\n" for h in palette) + "];", st)
     i = st.index("const expected: Record<string, string> = {")
     j = st.index("const expectedDark: Record<string, string> = {")
@@ -324,10 +328,10 @@ def build(web):
     files["tests/contrast.test.ts"] = re.sub(r"(token\('--c-surface', 'dark'\)\)\.toBe\(')#[0-9A-Fa-f]{6}", lambda mo: mo.group(1) + dt["--c-surface"], ct)
     for rel in ("tests/ui/components.test.tsx", "e2e/helpers.spec.ts", "tests/shell.test.ts", "pwa.config.ts"):
         files[rel] = remap(rel, lmap)
-    html = (web / "index.html").read_text(encoding="utf-8")
+    html = (web / INDEX_REL).read_text(encoding="utf-8")
     html = re.sub(r'(content=")#[0-9A-Fa-f]{6}(" media="\(prefers-color-scheme: light\)")', lambda mo: mo.group(1) + lt["--c-bg"] + mo.group(2), html)
     html = re.sub(r'(content=")#[0-9A-Fa-f]{6}(" media="\(prefers-color-scheme: dark\)")', lambda mo: mo.group(1) + dt["--c-bg"] + mo.group(2), html)
-    files["index.html"] = html
+    files[INDEX_REL] = html
     return files, lt, dt, v3
 
 
@@ -342,12 +346,16 @@ def report(lt, dt, v3):
 
 
 if __name__ == "__main__":
-    web = Path(sys.argv[1])
+    # The one folder this script writes into is <repo>/web. The argument only names it: a path built from
+    # the command line is never used, so there is nothing to traverse out of the repository with.
+    if len(sys.argv) < 2 or sys.argv[1] != "web":
+        sys.exit("usage: python -X utf8 design/palette/genprod.py web [--check]")
+    web = ROOT / "web"
     files, lt, dt, v3 = build(web)
     stale = [rel for rel, text in files.items() if (web / rel).read_text(encoding="utf-8") != text]
     if "--check" in sys.argv:
-        allowed = {h.upper() for h in HEX.findall(files["src/styles/tokens.css"].upper())} | {"#000000", "#FFFFFF"}
-        for rel in ("tests/ui/components.test.tsx", "tests/shell.test.ts", "pwa.config.ts", "index.html"):  # helpers.spec.ts also holds off-palette test colours
+        allowed = {h.upper() for h in HEX.findall(files[TOKENS_REL].upper())} | {"#000000", "#FFFFFF"}
+        for rel in ("tests/ui/components.test.tsx", "tests/shell.test.ts", "pwa.config.ts", INDEX_REL):  # helpers.spec.ts also holds off-palette test colours
             foreign = sorted({h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?\b", files[rel])} - allowed)
             if foreign:
                 stale.append(f"{rel} (not in the palette: {' '.join(foreign)})")
