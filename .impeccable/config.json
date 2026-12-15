@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "design/prototype-v3/*"
+        ],
+        "createdAt": "2026-12-15T12:36:27.096Z",
+        "reason": "Only the loading-skeleton shimmer animates continuously; it shows only in the loading state and is off under reduced motion"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "design/prototype-v3/*"
+        ],
+        "createdAt": "2026-12-15T12:36:27.338Z",
+        "reason": "Calendar and timeline events use the standard leading colour bar; intentional"
+      }
+    ]
+  }
+}
