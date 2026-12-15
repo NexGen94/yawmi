@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "design/prototype-v3/index.html"
+        ],
+        "createdAt": "2026-12-15T08:36:29.216Z",
+        "reason": "Timeline events use the calendar convention of a leading colour bar (Amie, Google Calendar); intentional"
+      }
+    ]
+  }
+}
