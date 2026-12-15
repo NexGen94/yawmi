@@ -1,0 +1,259 @@
+// @vitest-environment happy-dom
+// V3-03: the floating layers as the approved prototype draws them (D-172). The Drawer is one component:
+// a side panel from 640px and a bottom sheet under it. The Dialog and the Drawer keep their header and
+// actions in place while the body scrolls, close with Escape and give the focus back. Only these floating
+// layers are glass (blur 12px), and they fall back to the solid colour. A confirm dialog owns its typed
+// word and its checkbox, so cancelling by any way and opening again shows both empty.
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact';
+import { useState } from 'preact/hooks';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { ConfirmDialog } from '../../src/ui/ConfirmDialog';
+import { Dialog } from '../../src/ui/Dialog';
+import { Drawer } from '../../src/ui/Drawer';
+import { decls, parseSheet, within as inAtRule } from './css-text';
+
+const sheet = parseSheet();
+const phone = (): typeof sheet => inAtRule(sheet, '@media (width < 640px)');
+
+afterEach(cleanup);
+
+describe('Drawer: a side panel from 640px, a bottom sheet under it', () => {
+  it('from 640px it is a floating panel at the inline end, 440px wide, with the panel radius', () => {
+    expect(decls(sheet, '.layer-drawer')['place-items']).toBe('stretch end');
+    const drawer = decls(sheet, '.drawer');
+    expect(drawer['inline-size']).toBe('min(100%, 440px)');
+    expect(drawer['border-radius']).toBe('var(--r-panel)');
+    // pinned by the earlier sheet tests, and the sheet below relies on it being the default
+    expect(drawer['block-size']).toBe('100%');
+    expect(drawer['max-block-size']).toBe('100%');
+  });
+
+  it('under 640px the same component is a sheet at the bottom: full width, as tall as its content up to 88dvh, rounded on top only', () => {
+    expect(decls(phone(), '.layer-drawer')['place-items']).toBe('end stretch');
+    expect(decls(phone(), '.layer-drawer').padding).toBe('0');
+    const drawer = decls(phone(), '.drawer');
+    expect(drawer['inline-size']).toBe('100%');
+    expect(drawer['block-size']).toBe('auto');
+    expect(drawer['max-block-size']).toBe('88dvh');
+    expect(drawer['border-radius']).toBe('var(--r-panel) var(--r-panel) 0 0');
+    expect(drawer['animation-name']).toBe('sheet-in');
+  });
+
+  it('the sheet has a grabber and its footer clears the home indicator', () => {
+    const grabber = decls(phone(), '.drawer::before');
+    expect(grabber.content).toBe("''");
+    expect(grabber['inline-size']).toBe('36px');
+    expect(grabber.background).toBe('var(--hair)');
+    expect(decls(phone(), ':is(.dialog, .drawer) .layer-actions')['padding-block-end']).toBe('calc(var(--sp-3) + env(safe-area-inset-bottom))');
+  });
+
+  it('a dialog is a sheet under 640px too, so the two share one breakpoint', () => {
+    expect(decls(phone(), '.layer:not(.layer-drawer)')['place-items']).toBe('end stretch');
+    expect(decls(phone(), '.layer:not(.layer-drawer) .dialog')['inline-size']).toBe('100%');
+    expect(sheet.some((node) => node.head === '@media (width <= 600px)' && node.body.includes('.layer'))).toBe(false);
+  });
+
+  it('draws the same markup at every width: one layer, one panel, head, body, actions', () => {
+    const { container } = render(
+      <Drawer open title="مهمة جديدة" onClose={() => undefined} actions={<button type="button">حفظ</button>}>
+        <p>نص</p>
+      </Drawer>,
+    );
+    const layer = container.querySelector('.layer.layer-drawer') as HTMLElement;
+    const panel = layer.querySelector('dialog.drawer') as HTMLElement;
+    expect([...panel.children].map((child) => child.className)).toEqual(['layer-head', 'layer-body', 'layer-actions']);
+  });
+});
+
+describe('Dialog and Drawer: the header and the footer stay while the body scrolls', () => {
+  it.each([
+    ['Dialog', <Dialog open title="ت" onClose={() => undefined} actions={<button type="button">حفظ</button>}><p>x</p></Dialog>],
+    ['Drawer', <Drawer open title="ت" onClose={() => undefined} actions={<button type="button">حفظ</button>}><p>x</p></Drawer>],
+  ])('%s: head, body, actions in that order, and only the body scrolls', (_name, element) => {
+    const { container } = render(element);
+    const panel = container.querySelector('dialog') as HTMLElement;
+    expect([...panel.children].map((child) => child.className)).toEqual(['layer-head', 'layer-body', 'layer-actions']);
+    for (const selector of ['.dialog', '.drawer']) {
+      expect(decls(sheet, selector).overflow).toBe('hidden');
+      expect(decls(sheet, selector).display).toBe('flex');
+      expect(decls(sheet, selector)['flex-direction']).toBe('column');
+    }
+    expect(decls(sheet, '.layer-head').flex).toBe('none');
+    expect(decls(sheet, '.layer-actions').flex).toBe('none');
+    expect(decls(sheet, '.layer-body')['overflow-y']).toBe('auto');
+    expect(decls(sheet, '.layer-body')['min-block-size']).toBe('0');
+  });
+
+  it('the header and the footer are set off from the body by a hairline', () => {
+    expect(decls(sheet, '.layer-head')['border-block-end']).toBe('1px solid var(--hair)');
+    expect(decls(sheet, '.layer-actions')['border-block-start']).toBe('1px solid var(--hair)');
+  });
+});
+
+describe('glass is for the floating layers only', () => {
+  it('a dialog and a drawer start on the solid colour and take the glass only where blur is supported', () => {
+    for (const selector of ['.dialog', '.drawer']) {
+      expect(decls(sheet, selector).background, selector).toBe('var(--glass-solid)');
+    }
+    const supported = inAtRule(sheet, '@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))');
+    const glass = decls(supported, '.dialog, .drawer');
+    expect(glass.background).toBe('var(--glass)');
+    expect(glass['backdrop-filter']).toBe('blur(12px)');
+    expect(glass['-webkit-backdrop-filter']).toBe('blur(12px)');
+  });
+
+  it('prefers-reduced-transparency and more contrast give back the solid colour and no blur', () => {
+    const reduced = inAtRule(sheet, '@media (prefers-reduced-transparency: reduce), (prefers-contrast: more)');
+    const solid = decls(reduced, '.dialog, .drawer');
+    expect(solid.background).toBe('var(--glass-solid)');
+    expect(solid['backdrop-filter']).toBe('none');
+    expect(solid['-webkit-backdrop-filter']).toBe('none');
+  });
+
+  it('the content is solid: no card, field or page block blurs what is behind it', () => {
+    const blurred: string[] = [];
+    const walk = (nodes: typeof sheet): void => {
+      for (const node of nodes) {
+        if (node.children.length > 0) walk(node.children);
+        else if (/backdrop-filter/.test(node.body)) blurred.push(node.head);
+      }
+    };
+    walk(sheet);
+    expect(blurred.sort()).toEqual(['.dialog, .drawer', '.dialog, .drawer'].sort());
+  });
+});
+
+function Opener({ kind }: { kind: 'dialog' | 'drawer' }) {
+  const [open, setOpen] = useState(false);
+  const Layer = kind === 'dialog' ? Dialog : Drawer;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        فتح
+      </button>
+      <Layer open={open} title="عنوان" onClose={() => setOpen(false)} actions={<button type="button">حفظ</button>}>
+        <input aria-label="حقل" />
+      </Layer>
+    </>
+  );
+}
+
+// These behaviours were already true before V3-03 (layer.ts); the tests pin them for the new sheet.
+describe.each(['dialog', 'drawer'] as const)('%s: Escape closes it and the focus goes back to what opened it', (kind) => {
+  it('closes on Escape, puts the focus back on the opener, and does the same through the backdrop and «إغلاق»', () => {
+    const { container } = render(<Opener kind={kind} />);
+    const opener = screen.getByRole('button', { name: 'فتح' });
+    for (const how of ['escape', 'backdrop', 'close'] as const) {
+      opener.focus();
+      fireEvent.click(opener);
+      const panel = container.querySelector('dialog') as HTMLElement;
+      expect(panel.contains(document.activeElement)).toBe(true);
+      if (how === 'escape') fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+      else if (how === 'backdrop') fireEvent.click(container.querySelector('[data-layer-backdrop]') as HTMLElement);
+      else fireEvent.click(within(panel).getByRole('button', { name: 'إغلاق' }));
+      expect(container.querySelector('dialog'), how).toBeNull();
+      expect(document.activeElement, how).toBe(opener);
+    }
+  });
+
+  it('keeps Tab inside the panel', () => {
+    const { container } = render(<Opener kind={kind} />);
+    const opener = screen.getByRole('button', { name: 'فتح' });
+    opener.focus();
+    fireEvent.click(opener);
+    const panel = container.querySelector('dialog') as HTMLElement;
+    const last = within(panel).getByRole('button', { name: 'حفظ' });
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(panel.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(last);
+  });
+});
+
+function Confirming({ onConfirm = () => undefined, word, checkbox }: { onConfirm?: () => void; word?: string; checkbox?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        فتح
+      </button>
+      <ConfirmDialog
+        open={open}
+        title="حذف الحساب"
+        confirmLabel="حذف نهائياً"
+        word={word}
+        checkbox={checkbox}
+        onClose={() => setOpen(false)}
+        onConfirm={() => {
+          onConfirm();
+          setOpen(false);
+        }}
+      >
+        <p>سيُحذف كل شيء.</p>
+      </ConfirmDialog>
+    </>
+  );
+}
+
+const open = (): void => {
+  fireEvent.click(screen.getByRole('button', { name: 'فتح' }));
+};
+
+describe('ConfirmDialog: the typed word and the checkbox start empty every time', () => {
+  it('«حذف نهائياً» stays off until the word is typed and the box is ticked', () => {
+    const onConfirm = vi.fn();
+    render(<Confirming word="حذف" checkbox="أفهم أنه لا رجعة فيه" onConfirm={onConfirm} />);
+    open();
+    const confirm = screen.getByRole('button', { name: 'حذف نهائياً' }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.input(screen.getByLabelText(/كتابة كلمة «حذف»/), { target: { value: 'حذف' } });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'أفهم أنه لا رجعة فيه' }));
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['cancel', 'escape', 'backdrop', 'close'] as const)('cancelled by %s, it opens again with the word and the box empty', (how) => {
+    const { container } = render(<Confirming word="حذف" checkbox="أفهم أنه لا رجعة فيه" />);
+    open();
+    fireEvent.input(screen.getByLabelText(/كتابة كلمة «حذف»/), { target: { value: 'حذف' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'أفهم أنه لا رجعة فيه' }));
+    expect((screen.getByLabelText(/كتابة كلمة «حذف»/) as HTMLInputElement).value).toBe('حذف');
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(true);
+
+    if (how === 'cancel') fireEvent.click(screen.getByRole('button', { name: 'إلغاء' }));
+    else if (how === 'escape') fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    else if (how === 'backdrop') fireEvent.click(container.querySelector('[data-layer-backdrop]') as HTMLElement);
+    else fireEvent.click(screen.getByRole('button', { name: 'إغلاق' }));
+    expect(container.querySelector('dialog')).toBeNull();
+
+    open();
+    expect((screen.getByLabelText(/كتابة كلمة «حذف»/) as HTMLInputElement).value).toBe('');
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByRole('button', { name: 'حذف نهائياً' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('with no word and no box it asks one click, and says what it will do in its own words', () => {
+    const onConfirm = vi.fn();
+    render(<Confirming onConfirm={onConfirm} />);
+    open();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByText('سيُحذف كل شيء.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'حذف نهائياً' }));
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('a busy dialog cannot be confirmed twice and its cancel is off', () => {
+    const onConfirm = vi.fn();
+    render(
+      <ConfirmDialog open title="ت" confirmLabel="حذف" busy onClose={() => undefined} onConfirm={onConfirm}>
+        <p>x</p>
+      </ConfirmDialog>,
+    );
+    expect((screen.getByRole('button', { name: /حذف|جارٍ/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'إلغاء' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

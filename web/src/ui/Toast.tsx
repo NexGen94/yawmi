@@ -11,12 +11,15 @@ export interface ToastProps {
 }
 
 /** A short note at the bottom of the window, announced politely (role="status"). Keep it mounted
- *  and change `message`: a live region that appears together with its text is not always read. */
+ *  and change `message`: a live region that appears together with its text is not always read. The
+ *  dock is the live region and stays in the page while it is empty; only the notice inside it comes
+ *  and goes. The dock stands above the bottom bar and above the footer of an open dialog or sheet
+ *  (`--dock-offset`, components.css), and «تراجع» is a visible button, not a keyboard shortcut. */
 export function Toast({ message, action, onDismiss }: ToastProps) {
   return (
-    <div class={message ? 'toast' : 'visually-hidden'} role="status" aria-live="polite">
+    <div class="toast-dock" role="status" aria-live="polite">
       {message && (
-        <>
+        <div class="toast">
           <p class="toast-message">{message}</p>
           {action && (
             <button type="button" class="toast-action" onClick={action.onAction}>
@@ -24,7 +27,7 @@ export function Toast({ message, action, onDismiss }: ToastProps) {
             </button>
           )}
           {onDismiss && <CloseButton onClose={onDismiss} />}
-        </>
+        </div>
       )}
     </div>
   );

@@ -36,6 +36,33 @@ const inertByLayer = new Set<HTMLElement>();
 let savedHtmlOverflow: string | null = null;
 let savedBodyOverflow: string | null = null;
 
+// The footer of the topmost layer, watched while it is open: the toast dock stands above it (components.css).
+let footObserver: ResizeObserver | null = null;
+
+/** Tells the toast dock how tall the footer of the topmost layer really is. The footer is a row of buttons that
+ *  may wrap on a phone, so a fixed number would let a notice cover «حفظ». With no layout to measure (0px) the
+ *  rule's own least height stays. */
+function trackFooter(top: HTMLElement | undefined): void {
+  footObserver?.disconnect();
+  footObserver = null;
+  const style = document.documentElement.style;
+  const actions = top?.querySelector<HTMLElement>(':scope > .layer-actions');
+  if (!actions) {
+    style.removeProperty('--layer-foot-h');
+    return;
+  }
+  const measure = (): void => {
+    const height = actions.offsetHeight;
+    if (height > 0) style.setProperty('--layer-foot-h', `${height}px`);
+    else style.removeProperty('--layer-foot-h');
+  };
+  measure();
+  if (typeof ResizeObserver !== 'undefined') {
+    footObserver = new ResizeObserver(measure);
+    footObserver.observe(actions);
+  }
+}
+
 function topLayer(): HTMLElement | undefined {
   const innermost = open.filter((layer) => !open.some((other) => other !== layer && layer.contains(other)));
   return innermost.at(-1);
@@ -45,10 +72,13 @@ function isTop(root: HTMLElement): boolean {
   return topLayer() === root;
 }
 
-/** Locks root scrolling and marks every sibling branch outside the topmost open layer `inert`. */
+/** Locks root scrolling and marks every sibling branch outside the topmost open layer `inert`. While a layer is
+ *  open `<html>` carries `data-layer`, which lifts the toast dock above the layer's footer. */
 function syncModalState(): void {
   const top = topLayer();
+  trackFooter(top);
   if (!top) {
+    document.documentElement.removeAttribute('data-layer');
     for (const el of inertByLayer) {
       el.inert = false;
       el.removeAttribute('inert');
@@ -65,6 +95,7 @@ function syncModalState(): void {
     return;
   }
 
+  document.documentElement.setAttribute('data-layer', '');
   if (savedHtmlOverflow === null) savedHtmlOverflow = document.documentElement.style.overflow;
   if (savedBodyOverflow === null) savedBodyOverflow = document.body.style.overflow;
   document.documentElement.style.overflow = 'hidden';
