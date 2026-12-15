@@ -84,13 +84,14 @@ def test_the_alert_provider_is_registered() -> None:
 async def test_each_alert_fires_in_its_window_and_not_outside_it() -> None:
     store = InMemoryAppointmentStore()
     ident = await appointment(store, riyadh(12, 9), [0, 30])
-    # 30 minutes before: 08:30, inside its ten-minute window until 08:40
+    # 30 minutes before: 08:30, inside its ten-minute window until 08:40; said at 08:35 it is the
+    # 25 minutes left, not the 30 of the alert (V2-F10)
     early = await fired(context(riyadh(12, 8, 35), store), riyadh(12, 8, 35))
     assert [(k, d, b, nav) for k, _, d, b, nav in early] == [
         (
             "appointment_alert",
             date(2026, 11, 12),
-            "موعد بعد 30 دقيقة: طبيب",
+            "موعد بعد 25 دقيقة: طبيب",
             "/calendar?day=2026-11-12",
         )
     ]
@@ -241,3 +242,38 @@ def test_an_alert_counts_back_in_real_time_on_a_daylight_saving_day() -> None:
     assert [m for m, _ in due_alerts(item, real, window)] == [120]
     wall = datetime(2026, 3, 8, 9, 30, tzinfo=UTC)  # 01:30 on the clock, which is three hours
     assert list(due_alerts(item, wall, window)) == []
+
+
+@pytest.mark.parametrize(
+    ("alert", "late", "said"),
+    [
+        (30, timedelta(seconds=20), "موعد بعد 30 دقيقة: طبيب"),  # on time: the alert itself
+        (30, timedelta(minutes=8), "موعد بعد 22 دقيقة: طبيب"),  # under an hour: to the minute
+        (60, timedelta(minutes=3), "موعد بعد 55 دقيقة: طبيب"),  # under a day: to five minutes
+        (60, timedelta(minutes=2), "موعد بعد 55 دقيقة: طبيب"),  # 58 left is not «بعد ساعة»
+        (60, timedelta(seconds=90), "موعد بعد ساعة: طبيب"),  # a tick late is still on time
+        (120, timedelta(minutes=7), "موعد بعد ساعة و50 دقيقة: طبيب"),  # rounded down
+        (180, timedelta(minutes=10), "موعد بعد ساعتين و50 دقيقة: طبيب"),
+        (1440, timedelta(minutes=10), "موعد بعد يوم: طبيب"),  # from a day on: to the hour
+        (2880, timedelta(minutes=5), "موعد بعد يومين: طبيب"),
+        (5, timedelta(minutes=8), "موعد الآن: طبيب"),  # the start passed while it waited
+    ],
+)
+async def test_a_late_alert_says_the_time_left_not_the_alerts_duration(
+    alert: int, late: timedelta, said: str
+) -> None:
+    """A tick that catches up (the server was down, or the per-tick limit held it) says how long is
+    really left; the ref keeps the alert's own minutes, so it is still said once."""
+    store = InMemoryAppointmentStore()
+    ident = await appointment(store, riyadh(20, 9), [alert])
+    now = riyadh(20, 9) - timedelta(minutes=alert) + late
+    out = await fired(context(now, store), now)
+    assert [b for *_, b, _ in out] == [said]
+    assert out[0][1].startswith(f"{ident}:{alert}:")
+
+
+async def test_a_late_alert_of_a_day_without_a_time_says_today_once_its_morning_is_past() -> None:
+    store = InMemoryAppointmentStore()
+    await appointment(store, riyadh(21, 0), [0], end=riyadh(22, 0), all_day=True, title="سفر")
+    now = riyadh(21, 9, 6)
+    assert [b for *_, b, _ in await fired(context(now, store), now)] == ["موعد اليوم: سفر"]
