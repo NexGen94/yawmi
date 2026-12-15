@@ -19,7 +19,7 @@ import { userToday } from '../../lib/today';
 import { fmt } from '../../lib/format';
 import { useSettings } from '../../settings/data';
 import { useDigits } from '../../settings/digits';
-import { holdRun, refreshFocus, useActiveSession, useRun } from '../../shell/session';
+import { holdRun, OTHER_RUNNING, refreshFocus, useOtherRunning, useRun } from '../../shell/session';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { HeroCard } from '../../ui/HeroCard';
@@ -45,9 +45,6 @@ type Stage =
   | { kind: 'idle' }
   | { kind: 'running'; startedMs: number; pattern: PatternCode; rate: number; minutes: number; cue: Cue | null }
   | CheckinStage;
-
-/** The words under «بدء» while another session (a focus, a meditation) runs: two never run at once. */
-const OTHER_RUNNING = 'جلسة أخرى جارية الآن، وتُستكمل من الشريط أسفل الصفحة';
 
 function localSession(id: string, payload: BreathEndedPayload, startedMs: number): BreathSessionOut {
   return {
@@ -80,8 +77,7 @@ export default function BreathPage() {
   // page keeps only the question after it.
   const run = useBreathRun();
   const paused = useRun('breath')?.pausedAt ?? null;
-  const sessionNow = useActiveSession('/breath').session;
-  const elsewhere = sessionNow !== null && sessionNow.kind !== 'breath';
+  const elsewhere = useOtherRunning('breath', '/breath');
   const followUp = useFollowUp();
   const [checkin, setCheckin] = useState<CheckinStage | null>(null);
   const stage: Stage = checkin ?? (run === null ? { kind: 'idle' } : { kind: 'running', ...run });

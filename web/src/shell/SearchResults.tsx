@@ -7,6 +7,7 @@ import { fromOrdinal, toOrdinal } from '../domain/days';
 import { useGoals, useToday } from '../goals/data';
 import { useHabitsToday } from '../habits/useHabitsToday';
 import { eventDayAt } from '../lib/calendar';
+import { fmt } from '../lib/format';
 import { useTasks } from '../tasks/useTasks';
 import { Icon, type IconName } from '../ui/Icon';
 import { navLinks } from './nav';
@@ -98,7 +99,7 @@ export function searchGroups(
       hits: (data.appointments ?? [])
         .filter((a) => matches(a.title, query))
         .slice(0, LIMITS.appointments)
-        .map((a) => ({ key: `appointment:${a.id}`, icon: 'cal' as const, title: a.title, meta: `موعد · ${a.day}`, href: `/calendar?view=agenda&day=${a.day}` })),
+        .map((a) => ({ key: `appointment:${a.id}`, icon: 'cal' as const, title: a.title, meta: `موعد · ${fmt.dayShort(a.day)}`, href: `/calendar?view=agenda&day=${a.day}` })),
     },
   ];
   return groups.filter((g) => g.hits.length > 0);

@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { fmt } from '../../src/lib/format';
 import { Breadcrumbs } from '../../src/shell/Breadcrumbs';
 import { SaveStatus, ConnectionStatus } from '../../src/shell/ConnectionStatus';
 import { matches, normalize, split } from '../../src/shell/search-text';
@@ -89,7 +90,7 @@ describe('what the search finds', () => {
     });
     expect(groups.map((g) => g.id)).toEqual(['appointments']);
     expect(groups[0]?.title).toBe('المواعيد');
-    expect(groups[0]?.hits.map((h) => [h.title, h.href, h.meta])).toEqual([['موعد الطبيب', '/calendar?view=agenda&day=2026-12-20', 'موعد · 2026-12-20']]);
+    expect(groups[0]?.hits.map((h) => [h.title, h.href, h.meta])).toEqual([['موعد الطبيب', '/calendar?view=agenda&day=2026-12-20', `موعد · ${fmt.dayShort('2026-12-20')}`]]);
   });
 
   it('finds the pages by name', () => {

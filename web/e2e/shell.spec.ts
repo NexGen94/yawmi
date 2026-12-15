@@ -401,6 +401,18 @@ test('rail at 768: every entry a 44px target with its name; offline is a word in
   await expect(state).toContainText('محفوظ');
 });
 
+// The full side panel says what offline means in its own foot; the strip under the top bar is for the rail alone.
+test('offline at 1440: the side panel says the sentence once, and no strip repeats it under the top bar', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  await openHome(page, 1440);
+  await page.context().setOffline(true);
+  const note = page.locator('.sidebar .connection-note');
+  await expect(note).toBeVisible();
+  await expect(note).toContainText('تُحفظ التسجيلات على الجهاز');
+  await expect(page.locator('.offline-strip')).toBeHidden();
+  await page.context().setOffline(false);
+});
+
 // Under 640px there is no rail and the capsule holds a dot (under 380px not even the word): offline is a visible row of
 // the header, the word first, then what it means (Nielsen 1; not a ring alone, WCAG 1.4.1).
 test('phone at 320 and 390: offline is a visible row «بلا اتصال · …» in the header', async ({ paired: page }, testInfo) => {

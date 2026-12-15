@@ -159,7 +159,8 @@ test('«مهمة» in «جديد» opens the task form with the title focused; �
   // the appointment dialog opens with its fields, on today's date, and the focus moves into it
   const appointment = page.getByRole('dialog', { name: 'جديد' });
   await expect(appointment).toBeVisible();
-  await expect(appointment.locator(':focus'), 'the focus is inside the dialog').toHaveCount(1);
+  // the first control of the dialog takes the focus: the chosen kind («النوع»), which here is the appointment
+  await expect(appointment.getByRole('radio', { name: 'موعد', checked: true })).toBeFocused();
   await expect(appointment.getByRole('textbox', { name: 'العنوان' })).toBeVisible();
   await expect(appointment.getByRole('textbox', { name: 'اليوم', exact: true })).toHaveValue(riyadhToday());
   for (const field of ['يبدأ', 'ينتهي']) await expect(appointment.getByLabel(field, { exact: true })).toBeVisible();

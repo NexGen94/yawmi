@@ -249,6 +249,17 @@ export function useActiveSession(path: string): ActiveSession {
   return { session: live ?? stored, minimised };
 }
 
+/** The words under a start button while another session (a breath, a meditation, a focus) runs: two never run at
+ *  once, and the one that runs is on the bar under the page. */
+export const OTHER_RUNNING = 'جلسة أخرى جارية الآن، وتُستكمل من الشريط أسفل الصفحة';
+
+/** Whether a session of another kind than `kind` runs (the shell's run or the focus on this device): a start page
+ *  of `kind` offers no start then. */
+export function useOtherRunning(kind: SessionKind, path: string): boolean {
+  const { session } = useActiveSession(path);
+  return session !== null && session.kind !== kind;
+}
+
 /** The run a page of `kind` shows (its start moves on a resume, its pause is the person's): null when another kind
  *  runs or none does. Draws again on a change. */
 export function useRun(kind: SessionKind): ShellSession | null {

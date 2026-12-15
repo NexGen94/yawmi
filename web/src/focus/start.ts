@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { components } from '../api/schema';
 import { mayAct, scopeTicket, ticketHolds } from '../data/cache';
 import { startFocus } from '../data/events';
+import { hasRun } from '../shell/session';
 import { onPersonChange } from '../sync/scope';
 import { type FocusSessionState, loadSession, saveSession } from './timer';
 
@@ -28,8 +29,9 @@ const fit = (ref: string | null | undefined): string | undefined => (ref && ref.
 export async function beginFocus(input: StartInput): Promise<FocusSessionState | null> {
   const ticket = scopeTicket();
   if (!mayAct()) return null;
-  // one session at a time: the one on the device is never replaced
-  if ((await loadSession()) !== null) return null;
+  // one session at a time: the one on the device is never replaced, and a breath or a meditation that runs is not
+  // started over
+  if (hasRun() || (await loadSession()) !== null) return null;
   const goalRef = fit(input.goalRef);
   const habitCode = fit(input.habitCode);
   const state: FocusSessionState = {

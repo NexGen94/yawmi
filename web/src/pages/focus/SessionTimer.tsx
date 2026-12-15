@@ -6,6 +6,7 @@ import { type FocusPlanOut, plantStage } from '../../focus/calc';
 import { clockText, elapsedMinutes, elapsedSeconds, phase } from '../../focus/timer';
 import { fmt } from '../../lib/format';
 import { PausedLine } from '../../shell/PausedLine';
+import { OTHER_RUNNING, useOtherRunning } from '../../shell/session';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { HeroCard } from '../../ui/HeroCard';
@@ -55,6 +56,8 @@ function Idle({ focus, plans, selection, goalTitle, onMinutes, onClearPlan, onCl
     void focus.start({ minutes: p.minutes, goalRef: p.goal_ref, habitCode: p.habit_code, planId: p.id });
   };
   const saved = focus.saved;
+  // a breath or a meditation that runs: two sessions never run at once, and the one that runs is on the bar
+  const elsewhere = useOtherRunning('focus', '/focus');
   return (
     <div class="focus-idle">
       <div role="status" class="focus-saved">
@@ -78,17 +81,19 @@ function Idle({ focus, plans, selection, goalTitle, onMinutes, onClearPlan, onCl
         </p>
       )}
       <GoalLine goalRef={goalRef} title={goalTitle} onClear={onClearGoal} />
-      <PresetButtons minutes={minutes} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} />
+      <PresetButtons minutes={minutes} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} disabled={elsewhere} />
       <div class="focus-actions">
         <Button
           variant="primary"
           class="btn-start"
+          disabled={elsewhere}
           onClick={() =>
             void focus.start({ minutes, goalRef, habitCode: plan?.habit_code ?? null, planId: plan?.id ?? null })
           }
         >
           بدء
         </Button>
+        {elsewhere && <p class="focus-note">{OTHER_RUNNING}</p>}
       </div>
     </div>
   );

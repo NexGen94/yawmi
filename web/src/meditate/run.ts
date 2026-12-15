@@ -84,30 +84,27 @@ export function beginMeditationRun(plan: StartPlan, startedMs: number): boolean 
   const started = startRun(
     { kind: 'meditate', startedAt: new Date(startedMs).toISOString(), plannedMinutes: plan.minutes },
     {
+      // The hooks keep the plan of THIS run: whatever plan the start page holds later is another session's.
       finish: () => {
         // the planned time came while the page was not open: recorded complete, with no answer
-        const current = peekPlan();
-        if (current === null || current.beganMs === undefined) {
+        if (plan.beganMs === undefined) {
           endRun({ kind: 'meditate' });
           return;
         }
-        const finished: Finished = { startedMs: current.beganMs, seconds: current.minutes * 60, completed: true };
+        const finished: Finished = { startedMs: plan.beganMs, seconds: plan.minutes * 60, completed: true };
         endRun({ kind: 'meditate' });
-        recordMeditation(current, finished, null);
-        closeBell(current, true);
-        clearPlan();
+        recordMeditation(plan, finished, null);
+        closeBell(plan, true);
+        if (peekPlan() === plan) clearPlan();
       },
       drop: () => {
-        const current = peekPlan();
-        if (current !== null) closeBell(current, false);
-        clearPlan();
+        closeBell(plan, false);
+        if (peekPlan() === plan) clearPlan();
       },
-      pause: () => peekPlan()?.player?.cancel(),
+      pause: () => plan.player?.cancel(),
       resume: (movedMs) => {
-        const current = peekPlan();
-        if (current === null) return;
-        current.beganMs = movedMs;
-        placeBell(current, movedMs);
+        plan.beganMs = movedMs;
+        placeBell(plan, movedMs);
       },
     },
   );

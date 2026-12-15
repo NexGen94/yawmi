@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { setAccessToken } from '../../src/api/auth';
+import { fmt } from '../../src/lib/format';
 import { SearchResults } from '../../src/shell/SearchResults';
 import { closeDb } from '../../src/sync/outbox';
 import { json, stubServer } from '../helpers/ai-fixtures';
@@ -61,7 +62,7 @@ it('lists an appointment whose title holds the query, with its day, and its link
   const link = within(group).getByRole('link');
   expect(link.getAttribute('href')).toBe('/calendar?view=agenda&day=2026-12-20');
   expect(link.textContent).toContain('موعد الطبيب');
-  expect(link.textContent).toContain('2026-12-20');
+  expect(link.textContent).toContain(fmt.dayShort('2026-12-20'));
   // one read, from today, at most the 400 days the server takes
   await waitFor(() => expect(ranges.length).toBeGreaterThanOrEqual(1));
   const query = new URLSearchParams(ranges[0]);
