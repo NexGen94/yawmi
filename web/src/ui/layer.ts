@@ -36,31 +36,65 @@ const inertByLayer = new Set<HTMLElement>();
 let savedHtmlOverflow: string | null = null;
 let savedBodyOverflow: string | null = null;
 
-// The footer of the topmost layer, watched while it is open: the toast dock stands above it (components.css).
-let footObserver: ResizeObserver | null = null;
+// What the toast dock is measured against, watched while a layer is open (see trackDock).
+let unwatch: (() => void) | null = null;
 
-/** Tells the toast dock how tall the footer of the topmost layer really is. The footer is a row of buttons that
- *  may wrap on a phone, so a fixed number would let a notice cover «حفظ». With no layout to measure (0px) the
- *  rule's own least height stays. */
-function trackFooter(top: HTMLElement | undefined): void {
-  footObserver?.disconnect();
-  footObserver = null;
+/** The gap between the dock and the footer of the layer it stands above, in px. */
+const DOCK_GAP = 16;
+
+/** The docks that hold a notice now: they stay usable while a layer is open, and Tab reaches them. */
+function docks(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.toast-dock')].filter((dock) => dock.querySelector(':scope > .toast'));
+}
+
+/** Stands the toast dock above the footer of the topmost layer, from where that footer really is on screen: a centred
+ *  dialog's footer is far from the bottom of the window, a sheet's is at it. Set in px on <html> (`--dock-offset`),
+ *  and re-measured when the footer changes size, when the window does, and when the panel finishes its entrance.
+ *  The measurement is only read by the dock; the footer's own size never depends on it. With no layout to measure
+ *  (0px) the stylesheet's fallback for `html[data-layer]` stays. */
+function trackDock(top: HTMLElement | undefined): void {
+  unwatch?.();
+  unwatch = null;
   const style = document.documentElement.style;
-  const actions = top?.querySelector<HTMLElement>(':scope > .layer-actions');
-  if (!actions) {
-    style.removeProperty('--layer-foot-h');
+  if (!top) {
+    style.removeProperty('--dock-offset');
+    style.removeProperty('--dock-clear');
     return;
   }
+  const target = top.querySelector<HTMLElement>(':scope > .layer-actions') ?? top;
+  const notice = docks()[0]?.querySelector<HTMLElement>(':scope > .toast') ?? null;
   const measure = (): void => {
-    const height = actions.offsetHeight;
-    if (height > 0) style.setProperty('--layer-foot-h', `${height}px`);
-    else style.removeProperty('--layer-foot-h');
+    const rect = target.getBoundingClientRect();
+    if (rect.height > 0) style.setProperty('--dock-offset', `${Math.max(0, Math.round(window.innerHeight - rect.top + DOCK_GAP))}px`);
+    else style.removeProperty('--dock-offset');
+    // The notice stands over the bottom of the layer's body: the body gets that much more room to scroll, so its
+    // last control can be brought out from under it. It is the body's own padding; the footer's size never reads it.
+    const height = notice?.getBoundingClientRect().height ?? 0;
+    if (height > 0) style.setProperty('--dock-clear', `${Math.round(height + DOCK_GAP)}px`);
+    else style.removeProperty('--dock-clear');
   };
   measure();
-  if (typeof ResizeObserver !== 'undefined') {
-    footObserver = new ResizeObserver(measure);
-    footObserver.observe(actions);
-  }
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+  observer?.observe(target);
+  if (notice) observer?.observe(notice);
+  window.addEventListener('resize', measure);
+  top.addEventListener('animationend', measure);
+  unwatch = () => {
+    observer?.disconnect();
+    window.removeEventListener('resize', measure);
+    top.removeEventListener('animationend', measure);
+  };
+}
+
+/** What Tab can reach while `root` is the topmost layer: its own controls and those of a live toast dock, in
+ *  document order (the dock is usually earlier in the page, so Tab goes from it into the layer). */
+function scope(root: HTMLElement): HTMLElement[] {
+  const all = [...focusables(root), ...docks().flatMap(focusables)];
+  return all.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+}
+
+function inScope(root: HTMLElement, node: Node | null): boolean {
+  return node !== null && (root.contains(node) || docks().some((dock) => dock.contains(node)));
 }
 
 function topLayer(): HTMLElement | undefined {
@@ -72,11 +106,11 @@ function isTop(root: HTMLElement): boolean {
   return topLayer() === root;
 }
 
-/** Locks root scrolling and marks every sibling branch outside the topmost open layer `inert`. While a layer is
- *  open `<html>` carries `data-layer`, which lifts the toast dock above the layer's footer. */
+/** Locks root scrolling and marks every branch outside the topmost open layer and the live toast docks `inert`.
+ *  While a layer is open `<html>` carries `data-layer`, which lifts the toast dock above the layer's footer. */
 function syncModalState(): void {
   const top = topLayer();
-  trackFooter(top);
+  trackDock(top);
   if (!top) {
     document.documentElement.removeAttribute('data-layer');
     for (const el of inertByLayer) {
@@ -101,22 +135,21 @@ function syncModalState(): void {
   document.documentElement.style.overflow = 'hidden';
   document.body.style.overflow = 'hidden';
 
+  // Two branches stay live: the topmost layer (with its backdrop) and every dock that holds a notice, so that
+  // «تراجع» can be reached while a dialog is open. Everything else beside them, level by level up to <body>, is inert.
+  const keep = new Set<Element>();
+  for (const start of [top.parentElement?.classList.contains('layer') ? top.parentElement : top, ...docks()]) {
+    for (let el: Element | null = start; el && el !== document.documentElement; el = el.parentElement) keep.add(el);
+  }
   const nextInert = new Set<HTMLElement>();
-  let branch: HTMLElement | null = top.parentElement?.classList.contains('layer') ? top.parentElement : top;
-  while (branch && branch !== document.body && branch !== document.documentElement) {
-    const parent: HTMLElement | null = branch.parentElement;
-    if (!parent) break;
+  for (const el of keep) {
+    const parent = el.parentElement;
+    if (el === document.body || !parent) continue;
     for (const child of parent.children) {
-      if (
-        child instanceof HTMLElement &&
-        child !== branch &&
-        child.tagName !== 'SCRIPT' &&
-        child.tagName !== 'STYLE'
-      ) {
+      if (child instanceof HTMLElement && !keep.has(child) && child.tagName !== 'SCRIPT' && child.tagName !== 'STYLE') {
         nextInert.add(child);
       }
     }
-    branch = parent;
   }
 
   for (const el of [...inertByLayer]) {
@@ -133,6 +166,12 @@ function syncModalState(): void {
       inertByLayer.add(el);
     }
   }
+}
+
+/** Tells the layers that a toast dock came or went: a notice that appears while a dialog is open must be reachable
+ *  (not inert) at once, and one that goes must be inert again with the rest of the page. */
+export function refreshModalState(): void {
+  if (open.length > 0) syncModalState();
 }
 
 /** Makes `panel` a modal layer while `isOpen`. The first focusable element inside the part marked
@@ -168,7 +207,7 @@ export function useModalLayer(isOpen: boolean, panel: RefObject<HTMLElement | nu
         return;
       }
       if (event.key !== 'Tab') return;
-      const items = focusables(root);
+      const items = scope(root);
       const first = items[0];
       const last = items.at(-1);
       if (!first || !last) {
@@ -177,7 +216,7 @@ export function useModalLayer(isOpen: boolean, panel: RefObject<HTMLElement | nu
         return;
       }
       const active = document.activeElement;
-      const outside = !root.contains(active);
+      const outside = !inScope(root, active);
       if (event.shiftKey && (active === first || outside)) {
         event.preventDefault();
         last.focus();
@@ -187,7 +226,7 @@ export function useModalLayer(isOpen: boolean, panel: RefObject<HTMLElement | nu
       }
     };
     const onFocusIn = (event: FocusEvent): void => {
-      if (!isTop(root) || !(event.target instanceof Node) || root.contains(event.target)) return;
+      if (!isTop(root) || !(event.target instanceof Node) || inScope(root, event.target)) return;
       (focusables(root)[0] ?? root).focus();
     };
     const backdrop = root.parentElement?.querySelector<HTMLElement>('[data-layer-backdrop]');

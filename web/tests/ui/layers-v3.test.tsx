@@ -23,7 +23,7 @@ describe('Drawer: a side panel from 640px, a bottom sheet under it', () => {
     expect(decls(sheet, '.layer-drawer')['place-items']).toBe('stretch end');
     const drawer = decls(sheet, '.drawer');
     expect(drawer['inline-size']).toBe('min(100%, 440px)');
-    expect(drawer['border-radius']).toBe('var(--r-panel)');
+    expect(decls(sheet, '.dialog, .drawer')['border-radius']).toBe('var(--r-panel)');
     // pinned by the earlier sheet tests, and the sheet below relies on it being the default
     expect(drawer['block-size']).toBe('100%');
     expect(drawer['max-block-size']).toBe('100%');
@@ -41,7 +41,7 @@ describe('Drawer: a side panel from 640px, a bottom sheet under it', () => {
   });
 
   it('the sheet has a grabber and its footer clears the home indicator', () => {
-    const grabber = decls(phone(), '.drawer::before');
+    const grabber = decls(phone(), '.drawer::after');
     expect(grabber.content).toBe("''");
     expect(grabber['inline-size']).toBe('36px');
     expect(grabber.background).toBe('var(--hair)');
@@ -74,11 +74,10 @@ describe('Dialog and Drawer: the header and the footer stay while the body scrol
     const { container } = render(element);
     const panel = container.querySelector('dialog') as HTMLElement;
     expect([...panel.children].map((child) => child.className)).toEqual(['layer-head', 'layer-body', 'layer-actions']);
-    for (const selector of ['.dialog', '.drawer']) {
-      expect(decls(sheet, selector).overflow).toBe('hidden');
-      expect(decls(sheet, selector).display).toBe('flex');
-      expect(decls(sheet, selector)['flex-direction']).toBe('column');
-    }
+    const panelRule = decls(sheet, '.dialog, .drawer');
+    expect(panelRule.overflow).toBe('hidden');
+    expect(panelRule.display).toBe('flex');
+    expect(panelRule['flex-direction']).toBe('column');
     expect(decls(sheet, '.layer-head').flex).toBe('none');
     expect(decls(sheet, '.layer-actions').flex).toBe('none');
     expect(decls(sheet, '.layer-body')['overflow-y']).toBe('auto');
@@ -92,26 +91,42 @@ describe('Dialog and Drawer: the header and the footer stay while the body scrol
 });
 
 describe('glass is for the floating layers only', () => {
-  it('a dialog and a drawer start on the solid colour and take the glass only where blur is supported', () => {
-    for (const selector of ['.dialog', '.drawer']) {
-      expect(decls(sheet, selector).background, selector).toBe('var(--glass-solid)');
-    }
-    const supported = inAtRule(sheet, '@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))');
-    const glass = decls(supported, '.dialog, .drawer');
+  const SUPPORTS = '@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))';
+  const LESS = '@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)';
+
+  it('a dialog and a drawer start on the solid colour; where blur is supported a layer of its own behind the content takes the glass', () => {
+    expect(decls(sheet, '.dialog, .drawer').background).toBe('var(--glass-solid)');
+    const supported = inAtRule(sheet, SUPPORTS);
+    expect(decls(supported, '.dialog, .drawer').background).toBe('none');
+    const glass = decls(supported, '.dialog::before, .drawer::before');
     expect(glass.background).toBe('var(--glass)');
     expect(glass['backdrop-filter']).toBe('blur(12px)');
     expect(glass['-webkit-backdrop-filter']).toBe('blur(12px)');
+    expect(glass['z-index']).toBe('-1');
+    expect(decls(sheet, '.dialog, .drawer')['z-index']).toBe('0');
   });
 
-  it('prefers-reduced-transparency and more contrast give back the solid colour and no blur', () => {
-    const reduced = inAtRule(sheet, '@media (prefers-reduced-transparency: reduce), (prefers-contrast: more)');
-    const solid = decls(reduced, '.dialog, .drawer');
-    expect(solid.background).toBe('var(--glass-solid)');
-    expect(solid['backdrop-filter']).toBe('none');
-    expect(solid['-webkit-backdrop-filter']).toBe('none');
+  it('the blur is never on the panel itself: backdrop-filter would make the panel the containing block of a dialog opened from a drawer', () => {
+    // A position: fixed descendant of an element with backdrop-filter is placed and clipped inside it (a dialog opened
+    // from the ask drawer was drawn in the drawer). The e2e spec «a dialog opened from a drawer covers the window» checks it live.
+    for (const selector of ['.dialog', '.drawer', '.dialog, .drawer']) {
+      expect(decls(sheet, selector)['backdrop-filter'], selector).toBeUndefined();
+      expect(decls(inAtRule(sheet, SUPPORTS), '.dialog, .drawer')['backdrop-filter']).toBeUndefined();
+    }
   });
 
-  it('the content is solid: no card, field or page block blurs what is behind it', () => {
+  it('less transparency, more contrast and forced colours give back the solid colour and no blur', () => {
+    const reduced = inAtRule(sheet, LESS);
+    expect(decls(reduced, '.dialog, .drawer').background).toBe('var(--glass-solid)');
+    const pseudo = decls(reduced, '.dialog::before, .drawer::before');
+    expect(pseudo.background).toBe('none');
+    expect(pseudo['backdrop-filter']).toBe('none');
+    expect(pseudo['-webkit-backdrop-filter']).toBe('none');
+    // the query comes after the one that turns the glass on, so it wins at equal specificity
+    expect(sheet.findIndex((node) => node.head === LESS)).toBeGreaterThan(sheet.findIndex((node) => node.head === SUPPORTS));
+  });
+
+  it('the content is solid: only the glass layer of a dialog and of a drawer blurs what is behind it', () => {
     const blurred: string[] = [];
     const walk = (nodes: typeof sheet): void => {
       for (const node of nodes) {
@@ -120,7 +135,8 @@ describe('glass is for the floating layers only', () => {
       }
     };
     walk(sheet);
-    expect(blurred.sort()).toEqual(['.dialog, .drawer', '.dialog, .drawer'].sort());
+    // the pseudo-element rule in @supports, and the one that turns it off for less transparency
+    expect(blurred.sort()).toEqual(['.dialog::before, .drawer::before', '.dialog::before, .drawer::before']);
   });
 });
 

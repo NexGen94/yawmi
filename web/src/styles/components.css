@@ -137,6 +137,14 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
   box-shadow: var(--shadow);
 }
 
+@media (width < 640px) {
+  .card {
+    padding-block: 16px 12px;
+    padding-inline: 16px;
+    border-radius: 18px;
+  }
+}
+
 .card-title {
   margin-block: 0 var(--sp-3);
   font-size: var(--fs-body);
@@ -1003,13 +1011,13 @@ input[type='checkbox']:disabled {
   scrollbar-gutter: stable;
 
   /* The least height of the footer of a dialog or a sheet: a 44px button between two 12px paddings and the
-     hairline above. layer.ts sets the real height on <html> while a layer is open (the buttons may wrap),
-     and the toast dock stands above it. */
-  --layer-foot-h: calc(var(--hit) + 2 * var(--sp-3) + 1px);
+     hairline above. It sizes the footer; it is never fed back from a measurement. */
+  --layer-foot-min: calc(var(--hit) + 2 * var(--sp-3) + 1px);
 
   /* Where the toast dock stands, from the bottom of the window: 24px on a wide window, above the bottom bar on
      a phone, above the footer of a layer while one is open (the last two are set below). */
   --dock-offset: var(--sp-6);
+  --dock-clear: 0px;
 }
 
 .layer {
@@ -1030,15 +1038,17 @@ input[type='checkbox']:disabled {
   animation: layer-fade var(--dur-mid) var(--ease-v3);
 }
 
-/* The floating layers are the only glass of the app (D-171): the panel starts on the solid colour, takes the
-   glass and a 12px blur where the browser can blur, and gives the solid colour back to a person who asked
-   for less transparency or more contrast. Everything inside a panel stays solid. */
-.dialog {
+/* The floating layers are the only glass of the app (D-171): the panel starts on the solid colour; where the browser
+   can blur, a layer of its own behind the content takes the glass and a 12px blur, and a person who asked for less
+   transparency, more contrast or forced colours gets the solid colour back. The blur sits on a pseudo-element, not
+   on the panel: backdrop-filter on the panel would make it the containing block of everything position: fixed
+   inside it, and a dialog opened from a drawer would be drawn (and clipped) inside the drawer. */
+.dialog,
+.drawer {
   position: relative;
+  z-index: 0;
   display: flex;
   flex-direction: column;
-  inline-size: min(100%, 480px);
-  max-block-size: calc(100dvh - 2 * var(--sp-4));
   overflow: hidden;
   overscroll-behavior: contain;
   margin: 0;
@@ -1048,6 +1058,12 @@ input[type='checkbox']:disabled {
   background: var(--glass-solid);
   color: var(--ink);
   box-shadow: var(--shadow-float);
+}
+
+.dialog {
+  inline-size: min(100%, 480px);
+  max-block-size: calc(100dvh - 2 * var(--sp-4));
+  overscroll-behavior: contain;
   animation: dialog-in var(--dur-mid) var(--ease-v3);
 }
 
@@ -1057,37 +1073,42 @@ input[type='checkbox']:disabled {
 }
 
 .drawer {
-  position: relative;
-  display: flex;
-  flex-direction: column;
   inline-size: min(100%, 440px);
   block-size: 100%;
   max-block-size: 100%;
-  overflow: hidden;
   overscroll-behavior: contain;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--glass-edge);
-  border-radius: var(--r-panel);
-  background: var(--glass-solid);
-  color: var(--ink);
-  box-shadow: var(--shadow-float);
   animation: slide-in var(--dur-mid) var(--ease-v3);
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .dialog,
   .drawer {
+    background: none;
+  }
+
+  .dialog::before,
+  .drawer::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
     background: var(--glass);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
+    pointer-events: none;
   }
 }
 
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .dialog,
   .drawer {
     background: var(--glass-solid);
+  }
+
+  .dialog::before,
+  .drawer::before {
+    background: none;
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
@@ -1129,7 +1150,7 @@ input[type='checkbox']:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2);
-  min-block-size: var(--layer-foot-h);
+  min-block-size: var(--layer-foot-min);
   padding-block: var(--sp-3);
   padding-inline: var(--sp-4);
   border-block-start: 1px solid var(--hair);
@@ -1174,7 +1195,21 @@ input[type='checkbox']:disabled {
   }
 }
 
+/* The drawer stands at the inline end (the left in right-to-left), so it enters from there. */
 @keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+
+@media (width >= 640px) {
+  .drawer:dir(rtl) {
+    animation-name: slide-in-rtl;
+  }
+}
+
+@keyframes slide-in-rtl {
   from {
     opacity: 0;
     transform: translateX(-16px);
@@ -1261,10 +1296,9 @@ input[type='checkbox']:disabled {
   min-block-size: var(--hit);
   min-inline-size: var(--hit);
   padding-inline: var(--sp-3);
-  border: 0;
+  border: 1px solid var(--surface);
   border-radius: var(--r-pill);
   background: var(--ink-2);
-  box-shadow: inset 0 0 0 1px var(--ink-3);
   color: inherit;
   font: inherit;
   font-weight: 600;
@@ -1290,7 +1324,7 @@ input[type='checkbox']:disabled {
    above, so they win at the same specificity. */
 @media (width < 640px) {
   :root {
-    --layer-foot-h: calc(var(--hit) + 2 * var(--sp-3) + 1px + env(safe-area-inset-bottom));
+    --layer-foot-min: calc(var(--hit) + 2 * var(--sp-3) + 1px + env(safe-area-inset-bottom));
     --dock-offset: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
@@ -1321,7 +1355,7 @@ input[type='checkbox']:disabled {
     animation-name: sheet-in;
   }
 
-  .drawer::before {
+  .drawer::after {
     content: '';
     position: absolute;
     inset-block-start: 6px;
@@ -1340,10 +1374,17 @@ input[type='checkbox']:disabled {
 }
 
 /* While a layer is open (layer.ts marks <html>) the dock stands above the footer of the topmost one, whatever
-   its width: the footer's height and 24px (the 12px the drawer floats above the window's edge, and a gap of
-   its own). It comes after the phone rule, so it wins there. */
+   its width. layer.ts measures the footer's real top edge and sets --dock-offset on <html> in px (a centred dialog's
+   footer is far from the bottom of the window); this is the fallback for before that runs, and where nothing can be
+   measured: the footer's least height and 24px. It comes after the phone rule, so it wins there. */
 html[data-layer] {
-  --dock-offset: calc(var(--layer-foot-h) + var(--sp-6));
+  --dock-offset: calc(var(--layer-foot-min) + var(--sp-6));
+}
+
+/* A notice stands over the bottom of the body of the layer below it; layer.ts sets --dock-clear (its height) so the
+   body can be scrolled until its last control is clear of the notice. Only the body's padding reads it. */
+html[data-layer] .layer-body {
+  padding-block-end: calc(var(--sp-5) + var(--dock-clear));
 }
 
 /* ---------- Charts ---------- */

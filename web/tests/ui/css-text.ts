@@ -43,11 +43,12 @@ export function parseSheet(name = 'components.css'): CssNode[] {
   return parse(sheetText(name));
 }
 
-/** The rules of the first at-rule whose header is `header`, e.g. `@media (width < 640px)`. */
+/** The rules of every at-rule whose header is `header` (e.g. `@media (width < 640px)`), in order: a stylesheet may
+ *  open the same query in more than one place. */
 export function within(nodes: CssNode[], header: string): CssNode[] {
-  const found = nodes.find((node) => node.head === header);
-  if (!found) throw new Error(`no «${header}» in the stylesheet`);
-  return found.children;
+  const found = nodes.filter((node) => node.head === header);
+  if (found.length === 0) throw new Error(`no «${header}» in the stylesheet`);
+  return found.flatMap((node) => node.children);
 }
 
 /** The declarations of every rule in `nodes` whose selector list is exactly `selector`, merged in order. */
