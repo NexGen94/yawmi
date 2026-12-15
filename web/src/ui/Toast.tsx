@@ -47,7 +47,8 @@ export function Toast({ message, subject, action, onDismiss }: ToastProps) {
           {action.label}
         </button>
       )}
-      {onDismiss && <CloseButton onClose={onDismiss} />}
+      {/* inside a layer the layer has its own «إغلاق»: two with one name would be ambiguous to read and to find */}
+      {onDismiss && <CloseButton onClose={onDismiss} label={host === null ? undefined : 'إخفاء الرسالة'} />}
     </div>
   ) : null;
   return (

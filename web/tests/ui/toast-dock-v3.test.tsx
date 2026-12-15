@@ -218,6 +218,33 @@ describe('a notice is drawn inside the top layer', () => {
     expect(order).toEqual(['إغلاق', 'العنوان', 'تراجع', 'حفظ']);
   });
 
+  it('a notice with a dismiss button inside a layer has its own name, so the layer keeps one «إغلاق»', () => {
+    const { rerender } = render(
+      <div>
+        <Toast message="أُضيفت إلى المفضلة" onDismiss={() => undefined} />
+        <Dialog open={false} title="مهمة جديدة" onClose={() => undefined}>
+          <p>x</p>
+        </Dialog>
+      </div>,
+    );
+    // out of a layer it keeps the name the page always had
+    expect(screen.getAllByRole('button', { name: 'إغلاق' })).toHaveLength(1);
+    rerender(
+      <div>
+        <Toast message="أُضيفت إلى المفضلة" onDismiss={() => undefined} />
+        <Dialog open title="مهمة جديدة" onClose={() => undefined}>
+          <p>x</p>
+        </Dialog>
+      </div>,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'مهمة جديدة' });
+    const names = [...dialog.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    expect(names.filter((n) => n === 'إغلاق')).toHaveLength(1);
+    expect(names).toContain('إخفاء الرسالة');
+    // and a substring match (a locator by name) finds one close button in the dialog
+    expect(names.filter((n) => n?.includes('إغلاق'))).toHaveLength(1);
+  });
+
   it('Tab wraps inside the dialog with the notice in it: from the last control to the first, and back', () => {
     render(<Page notice open />);
     const close = screen.getByRole('button', { name: 'إغلاق' });
