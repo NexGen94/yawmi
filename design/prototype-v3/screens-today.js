@@ -78,7 +78,7 @@
     return '<section class="card" aria-labelledby="hp-h"><div class="card-head"><h2 class="card-title" id="hp-h">خطة اليوم</h2><span class="soon">' + (m.ev ? 'الموعد التالي ' : 'التالي ') + n(ui.inMins(diff)) + '</span></div>' +
       '<div class="appt-main"><div class="appt-time"><b class="num">' + m.t + '</b>' + (m.ev && m.ev.end ? '<span class="num">حتى ' + m.ev.end + '</span>' : '') + '</div><div class="appt-body"><div class="appt-title">' + n(m.x) + '</div>' +
       (m.ev && m.ev.m ? '<div class="appt-meta"><span>' + ic('video', 'ic-xs') + n(m.ev.m) + '</span></div>' : '') + '</div></div>' +
-      p.rest.map(function (x) { return '<div class="later"><b class="num">' + x.t + '</b><span>' + n(x.x) + '</span><span class="muted">· ' + x.m + '</span></div>'; }).join('') +
+      p.rest.map(function (x) { return '<div class="later"><b class="num">' + Y.esc(x.t) + '</b><span>' + n(x.x) + '</span><span class="muted">· ' + n(x.m || '') + '</span></div>'; }).join('') +
       '<div class="card-foot" style="margin-top:12px"><a class="link" href="?screen=day" data-go="day">خط اليوم' + ic('fwd', 'ic-sm') + '</a><a class="link" href="?screen=calendar" data-go="calendar">التقويم' + ic('fwd', 'ic-sm') + '</a></div></section>';
   }
   function goalsCard() {
@@ -136,7 +136,7 @@
     D.eventsOn(D.TODAY).forEach(function (e) {
       var s = D.toMin(e.t) / 60 - 6;
       list.push({ s: s, d: e.dur, kind: e.k === 'ses' ? 'session' : 'event', t: e.x, done: e.done,
-        m: e.k === 'ses' ? n(e.t + ' – ' + D.hm(D.toMin(e.t) + e.dur * 60) + ' · ' + Math.round(e.dur * 60) + ' د') : (p.main.ev === e ? 'التالي · ' : '') + (e.m || ''), next: p.main.ev === e });
+        m: e.k === 'ses' ? e.t + ' – ' + D.hm(D.toMin(e.t) + e.dur * 60) + ' · ' + Math.round(e.dur * 60) + ' د' : (p.main.ev === e ? 'التالي · ' : '') + (e.m || ''), next: p.main.ev === e });
     });
     D.tasksOn(D.TODAY).forEach(function (t) { if (t.at) list.push({ s: D.toMin(t.at) / 60 - 6, d: Math.max(.25, (t.dur || 15) / 60), kind: 'task', t: t.title, done: !!t.done, id: t.id }); });
     if (Y.sess && Y.sess.kind === 'focus') {

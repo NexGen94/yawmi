@@ -183,7 +183,7 @@
           return '<li class="habit"><span class="h-ico">' + ic(h.icon) + '</span><a class="h-body" href="?screen=habit&habit=' + h.id + '" data-go="habit&habit=' + h.id + '"><div class="h-title">' + n(h.title) + '</div>' +
             '<div class="h-sub">' + (h.streak ? 'سلسلة ' + n(h.streak + ' يوماً') : 'بداية جديدة اليوم') + ' · القوة ' + n(h.strength) + (h.kind === 'count' ? ' · ' + n(Y.ui.habitCount(h)) : '') + '</div></a>' +
             '<div class="hm" aria-hidden="true" style="display:flex;gap:4px">' + wk.slice(0, 3).map(function (v) { var c = v === 1 ? 'done' : v === 0 ? 'miss' : 'part'; return '<span class="dotc ' + c + '" style="width:16px;height:16px' + (c === 'part' ? ';--p:' + Math.round(v * 100) + '%' : '') + '"></span>'; }).join('') + '</div>' +
-            (h.kind === 'count' ? '<button class="step-btn" type="button" data-step="' + h.id + '" aria-label="إضافة ' + h.step + ' ' + h.unit + ' إلى ' + h.title + '">' + Y.ui.stepLabel(h) + '</button>' :
+            (h.kind === 'count' ? '<button class="step-btn" type="button" data-step="' + h.id + '" aria-label="إضافة ' + h.step + ' ' + h.unit + ' إلى ' + Y.esc(h.title) + '">' + Y.ui.stepLabel(h) + '</button>' :
               '<button class="check" type="button" role="checkbox" data-habit="' + h.id + '" aria-checked="' + !!h.done + '" aria-label="إنجاز: ' + h.title + '"><span class="box">' + ic('check') + '</span></button>') + '</li>';
         }).join('') + '</ul></div>';
     }).join('');
@@ -201,7 +201,7 @@
         actions: '<a class="btn btn-ghost" href="?screen=achievements" data-go="achievements">' + ic('award') + 'إنجازاتي</a>' }) +
       '<div class="grid-2" style="grid-template-columns:minmax(0,1.45fr) minmax(340px,1fr)"><section class="card habits-card" aria-label="عادات اليوم">' + groups + '</section>' +
         '<div class="stack"><section class="card" aria-labelledby="ho-h"><div class="card-head"><h2 class="card-title sm" id="ho-h">نظرة على العادات</h2><span class="count">' + n('13 – 19 ديسمبر') + '</span></div>' +
-          '<div class="kv" style="--n:2;margin-bottom:14px"><div><b class="num">' + hs.done + ' <small>من ' + hs.total + '</small></b><span>اليوم</span></div><div><b class="num ltr">74%</b><span>آخر 7 أيام</span></div><div><b class="num">34</b><span>أطول سلسلة حالية</span></div><div><b class="num">1 <small>من 2</small></b><span>أيام السماح المتاحة هذا الشهر</span></div></div>' + hm +
+          '<div class="kv" style="--n:2;margin-bottom:14px"><div><b class="num">' + hs.done + ' <small>من ' + hs.total + '</small></b><span>اليوم</span></div><div><b class="num ltr">74%</b><span>آخر 7 أيام</span></div><div><b class="num">34</b><span>أطول سلسلة حالية</span></div><div><b class="num">' + (Y.graceN() ? (Y.graceN() - 1) + ' <small>من ' + Y.graceN() + '</small>' : '0 <small>مطفأة</small>') + '</b><span>أيام السماح المتاحة هذا الشهر</span></div></div>' + hm +
           '<div class="cal-legend" style="margin-top:12px"><span><i class="lg-done"></i>أُنجزت</span><span><i class="lg-sched"></i>جزئياً</span><span><i class="lg-miss"></i>فاتت</span><span><i class="lg-rest"></i>راحة</span></div></section>' +
           '<section class="card tint" aria-labelledby="hn-h"><div class="card-head"><h2 class="card-title sm" id="hn-h">' + ic('trend', 'ic-sm') + ' ملاحظة الأسبوع</h2></div><p class="note-line" style="font-size:var(--fs-sm);color:var(--ink-2)">العادات المسائية أضعف هذا الأسبوع: «بلا شاشات بعد 10» فاتت يومين متتاليين. قد يساعد تذكير قبلها بنصف ساعة.</p></section></div>' +
       '</div></section>';
@@ -279,9 +279,10 @@
       ui.head({ back: 'habits', title: 'إنجازاتي', sub: n('4 محققة') + '<span class="sep">|</span>' + n('3 قريبة') + '<span class="sep">|</span>بلا نقاط ولا ترتيب بين الناس' }) +
       '<div class="grid-2 even"><div class="stack">' +
         '<section class="card" aria-labelledby="ag-h"><div class="card-head"><h2 class="card-title" id="ag-h">ما تحقق</h2></div>' + got.map(function (a) { return row(a); }).join('') + '</section>' +
-        '<section class="card" aria-labelledby="agr-h"><div class="card-head"><h2 class="card-title" id="agr-h">أيام السماح</h2><span class="count">يومان كل شهر</span></div>' +
-          '<div class="grace"><div class="g-day"><b>متاح</b><span>يُستعمل تلقائياً إن فات يوم، فلا تنقطع السلسلة</span></div><div class="g-day used"><b>استُعمل الاثنين ' + n(14) + '</b><span>بلا شاشات بعد 10 مساءً</span></div></div>' +
-          '<p class="note-line" style="margin-top:10px">' + ic('shield', 'ic-xs') + 'السماح يحفظ السلسلة ولا يُحسب إنجازاً. ويتجدد أول كل شهر.</p></section>' +
+        '<section class="card" aria-labelledby="agr-h"><div class="card-head"><h2 class="card-title" id="agr-h">أيام السماح</h2><span class="count">' + Y.graceLabel() + '</span></div>' +
+          (Y.graceN() ? '<div class="grace">' + (Y.graceN() === 2 ? '<div class="g-day"><b>متاح</b><span>يُستعمل تلقائياً إن فات يوم، فلا تنقطع السلسلة</span></div>' : '') + '<div class="g-day used"><b>استُعمل الاثنين ' + n(14) + '</b><span>بلا شاشات بعد 10 مساءً</span></div></div>' +
+          '<p class="note-line" style="margin-top:10px">' + ic('shield', 'ic-xs') + 'السماح يحفظ السلسلة ولا يُحسب إنجازاً. ويتجدد أول كل شهر.</p>'
+          : '<p class="note-line">' + ic('shield', 'ic-xs') + 'أيام السماح مطفأة في الإعدادات، فأي يوم يفوت يقطع السلسلة.</p>') + '</section>' +
       '</div><div class="stack">' +
         '<section class="card" aria-labelledby="al-h"><div class="card-head"><h2 class="card-title" id="al-h">لم يحن بعد</h2></div>' + lock.map(function (a) { return row(a, true); }).join('') + '</section>' +
         '<section class="card" aria-labelledby="an-h"><div class="card-head"><h2 class="card-title" id="an-h">القادم</h2></div>' +

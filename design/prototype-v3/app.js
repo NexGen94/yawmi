@@ -44,7 +44,11 @@
 
   /* ---------- Small helpers ---------- */
   var ic = Y.ic = function (n, cls) { return '<svg class="ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; };
-  Y.esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  /* Grace days per month come from Settings (D-157 default 2); one was used on the 14th in this sample */
+  Y.graceN = function () { var g = Y.prefs && Y.prefs.grace; return g === 0 || g === 1 ? g : 2; };
+  Y.graceLabel = function () { return ['بلا أيام سماح', 'يوم واحد كل شهر', 'يومان كل شهر'][Y.graceN()]; };
+  Y.graceFoot = function () { var g = Y.graceN(); return g === 0 ? 'أيام السماح مطفأة' : g === 1 ? 'استُعمل يوم السماح الوحيد هذا الشهر' : 'يوم سماح واحد متاح من ' + n(2) + ' هذا الشهر'; };
+  Y.esc = function (t) { return String(t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]; }); };
   /* Wrap runs of Latin digits, times and percentages so they stay isolated inside Arabic text */
   var n = Y.n = function (t) { return Y.esc(String(t)).replace(/(\d[\d,.:%·–\-+]*\d%?|\d%?)/g, '<span class="num">$1</span>'); };
   Y.ring = function (pct, icon, cls) {
@@ -112,7 +116,7 @@
     h += '<section class="sb-fav" aria-labelledby="fav-h"><div class="fav-head"><span class="sb-label" id="fav-h">' + ic('star', 'ic-xs') + 'المفضلة</span>' +
       (fav.length > 10 ? '<button class="fav-all" type="button" data-open="fav">عرض الكل (' + n(fav.length) + ')</button>' : '') + '</div><div class="fav-list">' +
       fav.slice(0, 10).map(function (f) {
-        return '<a class="nav-item fav-item" href="?screen=' + f.go.split('&')[0] + '" data-go="' + Y.esc(f.go) + '" title="' + Y.esc(f.t) + '">' + ic(f.icon, 'ic-sm kind') + '<span class="lbl">' + f.t + '</span></a>';
+        return '<a class="nav-item fav-item" href="?screen=' + Y.esc(f.go.split('&')[0]) + '" data-go="' + Y.esc(f.go) + '" title="' + Y.esc(f.t) + '">' + ic(f.icon, 'ic-sm kind') + '<span class="lbl">' + n(f.t) + '</span></a>';
       }).join('') + '</div></section>';
     var off = S.state === 'offline';
     h += '<div class="sb-foot">' + navItem({ s: 'settings', t: 'الإعدادات', i: 'settings' }) +
@@ -248,7 +252,7 @@
       else h += '<ul class="habit-grid">' + g.habits.map(habitItem).join('') + '</ul>';
       h += '</div>';
     });
-    if (o.foot !== false) h += '<div class="card-foot"><span class="h-count">' + ic('shield', 'ic-xs') + ' يوم سماح واحد متاح من ' + n(2) + ' هذا الشهر</span><a class="link" href="?screen=achievements" data-go="achievements">إنجازاتي' + ic('fwd', 'ic-sm') + '</a></div>';
+    if (o.foot !== false) h += '<div class="card-foot"><span class="h-count">' + ic('shield', 'ic-xs') + ' ' + Y.graceFoot() + '</span><a class="link" href="?screen=achievements" data-go="achievements">إنجازاتي' + ic('fwd', 'ic-sm') + '</a></div>';
     return h + '</section>';
   };
   Y.ui.weekStrip = function (o) {
@@ -819,5 +823,5 @@
     Y.applyPrefs();
     Y.render({ init: true });
   };
-  Y.KEYS = KEYS;
+  Y.KEYS = KEYS; Y.parse = parse;
 })();

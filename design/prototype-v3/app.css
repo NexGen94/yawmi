@@ -1423,3 +1423,6 @@ html.has-sess .content { padding-bottom: 96px; }
   .ask-hist .hist-item { min-height: 44px; }
   .toast button { min-width: 44px; }
 }
+
+/* Undo and every toast action meet 44 x 44 at all widths */
+.toast button { min-height: 44px; min-width: 44px; }
