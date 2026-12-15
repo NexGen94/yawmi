@@ -63,8 +63,14 @@
     var s = Y.sess; if (!s) return;
     var mins = Math.max(1, Math.round(elapsed() / 60)), task = s.task && D.findTask(s.task);
     if (s.then) { /* breathing first, then the focus session */
-      var nx = s.then; Y.sess = newSess(nx.kind, nx.mins, { task: nx.task });
-      S.run = nx.kind; Y.render({ keepScroll: true }); Y.focusIn('run'); Y.toast('انتهى التنفّس، وبدأت جلسة التركيز');
+      var nx = s.then, wasMin = !!s.min || !S.run;
+      Y.sess = newSess(nx.kind, nx.mins, { task: nx.task, min: wasMin });
+      if (wasMin) { /* minimised warm-up: the focus session starts in the bar, never hidden */
+        delete S.run; delete S.step; S.sess = 'min'; Y.stack = Y.stack.filter(function (x) { return x !== 'run'; });
+        Y.render({ keepScroll: true }); Y.toast('انتهى التنفّس، وبدأت جلسة التركيز. العودة إليها من الشريط');
+        return;
+      }
+      S.run = nx.kind; delete S.sess; Y.render({ keepScroll: true }); Y.focusIn('run'); Y.toast('انتهى التنفّس، وبدأت جلسة التركيز');
       return;
     }
     Y.sess = null; endView();
@@ -85,11 +91,29 @@
     }
     return baseClose(k, o);
   };
+  /* A typed «حذف» never outlives its dialog: Cancel, Esc, the backdrop, navigation and Back all clear it */
+  var baseRender = Y.render;
+  Y.render = function (o) { if (Y.stack.indexOf('confirm') < 0 && Y.drafts.confirm) delete Y.drafts.confirm; return baseRender(o); };
   /* Navigation keeps the session; Back to the expanded assistant remembers where it came from */
   var baseGo = Y.go;
   Y.go = function (spec, o) { if (spec.split('&')[0] === 'ask' && S.screen !== 'ask') Y.lastScreen = S.screen; return baseGo(spec, o); };
 
+  /* The ball grows on the inhale, holds, and shrinks on the exhale, timed by the chosen method's phases */
+  function orbScale(bm, e) {
+    if (document.documentElement.classList.contains('reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches) return 0.9;
+    var ph = phasesOf(bm), cyc = ph.reduce(function (a, p) { return a + p[1]; }, 0), into = e % cyc, acc = 0, i = 0;
+    while (i < ph.length - 1 && into >= acc + ph[i][1]) { acc += ph[i][1]; i++; }
+    var p = Math.min(1, (into - acc + 0.5) / ph[i][1]), name = ph[i][0];
+    var top = ph.length > 2 ? 0.92 : 1; /* the physiological sigh tops up with a second short inhale */
+    return name === 'شهيق' ? 0.72 + (top - 0.72) * p : name === 'ثانٍ' ? 0.92 + 0.08 * p : 1 - 0.28 * p;
+  }
+  var t0 = Date.now();
+  function tickPreview() {
+    var o = document.querySelector('[data-tick="orb"]');
+    if (o) o.style.setProperty('--s', orbScale(method(o.getAttribute('data-method')), (Date.now() - t0) / 1000));
+  }
   function tick() {
+    tickPreview();
     var s = Y.sess; if (!s) return;
     var left = Y.sessLeft();
     if (left <= 0 && !s.pausedAt) {
@@ -102,6 +126,7 @@
     document.querySelectorAll('[data-tick="ring"]').forEach(function (el) { el.setAttribute('stroke-dasharray', pct + ' 100'); });
     document.querySelectorAll('[data-tick="bar"]').forEach(function (el) { el.style.setProperty('--p', pct + '%'); });
     if (s.kind === 'breath') {
+      var ball = document.querySelector('.im-orb'); if (ball) ball.style.setProperty('--s', orbScale(method(s.method), elapsed()));
       var ph = phasesOf(method(s.method)), cyc = ph.reduce(function (a, p) { return a + p[1]; }, 0), e = elapsed(), into = e % cyc, i = 0, acc = 0;
       while (i < ph.length - 1 && into >= acc + ph[i][1]) { acc += ph[i][1]; i++; }
       var lab = document.querySelector('[data-tick="phase"]'), cnt = document.querySelector('[data-tick="count"]'), cy = document.querySelector('[data-tick="cycle"]');
@@ -142,7 +167,8 @@
     var k = t.getAttribute('data-k'), v = t.getAttribute('data-v');
     if (k === 'focus') Y.setup.focus = Math.max(5, Math.min(180, v.charAt(0) === '+' || v.charAt(0) === '-' ? Y.setup.focus + +v : +v));
     else if (k === 'breathFirst') Y.setup.breathFirst = !Y.setup.breathFirst;
-    else if (k === 'breathDur' || k === 'medDur') Y.setup[k] = +v;
+    else if (k === 'breathDur' || k === 'medDur') { Y.setup[k] = +v; if (k === 'medDur' && +v <= 5 && Y.setup.bell === 'five') Y.setup.bell = 'mid'; }
+    else if (k === 'bell' && v === 'five' && Y.setup.medDur <= 5) return;
     else Y.setup[k] = v;
     Y.render({ keepScroll: true });
   };
@@ -187,7 +213,7 @@
     var tot = mins.reduce(function (a, m) { return a + (m === 'r' ? 0 : m); }, 0);
     return '<div class="grid-2" style="grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)"><div class="stack">' +
       '<section class="card" aria-labelledby="bs-h"><div class="card-head"><h2 class="card-title" id="bs-h">' + cur.name + '</h2><span class="count">' + n(cur.ratio) + (cur.phases ? ' ث' : '') + ' · ' + n(cur.rate) + ' أنفاس/د</span></div>' +
-        '<div class="orb-wrap" aria-hidden="true"><div class="orb"></div></div>' +
+        '<div class="orb-wrap" aria-hidden="true"><div class="orb" data-tick="orb" data-method="' + Y.esc(cur.id) + '"></div></div>' +
         '<div class="opts" role="radiogroup" aria-label="المدة" style="justify-content:center">' + [1, 3, 5, 10].map(function (m) { return '<button class="opt" type="button" role="radio" data-act="setup" data-k="breathDur" data-v="' + m + '" aria-checked="' + (m === bd) + '">' + n(m + ' د') + '</button>'; }).join('') + '</div>' +
         '<div class="row" style="justify-content:center;margin-top:14px"><button class="btn btn-primary btn-lg" type="button" data-act="sess-start" data-kind="breath" data-dur="' + bd + '" data-method="' + cur.id + '">' + ic('play') + 'بدء ' + n(bd === 1 ? 'دقيقة' : bd + (bd < 11 && bd > 2 ? ' دقائق' : ' دقيقة')) + '</button></div>' +
         '<p class="note-line" style="margin-top:14px">' + ic('info', 'ic-xs') + n(D.breathSafety) + '</p></section>' +
@@ -204,7 +230,7 @@
     return '<div class="grid-2" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)"><section class="card" aria-labelledby="md-h"><div class="card-head"><h2 class="card-title" id="md-h">تأمل صامت</h2><span class="count">' + n(D.mind.med + ' د اليوم') + '</span></div>' +
         '<div class="still" aria-hidden="true"><i></i></div>' +
         '<div class="field"><span class="field-label" id="mdd-l">المدة</span><div class="opts" role="radiogroup" aria-labelledby="mdd-l">' + [5, 10, 15, 20].map(function (m) { return '<button class="opt" type="button" role="radio" data-act="setup" data-k="medDur" data-v="' + m + '" aria-checked="' + (m === md) + '">' + n(m + ' د') + '</button>'; }).join('') + '</div></div>' +
-        '<div class="field" style="margin-top:14px"><span class="field-label" id="mdb-l">الجرس</span><div class="seg" role="radiogroup" aria-labelledby="mdb-l">' + [['none', 'بلا'], ['mid', 'في المنتصف'], ['five', 'كل ' + n(5) + ' د']].map(function (b) { return '<button type="button" role="radio" data-act="setup" data-k="bell" data-v="' + b[0] + '" aria-checked="' + (bell === b[0]) + '">' + b[1] + '</button>'; }).join('') + '</div></div>' +
+        '<div class="field" style="margin-top:14px"><span class="field-label" id="mdb-l">الجرس</span><div class="seg" role="radiogroup" aria-labelledby="mdb-l">' + [['none', 'بلا'], ['mid', 'في المنتصف'], ['five', 'كل ' + n(5) + ' د']].map(function (b) { var off = b[0] === 'five' && md <= 5; return '<button type="button" role="radio" data-act="setup" data-k="bell" data-v="' + b[0] + '" aria-checked="' + (bell === b[0]) + '"' + (off ? ' disabled aria-disabled="true"' : '') + '>' + b[1] + '</button>'; }).join('') + '</div>' + (md <= 5 ? '<span class="field-hint">«كل ' + n(5) + ' د» لا يناسب جلسة من ' + n(5) + ' دقائق.</span>' : '') + '</div>' +
         '<div class="row" style="margin-top:18px"><button class="btn btn-primary btn-lg" type="button" data-act="sess-start" data-kind="meditate" data-dur="' + md + '">' + ic('play') + 'بدء ' + n(md + (md === 10 || md === 5 ? ' دقائق' : ' دقيقة')) + '</button></div>' +
         '<p class="note-line" style="margin-top:14px">' + ic('info', 'ic-xs') + 'التأمل تمرين انتباه وليس علاجاً.</p></section>' +
       '<div class="stack"><details class="disclosure card flat" style="padding:0" open><summary>' + ic('book', 'ic-sm') + 'كيف أتأمل؟' + ic('down', 'ic-sm') + '</summary><div class="d-body"><ol style="list-style:decimal;padding-inline-start:20px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm);color:var(--ink-2)">' +
@@ -420,7 +446,7 @@
       var k = o.jump || ((o.nav || o.init) && s.section);
       if (!k) return;
       var h = root.querySelector('#set-' + k + ' .set-sec-h');
-      if (h) { h.scrollIntoView({ block: 'start' }); h.focus({ preventScroll: true }); }
+      if (h) { Y.scrollToEl(h); h.focus({ preventScroll: true }); }
     }
   };
   Y.acts.undelete = function () { Y.mutate('أُلغي حذف الحساب', function () { delete Y.extra.deleteAt; }, { noUndo: true }); };

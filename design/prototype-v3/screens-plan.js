@@ -8,10 +8,11 @@
   /* ---------------- التقويم ---------------- */
   function selDay(s) { var d = +(s.day || T); return d >= 1 && d <= 31 ? d : T; }
   function dayItems(d) {
+    var ad = D.allDayOn(d).map(function (e) { return { t: '', x: e.x, k: 'ev allday', e: e, allday: true }; });
     var ev = D.eventsOn(d).map(function (e) { return { t: e.t, x: e.x, k: e.k + (e.warm ? ' warm' : ''), e: e }; });
     var tk = D.tasksOn(d).map(function (t) { return { t: t.at, x: t.title, k: 'task' + (t.done ? ' done' : ''), task: t }; });
     var hs = D.hist.filter(function (h) { return h.day === d; }).map(function (h) { return { t: h.t, x: h.x, k: 'task done' }; });
-    return ev.concat(tk, hs).sort(function (a, b) { return (a.t || '99') < (b.t || '99') ? -1 : 1; });
+    return ad.concat(ev.concat(tk, hs).sort(function (a, b) { return (a.t || '99') < (b.t || '99') ? -1 : 1; }));
   }
   function dayPanel(s) {
     var d = selDay(s), isT = d === T;
@@ -21,13 +22,15 @@
     var h = '<aside class="card day-panel" aria-labelledby="dp-h"><div class="card-head"><h2 class="card-title" id="dp-h">' + n(D.wdOf(d) + ' ' + d) + ' ديسمبر' + (isT ? ' <span class="count">اليوم</span>' : '') + '</h2>' +
       '<button class="icon-btn" type="button" data-act="new-on-day" data-id="' + d + '" aria-label="موعد جديد في ' + D.wdOf(d) + ' ' + d + '">' + ic('plus') + '</button></div>';
     if (D.isRest(d)) h += '<p class="note-line">' + ic('leaf', 'ic-xs') + 'يوم راحة: لا تُحسب العادات فيه ولا تنقطع السلاسل.</p>';
-    if (appts.length) h += sec('cal', 'المواعيد', appts.map(function (e) { return '<div class="dp-ev' + (e.warm ? ' warm' : '') + '"><span class="dp-time num">' + e.t + '</span><div><div class="dp-t">' + n(e.x) + '</div>' + (e.m || e.end ? '<div class="dp-m">' + n((e.m || '') + (e.end ? (e.m ? ' · ' : '') + 'حتى ' + e.end : '')) + '</div>' : '') + '</div></div>'; }).join(''));
+    var ads = D.allDayOn(d);
+    if (ads.length) h += sec('cal', 'طوال اليوم', ads.map(function (e) { var x = [e.m, D.extrasOf(e)].filter(Boolean).join(' · '); return '<div class="dp-ev allday"><div><div class="dp-t">' + n(e.x) + '</div>' + (x ? '<div class="dp-m">' + n(x) + '</div>' : '') + '</div></div>'; }).join(''));
+    if (appts.length) h += sec('cal', 'المواعيد', appts.map(function (e) { return '<div class="dp-ev' + (e.warm ? ' warm' : '') + '"><span class="dp-time num">' + e.t + '</span><div><div class="dp-t">' + n(e.x) + '</div>' + (function () { var x = [e.m, e.end ? 'حتى ' + e.end : '', D.extrasOf(e)].filter(Boolean).join(' · '); return x ? '<div class="dp-m">' + n(x) + '</div>' : ''; })() + '</div></div>'; }).join(''));
     var sesRows = ses.map(function (e) { return '<div class="later"><b class="num">' + e.t + '</b><span>' + n(e.x) + '</span>' + (e.done ? '<span class="pill ok">' + ic('check', 'ic-xs') + 'تمّت</span>' : '') + '</div>'; });
     if (isT && Y.sess) sesRows.push('<div class="later"><b class="num">' + D.now.time + '</b><span>' + (Y.sess.kind === 'focus' ? 'تركيز' : Y.sess.kind === 'breath' ? 'تنفّس' : 'تأمل') + '</span><span class="pill warm">جارية</span></div>');
     if (sesRows.length) h += sec('timer', 'الجلسات', sesRows.join(''));
     if (tasks.length) h += sec('square', 'المهام', '<ul class="tasks">' + tasks.map(function (t) { return ui.taskRow(t, { plain: true }); }).join('') + '</ul>');
     if (isT) h += sec('repeat', 'العادات', '<div class="h-prog"><span class="bar"><i style="--p:' + hs.pct + '%"></i></span><span class="h-count num">' + hs.done + ' من ' + hs.total + '</span></div>');
-    if (!appts.length && !sesRows.length && !tasks.length && !D.isRest(d)) h += '<div class="empty sm"><p>لا شيء مجدول في هذا اليوم.</p></div>';
+    if (!ads.length && !appts.length && !sesRows.length && !tasks.length && !D.isRest(d)) h += '<div class="empty sm"><p>لا شيء مجدول في هذا اليوم.</p></div>';
     return h + (isT ? '<div class="card-foot" style="margin-top:14px"><a class="link" href="?screen=day" data-go="day">فتح اليوم' + ic('fwd', 'ic-sm') + '</a></div>' : '') + '</aside>';
   }
   function month(s) {
@@ -57,7 +60,8 @@
     var hours = '<div class="hours">';
     for (var i = 7; i <= 22; i++) hours += '<div class="hl num">' + (i < 10 ? '0' : '') + i + ':00</div>';
     hours += '</div>';
-    var h = '<div class="wkg-scroll"><div class="wkg" role="grid" aria-label="أسبوع 13 – 19 ديسمبر"><div class="wh" aria-hidden="true"></div>' +
+    var adw = []; for (var a = 13; a <= 19; a++) D.allDayOn(a).forEach(function (e) { adw.push(D.wdOf(a) + ' ' + a + ': ' + e.x); });
+    var h = (adw.length ? '<p class="wk-allday">' + ic('cal', 'ic-xs') + '<b>طوال اليوم</b> ' + n(adw.join(' · ')) + '</p>' : '') + '<div class="wkg-scroll"><div class="wkg" role="grid" aria-label="أسبوع 13 – 19 ديسمبر"><div class="wh" aria-hidden="true"></div>' +
       D.WD.map(function (d, i) { return '<div class="wh' + (13 + i === T ? ' today' : '') + (i === 5 ? ' rest' : '') + '" role="columnheader">' + d + '<b class="num">' + (13 + i) + '</b></div>'; }).join('') + hours;
     for (var c = 0; c < 7; c++) {
       var d = 13 + c, blocks = [];
@@ -81,7 +85,8 @@
       h += '<section class="ag-day' + (d === T ? ' today' : '') + '" aria-labelledby="ag-' + d + '"><h3 class="ag-h" id="ag-' + d + '">' + n(D.dayName(d) === D.dateLabel(d) ? D.dateLabel(d) : D.dayName(d) + ' · ' + D.dateLabel(d)) + (D.isRest(d) ? '<span class="rest-tag">راحة</span>' : '') + '</h3>';
       if (!items.length) h += '<p class="ag-empty">' + (D.isRest(d) ? 'يوم راحة، بلا مواعيد.' : 'لا شيء مجدول.') + '</p>';
       else h += '<ul class="ag-list">' + items.map(function (e) {
-        var inner = '<span class="ag-t num">' + (e.t || 'مهمة') + '</span><span class="ag-x">' + n(e.x) + (e.e && e.e.m ? '<small>' + n(e.e.m) + '</small>' : '') + '</span>';
+        var sub = e.e ? [e.e.m, D.extrasOf(e.e)].filter(Boolean).join(' · ') : '';
+        var inner = '<span class="ag-t' + (e.allday ? ' ad' : ' num') + '">' + (e.allday ? 'طوال اليوم' : e.t || 'مهمة') + '</span><span class="ag-x">' + n(e.x) + (sub ? '<small>' + n(sub) + '</small>' : '') + '</span>';
         return '<li class="ag-it ' + e.k + '">' + (e.task ? '<button type="button" class="ag-b" data-open="task=' + e.task.id + '">' + inner + '</button>' : '<div class="ag-b">' + inner + '</div>') + '</li>';
       }).join('') + '</ul>';
       h += '</section>';
@@ -131,6 +136,9 @@
       if (loading) {
         var r = ''; for (var i = 0; i < 6; i++) r += '<div class="skel-row"><span class="skel skel-c"></span><div style="flex:1"><div class="skel skel-line" style="width:' + (45 + (i * 17) % 40) + '%"></div><div class="skel skel-line" style="width:25%;height:9px"></div></div></div>';
         main = '<section class="card" aria-busy="true"><span class="sr">جارٍ تحميل المهام</span><div class="skel skel-line" style="width:22%;height:14px"></div>' + r + '</section>';
+      } else if (tab === 'today' && !base.filter(keep).length && lists.today.done.filter(keep).length) {
+        /* every open task of today is done: say so and keep the completed fold, so a task can still be reopened */
+        main = '<section class="card"><div class="empty sm"><span class="e-ico">' + ic('ccheck', 'ic-xl') + '</span><h3>أُنجزت كل مهام اليوم</h3><p>' + (gf ? 'كل مهام هذا الهدف لليوم منجزة.' : 'يمكن مراجعة ما أُنجز أو إعادة فتح مهمة من القائمة أدناه.') + '</p></div>' + ui.doneFold('tasks', lists.today.done.filter(keep)) + '</section>';
       } else if (!base.length) {
         main = '<section class="card"><div class="empty"><span class="e-ico">' + ic('inbox', 'ic-xl') + '</span><h3>' + EMPTY[tab][0] + '</h3><p>' + EMPTY[tab][1] + '</p></div></section>';
       } else if (!base.filter(keep).length) {
@@ -140,7 +148,7 @@
         var body = '';
         if (tab === 'today') {
           var lt = lists.today.late.filter(keep);
-          body = sec('متأخرة', lists.today.late, {}, lt.length ? '<button class="btn btn-quiet btn-sm" type="button" data-act="late-all-today">' + (lt.length === 1 ? 'نقل إلى اليوم' : 'نقل الكل إلى اليوم') + '</button>' : '') +
+          body = sec('متأخرة', lists.today.late, {}, lt.length ? '<button class="btn btn-quiet btn-sm" type="button" data-act="late-all-today" data-ids="' + lt.map(function (x) { return x.id; }).join(',') + '">' + (lt.length === 1 ? 'نقل إلى اليوم' : 'نقل الكل إلى اليوم') + '</button>' : '') +
             sec('اليوم', lists.today.due) + ui.doneFold('tasks', lists.today.done.filter(keep));
         } else if (tab === 'upcoming') {
           body = sec('غداً', lists.upcoming.filter(function (t) { return t.day === T + 1; }), { date: true }) + sec('لاحقاً', lists.upcoming.filter(function (t) { return t.day > T + 1; }), { date: true });
@@ -347,7 +355,7 @@
     post: function (root, s, o) {
       if (!s.goal || !(o.nav || o.init)) return;
       var h = root.querySelector('#gh-' + s.goal);
-      if (h) { h.closest('.gcard').scrollIntoView({ block: 'center' }); h.focus({ preventScroll: true }); }
+      if (h) { Y.scrollToEl(h.closest('.gcard'), true); h.focus({ preventScroll: true }); }
     }
   };
 
@@ -376,7 +384,7 @@
     var body = ev ?
       '<div class="field"><label class="field-label" for="nt">العنوان</label><input class="input" id="nt" data-draft="' + k + '.title" value="' + dr('title', '') + '" placeholder="مثلاً: مكالمة مع المرشد المهني" autofocus autocomplete="off"></div>' +
       '<div class="field"><label class="field-label" for="nd">التاريخ</label><div class="select-wrap"><select class="select" id="nd" data-draft="' + k + '.day">' + dayOpts(Y.draft(k, 'day', T + 1)) + '</select>' + ic('down', 'ic-sm') + '</div></div>' +
-      '<div class="set-row" style="min-height:44px;padding:0;border:0"><div class="sr-t"><b>طوال اليوم</b></div><button class="switch" type="button" role="switch" data-draft="' + k + '.allday" aria-checked="' + (Y.draft(k, 'allday', false) === true) + '" aria-label="طوال اليوم"></button></div>' +
+      '<div class="set-row" style="min-height:44px;padding:0;border:0"><div class="sr-t"><b>طوال اليوم</b></div><button class="switch" type="button" role="switch" id="nad" data-rerender data-draft="' + k + '.allday" aria-checked="' + (Y.draft(k, 'allday', false) === true) + '" aria-label="طوال اليوم"></button></div>' +
       (Y.draft(k, 'allday', false) === true ? '' : '<div class="f-row"><div class="field"><label class="field-label" for="ns">البداية</label><input class="input num" id="ns" data-draft="' + k + '.start" value="' + dr('start', '10:00') + '" inputmode="numeric"></div><div class="field"><label class="field-label" for="ne">النهاية</label><input class="input num" id="ne" data-draft="' + k + '.end" value="' + dr('end', '11:00') + '" inputmode="numeric"></div></div>') +
       sel('nr', 'التكرار', k + '.rep', ['لا يتكرر', 'كل يوم', 'كل أسبوع في اليوم نفسه', 'كل شهر'], Y.draft(k, 'rep', 'لا يتكرر')) +
       '<div class="field"><label class="field-label" for="nl">المكان أو الرابط</label><input class="input" id="nl" data-draft="' + k + '.place" value="' + dr('place', '') + '" placeholder="اختياري"></div>' + alertField('event') :
@@ -403,7 +411,9 @@
       if (!allday && !HM.test(st)) { Y.fieldErr(document.getElementById('ns'), 'الوقت بصيغة 10:00'); return; }
       if (!allday && !HM.test(en)) { Y.fieldErr(document.getElementById('ne'), 'الوقت بصيغة 11:00'); return; }
       if (!allday && D.toMin(en) <= D.toMin(st)) { Y.fieldErr(document.getElementById('ne'), 'النهاية بعد البداية'); return; }
-      var day = +g('day', T + 1), rec = { id: 'e' + Date.now().toString(36), day: day, t: allday ? '00:00' : D.hm(D.toMin(st)), dur: allday ? 1 : (D.toMin(en) - D.toMin(st)) / 60, x: title, k: 'ev', m: String(g('place', '')).trim() || undefined, allday: allday };
+      var day = +g('day', T + 1), rec = { id: 'e' + Date.now().toString(36), day: day, t: allday ? '' : D.hm(D.toMin(st)), dur: allday ? 1 : (D.toMin(en) - D.toMin(st)) / 60, x: title, k: 'ev', m: String(g('place', '')).trim() || undefined, allday: allday };
+      if (g('rep', 'لا يتكرر') !== 'لا يتكرر') rec.rep = g('rep');
+      if (g('alert', 'on') === 'on') rec.alert = (parseInt(g('an', '30'), 10) || 30) + ' ' + g('au', 'دقيقة');
       if (!allday) rec.end = D.hm(D.toMin(en));
       Y.mutate('أُضيف «' + title + '» إلى التقويم · ' + D.dayName(day), function () { D.events.push(rec); });
     } else {
@@ -414,6 +424,8 @@
       if (at) trec.at = D.hm(D.toMin(at));
       if (g('goal', '')) trec.goal = g('goal', '');
       if (g('prio', 'normal') === 'high') trec.prio = 'high';
+      if (g('rep', 'لا يتكرر') !== 'لا يتكرر') trec.rep = g('rep');
+      if (g('alert', 'off') === 'on') trec.alert = (parseInt(g('an', '30'), 10) || 30) + ' ' + g('au', 'دقيقة');
       Y.mutate('أُضيفت «' + title + '» إلى ' + (tday == null ? 'بلا موعد' : D.dayName(tday)), function () { D.tasks.push(trec); });
     }
     Y.close('new');

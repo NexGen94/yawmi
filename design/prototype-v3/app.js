@@ -45,6 +45,14 @@
   /* ---------- Small helpers ---------- */
   var ic = Y.ic = function (n, cls) { return '<svg class="ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; };
   /* Grace days per month come from Settings (D-157 default 2); one was used on the 14th in this sample */
+  /* Scroll the window only (scrollIntoView also moves the app shell), leaving room for the sticky top bar */
+  Y.scrollToEl = function (el, center) {
+    var bar = document.getElementById('topbar'), mh = document.getElementById('mheader');
+    var top = Math.max(bar ? bar.getBoundingClientRect().bottom : 0, mh ? mh.getBoundingClientRect().bottom : 0, 0);
+    var r = el.getBoundingClientRect(), y = window.scrollY + r.top - top - 16;
+    if (center) y = window.scrollY + r.top - (window.innerHeight - r.height) / 2;
+    window.scrollTo(0, Math.max(0, y));
+  };
   Y.graceN = function () { var g = Y.prefs && Y.prefs.grace; return g === 0 || g === 1 ? g : 2; };
   Y.graceLabel = function () { return ['بلا أيام سماح', 'يوم واحد كل شهر', 'يومان كل شهر'][Y.graceN()]; };
   Y.graceFoot = function () { var g = Y.graceN(); return g === 0 ? 'أيام السماح مطفأة' : g === 1 ? 'استُعمل يوم السماح الوحيد هذا الشهر' : 'يوم سماح واحد متاح من ' + n(2) + ' هذا الشهر'; };
@@ -136,7 +144,7 @@
         return r('square', t.title, t.done ? 'منجزة' : t.day == null ? 'بلا موعد' : t.day < D.TODAY ? 'متأخرة' : D.dayName(t.day), 'tasks&task=' + t.id); })],
       ['العادات', D.allHabits().filter(function (h) { return hit(h.title); }).slice(0, 3).map(function (h) { return r('repeat', h.title, h.group, 'habit&habit=' + h.id); })],
       ['الأهداف', D.goals.filter(function (g) { return hit(g.title); }).slice(0, 3).map(function (g) { return r('target', g.title, g.p + '%', 'goals&goal=' + g.id); })],
-      ['التقويم', D.events.filter(function (e) { return hit(e.x) && e.day >= D.TODAY; }).slice(0, 3).map(function (e) { return r('cal', e.x, D.dateLabel(e.day) + ' · ' + e.t, 'calendar&day=' + e.day); })]
+      ['التقويم', D.events.filter(function (e) { return hit(e.x) && e.day >= D.TODAY; }).slice(0, 3).map(function (e) { return r('cal', e.x, D.dateLabel(e.day) + ' · ' + (e.allday ? 'طوال اليوم' : e.t), 'calendar&day=' + e.day); })]
     ].filter(function (g) { return g[1].length; });
     if (!groups.length) return '<div class="pop-empty" role="status"><b>لا نتائج لـ«' + Y.esc(q) + '»</b><span>البحث في المهام والعادات والأهداف والتقويم القادم.</span>' +
       '<button class="btn btn-ghost btn-sm" type="button" data-act="new-task-from" data-title="' + Y.esc(q) + '">' + ic('plus', 'ic-sm') + 'مهمة جديدة بهذا العنوان</button></div>';
@@ -201,7 +209,7 @@
     return '<div class="page-head"><div>' +
       (o.back ? '<a class="back-link" href="?screen=' + o.back + '" data-go="' + o.back + '">' + ic('back') + Y.TITLES[o.back] + '</a>' : '') +
       (o.eyebrow ? '<p class="eyebrow">' + o.eyebrow + '</p>' : '') +
-      '<h1 class="display" id="ph">' + o.title + '</h1>' + (o.sub ? '<p class="ph-sub">' + o.sub + '</p>' : '') + (o.below || '') +
+      '<h1 class="display' + (o.title === title(S.screen) ? ' ph-dup' : '') + '" id="ph">' + o.title + '</h1>' + (o.sub ? '<p class="ph-sub">' + o.sub + '</p>' : '') + (o.below || '') +
       '</div>' + (o.actions ? '<div class="ph-actions">' + o.actions + '</div>' : '') + '</div>';
   };
   Y.ui.lateLabel = function (t) { var d = D.TODAY - t.day; return d === 1 ? 'منذ أمس' : 'منذ ' + d + ' أيام'; };
@@ -215,6 +223,8 @@
     if (t.at) meta.push('<span>' + ic('clock', 'ic-xs') + 'مجدولة ' + n(t.at) + '</span>');
     else if (!inFocus || o.plain) meta.push('<span>' + ic('hourglass', 'ic-xs') + n((t.dur || 15) + ' د') + '</span>');
     if (t.prio === 'high') meta.push('<span>' + ic('flag', 'ic-xs') + 'أولوية عالية</span>');
+    if (t.rep) meta.push('<span>' + ic('repeat', 'ic-xs') + n(t.rep) + '</span>');
+    if (t.alert) meta.push('<span>' + ic('bell', 'ic-xs') + n('قبل ' + t.alert) + '</span>');
     var g = t.goal && D.goal(t.goal);
     if (g) meta.push('<span class="goal-chip">' + ic('target', 'ic-xs') + n(g.short) + '</span>');
     if (done) meta = ['<span>أُنجزت ' + n(t.done) + '</span>'];
@@ -588,6 +598,7 @@
       t.setAttribute('aria-checked', on);
       if (t.hasAttribute('data-draft')) putDraft(t, on);
       if (t.hasAttribute('data-pref')) Y.prefs[t.getAttribute('data-pref')] = on, Y.applyPrefs && Y.applyPrefs();
+      if (t.hasAttribute('data-rerender')) { var tid = t.id; Y.render({ keepScroll: true }); var back = tid && document.getElementById(tid); if (back) back.focus(); }
       return;
     }
     var grp = t.parentElement;
@@ -595,7 +606,7 @@
     var attr = t.hasAttribute('aria-checked') ? 'aria-checked' : 'aria-pressed';
     Array.prototype.forEach.call(grp.children, function (b) { if (b.tagName === 'BUTTON') b.setAttribute(attr, b === t ? 'true' : 'false'); });
     if (grp.hasAttribute('data-draft')) putDraft(grp, t.getAttribute('data-v'));
-    if (grp.hasAttribute('data-pref')) { Y.prefs[grp.getAttribute('data-pref')] = t.getAttribute('data-v'); if (Y.applyPrefs) Y.applyPrefs(); }
+    if (grp.hasAttribute('data-pref')) { Y.prefs[grp.getAttribute('data-pref')] = t.getAttribute('data-v'); if (Y.applyPrefs) Y.applyPrefs(); if (grp.getAttribute('data-pref') === 'density') { Y.render({ keepScroll: true }); var dn = document.querySelector('[data-pref="density"] [aria-checked="true"], [data-pref="density"] [aria-pressed="true"]'); if (dn) dn.focus(); } }
   });
   document.addEventListener('change', function (e) {
     var t = e.target;
@@ -700,8 +711,10 @@
       return;
     }
     if (a === 'late-all-today') {
-      var late = D.late(); if (!late.length) return;
-      Y.mutate(late.length === 1 ? 'نُقلت المهمة المتأخرة إلى اليوم' : 'نُقلت ' + late.length + ' مهام متأخرة إلى اليوم', function () { late.forEach(function (x) { x.day = D.TODAY; }); });
+      /* only the tasks the button was shown for (a goal filter may hide others) */
+      var ids = (t.getAttribute('data-ids') || '').split(',').filter(Boolean);
+      var late = D.late().filter(function (x) { return !ids.length || ids.indexOf(x.id) >= 0; }); if (!late.length) return;
+      Y.mutate(late.length === 1 ? 'نُقلت «' + late[0].title + '» إلى اليوم' : 'نُقلت ' + late.length + ' مهام متأخرة إلى اليوم', function () { late.forEach(function (x) { x.day = D.TODAY; }); });
       return;
     }
     if (a === 'habit-check') {

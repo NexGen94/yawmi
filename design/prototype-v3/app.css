@@ -890,7 +890,7 @@ html[data-theme="dark"] .road-today span { color: var(--on-warm); }
 .hours24 i.z { background: var(--surface-3); }
 .hours24-l { display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px; margin-top: 6px; font-size: 10.5px; color: var(--ink-3); text-align: center; }
 .orb-wrap { display: grid; place-items: center; height: 200px; position: relative; }
-.orb { width: 132px; height: 132px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, var(--accent-soft), var(--s2) 70%); box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent-soft) 60%, transparent), 0 0 0 30px color-mix(in srgb, var(--accent-soft) 30%, transparent); animation: breathe 10s var(--ease) infinite; }
+.orb { width: 132px; height: 132px; border-radius: 50%; background: radial-gradient(circle at 50% 40%, var(--accent-soft), var(--s2) 70%); box-shadow: 0 0 0 14px color-mix(in srgb, var(--accent-soft) 60%, transparent), 0 0 0 30px color-mix(in srgb, var(--accent-soft) 30%, transparent); transform: scale(var(--s, .86)); transition: transform .5s linear; }
 @keyframes breathe { 0%, 100% { transform: scale(.78); } 40% { transform: scale(1); } }
 .method-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
 .method { text-align: start; padding: 14px 16px; border-radius: var(--r-card); border: 1px solid var(--hair); background: var(--surface); display: flex; flex-direction: column; gap: 6px; font: inherit; color: inherit; min-width: 0; }
@@ -932,7 +932,7 @@ html[data-theme="dark"] .method { background: var(--surface-2); }
 .im-ghost:hover { background: rgb(255 255 255 / .14); }
 .im-solid { background: var(--on-immersive); color: var(--immersive); }
 .im-orb { width: min(300px, 64vw); aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; position: relative; }
-.im-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 42%, rgb(149 202 248 / .55), rgb(72 109 140 / .35) 62%, transparent 72%); animation: breathe 13s var(--ease) infinite; }
+.im-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 42%, rgb(149 202 248 / .55), rgb(72 109 140 / .35) 62%, transparent 72%); transform: scale(var(--s, .86)); transition: transform .5s linear; }
 .im-orb .im-c { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .im-phase { font-size: 30px; font-weight: 600; }
 .im-count { font-size: 56px; font-weight: 600; line-height: 1; }
@@ -1426,3 +1426,18 @@ html.has-sess .content { padding-bottom: 96px; }
 
 /* Undo and every toast action meet 44 x 44 at all widths */
 .toast button { min-height: 44px; min-width: 44px; }
+
+/* Round 2: all-day group (never shown at 00:00) */
+.ag-t.ad { font-weight: 600; color: var(--ink-2); font-size: var(--fs-cap); min-width: 48px; }
+.dp-ev.allday { border-inline-start-style: dashed; }
+.wk-allday { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--ink-2); margin: 0 0 10px; }
+.tl-allday { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--ink-2); padding: 8px 12px; margin: 8px 0; border-radius: var(--r-row); background: var(--surface-2); }
+.tl-allday b { color: var(--ink); }
+
+/* Round 2: KPI unit shows on the phone, where the «من …» part is hidden */
+.kpi-u { display: none; font-size: var(--fs-cap); font-weight: 500; color: var(--ink-3); }
+@media (max-width: 639px) {
+  .kpi-u { display: inline; }
+  /* the phone header already names the screen */
+  h1.ph-dup { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}

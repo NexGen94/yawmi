@@ -187,7 +187,11 @@ var D = window.D = {
     return { total: all.length, done: done, open: open.length, late: late, mins: open.reduce(function (a, t) { return a + (t.dur || 0); }, 0),
       weekDone: D.weekBase.done + done, weekTotal: D.weekBase.total + all.length };
   };
-  D.eventsOn = function (d) { return D.events.filter(function (e) { return e.day === d; }).sort(function (a, b) { return a.t < b.t ? -1 : 1; }); };
+  /* timed events only; all-day ones sit in their own group (D.allDayOn), never at 00:00 */
+  D.eventsOn = function (d) { return D.events.filter(function (e) { return e.day === d && !e.allday; }).sort(function (a, b) { return a.t < b.t ? -1 : 1; }); };
+  D.allDayOn = function (d) { return D.events.filter(function (e) { return e.day === d && e.allday; }); };
+  /* what was chosen in «جديد»: repeat and alert, shown on the saved item */
+  D.extrasOf = function (r) { var a = []; if (r.rep) a.push(r.rep); if (r.alert) a.push('تنبيه قبل ' + r.alert); return a.join(' · '); };
   D.tasksOn = function (d) { return D.tasks.filter(function (t) { return t.day === d; }); };
   D.toMin = function (hm) { var p = String(hm).split(':'); return +p[0] * 60 + +(p[1] || 0); };
   D.hm = function (m) { m = Math.round(m); var h = Math.floor(m / 60) % 24, mm = m % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; };

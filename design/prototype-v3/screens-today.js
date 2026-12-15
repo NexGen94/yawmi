@@ -22,9 +22,9 @@
   }
   ui.planToday = planToday;
 
-  function kpi(go, label, icon, pct, val, of, sub, aria, extra, short) {
+  function kpi(go, label, icon, pct, val, of, sub, aria, extra, short, unit) {
     return '<a class="kpi' + (extra || '') + '" href="?screen=' + go.split('&')[0] + '" data-go="' + go + '" role="listitem" aria-label="' + aria + '"><div class="kpi-in">' + Y.ring(pct, icon) +
-      '<div class="kpi-t"><span class="kpi-label"><span class="kl-l">' + label + '</span>' + (short ? '<span class="kl-s" aria-hidden="true">' + short + '</span>' : '') + '</span><span class="kpi-value num">' + val + ' <small>' + of + '</small></span><span class="kpi-sub">' + sub + '</span></div></div></a>';
+      '<div class="kpi-t"><span class="kpi-label"><span class="kl-l">' + label + '</span>' + (short ? '<span class="kl-s" aria-hidden="true">' + short + '</span>' : '') + '</span><span class="kpi-value num">' + val + (unit ? '<span class="kpi-u"> ' + unit + '</span>' : '') + ' <small>' + of + '</small></span><span class="kpi-sub">' + sub + '</span></div></div></a>';
   }
   function kpis() {
     var ts = D.taskStats(), hs = D.habitStats(), f = D.focus, m = D.mind, mm = m.breath + m.med;
@@ -35,8 +35,8 @@
     return '<div class="kpis" role="list" aria-label="مؤشرات اليوم">' +
       kpi('tasks', 'المهام', 'tasks', Math.round(ts.done / Math.max(1, ts.total) * 100), ts.done, 'من ' + ts.total, n(ts.open + ' متبقية' + (ts.late ? ' · ' + ts.late + ' متأخرة' : '')), 'المهام: ' + ts.done + ' من ' + ts.total + '، ' + ts.open + ' متبقية') +
       kpi('habits', 'العادات', 'repeat', hs.pct, hs.done, 'من ' + hs.total, '7 أيام: <span class="num ltr">74%</span>', 'العادات: ' + hs.done + ' من ' + hs.total) +
-      kpi('sessions', 'التركيز', 'timer', Math.min(100, Math.round(f.today / f.goal * 100)), f.today, 'من ' + f.goal + ' د', n('درجة أمس ' + f.score), 'التركيز: ' + f.today + ' من ' + f.goal + ' دقيقة') + mood +
-      kpi('sessions&mode=breath', 'التنفّس والتأمل', 'wind', Math.min(100, Math.round(mm / m.goal * 100)), mm, 'من ' + m.goal + ' د', n('تنفّس ' + m.breath + ' د · تأمل ' + m.med + ' د'), 'التنفّس والتأمل: ' + mm + ' من ' + m.goal + ' دقيقة', ' wide', 'التنفّس') + '</div>';
+      kpi('sessions', 'التركيز', 'timer', Math.min(100, Math.round(f.today / f.goal * 100)), f.today, 'من ' + f.goal + ' د', n('درجة أمس ' + f.score), 'التركيز: ' + f.today + ' من ' + f.goal + ' دقيقة', '', '', 'د') + mood +
+      kpi('sessions&mode=breath', 'التنفّس والتأمل', 'wind', Math.min(100, Math.round(mm / m.goal * 100)), mm, 'من ' + m.goal + ' د', n('تنفّس ' + m.breath + ' د · تأمل ' + m.med + ' د'), 'التنفّس والتأمل: ' + mm + ' من ' + m.goal + ' دقيقة', ' wide', 'تنفّس وتأمل', 'د') + '</div>';
   }
   function doneFold(key, list) {
     if (!list.length) return '';
@@ -63,10 +63,13 @@
   function tasksCard(id) {
     var list = D.todayTasks(), open = list.filter(function (x) { return !x.done; }), done = list.filter(function (x) { return x.done; });
     open.sort(function (a, b) { return (a.day - b.day) || 0; });
+    /* preview length: compact shows 3, the phone shows 4, the full list is one tap away */
+    var cap = Y.prefs.density === 'compact' ? 3 : Y.phone() ? 4 : 99, more = Math.max(0, open.length - cap);
+    open = open.slice(0, cap);
     return '<section class="card" aria-labelledby="' + id + '"><div class="card-head"><h2 class="card-title" id="' + id + '">مهام اليوم <span class="count">' + n(done.length + ' من ' + list.length) + '</span></h2></div>' +
       (open.length ? '<ul class="tasks">' + open.map(function (x) { return ui.taskRow(x, { plain: true }); }).join('') + '</ul>' : '<p class="note-line">' + ic('check', 'ic-xs') + 'لا شيء مفتوح اليوم.</p>') +
-      doneFold('home', done) +
-      '<div class="card-foot"><a class="link" href="?screen=tasks" data-go="tasks">كل المهام' + ic('fwd', 'ic-sm') + '</a>' +
+      (more ? '' : doneFold('home', done)) +
+      '<div class="card-foot"><a class="link" href="?screen=tasks" data-go="tasks">' + (more ? n('عرض الكل (' + (more + open.length) + ')') : 'كل المهام') + ic('fwd', 'ic-sm') + '</a>' +
       '<button class="btn btn-quiet btn-sm" type="button" data-open="new=task">' + ic('plus', 'ic-sm') + 'مهمة جديدة</button></div></section>';
   }
 
@@ -91,7 +94,7 @@
   function weekCard() {
     return '<section class="card section" aria-labelledby="hw-h"><div class="card-head"><h2 class="card-title" id="hw-h">هذا الأسبوع <span class="count">' + n('13 – 19 ديسمبر') + '</span></h2>' +
       '<a class="link" href="?screen=week" data-go="week">صفحة الأسبوع' + ic('fwd', 'ic-sm') + '</a></div>' + ui.weekStrip() +
-      '<div class="week-sum"><span>' + ic('repeat', 'ic-sm') + 'العادات <b class="num ltr">74%</b> في آخر ' + n(7) + ' أيام</span><span>' + ic('timer', 'ic-sm') + 'التركيز <b>' + n(D.dur(225 + D.focus.today - 50)) + '</b></span><span>' + ic('shield', 'ic-sm') + 'يوم سماح متاح هذا الشهر</span></div></section>';
+      '<div class="week-sum"><span>' + ic('repeat', 'ic-sm') + 'العادات <b class="num ltr">74%</b> في آخر ' + n(7) + ' أيام</span><span>' + ic('timer', 'ic-sm') + 'التركيز <b>' + n(D.dur(225 + D.focus.today - 50)) + '</b></span><span>' + ic('shield', 'ic-sm') + Y.graceFoot() + '</span></div></section>';
   }
   function missionCard() {
     return '<section class="card" aria-labelledby="hm-h"><div class="card-head"><h2 class="card-title" id="hm-h">رسالتي</h2><a class="link" href="?screen=mission" data-go="mission">رسالتي ورؤيتي' + ic('fwd', 'ic-sm') + '</a></div><p class="mission-line">' + D.mission + '</p></section>';
@@ -159,9 +162,13 @@
     return '<section class="card tl-card" aria-labelledby="tl-h"><div class="card-head" style="margin-bottom:6px"><h2 class="card-title" id="tl-h">خط اليوم</h2>' +
       '<a class="link" href="?screen=calendar" data-go="calendar">التقويم' + ic('fwd', 'ic-sm') + '</a></div>' +
       '<div class="legend" aria-label="مفتاح الأشكال"><span>' + ic('circle', 'ic-xs') + 'عادة</span><span>' + ic('square', 'ic-xs') + 'مهمة</span><span>' + ic('cal', 'ic-xs') + 'موعد</span><span>' + ic('timer', 'ic-xs') + 'جلسة</span><span>' + ic('leaf', 'ic-xs') + 'راحة</span></div>' +
-      live('') +
+      live('') + allDayStrip() +
       '<div class="tl-scroll" data-tl-scroll tabindex="0" aria-label="ساعات اليوم من 06:00 إلى 23:00"><div class="tl">' + hrs + ev +
       '<div class="tl-now" style="--s:' + D.nowAt + '" aria-hidden="true"></div><div class="tl-now-label num" style="--s:' + D.nowAt + '">' + D.now.time + '</div></div></div></section>';
+  }
+  function allDayStrip() {
+    var ad = D.allDayOn(D.TODAY); if (!ad.length) return '';
+    return '<div class="tl-allday">' + ic('cal', 'ic-xs') + '<span>طوال اليوم</span>' + ad.map(function (e) { return '<b>' + n(e.x) + '</b>'; }).join('<span aria-hidden="true">·</span>') + '</div>';
   }
   function live(extra) {
     var p = planToday(), task = Y.sess && Y.sess.kind === 'focus' && Y.sess.task && D.findTask(Y.sess.task);
@@ -252,7 +259,7 @@
     var pcs = [['t2', 'أولوية 1'], ['t3', 'أولوية 2'], ['t1', 'أولوية 3']].map(function (x) { return [D.findTask(x[0]), x[1]]; }).filter(function (x) { return x[0]; });
     var firstDone = D.doneToday()[0]; if (firstDone) pcs.push([firstDone, '']);
     var dn = pcs.filter(function (x) { return x[0].done; }).length, closed = !!Y.extra.closed;
-    var tom = D.eventsOn(D.TODAY + 1).map(function (e) { return [e.t, e.x]; }).concat(D.tasksOn(D.TODAY + 1).filter(function (t) { return !t.done; }).map(function (t) { return [t.at || '—', t.title]; }));
+    var tom = D.allDayOn(D.TODAY + 1).map(function (e) { return ['طوال اليوم', e.x]; }).concat(D.eventsOn(D.TODAY + 1).map(function (e) { return [e.t, e.x]; })).concat(D.tasksOn(D.TODAY + 1).filter(function (t) { return !t.done; }).map(function (t) { return [t.at || '—', t.title]; }));
     return '<section class="screen" aria-labelledby="ph">' + ui.msw('today') +
       ui.head({ back: 'day', eyebrow: 'الثلاثاء، 15 ديسمبر', title: 'يومية المساء', sub: '<span>' + (closed ? 'أُغلق اليوم، ويمكن فتحه للتعديل' : 'مفتوحة حتى منتصف الليل') + '</span><span class="sep">|</span><span class="saved">' + ic('check', 'ic-xs') + 'تُحفظ تلقائياً</span>' }) +
       '<div class="grid-2 even"><div class="stack">' +
@@ -299,7 +306,7 @@
     return '<section class="screen" aria-labelledby="ph">' + ui.msw('today') +
       ui.head({ eyebrow: 'الأسبوع ' + n(51) + ' · اليوم ' + n(16) + ' من الدورة', title: 'هذا الأسبوع', sub: n('13 – 19 ديسمبر') + '<span class="sep">|</span>' + 'الجمعة يوم راحة' }) +
       '<section class="card section" aria-label="أيام الأسبوع">' + ui.weekStrip({ sel: 15 }) +
-        '<div class="week-sum"><span>' + ic('repeat', 'ic-sm') + 'العادات <b class="num ltr">74%</b></span><span>' + ic('timer', 'ic-sm') + 'التركيز <b>' + n(D.dur(225 + D.focus.today - 50)) + '</b> من ' + n('10 س') + '</span><span>' + ic('tasks', 'ic-sm') + 'المهام <b class="num">' + ts.weekDone + ' من ' + ts.weekTotal + '</b></span><span>' + ic('shield', 'ic-sm') + 'يوم سماح متاح من ' + n(2) + ' هذا الشهر</span></div></section>' +
+        '<div class="week-sum"><span>' + ic('repeat', 'ic-sm') + 'العادات <b class="num ltr">74%</b></span><span>' + ic('timer', 'ic-sm') + 'التركيز <b>' + n(D.dur(225 + D.focus.today - 50)) + '</b> من ' + n('10 س') + '</span><span>' + ic('tasks', 'ic-sm') + 'المهام <b class="num">' + ts.weekDone + ' من ' + ts.weekTotal + '</b></span><span>' + ic('shield', 'ic-sm') + Y.graceFoot() + '</span></div></section>' +
       '<div class="grid-2">' +
         '<section class="card" aria-labelledby="wh-h"><div class="card-head"><h2 class="card-title" id="wh-h">العادات × الأيام</h2><a class="link" href="?screen=habits" data-go="habits">العادات' + ic('fwd', 'ic-sm') + '</a></div><div class="x-scroll" style="overflow-x:auto">' + tbl + '</div></section>' +
         '<div class="stack">' +
