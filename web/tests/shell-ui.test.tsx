@@ -612,27 +612,25 @@ describe('no keyboard shortcut (D-171)', () => {
 
   it('Alt+Z with a note that offers «تراجع» on the screen does not undo it', async () => {
     let undone = 0;
+    const Noted = () => (
+      <div>
+        <h1>الرئيسية</h1>
+        <Toast
+          message="سُجّل: إطفاء الشاشات"
+          action={{
+            label: 'تراجع',
+            onAction: () => {
+              undone += 1;
+            },
+          }}
+        />
+      </div>
+    );
     render(
       <LocationProvider>
         <AppShell>
           <Router>
-            <Route
-              path="/"
-              component={() => (
-                <>
-                  <h1>الرئيسية</h1>
-                  <Toast
-                    message="سُجّل: إطفاء الشاشات"
-                    action={{
-                      label: 'تراجع',
-                      onAction: () => {
-                        undone += 1;
-                      },
-                    }}
-                  />
-                </>
-              )}
-            />
+            <Route path="/" component={Noted} />
           </Router>
         </AppShell>
       </LocationProvider>,
