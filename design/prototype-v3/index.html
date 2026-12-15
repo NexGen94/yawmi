@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" data-palette="e2" data-theme="light">
+<html lang="ar" dir="rtl" data-palette="d" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,7 +14,7 @@
   var d = document.documentElement;
   var screen = p.get('screen') || (h === 'day' ? 'day' : 'home');
   d.dataset.screen = screen === 'day' ? 'day' : 'home';
-  d.dataset.palette = p.get('palette') === 'd' ? 'd' : 'e2';
+  d.dataset.palette = p.get('palette') === 'e2' ? 'e2' : 'd';
   d.dataset.theme = p.get('theme') === 'dark' ? 'dark' : 'light';
   var ask = p.get('ask');
   d.dataset.ask = ask === '1' || ask === 'open' ? 'open' : ask === 'action' ? 'action' : 'closed';
@@ -1387,7 +1387,7 @@ html.boot .screen, html.boot .assistant, html.boot .scrim, html.boot .cmd { anim
   <div class="s-body">
     <span class="s-tag" title="أدوات العينة، ليست جزءاً من التطبيق"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-sliders"/></svg>عينة</span>
     <div class="s-seg" role="group" aria-label="الشاشة"><button type="button" data-s="screen:home">الرئيسية</button><button type="button" data-s="screen:day">اليوم</button></div>
-    <div class="s-seg" role="group" aria-label="اللوحة"><button type="button" data-s="palette:e2">E2</button><button type="button" data-s="palette:d">D</button></div>
+    <div class="s-seg" role="group" aria-label="اللوحة"><button type="button" data-s="palette:d">D</button><button type="button" data-s="palette:e2">E2</button></div>
     <div class="s-seg" role="group" aria-label="السمة"><button type="button" data-s="theme:light">فاتح</button><button type="button" data-s="theme:dark">داكن</button></div>
     <div class="s-seg" role="group" aria-label="المساعد"><button type="button" data-s="ask:closed">مغلق</button><button type="button" data-s="ask:open">المساعد</button><button type="button" data-s="ask:action">بطاقة فعل</button></div>
     <button class="s-x" type="button" data-s="collapse" aria-label="طيّ أدوات العينة"><svg class="ic ic-sm" aria-hidden="true"><use href="#i-x"/></svg></button>
