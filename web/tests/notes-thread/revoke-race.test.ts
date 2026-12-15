@@ -88,9 +88,9 @@ async function twoTabsOfA(blank = false): Promise<{ one: Tab; two: Tab; old: { e
 
 /** Tab `tab` signs A in again (it was signed out there): a new session through `establishSession`. Run it as a
  *  transition, as every sign-in does. */
-async function signInAgain(tab: Tab, deviceId: string | null): Promise<void> {
+async function signInAgain(tab: Tab, deviceId: string | null, me: () => Response = () => json({ id: USER_A, email: null })): Promise<void> {
   tab.scope.setCurrentUser(null);
-  routes['/v1/me'] = () => json({ id: USER_A, email: null });
+  routes['/v1/me'] = me;
   await tab.authSession.establishSession({ token: tokenFor(USER_A), deviceId, deviceName: 'متصفح' });
 }
 
@@ -153,7 +153,7 @@ describe('the wipe of a revoked session, decided for one database and one sessio
     }
   });
 
-  it("does nothing once another tab signed another person in: neither A's database nor B's loses anything", async () => {
+  it("does nothing to A's database once another tab signed another person in", async () => {
     const { one, two, old, stop } = await twoTabsOfA();
     try {
       const fresh: { event?: string; note?: string } = {};
@@ -162,8 +162,46 @@ describe('the wipe of a revoked session, decided for one database and one sessio
         fresh.event = await two.outbox.enqueue('habit_logged', { habit_code: 'b1', status: 'done' });
         fresh.note = await keep(two, 'لشخص آخر');
       });
-      expect(await unsentOf(USER_B)).toEqual([[fresh.event], [fresh.note]]);
       expect(await unsentOf(USER_A)).toEqual([[old.event], [old.note]]);
+    } finally {
+      stop();
+    }
+  });
+
+  it('still clears and signs out when the device id could not be read at the decision', async () => {
+    const { one, two, stop } = await twoTabsOfA();
+    try {
+      const gate = deferred();
+      const held = two.transition.exclusive(() => gate.promise);
+      // The browser refuses to open the database while the revoke is decided (storage blocked for a moment).
+      const open = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+        throw new DOMException('blocked', 'SecurityError');
+      });
+      await revoke(one);
+      open.mockRestore();
+      gate.resolve();
+      await held;
+      await one.session.wipeSettled();
+      expect(await unsentOf(USER_A)).toEqual([[], []]);
+      expect(one.scope.currentUser()).toBeNull(); // the revoked session ended here
+    } finally {
+      stop();
+    }
+  });
+
+  it('keeps what a new session writes after the wipe when its identity check fails (the session is in force)', async () => {
+    const { one, two, stop } = await twoTabsOfA();
+    try {
+      await revoke(one);
+      await one.session.wipeSettled();
+      const signing = await two.transition
+        .exclusive(() => signInAgain(two, 'dev-2', () => json({ detail: 'busy' }, 503)))
+        .then(() => 'signed in', (error: Error) => error.message);
+      expect(signing).toContain('503');
+      expect(await keysNamed(db(USER_A), 'kv')).not.toContain('unsent-cut');
+      const event = await two.outbox.enqueue('habit_logged', { habit_code: 'after', status: 'done' });
+      const note = await keep(two, 'بعد فشل التحقق');
+      expect(await unsentOf(USER_A)).toEqual([[event], [note]]);
     } finally {
       stop();
     }

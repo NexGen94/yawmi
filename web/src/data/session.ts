@@ -381,7 +381,7 @@ export async function clearLocalSessionData(still: () => boolean = () => true): 
  *  began before it and that lands after it does not stay. Resolves false, having done nothing, once a later session
  *  holds that database (the same person signed in again in another tab, or this browser signed out). Nothing once
  *  the scope of `ticket` is no longer in force. */
-function clearUnsent(ticket: ScopeTicket, device: string | null): Promise<boolean> {
+function clearUnsent(ticket: ScopeTicket, device: string | null | undefined): Promise<boolean> {
   return cutUnsent(ticket.db, device, [NOTE_KEY], storageLimits.sweepMs, () => ticketHolds(ticket));
 }
 
@@ -424,13 +424,14 @@ export function installUnauthorizedWipe(): () => void {
     if (wiping !== null && wiping.generation === generation) return;
     const still = (): boolean => scopeGeneration() === generation;
     // A revoked device's unsent content goes with it (V2-F7): decided for this person's database and this session,
-    // whose device id is read now, before the wait for the lock.
+    // whose device id is read now, before the wait for the lock. (A sign-in of the same person that ends before
+    // this read lands would be taken for the revoked session: a sign-in takes a server round trip, the read does not.)
     const ticket: ScopeTicket = { generation, db: dbName() };
-    const device = reason === 'revoked' ? unsentDevice(ticket.db, storageLimits.sweepMs) : undefined;
+    const decided = reason === 'revoked' ? unsentDevice(ticket.db, storageLimits.sweepMs) : undefined;
     const done = exclusiveWhile(still, async () => {
       if (!still()) return;
       // A later session holds the database: this wipe is of a session that is over, and the new one stays.
-      if (device !== undefined && !(await clearUnsent(ticket, await device))) return;
+      if (decided !== undefined && !(await clearUnsent(ticket, await decided))) return;
       if (!still()) return;
       await clearLocalSessionData(still);
       if (!still()) return;

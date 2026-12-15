@@ -490,9 +490,10 @@ export async function keepUnsent(key: string, value: unknown, holds: () => boole
 }
 
 /** The device id of the session whose data the database `name` holds, read on a connection of its own (bounded
- *  by `boundMs`): what a revoke decided now is about (`cutUnsent`). Null when none is stored or it cannot be read. */
-export async function unsentDevice(name: string, boundMs: number): Promise<string | null> {
-  let device: string | null = null;
+ *  by `boundMs`): what a revoke decided now is about (`cutUnsent`). Null when none is stored; undefined when it
+ *  could not be read (not known). */
+export async function unsentDevice(name: string, boundMs: number): Promise<string | null | undefined> {
+  let device: string | null | undefined;
   await withDbNamed(name, boundMs, async (db) => {
     device = asDevice(await db.get(KV, DEVICE_KEY));
   });
@@ -501,8 +502,8 @@ export async function unsentDevice(name: string, boundMs: number): Promise<strin
 
 /**
  * The wipe of a revoked session's unsent content in the database `name`; `device` is that session's device id, read
- * when the revoke was decided (`unsentDevice`). Run under the transition lock. In one transaction: if the device id
- * stored now is another (a later session holds the database: the same person signed in again, or this browser
+ * when the revoke was decided (`unsentDevice`; undefined when that read failed: the device id stored now is taken
+ * for the revoked session's). Run under the transition lock. In one transaction: if the device id stored now is another (a later session holds the database: the same person signed in again, or this browser
  * signed out), nothing changes and it resolves false; otherwise every event of the outbox and the quarantine and
  * every `kv` value under each of `prefixes` goes, the cut `{ device }` stays for the writers (`cutRefuses`), and it
  * resolves true. `holds` (the scope ticket of the decision) is asked once the database is open, right before the
@@ -511,7 +512,7 @@ export async function unsentDevice(name: string, boundMs: number): Promise<strin
  */
 export async function cutUnsent(
   name: string,
-  device: string | null,
+  device: string | null | undefined,
   prefixes: readonly string[],
   boundMs: number,
   holds: () => boolean,
@@ -521,14 +522,15 @@ export async function cutUnsent(
     if (!holds()) return;
     const tx = db.transaction([STORE, QUARANTINE, KV], 'readwrite');
     const kv = tx.objectStore(KV);
-    if (asDevice(await kv.get(DEVICE_KEY)) !== device) {
+    const stored = asDevice(await kv.get(DEVICE_KEY));
+    if (device !== undefined && stored !== device) {
       later = true;
       await tx.done;
       return;
     }
     const cleared = [tx.objectStore(STORE).clear(), tx.objectStore(QUARANTINE).clear()];
     const notes = prefixes.map((prefix) => kv.delete(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
-    await Promise.all([...cleared, ...notes, kv.put({ device } satisfies UnsentCut, UNSENT_CUT_KEY), tx.done]);
+    await Promise.all([...cleared, ...notes, kv.put({ device: stored } satisfies UnsentCut, UNSENT_CUT_KEY), tx.done]);
   });
   if (!later) changed();
   return !later;
