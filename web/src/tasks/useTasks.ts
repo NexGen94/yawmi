@@ -29,6 +29,9 @@ export interface UseTasks {
   stale: boolean;
   /** The last reading failed, and the tasks shown are the last good copy. */
   failed: boolean;
+  /** When the tasks shown were read (the last good reading, or when the saved copy was saved): kept through a
+   *  failed refresh, so the page can say how old the copy is. */
+  cachedAt: string | undefined;
   items: TaskItem[];
   /** Queues a new task; resolves with its id and the id of its event. */
   add(task: NewTask): Promise<{ id: string; eventId: string }>;
@@ -155,5 +158,5 @@ export function useTasks(): UseTasks {
     [refreshPending],
   );
 
-  return { state, stale: query.stale && !failed, failed, items, add, save, tick, takeBack, reload };
+  return { state, stale: query.stale && !failed, failed, cachedAt: query.cachedAt, items, add, save, tick, takeBack, reload };
 }

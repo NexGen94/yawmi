@@ -25,6 +25,8 @@ export interface StateFrameProps {
    *  offline means there is no copy yet. With `error`: the children are the saved copy, kept under a
    *  dated banner with a retry (finding A1-34); without it, error means there is no copy. */
   stale?: boolean;
+  /** What failed, when a page says it in its own words («تعذّر تحديث المهام الآن»); default «تعذّر التحديث». */
+  failedText?: string;
   /** When the saved copy was taken (an ISO time). With a cached `error` the banner says «آخر نسخة HH:MM». */
   cachedAt?: string;
   onRetry(): void;
@@ -74,7 +76,7 @@ function clock(iso: string): { text: string; iso: string } | undefined {
 /** The four states every page draws (design section 4). The outer element stays the same in
  *  every state, so moving from loading to ready changes only what is inside it. */
 export function StateFrame(props: StateFrameProps) {
-  const { state, empty, emptyText, emptyAction, stale, onRetry, children, skeleton, staleLabel, icon, emptyTitle, cachedAt } = props;
+  const { state, empty, emptyText, emptyAction, stale, onRetry, children, skeleton, staleLabel, icon, emptyTitle, cachedAt, failedText } = props;
 
   const emptyBlock = (
     <div class="state-message state-empty">
@@ -105,10 +107,10 @@ export function StateFrame(props: StateFrameProps) {
         const taken = cachedAt ? clock(cachedAt) : undefined;
         body = (
           <>
-            <div class="state-banner" role="status">
+            <div class="state-banner" role="alert">
               <Icon icon={cloud} size={20} />
               <p class="state-banner-text">
-                {TEXT.refreshFailed} · {taken ? TEXT.lastCopy : TEXT.lastCopyUndated}
+                {failedText ?? TEXT.refreshFailed} · {taken ? TEXT.lastCopy : TEXT.lastCopyUndated}
                 {taken && (
                   <>
                     {' '}

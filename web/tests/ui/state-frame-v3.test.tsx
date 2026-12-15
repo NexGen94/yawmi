@@ -28,10 +28,11 @@ describe('StateFrame, error with a saved copy (A1-34)', () => {
       </StateFrame>,
     );
     expect(screen.getByText('مهمة محفوظة')).toBeTruthy();
-    const banner = screen.getByRole('status');
+    const banner = screen.getByRole('alert');
     // 11:05 UTC is 14:05 in the person's zone (Asia/Riyadh by default), 24 hours.
     expect(banner.textContent).toContain('تعذّر التحديث · آخر نسخة 14:05');
-    expect(screen.queryByRole('alert')).toBeNull();
+    // a refresh that failed is announced (the tasks page said it as an alert before the banner replaced its note)
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
   it('the banner holds «إعادة المحاولة», which calls onRetry once', () => {
@@ -41,7 +42,7 @@ describe('StateFrame, error with a saved copy (A1-34)', () => {
         <p>مهمة محفوظة</p>
       </StateFrame>,
     );
-    const banner = screen.getByRole('status');
+    const banner = screen.getByRole('alert');
     fireEvent.click(within(banner).getByRole('button', { name: 'إعادة المحاولة' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
@@ -52,7 +53,7 @@ describe('StateFrame, error with a saved copy (A1-34)', () => {
         <p>مهمة محفوظة</p>
       </StateFrame>,
     );
-    const time = screen.getByRole('status').querySelector('bdi time');
+    const time = screen.getByRole('alert').querySelector('bdi time');
     expect(time?.textContent).toBe('14:05');
     expect(time?.getAttribute('datetime')).toBe('2026-12-15T11:05:00.000Z');
   });
@@ -63,7 +64,7 @@ describe('StateFrame, error with a saved copy (A1-34)', () => {
         <p>مهمة محفوظة</p>
       </StateFrame>,
     );
-    expect(screen.getByRole('status').textContent).toContain('تعذّر التحديث · آخر نسخة محفوظة');
+    expect(screen.getByRole('alert').textContent).toContain('تعذّر التحديث · آخر نسخة محفوظة');
   });
 
   it('a saved copy that is empty shows the empty state under the banner, not a blank frame', () => {
@@ -74,7 +75,7 @@ describe('StateFrame, error with a saved copy (A1-34)', () => {
     );
     expect(screen.getByText('لا مهام.')).toBeTruthy();
     expect(screen.queryByText('مهمة محفوظة')).toBeNull();
-    expect(screen.getByRole('status').textContent).toContain('تعذّر التحديث');
+    expect(screen.getByRole('alert').textContent).toContain('تعذّر التحديث');
   });
 });
 

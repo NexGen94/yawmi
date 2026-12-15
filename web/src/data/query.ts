@@ -11,6 +11,10 @@ export interface QueryResult<T> {
   data: T | undefined;
   state: QueryState;
   stale: boolean;
+  /** When the data last shown was read: the moment of the last successful reading, or when the saved copy was
+   *  saved. It stays through a failed refresh (so a page can say «آخر نسخة 14:05» over the copy it keeps), never
+   *  becomes the time of the failure, and is dropped with the data when the key or the person changes. */
+  cachedAt?: string;
   /** The scope `data` was read under. Optional so a `QueryResult` built by hand still type-checks;
    *  a holder that finds none keeps nothing of it (it never takes a fresh ticket in its place). */
   ticket?: ScopeTicket;
@@ -69,6 +73,9 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
   const [data, setData] = useState<T | undefined>(undefined);
   const [state, setState] = useState<QueryState>('loading');
   const [stale, setStale] = useState<boolean>(false);
+  const [cachedAt, setCachedAt] = useState<string | undefined>(undefined);
+  // The key the timestamp belongs to: a reading under another key starts without one.
+  const stampKey = useRef(key);
   const [ticket, setTicket] = useState<ScopeTicket | undefined>(undefined);
   const [nonce, setNonce] = useState(0);
 
@@ -108,6 +115,10 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
     let cancelled = false;
     const cancel = new AbortController();
     setState('loading');
+    if (stampKey.current !== key) {
+      stampKey.current = key;
+      setCachedAt(undefined);
+    }
 
     async function execute() {
       // The scope this reading is for (security review of PR 75, S2; SEC-5): an answer that arrives
@@ -119,6 +130,7 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
         if (cancelled || !ticketHolds(ticket)) return;
         setData(result);
         setTicket(ticket);
+        setCachedAt(new Date().toISOString());
         setState('ready');
         setStale(false);
         if (cacheRef.current && mayAct()) void writeCache(key, result, ticket).catch(() => {});
@@ -135,11 +147,13 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
           if (cached !== undefined) {
             setData(cached.value);
             setTicket(ticket);
+            setCachedAt(cached.savedAt);
             setState('offline');
             setStale(true);
           } else {
             setData(undefined);
             setTicket(undefined);
+            setCachedAt(undefined);
             setState('offline');
             setStale(false);
           }
@@ -160,5 +174,5 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
     };
   }, [key, nonce]);
 
-  return { data, state, stale, ticket, reload };
+  return { data, state, stale, cachedAt, ticket, reload };
 }
