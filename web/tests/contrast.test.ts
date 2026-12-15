@@ -161,6 +161,32 @@ describe.each(SCHEMES)('%s: text has 4.5 to 1 on every surface it sits on', (sch
   });
 });
 
+// V3-01: palette D under the role names of the v3 prototype. The pairs that carry text or a control,
+// in both schemes: the quietest ink on the card, the page and the quiet grounds (4.5 to 1), the text
+// of the primary button (4.5 to 1), the border of a field and the focus ring (3 to 1, WCAG 1.4.11).
+describe.each(SCHEMES)('%s: the v3 role pairs', (scheme) => {
+  const ratio = (a: string, b: string): number => contrast(token(a, scheme), token(b, scheme));
+
+  it.each([
+    ['--ink-3', '--surface'],
+    ['--ink-3', '--bg'],
+    ['--ink-3', '--surface-2'],
+    ['--ink-3', '--tray'],
+    ['--on-primary', '--primary'],
+    ['--on-primary', '--primary-hover'],
+  ])('%s on %s is 4.5 to 1', (ink, ground) => {
+    expect(ratio(ink, ground)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['--border-control', '--surface'],
+    ['--ring', '--bg'],
+    ['--ring', '--surface'],
+  ])('mark %s on %s is 3 to 1', (mark, ground) => {
+    expect(ratio(mark, ground)).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe('no ink surface is left in the sheet', () => {
   it('has no .on-ink rule: no view uses it, and in dark mode it would put teal on near white (1.5 to 1)', () => {
     expect(components).not.toMatch(/\.on-ink\b/);
