@@ -324,8 +324,10 @@
     if (!root) return;
     root.querySelectorAll('*').forEach(function (el) {
       if (el.tagName === 'svg' || el.closest('svg')) return;
-      var d = getComputedStyle(el).display;
+      var cs = getComputedStyle(el), d = cs.display;
       if (d.indexOf('flex') < 0 && d.indexOf('grid') < 0) return;
+      /* a column box stacks its items on purpose (a number over its label): leave it to the markup */
+      if (d.indexOf('flex') >= 0 && cs.flexDirection.indexOf('column') === 0) return;
       var hasText = false, hasInline = false;
       for (var c = el.firstChild; c; c = c.nextSibling) {
         if (c.nodeType === 3 && /[^\s]/.test(c.nodeValue)) hasText = true;
@@ -461,6 +463,17 @@
       var k = topOpen();
       if (k) { e.preventDefault(); Y.close(k); }
     }
+    /* Tab stays inside an open modal dialog (aria-modal), cycling first and last */
+    if (e.key === 'Tab') {
+      var dlg = document.querySelector('#layer [aria-modal="true"]:last-of-type');
+      if (!dlg) return;
+      var items = Array.prototype.filter.call(dlg.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])'), function (x) { return x.getClientRects().length; });
+      if (!items.length) return;
+      var first = items[0], last = items[items.length - 1], a = document.activeElement;
+      if (!dlg.contains(a)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && a === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
+    }
   });
   function act(a, t) {
     if (a === 'collapse') { doc.classList.toggle('rail'); S.rail = doc.classList.contains('rail') ? '1' : ''; if (!S.rail) delete S.rail; syncUrl(); return; }
@@ -528,7 +541,7 @@
     });
     /* NUMBLOCK: an isolated number turned into a block or flex box by a broad "x span" rule, breaking its sentence */
     document.querySelectorAll('#app .num, #layer .num').forEach(function (el) {
-      if (!el.getClientRects().length) return;
+      if (!el.getClientRects().length || el.closest('.wh')) return; /* day header: name over date by design */
       var d = getComputedStyle(el).display;
       var p = el.parentElement, pd = getComputedStyle(p).display;
       var txt = false;

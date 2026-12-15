@@ -18,7 +18,7 @@
         '<div class="fs-r"><div class="opts" role="radiogroup" aria-label="المدة">' + ['25', '50', '90', 'مخصص'].map(function (m) { return '<button class="opt" type="button" role="radio" aria-checked="' + (m === '50') + '">' + (m === 'مخصص' ? m : n(m + ' د')) + '</button>'; }).join('') + '</div>' +
         '<div class="stepper" role="group" aria-label="تعديل المدة"><button class="btn btn-ghost btn-sm" type="button" aria-label="إنقاص 5 دقائق"><span class="num ltr">−5</span></button><label class="sr" for="fm">الدقائق</label><input class="input num" id="fm" value="50"><button class="btn btn-ghost btn-sm" type="button" aria-label="زيادة 5 دقائق"><span class="num ltr">+5</span></button></div>' +
         '<div class="select-wrap"><label class="sr" for="ft">المهمة</label><select class="select" id="ft"><option>مراجعة ميزانية ديسمبر</option><option>تحضير عرض اجتماع الأربعاء</option><option>بلا مهمة</option></select>' + ic('down', 'ic-sm') + '</div>' +
-        '<div class="set-row" style="min-height:44px;padding:0;border:0"><div class="sr-t"><b>تنفّس أولاً</b><span>دقيقة واحدة بأسلوب «تركيز»</span></div><button class="switch" type="button" role="switch" aria-checked="true" aria-label="تنفّس أولاً"></button></div>' +
+        '<div class="set-row" style="min-height:44px;padding:0;border:0"><div class="sr-t"><b>جلسة تنفّس أولاً</b><span>دقيقة واحدة بأسلوب «تركيز»</span></div><button class="switch" type="button" role="switch" aria-checked="true" aria-label="جلسة تنفّس أولاً"></button></div>' +
         '<div class="row"><button class="btn btn-primary btn-lg" type="button" data-open="run=focus">' + ic('play') + 'بدء</button><span class="muted" style="font-size:var(--fs-sm)">تنتهي عند ' + n('11:31') + '</span></div></div></div></section>' +
       '<section class="card" aria-labelledby="fp-h"><div class="card-head"><h2 class="card-title" id="fp-h">الخطط</h2><button class="btn btn-quiet btn-sm" type="button" data-toast="محرر الخطط خارج هذه العينة">' + ic('plus', 'ic-sm') + 'خطة</button></div>' +
         [['صباح عميق', '90 د تركيز · 15 د راحة', '1:45'], ['دفعات قصيرة', '4 × 25 د · 5 د راحة بينها', '2:00'], ['قبل الاجتماع', 'تنفّس 2 د · تركيز 45 د', '0:47']].map(function (p) {
@@ -82,14 +82,23 @@
     };
     var h = '<div class="immersive" role="dialog" aria-modal="true" aria-labelledby="im-h" data-overlay="run">';
     if (Y.s.step === 'after') {
-      h += top('بعد الجلسة', 'wind') + '<div class="im-mid"><h2 class="im-task" id="im-h" tabindex="-1">كيف الشعور الآن؟</h2><p class="im-sub">' + n('5 دقائق') + ' بأسلوب «تهدئة» · ' + n('30 دورة') + '</p>' +
+      h += top('بعد الجلسة', 'wind') + '<div class="im-mid"><h2 class="im-task" id="im-h" tabindex="-1">كيف الشعور الآن؟</h2><p class="im-sub">' + n('5 دقائق') + ' بأسلوب «' + ((D.breath.filter(function (b) { return b.id === Y.s.method; })[0] || D.breath[0]).name) + '» · ' + n('30 دورة') + '</p>' +
         '<div class="faces" role="radiogroup" aria-label="الشعور بعد الجلسة" style="width:min(520px,92vw)">' + [['face1', 'أسوأ'], ['face3', 'كما هو'], ['face4', 'أفضل قليلاً'], ['face5', 'أفضل بكثير']].map(function (f, i) {
           return '<button type="button" role="radio" aria-checked="' + (i === 2) + '" style="background:rgb(255 255 255 / .06);border-color:rgb(255 255 255 / .16);color:var(--on-immersive)">' + ic(f[0]) + f[1] + '</button>';
         }).join('') + '</div></div><div class="im-actions"><button class="btn im-solid" type="button" data-close="run" data-toast="حُفظت الجلسة">' + ic('check') + 'حفظ</button><button class="btn im-ghost" type="button" data-close="run">تخطٍّ</button></div>';
     } else if (kind === 'breath') {
-      h += top('تنفّس · تهدئة', 'wind') + '<div class="im-mid"><div class="im-orb"><div class="im-c"><h2 class="im-phase" id="im-h" tabindex="-1">شهيق</h2><span class="im-count num">3</span></div></div>' +
-        '<div class="phases" aria-label="مراحل النفَس"><span class="on" style="--f:4"><i></i><b>شهيق ' + n(4) + ' ث</b></span><span style="--f:6"><i></i><b>زفير ' + n(6) + ' ث</b></span></div>' +
-        '<p class="im-meta"><span>الدورة ' + n('7 من 30') + '</span><span>متبقٍ ' + n('3:50') + '</span></p></div>' +
+      /* the run follows the chosen method: phase lengths in seconds from its ratio and rate */
+      var bm = D.breath.filter(function (b) { return b.id === Y.s.method; })[0] || D.breath[0];
+      var ph;
+      if (bm.phases) ph = [['شهيق', 4], ['ثانٍ', 1], ['زفير طويل', 8]];
+      else {
+        var rr = bm.ratio.split(':').map(Number), cyc = 60 / bm.rate, unit = cyc / (rr[0] + rr[1]);
+        ph = [['شهيق', Math.round(rr[0] * unit * 10) / 10], ['زفير', Math.round(rr[1] * unit * 10) / 10]];
+      }
+      var cyc2 = ph.reduce(function (a, p) { return a + p[1]; }, 0), total = Math.round(300 / cyc2);
+      h += top('تنفّس · ' + bm.name, 'wind') + '<div class="im-mid"><div class="im-orb"><div class="im-c"><h2 class="im-phase" id="im-h" tabindex="-1">شهيق</h2><span class="im-count num">' + Math.min(3, Math.ceil(ph[0][1])) + '</span></div></div>' +
+        '<div class="phases" aria-label="مراحل النفَس">' + ph.map(function (p, i) { return '<span' + (i === 0 ? ' class="on"' : '') + ' style="--f:' + p[1] + '"><i></i><b>' + p[0] + ' ' + n(String(p[1])) + ' ث</b></span>'; }).join('') + '</div>' +
+        '<p class="im-meta"><span>الدورة ' + n('7 من ' + total) + '</span><span>متبقٍ ' + n('3:50') + '</span></p></div>' +
         '<div class="im-actions"><button class="btn im-ghost" type="button" data-set="step=after">إنهاء</button><button class="btn im-solid" type="button" data-toast="أُوقفت مؤقتاً">' + ic('pause') + 'إيقاف مؤقت</button></div>';
     } else if (kind === 'meditate') {
       h += top('تأمل صامت', 'leaf') + '<div class="im-mid"><span class="im-sub">متبقٍ</span><h2 class="im-time" id="im-h" tabindex="-1">06:40</h2><p class="im-sub">من ' + n('10:00') + ' · الجرس في المنتصف</p>' +
@@ -183,7 +192,7 @@
     var field = function (id, label, val, hint) { return '<div class="field"><label class="field-label" for="' + id + '">' + label + '</label><input class="input" id="' + id + '" value="' + val + '">' + (hint ? '<span class="field-hint">' + hint + '</span>' : '') + '</div>'; };
     var html = '<section class="screen" aria-labelledby="ph">' + ui.head({ title: 'الإعدادات', sub: '<span class="saved">' + ic('check', 'ic-xs') + 'كل تغيير يُحفظ فوراً</span>' }) +
       '<div class="settings"><nav class="set-nav" aria-label="أقسام الإعدادات">' + nav.map(function (x) {
-        return '<a href="#set-' + x[0] + '" data-set="section=' + (x[0] === 'me' ? '' : x[0]) + '"' + (cur === x[0] ? ' aria-current="true"' : '') + '>' + ic(x[2], 'ic-sm') + x[1] + '</a>' + (cur === x[0] ? '<span class="sn-sub">' + x[3] + '</span>' : '');
+        return '<a href="#set-' + x[0] + '" data-set="section=' + (x[0] === 'me' ? '' : x[0]) + '"' + (cur === x[0] ? ' aria-current="true"' : '') + '>' + ic(x[2], 'ic-sm') + '<span class="sn-t">' + x[1] + (cur === x[0] ? '<span class="sn-sub">' + x[3] + '</span>' : '') + '</span></a>';
       }).join('') + '</nav><div>' +
       '<section class="set-sec" id="set-me" aria-labelledby="sm-h"><h2 class="set-sec-h" id="sm-h">' + ic('user') + 'أنا</h2><div class="set-cards">' +
         '<section class="card"><div class="card-head"><h3 class="card-title sm">الملف</h3></div><div class="stack" style="gap:12px">' + field('pn', 'الاسم المعروض', 'عبدالله') +

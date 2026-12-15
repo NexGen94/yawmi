@@ -54,7 +54,7 @@
       WD.map(function (d, i) { return '<div class="wh' + (i === 2 ? ' today' : '') + (i === 5 ? ' rest' : '') + '" role="columnheader">' + d + '<b class="num">' + (13 + i) + '</b></div>'; }).join('') + hours;
     for (var c = 0; c < 7; c++) {
       h += '<div class="col' + (c === 5 ? ' rest' : '') + (c === 2 ? ' today' : '') + '">' +
-        cols[c].map(function (e) { return '<div class="wb ' + e[2] + '" style="--s:' + e[0] + ';--d:' + e[1] + '"><b>' + n(e[3]) + '</b><span class="num">' + e[4] + '</span></div>'; }).join('') +
+        cols[c].map(function (e) { return '<div class="wb ' + e[2] + (e[1] <= .5 ? ' short' : '') + '" style="--s:' + e[0] + ';--d:' + e[1] + '"><b>' + n(e[3]) + '</b><span class="num">' + e[4] + '</span></div>'; }).join('') +
         (c === 2 ? '<div class="wkg-now" style="--s:3.667" aria-hidden="true"></div>' : '') + '</div>';
     }
     return h + '</div>';

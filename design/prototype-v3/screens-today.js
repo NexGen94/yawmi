@@ -135,7 +135,7 @@
           '<p class="note-line" style="margin-top:10px">' + ic('info', 'ic-xs') + 'متوسط آخر ' + n(7) + ' أيام ' + n(98) + ' دقيقة. والوقت المتاح اليوم قبل الاجتماع ساعتان و' + n(50) + ' دقيقة.</p></section>' +
       '</div><div class="stack">' +
         '<section class="card" aria-labelledby="me-h"><div class="card-head"><h2 class="card-title" id="me-h">الحماس لليوم</h2></div>' +
-          '<div class="scale" role="radiogroup" aria-label="الحماس من 1 إلى 5">' + ['منخفض', 'دون المتوسط', 'متوسط', 'جيد', 'عالٍ'].map(function (l, i) { return '<button type="button" role="radio" aria-checked="' + (i === 3) + '"><b class="num">' + (i + 1) + '</b>' + l + '</button>'; }).join('') + '</div></section>' +
+          '<div class="scale" role="radiogroup" aria-label="الحماس من 1 إلى 5">' + ['منخفض', 'دون المتوسط', 'متوسط', 'جيد', 'عالٍ'].map(function (l, i) { return '<button type="button" role="radio" aria-checked="' + (i === 3) + '"><b class="num">' + (i + 1) + '</b><span>' + l + '</span></button>'; }).join('') + '</div></section>' +
         '<section class="card" aria-labelledby="mg-h"><div class="card-head"><h2 class="card-title" id="mg-h">الامتنان</h2><span class="muted" style="font-size:var(--fs-cap)">ثلاثة أسطر</span></div><div class="grat">' +
           ['صحة تسمح بالمشي صباحاً', 'مكالمة طيبة مع الوالدة أمس', 'فريق عمل متعاون في المشروع'].map(function (g, i) { return '<div class="g-line"><span class="num">' + (i + 1) + '</span><label class="sr" for="gr' + i + '">سطر ' + (i + 1) + '</label><input class="input" id="gr' + i + '" value="' + g + '"></div>'; }).join('') + '</div></section>' +
         '<details class="disclosure card flat" style="padding:0"><summary>' + ic('book', 'ic-sm') + 'يومية حرة' + ic('down', 'ic-sm') + '</summary><div class="d-body"><label class="sr" for="mj">يومية حرة</label><textarea class="textarea" id="mj" rows="4" placeholder="ما الذي في البال هذا الصباح؟"></textarea></div></details>' +
@@ -215,7 +215,7 @@
     return '<div class="drawer w420" role="dialog" aria-modal="true" aria-labelledby="cz-h" data-overlay="customize"><div class="dr-head"><div><h2 id="cz-h" tabindex="-1">تخصيص الرئيسية</h2><div class="dr-sub">الترتيب والإظهار لهذا الجهاز وغيره</div></div>' +
       '<button class="icon-btn" type="button" data-close="customize" aria-label="إغلاق">' + ic('x') + '</button></div><div class="dr-body"><div>' +
       rows.map(function (r, i) {
-        return '<div class="cz-row' + (r[3] ? '' : ' off') + '"><button class="icon-btn grip" type="button" aria-label="سحب لإعادة ترتيب ' + r[0] + '">' + ic('grip') + '</button><div class="cz-t">' + r[0] + (r[1] ? '<span>' + r[1] + '</span>' : '') + '</div>' +
+        return '<div class="cz-row' + (r[3] ? '' : ' off') + '"><button class="icon-btn grip" type="button" aria-label="سحب لإعادة ترتيب ' + r[0] + '">' + ic('grip') + '</button><div class="cz-t"><b class="cz-n">' + r[0] + '</b>' + (r[1] ? '<span>' + r[1] + '</span>' : '') + '</div>' +
           (r[2] ? '<span class="cz-lock" title="بطاقة أساسية">' + ic('lock', 'ic-sm') + '<span class="sr">بطاقة أساسية لا تُخفى</span></span>' :
             '<button class="icon-btn" type="button" aria-label="رفع ' + r[0] + '"' + (i === 3 ? ' disabled' : '') + '>' + ic('up', 'ic-sm') + '</button><button class="icon-btn" type="button" aria-label="' + (r[3] ? 'إخفاء ' : 'إظهار ') + r[0] + '">' + ic(r[3] ? 'eye' : 'eyeoff', 'ic-sm') + '</button>') + '</div>';
       }).join('') + '</div>' +
@@ -227,7 +227,7 @@
     return '<div class="drawer w420" role="dialog" aria-modal="true" aria-labelledby="fv-h" data-overlay="fav"><div class="dr-head"><div><h2 id="fv-h" tabindex="-1">المفضلة <span class="muted num">(' + D.favorites.length + ')</span></h2><div class="dr-sub">تُحفظ حتى ' + n(50) + '، وتعرض القائمة أول ' + n(10) + '</div></div>' +
       '<button class="icon-btn" type="button" data-close="fav" aria-label="إغلاق">' + ic('x') + '</button></div><div class="dr-body" style="gap:4px">' +
       D.favorites.map(function (f, i) {
-        return '<div class="cz-row"><button class="icon-btn grip" type="button" aria-label="إعادة ترتيب ' + f.t + '">' + ic('grip') + '</button><a class="cz-t" href="?screen=' + f.s + '" data-go="' + f.s + '">' + n(f.t) + '<span>' + ({ tasks: 'مهمة', goal: 'هدف', habit: 'عادة', journal: 'يومية', session: 'جلسة', page: 'صفحة' })[f.k] + (i >= 10 ? ' · خارج القائمة' : '') + '</span></a>' +
+        return '<div class="cz-row"><button class="icon-btn grip" type="button" aria-label="إعادة ترتيب ' + f.t + '">' + ic('grip') + '</button><a class="cz-t" href="?screen=' + f.s + '" data-go="' + f.s + '"><b class="cz-n">' + n(f.t) + '</b><span>' + ({ tasks: 'مهمة', goal: 'هدف', habit: 'عادة', journal: 'يومية', session: 'جلسة', page: 'صفحة' })[f.k] + (i >= 10 ? ' · خارج القائمة' : '') + '</span></a>' +
           '<button class="icon-btn star-btn" type="button" aria-pressed="true" aria-label="إزالة ' + f.t + ' من المفضلة">' + ic('star', 'ic-sm') + '</button></div>';
       }).join('') + '</div></div>';
   };
