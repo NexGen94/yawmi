@@ -32,6 +32,7 @@ services:
       YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
       YAWMI_AI_PROVIDER: ${YAWMI_AI_PROVIDER:-}
       YAWMI_AI_OWNER_PROVIDER: ${YAWMI_AI_OWNER_PROVIDER:-}
+      YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:-}
       # Sign-in (RUNBOOK 9b): sign-up closed unless set; the service key is added by hand, as the AI key is
       YAWMI_SUPABASE_URL: ${YAWMI_SUPABASE_URL:-}
       YAWMI_SIGNUP_OPEN: ${YAWMI_SIGNUP_OPEN:-false}
