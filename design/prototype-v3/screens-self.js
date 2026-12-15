@@ -75,7 +75,7 @@
     }
     Y.sess = null; endView();
     var from = D.hm(D.now.min - mins), to = D.now.time;
-    var label = s.kind === 'focus' ? 'حُفظت جلسة تركيز ' + mins + ' دقيقة' + (task ? ' على «' + task.title + '»' : '') : s.kind === 'breath' ? 'حُفظت جلسة تنفّس ' + mins + ' دقيقة' : 'حُفظت جلسة تأمل ' + mins + ' دقيقة';
+    var label = s.kind === 'focus' ? 'حُفظت جلسة تركيز ' + Y.minsLabel(mins) + (task ? ' على «' + task.title + '»' : '') : s.kind === 'breath' ? 'حُفظت جلسة تنفّس ' + Y.minsLabel(mins) : 'حُفظت جلسة تأمل ' + Y.minsLabel(mins);
     Y.mutate((auto ? 'اكتملت الجلسة. ' : '') + label, function () {
       if (s.kind === 'focus') { D.focus.today += mins; D.focus.sessions.push({ from: from, to: to, t: task ? task.title : 'بلا مهمة', min: mins }); }
       else if (s.kind === 'breath') D.mind.breath += mins; else D.mind.med += mins;
@@ -191,7 +191,7 @@
         '<div class="stepper" role="group" aria-label="تعديل المدة"><button class="btn btn-ghost btn-sm" type="button" data-act="setup" data-k="focus" data-v="-5" aria-label="إنقاص 5 دقائق"><span class="num ltr">−5</span></button><label class="sr" for="fm">الدقائق</label><input class="input num" id="fm" inputmode="numeric" value="' + f + '" data-change="setup-mins"><button class="btn btn-ghost btn-sm" type="button" data-act="setup" data-k="focus" data-v="+5" aria-label="زيادة 5 دقائق"><span class="num ltr">+5</span></button></div>' +
         '<div class="select-wrap"><label class="sr" for="ft">المهمة</label><select class="select" id="ft" data-change="setup-task">' + open.map(function (t) { return '<option value="' + t.id + '"' + (Y.setup.task === t.id ? ' selected' : '') + '>' + Y.esc(t.title) + '</option>'; }).join('') + '<option value=""' + (!Y.setup.task ? ' selected' : '') + '>بلا مهمة</option></select>' + ic('down', 'ic-sm') + '</div>' +
         '<div class="set-row" style="min-height:44px;padding:0;border:0"><div class="sr-t"><b>جلسة تنفّس أولاً</b><span>دقيقة واحدة بأسلوب «تركيز»، ثم يبدأ التركيز</span></div><button class="switch" type="button" role="switch" data-act="setup" data-k="breathFirst" data-v="1" aria-checked="' + Y.setup.breathFirst + '" aria-label="جلسة تنفّس أولاً"></button></div>' +
-        '<div class="row"><button class="btn btn-primary btn-lg" type="button" data-act="sess-start" data-kind="focus">' + ic('play') + 'بدء ' + n(f + ' دقيقة') + '</button><span class="muted" style="font-size:var(--fs-sm)">تنتهي عند ' + n(D.hm(D.now.min + f + (Y.setup.breathFirst ? 1 : 0))) + '</span></div></div></div></section>' +
+        '<div class="row"><button class="btn btn-primary btn-lg" type="button" data-act="sess-start" data-kind="focus">' + ic('play') + 'بدء ' + n(Y.minsLabel(f)) + '</button><span class="muted" style="font-size:var(--fs-sm)">تنتهي عند ' + n(D.hm(D.now.min + f + (Y.setup.breathFirst ? 1 : 0))) + '</span></div></div></div></section>' +
       '<section class="card" aria-labelledby="fp-h"><div class="card-head"><h2 class="card-title" id="fp-h">الخطط</h2></div>' +
         [['صباح عميق', '90 د تركيز', '1:30', 'data-dur="90"'], ['دفعة قصيرة', '25 د تركيز على المهمة المختارة', '0:25', 'data-dur="25"'], ['قبل الاجتماع', 'تنفّس دقيقتان · ثم تركيز 45 د', '0:47', 'data-dur="45" data-breath-first="1" data-bdur="2"']].map(function (p) {
           return '<div class="plan-row"><span class="h-ico">' + ic('timer') + '</span><div class="pr-t"><b>' + p[0] + '</b><span>' + n(p[1]) + '</span></div><span class="num muted">' + p[2] + '</span><button class="btn btn-ghost btn-sm" type="button" data-act="sess-start" data-kind="focus" ' + p[3] + ' aria-label="بدء ' + p[0] + '">' + ic('play', 'ic-sm') + 'بدء</button></div>';
@@ -446,7 +446,13 @@
       var k = o.jump || ((o.nav || o.init) && s.section);
       if (!k) return;
       var h = root.querySelector('#set-' + k + ' .set-sec-h');
-      if (h) { Y.scrollToEl(h); h.focus({ preventScroll: true }); }
+      if (h) {
+        Y.scrollToEl(h);
+        /* on the phone the section chips stick under the header too */
+        var nav = root.querySelector('.set-nav');
+        if (nav && Y.phone()) window.scrollBy(0, -(nav.offsetHeight + 8));
+        h.focus({ preventScroll: true });
+      }
     }
   };
   Y.acts.undelete = function () { Y.mutate('أُلغي حذف الحساب', function () { delete Y.extra.deleteAt; }, { noUndo: true }); };

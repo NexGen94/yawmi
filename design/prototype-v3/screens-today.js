@@ -63,8 +63,8 @@
   function tasksCard(id) {
     var list = D.todayTasks(), open = list.filter(function (x) { return !x.done; }), done = list.filter(function (x) { return x.done; });
     open.sort(function (a, b) { return (a.day - b.day) || 0; });
-    /* preview length: compact shows 3, the phone shows 4, the full list is one tap away */
-    var cap = Y.prefs.density === 'compact' ? 3 : Y.phone() ? 4 : 99, more = Math.max(0, open.length - cap);
+    /* preview length: the phone shows 3 (compact 2) so the habits card starts in the first screen; compact on wider screens shows 3 */
+    var dense = Y.prefs.density === 'compact', cap = Y.phone() ? (dense ? 2 : 3) : dense ? 3 : 99, more = Math.max(0, open.length - cap);
     open = open.slice(0, cap);
     return '<section class="card" aria-labelledby="' + id + '"><div class="card-head"><h2 class="card-title" id="' + id + '">مهام اليوم <span class="count">' + n(done.length + ' من ' + list.length) + '</span></h2></div>' +
       (open.length ? '<ul class="tasks">' + open.map(function (x) { return ui.taskRow(x, { plain: true }); }).join('') + '</ul>' : '<p class="note-line">' + ic('check', 'ic-xs') + 'لا شيء مفتوح اليوم.</p>') +

@@ -53,6 +53,8 @@
     if (center) y = window.scrollY + r.top - (window.innerHeight - r.height) / 2;
     window.scrollTo(0, Math.max(0, y));
   };
+  /* Arabic count agreement for minutes: 1 دقيقة واحدة, 2 دقيقتان, 3-10 دقائق, otherwise دقيقة */
+  Y.minsLabel = function (m) { return m === 1 ? 'دقيقة واحدة' : m === 2 ? 'دقيقتان' : m >= 3 && m <= 10 ? m + ' دقائق' : m + ' دقيقة'; };
   Y.graceN = function () { var g = Y.prefs && Y.prefs.grace; return g === 0 || g === 1 ? g : 2; };
   Y.graceLabel = function () { return ['بلا أيام سماح', 'يوم واحد كل شهر', 'يومان كل شهر'][Y.graceN()]; };
   Y.graceFoot = function () { var g = Y.graceN(); return g === 0 ? 'أيام السماح مطفأة' : g === 1 ? 'استُعمل يوم السماح الوحيد هذا الشهر' : 'يوم سماح واحد متاح من ' + n(2) + ' هذا الشهر'; };
@@ -784,7 +786,7 @@
       if (r.left < -1 && !el.closest('.road-scroll, .seg, .set-nav, .fav-list, .tl-scroll, .yr-wrap, .x-scroll, .wkg-scroll')) out.push('OUT-LEFT ' + desc(el) + ' ' + Math.round(r.left));
     }
     document.querySelectorAll('#app h1, #app h2, #app h3, #app .card-title, #app .kpi-value, #layer h2, #layer h3').forEach(function (h) {
-      if (h.getClientRects().length && !h.classList.contains('sr') && h.scrollWidth > h.clientWidth + 1) out.push('CLIPPED ' + desc(h) + ' ' + h.scrollWidth + '>' + h.clientWidth);
+      if (h.getClientRects().length && !h.classList.contains('sr') && !(h.classList.contains('ph-dup') && h.clientWidth <= 1) && h.scrollWidth > h.clientWidth + 1) out.push('CLIPPED ' + desc(h) + ' ' + h.scrollWidth + '>' + h.clientWidth);
     });
     if (W < 640) {
       document.querySelectorAll('#app a, #app button, #app input, #app select, #app textarea, #layer a, #layer button, #layer input, #layer select, #layer textarea, #sessbar button, #toasts button').forEach(function (b) {
