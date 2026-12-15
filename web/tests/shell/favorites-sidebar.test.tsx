@@ -37,10 +37,10 @@ afterEach(() => {
 
 async function addAll(): Promise<void> {
   await restoreFavorites();
-  await act(() => {
-    toggleFavorite({ kind: 'task', ref: 't-1', title: 'اتصال بالمصرف' });
-    toggleFavorite({ kind: 'habit', ref: 'H-1', title: 'القراءة' });
-    toggleFavorite({ kind: 'goal', ref: 'G 2', title: 'هدف السنة' });
+  await act(async () => {
+    await toggleFavorite({ kind: 'task', ref: 't-1', title: 'اتصال بالمصرف' });
+    await toggleFavorite({ kind: 'habit', ref: 'H-1', title: 'القراءة' });
+    await toggleFavorite({ kind: 'goal', ref: 'G 2', title: 'هدف السنة' });
   });
 }
 
@@ -96,14 +96,14 @@ describe('the favorites of the side panel', () => {
   it('lists ten and opens all fifty with «عرض الكل (n)»; the eleventh star drops none', async () => {
     render(<Sidebar path="/" />);
     await restoreFavorites();
-    await act(() => {
-      for (let i = 1; i <= SIDEBAR_FAVORITES; i += 1) toggleFavorite({ kind: 'task', ref: `t-${i}`, title: `مهمة ${i}` });
+    await act(async () => {
+      for (let i = 1; i <= SIDEBAR_FAVORITES; i += 1) await toggleFavorite({ kind: 'task', ref: `t-${i}`, title: `مهمة ${i}` });
     });
     const side = screen.getByRole('complementary', { name: 'الشريط الجانبي' });
     expect(within(side).queryByRole('button', { name: /عرض الكل/ })).toBeNull();
     // the eleventh: the tenth (the first starred) stays in the list the sheet opens, the panel still lists ten
-    await act(() => {
-      toggleFavorite({ kind: 'task', ref: 't-11', title: 'مهمة 11' });
+    await act(async () => {
+      await toggleFavorite({ kind: 'task', ref: 't-11', title: 'مهمة 11' });
     });
     const list = await screen.findByRole('list', { name: 'المفضلة' });
     expect(within(list).getAllByRole('link')).toHaveLength(SIDEBAR_FAVORITES);
@@ -116,12 +116,12 @@ describe('the favorites of the side panel', () => {
     expect(titles).toContain('مهمة 1');
     expect(titles[0]).toBe('مهمة 11');
     // up to fifty, then the sheet says so and the fifty-first is refused
-    await act(() => {
-      for (let i = 12; i <= MAX_FAVORITES; i += 1) toggleFavorite({ kind: 'task', ref: `t-${i}`, title: `مهمة ${i}` });
+    await act(async () => {
+      for (let i = 12; i <= MAX_FAVORITES; i += 1) await toggleFavorite({ kind: 'task', ref: `t-${i}`, title: `مهمة ${i}` });
     });
     expect(within(sheet).getAllByRole('link')).toHaveLength(MAX_FAVORITES);
-    expect(within(sheet).getByRole('status').textContent).toContain('أزل نجمة');
-    expect(toggleFavorite({ kind: 'task', ref: 't-51', title: 'مهمة 51' })).toBe(false);
+    expect(within(sheet).getByRole('status').textContent).toContain('ممتلئة');
+    expect(await toggleFavorite({ kind: 'task', ref: 't-51', title: 'مهمة 51' })).toBe(false);
     expect(within(sheet).getAllByRole('link')).toHaveLength(MAX_FAVORITES);
     expect(within(sheet).getByText('مهمة 1')).toBeTruthy();
   });
@@ -129,8 +129,8 @@ describe('the favorites of the side panel', () => {
   it('Escape closes the sheet and gives the focus back to «عرض الكل»', async () => {
     render(<Sidebar path="/" />);
     await restoreFavorites();
-    await act(() => {
-      for (let i = 1; i <= 12; i += 1) toggleFavorite({ kind: 'task', ref: `t-${i}`, title: `مهمة ${i}` });
+    await act(async () => {
+      for (let i = 1; i <= 12; i += 1) await toggleFavorite({ kind: 'task', ref: `t-${i}`, title: `مهمة ${i}` });
     });
     const all = await screen.findByRole('button', { name: /عرض الكل/ });
     fireEvent.click(all);

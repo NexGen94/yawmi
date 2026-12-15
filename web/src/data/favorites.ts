@@ -119,9 +119,19 @@ export function favoritesFull(): boolean {
 }
 
 /** Adds the favorite on top, or removes it when it is one. With fifty already, a new star is refused (false):
- *  the eleventh no longer pushes the tenth out, and nothing else is dropped either. */
-export function toggleFavorite(f: Favorite): boolean {
+ *  the eleventh no longer pushes the tenth out, and nothing else is dropped either.
+ *
+ *  The decision is made on the list this device keeps, never on an empty one: before that list is read a press
+ *  waits for it (`restoreFavorites`), so a star pressed while fifty are still being read is refused, not
+ *  added in front of them to push the fiftieth out when they arrive. Presses made meanwhile are decided one
+ *  after the other, in the order they were made. */
+export async function toggleFavorite(f: Favorite): Promise<boolean> {
   const ticket = scopeTicket();
+  if (!loaded) {
+    await restoreFavorites();
+    // a person changed while the read was out: the press belongs to the one who made it, and that one is gone
+    if (!ticketHolds(ticket)) return false;
+  }
   const there = isFavorite(f.kind, f.ref);
   if (!there && favoritesFull()) return false;
   const rest = current.filter((x) => !same(x, f.kind, f.ref));
@@ -130,20 +140,9 @@ export function toggleFavorite(f: Favorite): boolean {
   stamp = stampOf(stamp);
   const at = stamp;
   publish();
-  const write = (): void => {
-    // The write goes to the scope the press was made in; a person changed since gets nothing of it.
-    void kvSetFor(KEY, current, ticket).catch(() => undefined);
-    keepChange(KEY, 'favorites', current, toServer(current), at, ticket);
-  };
-  if (loaded) {
-    write();
-    return true;
-  }
-  // Before the saved list is known a write would replace it with the one star: the press shows at once, and
-  // is written after the read has put it on top of what was saved.
-  void restoreFavorites().then(() => {
-    if (ticketHolds(ticket)) write();
-  });
+  // The write goes to the scope the press was made in; a person changed since gets nothing of it.
+  void kvSetFor(KEY, current, ticket).catch(() => undefined);
+  keepChange(KEY, 'favorites', current, toServer(current), at, ticket);
   return true;
 }
 

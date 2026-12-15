@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 
+import { FULL_NOTE } from '../ui/FavoriteToggle';
 import { SIDEBAR_FAVORITES, toggleFavorite, useFavorites, favoritesFull, MAX_FAVORITES } from '../data/favorites';
 import { fmt } from '../lib/format';
 import { Drawer } from '../ui/Drawer';
@@ -114,7 +115,7 @@ export function FavoritesSheet({ open, onClose }: { open: boolean; onClose(): vo
   return (
     <Drawer open={open} title={`المفضلة (${fmt.num(list.length)})`} onClose={onClose}>
       <p class="fav-note">{`تُحفظ حتى ${fmt.num(MAX_FAVORITES)}، وتعرض اللوحة الجانبية أول ${fmt.num(SIDEBAR_FAVORITES)}.`}</p>
-      {favoritesFull() && <p class="fav-note" role="status">{`وصلت القائمة إلى ${fmt.num(MAX_FAVORITES)}: أزل نجمة لإضافة غيرها.`}</p>}
+      {favoritesFull() && <p class="fav-note" role="status">{FULL_NOTE()}</p>}
       <ul class="fav-sheet" role="list">
         {list.map((f) => (
           <li key={`${f.kind}:${f.ref}`} class="fav-row">
@@ -122,7 +123,7 @@ export function FavoritesSheet({ open, onClose }: { open: boolean; onClose(): vo
               type="button"
               class="fav-star"
               aria-label={`إزالة «${f.title}» من المفضلة`}
-              onClick={() => toggleFavorite(f)}
+              onClick={() => void toggleFavorite(f)}
             >
               <Icon name="star" size={16} />
             </button>

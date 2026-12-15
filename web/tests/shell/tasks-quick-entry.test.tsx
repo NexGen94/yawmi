@@ -150,24 +150,24 @@ describe('a task row carries the favorites star', () => {
     const star = screen.getByRole('button', { name: 'إضافة إلى المفضلة: شراء هدية' });
     expect(star.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(star);
-    expect(getFavorites()).toEqual([{ kind: 'task', ref: GIFT.id, title: 'شراء هدية' }]);
+    await waitFor(() => expect(getFavorites()).toEqual([{ kind: 'task', ref: GIFT.id, title: 'شراء هدية' }]));
     const on = await screen.findByRole('button', { name: 'إزالة من المفضلة: شراء هدية' });
     expect(on.getAttribute('aria-pressed')).toBe('true');
     // a row has one star, and the others are untouched
     expect(screen.getAllByRole('button', { name: /^إضافة إلى المفضلة: / })).toHaveLength(3);
     fireEvent.click(on);
-    expect(getFavorites()).toEqual([]);
+    await waitFor(() => expect(getFavorites()).toEqual([]));
   });
 });
 
 describe('favorites of tasks follow the tasks the page loaded', () => {
   it('drops a task that is gone or done, renames one that changed, leaves goals and habits alone', async () => {
     await restoreFavorites();
-    toggleFavorite({ kind: 'task', ref: 'task-gone', title: 'مهمة حُذفت' });
-    toggleFavorite({ kind: 'task', ref: LETTER.id, title: LETTER.title });
-    toggleFavorite({ kind: 'task', ref: BUDGET.id, title: 'اسم قديم للميزانية' });
-    toggleFavorite({ kind: 'goal', ref: HEALTH, title: 'الصحة الجسدية' });
-    toggleFavorite({ kind: 'habit', ref: 'H-1', title: 'القراءة' });
+    await toggleFavorite({ kind: 'task', ref: 'task-gone', title: 'مهمة حُذفت' });
+    await toggleFavorite({ kind: 'task', ref: LETTER.id, title: LETTER.title });
+    await toggleFavorite({ kind: 'task', ref: BUDGET.id, title: 'اسم قديم للميزانية' });
+    await toggleFavorite({ kind: 'goal', ref: HEALTH, title: 'الصحة الجسدية' });
+    await toggleFavorite({ kind: 'habit', ref: 'H-1', title: 'القراءة' });
     expect(getFavorites()).toHaveLength(5);
 
     await ready();
@@ -182,7 +182,7 @@ describe('favorites of tasks follow the tasks the page loaded', () => {
 
   it('prunes nothing while the page shows only a saved copy (the server could not be reached)', async () => {
     await restoreFavorites();
-    toggleFavorite({ kind: 'task', ref: 'task-gone', title: 'مهمة حُذفت' });
+    await toggleFavorite({ kind: 'task', ref: 'task-gone', title: 'مهمة حُذفت' });
     mode = 'network';
     await open();
     await new Promise((resolve) => setTimeout(resolve, 80));

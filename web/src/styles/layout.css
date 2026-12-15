@@ -1658,6 +1658,23 @@ html.has-sess .page {
   fill: currentColor;
 }
 
+/* The words of a refused star (the list is full), beside the star. Empty it takes no room but stays in the
+   page, so a screen reader reads what is put in it. */
+.fav-refusal {
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+  line-height: 1.5;
+  max-inline-size: 24ch;
+}
+
+.fav-refusal:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 /* The end of a habit's header: «تعديل», then the star (the order of the markup, so the first Tab stop of
    the page is the same with or without the star). */
 .habits-head-end {

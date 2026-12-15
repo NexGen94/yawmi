@@ -101,14 +101,14 @@ describe('the favorites across devices', () => {
   it('a star is queued with ids and titles the server takes (120 characters at most)', async () => {
     await fav.restoreFavorites();
     const long = `${'ع'.repeat(119)}😀😀`;
-    fav.toggleFavorite({ kind: 'habit', ref: 'read', title: long });
+    await fav.toggleFavorite({ kind: 'habit', ref: 'read', title: long });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(1));
     const [event] = await pending('favorites');
     const value = (event?.payload as { value: { kind: string; id: string; title: string }[] }).value;
     expect(value).toEqual([{ kind: 'habit', id: 'read', title: `${'ع'.repeat(119)}😀` }]);
     expect(await readNamed(A_DB, 'kv', 'favorites.at')).toBe(event?.occurred_at);
     // a ref the server would refuse (over 64 characters) stays on this device and is not sent
-    fav.toggleFavorite({ kind: 'task', ref: 'x'.repeat(65), title: 'طويل' });
+    await fav.toggleFavorite({ kind: 'task', ref: 'x'.repeat(65), title: 'طويل' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(2));
     const last = (await pending('favorites'))[1]?.payload as { value: { id: string }[] };
     expect(last.value.map((f) => f.id)).toEqual(['read']);
@@ -117,7 +117,7 @@ describe('the favorites across devices', () => {
   it('a star pressed before the server list arrives is the newer word', async () => {
     const view = render(<FavProbe />);
     await fav.restoreFavorites();
-    fav.toggleFavorite({ kind: 'task', ref: 't1', title: 'مهمة ١' });
+    await fav.toggleFavorite({ kind: 'task', ref: 't1', title: 'مهمة ١' });
     applySynced(server({ favorites: { value: [{ kind: 'goal', id: 'G-2', title: 'هدف' }], updated_at: OLD } }), scopeTicket());
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(view.getByTestId('fav').textContent).toBe('task:t1:مهمة ١');
@@ -144,15 +144,15 @@ describe('the favorites across devices', () => {
     applySynced(server({ favorites: { value: many(14), updated_at: NEW } }), scopeTicket());
     await waitFor(() => expect(view.getByTestId('fav').textContent?.split('|')).toHaveLength(14));
     expect(fav.isFavorite('task', 't11')).toBe(true);
-    fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
+    await fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(1));
     expect(await sent()).toEqual(['G-1', ...many(14).map((m) => m.id)]);
     // taking it off puts the list back as it was
-    fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
+    await fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(2));
     expect(await sent()).toEqual(many(14).map((m) => m.id));
     // starring one again moves it to the top, once (the server refuses a double)
-    fav.toggleFavorite({ kind: 'task', ref: 't13', title: 'مهمة 13' });
+    await fav.toggleFavorite({ kind: 'task', ref: 't13', title: 'مهمة 13' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(3));
     expect(fav.getFavorites().filter((f) => f.ref === 't13')).toHaveLength(0);
   });
@@ -162,14 +162,14 @@ describe('the favorites across devices', () => {
     applySynced(server({ favorites: { value: many(50), updated_at: NEW } }), scopeTicket());
     await waitFor(() => expect(view.getByTestId('fav').textContent?.split('|')).toHaveLength(50));
     expect(fav.favoritesFull()).toBe(true);
-    expect(fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' })).toBe(false);
+    expect(await fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' })).toBe(false);
     expect(fav.getFavorites()).toHaveLength(50);
     expect(fav.isFavorite('task', 't50')).toBe(true);
     expect(fav.isFavorite('goal', 'G-1')).toBe(false);
     expect(await pending('favorites')).toHaveLength(0);
     // taking one off makes room
-    expect(fav.toggleFavorite({ kind: 'task', ref: 't50', title: 'مهمة 50' })).toBe(true);
-    expect(fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' })).toBe(true);
+    expect(await fav.toggleFavorite({ kind: 'task', ref: 't50', title: 'مهمة 50' })).toBe(true);
+    expect(await fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' })).toBe(true);
     expect(fav.getFavorites()).toHaveLength(50);
   });
 
@@ -187,15 +187,15 @@ describe('the favorites across devices', () => {
     await waitFor(async () => expect(await readNamed<unknown[]>(A_DB, 'kv', 'favorites')).toHaveLength(12));
     setCurrentUser(USER_B);
     await fav.restoreFavorites();
-    fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
+    await fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(1));
     expect(await sent()).toEqual(['G-1']);
   });
 
   it('a favorite with no title is not sent (the server refuses an empty title)', async () => {
     await fav.restoreFavorites();
-    fav.toggleFavorite({ kind: 'habit', ref: 'read', title: 'قراءة' });
-    fav.toggleFavorite({ kind: 'habit', ref: 'blank', title: '' });
+    await fav.toggleFavorite({ kind: 'habit', ref: 'read', title: 'قراءة' });
+    await fav.toggleFavorite({ kind: 'habit', ref: 'blank', title: '' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(2));
     expect(await sent()).toEqual(['read']);
   });
