@@ -648,14 +648,15 @@ def test_the_three_web_services_pass_the_origin_and_the_captcha_flag(name: str) 
     }
 
 
-def test_only_the_hand_file_carries_the_key_line() -> None:
+def test_every_api_file_carries_the_anthropic_key_line() -> None:
     keyed = [
         name
         for name in THREE_API_COMPOSE
         if "YAWMI_ANTHROPIC_API_KEY"
         in _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
     ]
-    assert keyed == [API_COMPOSE.name]  # the connector variants leave the key out on purpose
+    # D-168: the owner turned the Anthropic key on, so the connector variants pass it too
+    assert sorted(keyed) == sorted(THREE_API_COMPOSE)
 
 
 @pytest.mark.parametrize("name", THREE_API_COMPOSE)
@@ -680,9 +681,12 @@ def test_a_connector_file_with_every_hand_added_key_line_still_fits(name: str) -
     `environment` by hand. Each line is a `${VAR:-}` reference; the key itself is typed as a
     project variable, so its length is not part of the file the 8192 limit counts."""
     text = (COMPOSE_DIR / name).read_text(encoding="utf-8")
-    added = "".join(f"      {var}: ${{{var}:-}}{chr(10)}" for var in HAND_ADDED_KEY_LINES)
     env = _yaml(COMPOSE_DIR / name)["services"]["yawmi-api"]["environment"]
-    assert not any(var in env for var in HAND_ADDED_KEY_LINES)  # none is there already
+    # D-168: the Anthropic line ships in the file; the other two are still added by hand
+    assert env["YAWMI_ANTHROPIC_API_KEY"] == "${YAWMI_ANTHROPIC_API_KEY:-}"
+    missing = [var for var in HAND_ADDED_KEY_LINES if var != "YAWMI_ANTHROPIC_API_KEY"]
+    assert not any(var in env for var in missing)  # none of them is there already
+    added = "".join(f"      {var}: ${{{var}:-}}{chr(10)}" for var in missing)
     assert len(text) + len(added) <= 8192
 
 
@@ -3223,7 +3227,8 @@ def test_connector_variant_reads_the_jwt_secret_from_the_volume_and_types_no_sec
     api = _yaml(API_COMPOSE_CONNECTOR)["services"]["yawmi-api"]
     env = api["environment"]
     assert "YAWMI_JWT_SECRET" not in env
-    assert "YAWMI_ANTHROPIC_API_KEY" not in env  # left out until the owner adds it
+    # D-168: the owner turned it on; a `${VAR:-}` reference, the value typed in the Docker Manager
+    assert env["YAWMI_ANTHROPIC_API_KEY"] == "${YAWMI_ANTHROPIC_API_KEY:-}"
     assert "YAWMI_GROQ_API_KEY" not in env  # the same for the Groq key (AI-1)
     assert api["entrypoint"][:2] == ["/bin/sh", "-c"]
     script = api["entrypoint"][2]
@@ -3248,7 +3253,6 @@ def test_connector_variant_keeps_everything_else_of_the_hand_variant() -> None:
     hand_env = dict(hand["services"]["yawmi-api"]["environment"])
     for secret in (
         "YAWMI_JWT_SECRET",
-        "YAWMI_ANTHROPIC_API_KEY",
         "YAWMI_SUPABASE_SERVICE_KEY",
         "YAWMI_GROQ_API_KEY",
     ):

@@ -64,7 +64,7 @@
 **سر الرموز في ملفَي Hostinger (`yawmi-api.hostinger-api.yml` و`yawmi-api.hostinger-regexp.yml`):** لا متغير مشروع باسم `YAWMI_JWT_SECRET` فيهما؛ تقرأ الحاوية السر عند كل إقلاع من الملف `/run/yawmi/yawmi_jwt_secret` في volume `yawmi_secrets`، فلا يقوم الملفان إن غاب. يُنشأ الملف مرة واحدة قبل نشر المشروع (بعد الخطوة 3 وسحب الصورة في الخطوة 6)، بموافقة مستقلة، ولا يطبع الأمر السر بل طوله وحده، فلا يمرّ في المحادثة ولا في سجل:
 
 ```sh
-docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint /bin/sh ghcr.io/nexgen94/yawmi-api:0.4.2 \
+docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint /bin/sh ghcr.io/nexgen94/yawmi-api:0.4.3 \
   -c 'set -e; f=/run/yawmi/yawmi_jwt_secret; if [ ! -s "$f" ]; then umask 077; head -c 48 /dev/urandom | base64 | tr -d "\n=" > "$f"; fi; chown 0:10001 "$f"; chmod 0640 "$f"; wc -c < "$f"'
 ```
 
@@ -364,15 +364,15 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
 **يحتاج موافقة المالك المستقلة** (دفع وسم إلى GitHub، وفق قاعدة «لا push دون موافقة»).
 
 ```sh
-git tag api-v0.4.2
-git push origin api-v0.4.2
+git tag api-v0.4.3
+git push origin api-v0.4.3
 ```
 
-الوسم يوضع على commit مدموج في `main`، ويرفض سير العمل غيره قبل البناء. يبني `.github/workflows/api-image.yml` الصورة ويدفعها إلى `ghcr.io/nexgen94/yawmi-api:0.4.2` (خاصة، لأن المستودع خاص). وفيها شيفرة الإشعارات أصلاً، فلا وسم ثانٍ لها (11هـ). وقبل الدفع يتحقق من أن المستخدم داخل الصورة uid 10001، وأن `yawmi.main` يُستورد، وأن `yawmi-admin --help` يعمل.
+الوسم يوضع على commit مدموج في `main`، ويرفض سير العمل غيره قبل البناء. يبني `.github/workflows/api-image.yml` الصورة ويدفعها إلى `ghcr.io/nexgen94/yawmi-api:0.4.3` (خاصة، لأن المستودع خاص). وفيها شيفرة الإشعارات أصلاً، فلا وسم ثانٍ لها (11هـ). وقبل الدفع يتحقق من أن المستخدم داخل الصورة uid 10001، وأن `yawmi.main` يُستورد، وأن `yawmi-admin --help` يعمل.
 
-- **المطبوع المتوقع:** مهمة `image` خضراء في تبويب Actions، وظهور الحزمة `yawmi-api` بوسم `0.4.2` في صفحة حزم المستودع.
+- **المطبوع المتوقع:** مهمة `image` خضراء في تبويب Actions، وظهور الحزمة `yawmi-api` بوسم `0.4.3` في صفحة حزم المستودع.
 - **قيد قائم (Issue #5):** GitHub Actions معطّل على مستوى الحساب (`startup_failure`)، ولا Docker على جهاز التطوير. فإلى أن يُحل لا تُبنى الصورة، وتتوقف الخطوات 6–10. بديل يحتاج موافقة مستقلة: بناء الصورة على الخادم نفسه من نسخة من مجلد `api/`، ووسمها باسم الصورة نفسه.
-- **التراجع:** حذف الحزمة من صفحة الحزم، وحذف الوسم: `git push origin :refs/tags/api-v0.4.2` (موافقة مستقلة).
+- **التراجع:** حذف الحزمة من صفحة الحزم، وحذف الوسم: `git push origin :refs/tags/api-v0.4.3` (موافقة مستقلة).
 
 ## الخطوة 6 · تسجيل GHCR من طرفية الخادم
 
@@ -383,8 +383,8 @@ git push origin api-v0.4.2
 3. سحب الصورة يدوياً، فلا يحتاج مدير Docker إلى بيانات الدخول بعد ذلك: الخدمتان في الملف عليهما `pull_policy: never`، فلا يحاول compose السحب أبداً، ويفشل المشروع برسالة واضحة إن غابت صورة محلياً:
 
    ```sh
-   docker pull ghcr.io/nexgen94/yawmi-api:0.4.2
-   docker image inspect ghcr.io/nexgen94/yawmi-api:0.4.2 --format '{{.Config.User}}'
+   docker pull ghcr.io/nexgen94/yawmi-api:0.4.3
+   docker image inspect ghcr.io/nexgen94/yawmi-api:0.4.3 --format '{{.Config.User}}'
    docker pull ghcr.io/nexgen94/yawmi-web:0.4.0
    docker image inspect ghcr.io/nexgen94/yawmi-web:0.4.0 --format '{{.Config.User}}'
    ```
@@ -393,8 +393,8 @@ git push origin api-v0.4.2
 
 4. **آخر خطوة فرعية، تسجيل الخروج فور السحب:** `docker logout ghcr.io`. الرمز يبقى بعد `docker login` في `config.json` للمستخدم على الخادم إلى أن يُخرَج، وبعد السحب لا حاجة إليه. ثم يلغيه المالك من إعدادات GitHub إن لم يكن سيُعاد الاستعمال قريباً.
 
-- **المطبوع المتوقع:** `Login Succeeded` (مع تنبيه أن بيانات الدخول تُحفظ في `config.json` للمستخدم)، ثم `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-api:0.4.2`، ثم `10001:10001`، وأخيراً `Removing login credentials for ghcr.io`. وللويب: `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-web:0.4.0` ثم `101`.
-- **التراجع:** إن تعذّر إكمال السحب فيُنفَّذ تسجيل الخروج مع ذلك (الخطوة 4 أعلاه) قبل أي شيء. وإلغاء الرمز من إعدادات GitHub، و`docker rmi ghcr.io/nexgen94/yawmi-api:0.4.2 ghcr.io/nexgen94/yawmi-web:0.4.0`.
+- **المطبوع المتوقع:** `Login Succeeded` (مع تنبيه أن بيانات الدخول تُحفظ في `config.json` للمستخدم)، ثم `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-api:0.4.3`، ثم `10001:10001`، وأخيراً `Removing login credentials for ghcr.io`. وللويب: `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-web:0.4.0` ثم `101`.
+- **التراجع:** إن تعذّر إكمال السحب فيُنفَّذ تسجيل الخروج مع ذلك (الخطوة 4 أعلاه) قبل أي شيء. وإلغاء الرمز من إعدادات GitHub، و`docker rmi ghcr.io/nexgen94/yawmi-api:0.4.3 ghcr.io/nexgen94/yawmi-web:0.4.0`.
 
 ## الخطوة 7 · مشروع `yawmi-api`
 

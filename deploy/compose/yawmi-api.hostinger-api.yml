@@ -1,16 +1,16 @@
 # Yawmi API and web through the Hostinger API (connector), no terminal: variant of yawmi-api.api.yml (D-072).
 # Differences: the JWT secret is generated on the server into yawmi_secrets (project yawmi-secrets) and read at
-# start, so no person or agent ever sees it; the AI key is left out until the owner adds it (AI: 503);
+# start, so no person or agent ever sees it; the Anthropic key line is here since D-168 (empty: AI 503);
 # both images come from the public yawmi-api package, so compose pulls them with no GHCR login.
 # Project environment (not secret): YAWMI_API_HOST, YAWMI_DB_HOST, N8N_NETWORK, TRAEFIK_CERT_RESOLVER,
-# optional TRAEFIK_ENTRYPOINT, RAQIB_NETWORK, YAWMI_DB_NAME, YAWMI_SUPABASE_ORIGIN (web CSP). To add the AI key later, add under environment
-#   YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:-}  (Groq: YAWMI_GROQ_API_KEY: ${YAWMI_GROQ_API_KEY:-})
-# and type the key in the Docker Manager yourself.
+# optional TRAEFIK_ENTRYPOINT, RAQIB_NETWORK, YAWMI_DB_NAME, YAWMI_SUPABASE_ORIGIN (web CSP). To add the Groq key later, add under environment
+#   YAWMI_GROQ_API_KEY: ${YAWMI_GROQ_API_KEY:-}
+# and type the key in the Docker Manager yourself, as the Anthropic one is.
 name: yawmi-api
 
 services:
   yawmi-api:
-    image: ghcr.io/nexgen94/yawmi-api:0.4.2
+    image: ghcr.io/nexgen94/yawmi-api:0.4.3
     container_name: yawmi-api
     # the JWT secret is read from the secrets volume at every start; it is never a project variable
     entrypoint:
@@ -35,6 +35,7 @@ services:
       YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
       YAWMI_AI_PROVIDER: ${YAWMI_AI_PROVIDER:-}
       YAWMI_AI_OWNER_PROVIDER: ${YAWMI_AI_OWNER_PROVIDER:-}
+      YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:-}
       # Sign-in (RUNBOOK 9b): sign-up closed unless set; the service key is added by hand, as the AI key is
       YAWMI_SUPABASE_URL: ${YAWMI_SUPABASE_URL:-}
       YAWMI_SIGNUP_OPEN: ${YAWMI_SIGNUP_OPEN:-false}
@@ -100,7 +101,7 @@ services:
   # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
   yawmi-web:
     # the same image as yawmi-web, from the public yawmi-api package (web-image.yml pushes both)
-    image: ghcr.io/nexgen94/yawmi-api:web-0.4.6
+    image: ghcr.io/nexgen94/yawmi-api:web-0.4.7
     container_name: yawmi-web
     restart: unless-stopped
     environment:
