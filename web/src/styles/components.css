@@ -1017,7 +1017,6 @@ input[type='checkbox']:disabled {
   /* Where the toast dock stands, from the bottom of the window: 24px on a wide window, above the bottom bar on
      a phone, above the footer of a layer while one is open (the last two are set below). */
   --dock-offset: var(--sp-6);
-  --dock-clear: 0px;
 }
 
 .layer {
@@ -1064,7 +1063,7 @@ input[type='checkbox']:disabled {
   inline-size: min(100%, 480px);
   max-block-size: calc(100dvh - 2 * var(--sp-4));
   overscroll-behavior: contain;
-  animation: dialog-in var(--dur-mid) var(--ease-v3);
+  animation: panel-in var(--dur-mid) var(--ease-v3);
 }
 
 .layer-drawer {
@@ -1195,31 +1194,29 @@ input[type='checkbox']:disabled {
   }
 }
 
-/* The drawer stands at the inline end (the left in right-to-left), so it enters from there. */
+/* A panel enters by opacity and by its own offset (it is position: relative), never by transform: a transform that
+   runs makes the panel the containing block of everything position: fixed inside it, so a dialog opened from a
+   drawer in the middle of its entrance would be drawn (and clipped) inside the drawer. The drawer stands at the
+   inline end (the left in right-to-left); an offset from the inline start moves it toward that end in both
+   directions. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    inset-block-start: 8px;
+  }
+}
+
 @keyframes slide-in {
   from {
     opacity: 0;
-    transform: translateX(16px);
-  }
-}
-
-@media (width >= 640px) {
-  .drawer:dir(rtl) {
-    animation-name: slide-in-rtl;
-  }
-}
-
-@keyframes slide-in-rtl {
-  from {
-    opacity: 0;
-    transform: translateX(-16px);
+    inset-inline-start: 16px;
   }
 }
 
 @keyframes sheet-in {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    inset-block-start: 24px;
   }
 }
 
@@ -1244,9 +1241,10 @@ input[type='checkbox']:disabled {
 
 /* ---------- Toast ---------- */
 
-/* The dock is a fixed strip at --dock-offset from the bottom of the window; it lets clicks through, and the
-   notice in it takes them. It stands above the layers (z-index 60 over 50), so a notice is never hidden by a
-   dialog, and --dock-offset (below) lifts it above the footer of a layer, so it never covers «حفظ» or «إلغاء». */
+/* The page's dock is a fixed strip at --dock-offset from the bottom of the window (above the bottom bar of a phone); it
+   lets clicks through, and the notice in it takes them. While a dialog or a sheet is open the notice is not here: Toast
+   draws it inside that layer, in `.layer-notice` between the body and the footer (below), so it is part of the layer's
+   focus and reading order and it takes its own room in the column: the body shrinks, the notice never covers anything. */
 .toast-dock {
   position: fixed;
   z-index: 60;
@@ -1279,8 +1277,23 @@ input[type='checkbox']:disabled {
 }
 
 /* The ring of a notice is the colour of its words: it must show on the ink, which the navigation ring does not. */
-.toast-dock .toast {
+.toast-dock .toast,
+.layer-notice .toast {
   --c-focus: var(--surface);
+}
+
+/* The host of the notice inside a layer: always there (a live region is mounted before its text arrives), and with no
+   notice it has no height. The notice is a row of the column, so the body of the layer scrolls above it. */
+.layer-notice {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding-inline: var(--sp-4);
+}
+
+.layer-notice .toast {
+  margin-block: var(--sp-2);
+  max-inline-size: 100%;
 }
 
 .toast-message {
@@ -1371,20 +1384,6 @@ input[type='checkbox']:disabled {
   :is(.dialog, .drawer) .layer-actions {
     padding-block-end: calc(var(--sp-3) + env(safe-area-inset-bottom));
   }
-}
-
-/* While a layer is open (layer.ts marks <html>) the dock stands above the footer of the topmost one, whatever
-   its width. layer.ts measures the footer's real top edge and sets --dock-offset on <html> in px (a centred dialog's
-   footer is far from the bottom of the window); this is the fallback for before that runs, and where nothing can be
-   measured: the footer's least height and 24px. It comes after the phone rule, so it wins there. */
-html[data-layer] {
-  --dock-offset: calc(var(--layer-foot-min) + var(--sp-6));
-}
-
-/* A notice stands over the bottom of the body of the layer below it; layer.ts sets --dock-clear (its height) so the
-   body can be scrolled until its last control is clear of the notice. Only the body's padding reads it. */
-html[data-layer] .layer-body {
-  padding-block-end: calc(var(--sp-5) + var(--dock-clear));
 }
 
 /* ---------- Charts ---------- */

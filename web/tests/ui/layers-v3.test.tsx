@@ -54,7 +54,7 @@ describe('Drawer: a side panel from 640px, a bottom sheet under it', () => {
     expect(sheet.some((node) => node.head === '@media (width <= 600px)' && node.body.includes('.layer'))).toBe(false);
   });
 
-  it('draws the same markup at every width: one layer, one panel, head, body, actions', () => {
+  it('draws the same markup at every width: one layer, one panel, head, body, notice host, actions', () => {
     const { container } = render(
       <Drawer open title="مهمة جديدة" onClose={() => undefined} actions={<button type="button">حفظ</button>}>
         <p>نص</p>
@@ -62,7 +62,7 @@ describe('Drawer: a side panel from 640px, a bottom sheet under it', () => {
     );
     const layer = container.querySelector('.layer.layer-drawer') as HTMLElement;
     const panel = layer.querySelector('dialog.drawer') as HTMLElement;
-    expect([...panel.children].map((child) => child.className)).toEqual(['layer-head', 'layer-body', 'layer-actions']);
+    expect([...panel.children].map((child) => child.className)).toEqual(['layer-head', 'layer-body', 'layer-notice', 'layer-actions']);
   });
 });
 
@@ -70,10 +70,10 @@ describe('Dialog and Drawer: the header and the footer stay while the body scrol
   it.each([
     ['Dialog', <Dialog open title="ت" onClose={() => undefined} actions={<button type="button">حفظ</button>}><p>x</p></Dialog>],
     ['Drawer', <Drawer open title="ت" onClose={() => undefined} actions={<button type="button">حفظ</button>}><p>x</p></Drawer>],
-  ])('%s: head, body, actions in that order, and only the body scrolls', (_name, element) => {
+  ])('%s: head, body, notice host, actions in that order, and only the body scrolls', (_name, element) => {
     const { container } = render(element);
     const panel = container.querySelector('dialog') as HTMLElement;
-    expect([...panel.children].map((child) => child.className)).toEqual(['layer-head', 'layer-body', 'layer-actions']);
+    expect([...panel.children].map((child) => child.className)).toEqual(['layer-head', 'layer-body', 'layer-notice', 'layer-actions']);
     const panelRule = decls(sheet, '.dialog, .drawer');
     expect(panelRule.overflow).toBe('hidden');
     expect(panelRule.display).toBe('flex');
@@ -271,5 +271,35 @@ describe('ConfirmDialog: the typed word and the checkbox start empty every time'
     );
     expect((screen.getByRole('button', { name: /حذف|جارٍ/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'إلغاء' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('the entrance of a panel never makes it the containing block of the layers inside it', () => {
+  // A transform (or translate, scale, rotate, filter, will-change of those) that runs on a panel makes it the containing
+  // block of what is position: fixed inside it: a dialog opened from a drawer while the drawer enters would be drawn, and
+  // clipped, inside the drawer. The panels enter by opacity and by their own offset (position: relative).
+  const css = JSON.stringify(sheet);
+  it.each(['panel-in', 'slide-in', 'sheet-in'])('@keyframes %s moves nothing by transform', (name) => {
+    const keyframes = sheet.find((node) => node.head === `@keyframes ${name}`);
+    expect(keyframes, name).toBeDefined();
+    const text = JSON.stringify(keyframes);
+    expect(text).not.toMatch(/transform|translate|scale|rotate|filter/);
+    expect(text).toMatch(/opacity/);
+    expect(text).toMatch(/inset-(block|inline)-/);
+  });
+
+  it('the dialog, the drawer and the sheet use them, and the panel is position: relative', () => {
+    const panels = decls(sheet, '.dialog, .drawer');
+    expect(panels.position).toBe('relative');
+    expect(decls(sheet, '.dialog').animation).toContain('panel-in');
+    expect(decls(sheet, '.drawer').animation).toContain('slide-in');
+    expect(decls(phone(), '.drawer')['animation-name']).toBe('sheet-in');
+    expect(decls(phone(), '.layer:not(.layer-drawer) .dialog')['animation-name']).toBe('sheet-in');
+    expect(css).not.toContain('slide-in-rtl');
+  });
+
+  it('the drawer enters from the inline end in both directions: its offset is from the inline start', () => {
+    const text = JSON.stringify(sheet.find((node) => node.head === '@keyframes slide-in'));
+    expect(text).toContain('inset-inline-start');
   });
 });

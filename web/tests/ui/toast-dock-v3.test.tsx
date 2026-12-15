@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-// V3-03: the toast dock. The toast stands in a fixed dock whose height from the window's bottom is
-// --dock-offset: above the bottom bar of a phone (64px), and above the footer of a dialog or a sheet while
-// one is open, so a notice never covers «حفظ» or «إلغاء». The undo toast shows a real button «تراجع»
-// (it replaces Alt+Z, D-171). happy-dom resolves neither calc() nor @media, so the geometry is checked by
-// evaluating the shipped rules on the shipped tokens.
+// V3-03: the toast. Out of a dialog it stands in a fixed dock whose height from the window's bottom is --dock-offset
+// (above the bottom bar of a phone, 64px). While a dialog or a sheet is open the notice is drawn INSIDE that layer, in
+// its status host between the body and the footer, so it is in the layer's focus trap and reading order, takes its own
+// room in the column and covers nothing. The undo toast shows a real button «تراجع» (it replaces Alt+Z, D-171).
+// happy-dom resolves neither calc() nor @media, so the geometry is checked by evaluating the shipped rules on the
+// shipped tokens.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
@@ -19,9 +20,6 @@ const tokens = decls(parseSheet('tokens.css'), ':root');
 
 afterEach(() => {
   cleanup();
-  document.documentElement.removeAttribute('data-layer');
-  document.documentElement.style.removeProperty('--dock-offset');
-  document.documentElement.style.removeProperty('--dock-clear');
 });
 
 /** The pixels of a declared value: var() read from the given declarations then the tokens, env() as 0 (no
@@ -121,21 +119,27 @@ describe('the dock rules', () => {
     expect(px(decls(sheet, ':root')['--dock-offset'] as string, {})).toBe(24);
   });
 
-  it('while a dialog or a sheet is open the dock stands above its footer, at any width, and the footer never takes its size from a measurement', () => {
+  it('the footer keeps its least height and nothing is measured: no height, offset or clearance is set from script', () => {
     const root = decls(sheet, ':root');
     const footer = px(root['--layer-foot-min'] as string, {});
     // the footer is at least this tall (min-block-size): a 44px button with 12px above and below
     expect(decls(sheet, '.layer-actions')['min-block-size']).toBe('var(--layer-foot-min)');
     expect(footer).toBeGreaterThanOrEqual(44 + 2 * 12);
-    expect(JSON.stringify(sheet)).not.toContain('--layer-foot-h');
-    const open = decls(sheet, 'html[data-layer]')['--dock-offset'] as string;
-    // the fallback, for before layer.ts has measured: above the footer's least height, with a gap
-    expect(px(open, root)).toBeGreaterThanOrEqual(footer + 12 + 8);
+    const text = JSON.stringify(sheet);
+    for (const gone of ['--layer-foot-h', '--dock-clear', 'html[data-layer]']) expect(text, gone).not.toContain(gone);
+    const layerTs = readFileSync(resolve(import.meta.dirname, '..', '..', 'src', 'ui', 'layer.ts'), 'utf8');
+    expect(layerTs).not.toMatch(/getBoundingClientRect|ResizeObserver|--dock-/);
   });
 
-  it('the rule for an open layer comes after the rule for the phone, so it wins at 390', () => {
-    const at = (head: string): number => sheet.findIndex((node) => node.head === head);
-    expect(at('html[data-layer]')).toBeGreaterThan(at('@media (width < 640px)'));
+  it('the status host of a layer is a row of the layer\'s own column, with no height when empty', () => {
+    const host = decls(sheet, '.layer-notice');
+    expect(host.flex).toBe('none');
+    expect(host.position).toBeUndefined();
+    expect(host.display).toBe('flex');
+    // never display: none, and never :empty-hidden: a live region has to be in the page before its text arrives
+    expect(JSON.stringify(sheet)).not.toMatch(/layer-notice[^{]*:empty/);
+    expect(host['padding-block']).toBeUndefined();
+    expect(decls(sheet, '.layer-notice .toast')['margin-block']).toBe('var(--sp-2)');
   });
 
   it('does not use :has(.layer): the sheet keeps one scroll-lock mechanism, layer.ts', () => {
@@ -143,109 +147,8 @@ describe('the dock rules', () => {
   });
 });
 
-describe('layer.ts stands the dock above the real top edge of the footer', () => {
-  const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
-  const innerHeight = window.innerHeight;
-  afterEach(() => {
-    rect.mockReset();
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight });
-  });
-  const box = (top: number, height: number): DOMRect => ({ top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
-  const setWindow = (height: number): void => {
-    Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
-  };
-
-  it('marks <html> while a layer is open and sets --dock-offset from the footer: a centred dialog far from the bottom, a sheet at it', () => {
-    setWindow(900);
-    // a centred dialog on a wide window: its footer's top edge is at 600, far from the bottom
-    rect.mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains('layer-actions') ? box(600, 69) : box(0, 0);
-    });
-    const { rerender } = render(
-      <Dialog open title="ت" onClose={() => undefined} actions={<button type="button">حفظ</button>}>
-        <p>x</p>
-      </Dialog>,
-    );
-    expect(document.documentElement.hasAttribute('data-layer')).toBe(true);
-    // 900 - 600 = 300 from the bottom to the footer's top, and a 16px gap
-    expect(document.documentElement.style.getPropertyValue('--dock-offset')).toBe('316px');
-    // a sheet on a phone: its footer starts at 775 of 844, so the dock is 85px up, not further
-    setWindow(844);
-    rect.mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains('layer-actions') ? box(775, 69) : box(0, 0);
-    });
-    window.dispatchEvent(new Event('resize'));
-    expect(document.documentElement.style.getPropertyValue('--dock-offset')).toBe('85px');
-    rerender(
-      <Dialog open={false} title="ت" onClose={() => undefined}>
-        <p>x</p>
-      </Dialog>,
-    );
-    expect(document.documentElement.hasAttribute('data-layer')).toBe(false);
-    expect(document.documentElement.style.getPropertyValue('--dock-offset')).toBe('');
-  });
-
-  it('with no layout (a 0px footer) it leaves the dock to the stylesheet', () => {
-    rect.mockReturnValue(box(0, 0));
-    render(
-      <Dialog open title="ت" onClose={() => undefined} actions={<button type="button">حفظ</button>}>
-        <p>x</p>
-      </Dialog>,
-    );
-    expect(document.documentElement.hasAttribute('data-layer')).toBe(true);
-    expect(document.documentElement.style.getPropertyValue('--dock-offset')).toBe('');
-  });
-
-  it('a notice over the layer gives its body that much more room to scroll (--dock-clear); the footer reads nothing of it', () => {
-    setWindow(900);
-    rect.mockImplementation(function (this: HTMLElement) {
-      if (this.classList.contains('layer-actions')) return box(600, 69);
-      if (this.classList.contains('toast')) return box(540, 44);
-      return box(0, 0);
-    });
-    const { rerender } = render(
-      <div>
-        <Toast message="أُضيفت مهمة" action={{ label: 'تراجع', onAction: () => undefined }} />
-        <Dialog open title="ت" onClose={() => undefined} actions={<button type="button">حفظ</button>}>
-          <p>x</p>
-        </Dialog>
-      </div>,
-    );
-    // 44px of notice and the 16px gap
-    expect(document.documentElement.style.getPropertyValue('--dock-clear')).toBe('60px');
-    rerender(
-      <div>
-        <Toast message="" />
-        <Dialog open={false} title="ت" onClose={() => undefined}>
-          <p>x</p>
-        </Dialog>
-      </div>,
-    );
-    expect(document.documentElement.style.getPropertyValue('--dock-clear')).toBe('');
-    expect(decls(sheet, 'html[data-layer] .layer-body')['padding-block-end']).toBe('calc(var(--sp-5) + var(--dock-clear))');
-    for (const selector of ['.layer-actions']) expect(JSON.stringify(decls(sheet, selector))).not.toContain('dock-clear');
-  });
-
-  it('a dialog over a sheet: the mark stays until the last one closes', () => {
-    rect.mockReturnValue(box(0, 0));
-    const Both = ({ inner, outer }: { inner: boolean; outer: boolean }) => (
-      <Dialog open={outer} title="خارجي" onClose={() => undefined}>
-        <Dialog open={inner} title="داخلي" onClose={() => undefined}>
-          <p>x</p>
-        </Dialog>
-      </Dialog>
-    );
-    const { rerender } = render(<Both inner outer />);
-    expect(document.documentElement.hasAttribute('data-layer')).toBe(true);
-    rerender(<Both inner={false} outer />);
-    expect(document.documentElement.hasAttribute('data-layer')).toBe(true);
-    rerender(<Both inner={false} outer={false} />);
-    expect(document.documentElement.hasAttribute('data-layer')).toBe(false);
-  });
-});
-
-describe('a notice stays reachable while a dialog is open', () => {
-  function Page({ notice, open }: { notice: boolean; open: boolean }) {
+describe('a notice is drawn inside the top layer', () => {
+  function Page({ notice, open, nested = false }: { notice: boolean; open: boolean; nested?: boolean }) {
     return (
       <div>
         <main id="page">
@@ -254,47 +157,121 @@ describe('a notice stays reachable while a dialog is open', () => {
         </main>
         <Dialog open={open} title="مهمة جديدة" onClose={() => undefined} actions={<button type="button">حفظ</button>}>
           <input aria-label="العنوان" />
+          <Dialog open={nested} title="تأكيد" onClose={() => undefined} actions={<button type="button">موافق</button>}>
+            <p>x</p>
+          </Dialog>
         </Dialog>
       </div>
     );
   }
+  const hostOf = (title: string): HTMLElement =>
+    (screen.getByRole('dialog', { name: title, hidden: true }).querySelector(':scope > .layer-notice') as HTMLElement);
 
-  it('the dock and the path to it are not inert, the rest of the page is, and the dialog is', () => {
+  it('with no layer the notice is in the page dock; with one open it moves into the layer, and back when it closes', () => {
+    const { rerender, container } = render(<Page notice open={false} />);
+    const dock = container.querySelector('.toast-dock') as HTMLElement;
+    expect(dock.querySelector('.toast')).not.toBeNull();
+    rerender(<Page notice open />);
+    expect(hostOf('مهمة جديدة').querySelector('.toast')).not.toBeNull();
+    // the dock is still there, mounted and empty: its live region is not torn down
+    expect(container.querySelector('.toast-dock')).toBe(dock);
+    expect(dock.querySelector('.toast')).toBeNull();
+    expect(container.querySelectorAll('.toast')).toHaveLength(1);
+    rerender(<Page notice open={false} />);
+    expect(container.querySelector('.toast-dock')).toBe(dock);
+    expect(dock.querySelector('.toast')).not.toBeNull();
+  });
+
+  it('the status host is in the layer before the text: a live region mounted first, and the same one when the text arrives', () => {
+    const { rerender } = render(<Page notice={false} open />);
+    const host = hostOf('مهمة جديدة');
+    // a polite live region and no role of its own: the layer may hold a status of its own (the sheet of the board's cards)
+    expect(host.getAttribute('aria-live')).toBe('polite');
+    expect(host.hasAttribute('role')).toBe(false);
+    expect(host.textContent).toBe('');
+    rerender(<Page notice open />);
+    expect(hostOf('مهمة جديدة')).toBe(host);
+    expect(host.textContent).toContain('أُنجزت المهمة');
+    rerender(<Page notice={false} open />);
+    expect(hostOf('مهمة جديدة')).toBe(host);
+    expect(host.textContent).toBe('');
+  });
+
+  it('the notice survives the layer drawing again, and stays one notice', () => {
+    const { rerender, container } = render(<Page notice open />);
+    const toast = container.querySelector('.toast');
+    rerender(<Page notice open />);
+    rerender(<Page notice open />);
+    expect(container.querySelectorAll('.toast')).toHaveLength(1);
+    expect(container.querySelector('.toast')).toBe(toast);
+  });
+
+  it('«تراجع» is inside the dialog: reachable, in its focus order, and not inert, while the page behind is inert', () => {
     render(<Page notice open />);
     const undo = screen.getByRole('button', { name: 'تراجع' });
+    expect(undo.closest('dialog')).not.toBeNull();
     expect(undo.closest('[inert]')).toBeNull();
     expect(screen.getByRole('button', { name: 'خلف الطبقة' }).closest('[inert]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'حفظ' }).closest('[inert]')).toBeNull();
+    const dialog = undo.closest('dialog') as HTMLElement;
+    const order = [...dialog.querySelectorAll('button, input')].map((el) => el.getAttribute('aria-label') ?? el.textContent);
+    // head, body, the notice, the footer
+    expect(order).toEqual(['إغلاق', 'العنوان', 'تراجع', 'حفظ']);
   });
 
-  it('a notice that appears while the dialog is already open is reachable at once, and goes inert with the page when it goes', () => {
-    const { rerender } = render(<Page notice={false} open />);
-    expect(screen.getByRole('button', { name: 'خلف الطبقة' }).closest('[inert]')).not.toBeNull();
-    rerender(<Page notice open />);
-    expect(screen.getByRole('button', { name: 'تراجع' }).closest('[inert]')).toBeNull();
-    expect(screen.getByRole('button', { name: 'خلف الطبقة' }).closest('[inert]')).not.toBeNull();
-    rerender(<Page notice={false} open />);
-    expect(document.querySelector('.toast')).toBeNull();
-  });
-
-  it('Tab goes from the last control of the dialog to the notice and back; Shift+Tab goes the other way; focus does not escape', () => {
+  it('Tab wraps inside the dialog with the notice in it: from the last control to the first, and back', () => {
     render(<Page notice open />);
-    const undo = screen.getByRole('button', { name: 'تراجع' });
-    const field = screen.getByLabelText('العنوان');
-    const save = screen.getByRole('button', { name: 'حفظ' });
     const close = screen.getByRole('button', { name: 'إغلاق' });
-    // document order: the dock (in the page), then the dialog's close button, field, save
+    const save = screen.getByRole('button', { name: 'حفظ' });
     save.focus();
     fireEvent.keyDown(save, { key: 'Tab' });
-    expect(document.activeElement).toBe(undo);
-    fireEvent.keyDown(undo, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(save);
-    // the browser moves the focus between the ends (happy-dom does not); the notice is inside the scope, so a focus
-    // that lands on it is not pulled back into the dialog
-    close.focus();
+  });
+
+  it('a notice that comes while the dialog is open is inside it at once, and goes with it', () => {
+    const { rerender, container } = render(<Page notice={false} open />);
+    rerender(<Page notice open />);
+    expect(hostOf('مهمة جديدة').querySelector('.toast')).not.toBeNull();
+    rerender(<Page notice={false} open />);
+    expect(container.querySelector('.toast')).toBeNull();
+  });
+
+  it('with a dialog over a dialog the notice is in the top one, and returns to the first when the second closes', () => {
+    const { rerender } = render(<Page notice open nested />);
+    expect(hostOf('تأكيد').querySelector('.toast')).not.toBeNull();
+    expect(hostOf('مهمة جديدة').querySelector('.toast')).toBeNull();
+    rerender(<Page notice open nested={false} />);
+    expect(hostOf('مهمة جديدة').querySelector('.toast')).not.toBeNull();
+  });
+
+  it('when the notice goes the focus goes back to the control the layer had it on, never to <body>', () => {
+    const { rerender } = render(<Page notice open />);
+    const field = screen.getByLabelText('العنوان');
+    field.focus();
+    const undo = screen.getByRole('button', { name: 'تراجع' });
     undo.focus();
     expect(document.activeElement).toBe(undo);
-    expect(field).toBeTruthy();
+    rerender(<Page notice={false} open />);
+    expect(document.activeElement).toBe(field);
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('with no earlier focus it goes to the first control the layer gave it to', () => {
+    const { rerender } = render(<Page notice open />);
+    const undo = screen.getByRole('button', { name: 'تراجع' });
+    undo.focus();
+    rerender(<Page notice={false} open />);
+    // the layer opened with the focus on the field of its body
+    expect(document.activeElement).toBe(screen.getByLabelText('العنوان'));
+  });
+
+  it('the focus is left alone when it is not on the notice', () => {
+    const { rerender } = render(<Page notice open />);
+    const save = screen.getByRole('button', { name: 'حفظ' });
+    save.focus();
+    rerender(<Page notice={false} open />);
+    expect(document.activeElement).toBe(save);
   });
 
   it('«تراجع» can be activated by the keyboard while the dialog is open', () => {

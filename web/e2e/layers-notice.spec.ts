@@ -43,7 +43,8 @@ async function tickedWithNotice(page: Page, api: Api, name: string): Promise<str
   await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
   await expect(page.locator('.toast-message')).toContainText(title);
   await expect(page.getByRole('button', { name: 'تراجع' })).toBeVisible();
-  await expect.poll(async () => (await stored(api, title))?.done_at, { timeout: SYNC_TIMEOUT }).not.toBeNull();
+  // the task is stored AND it has a completion time: a task not stored yet reads as undefined, which is not null either
+  await expect.poll(async () => typeof (await stored(api, title))?.done_at, { timeout: SYNC_TIMEOUT }).toBe('string');
   return title;
 }
 
@@ -64,13 +65,18 @@ for (const size of SIZES) {
       // the page behind is inert: its controls are not reachable, the notice is
       expect(await page.locator('main').evaluate((main) => main.closest('[inert]') !== null || main.querySelector('[inert]') !== null)).toBe(true);
       expect(await undo.evaluate((el) => el.closest('[inert]') === null)).toBe(true);
+      // the notice is drawn inside the dialog, in its focus trap and its reading order
+      expect(await undo.evaluate((el) => el.closest('dialog') !== null)).toBe(true);
       // a real click, no force: Playwright waits for the button to be visible, stable and to receive the event
       await undo.click();
       await expect.poll(async () => (await stored(api, title))?.done_at, { timeout: SYNC_TIMEOUT }).toBeNull();
       await expect(page.getByRole('dialog', { name: 'مهمة جديدة' })).toBeVisible();
+      // the notice is gone with the undo, and the focus did not fall to the page: it is inside the dialog
+      await expect(page.locator('.toast')).toHaveCount(0);
+      expect(await page.evaluate(() => document.activeElement?.closest('dialog') !== null)).toBe(true);
     });
 
-    test('«تراجع» is reached with Tab and pressed with Enter while the dialog is open; Tab never leaves the dialog and the notice', async ({ paired: page, api }) => {
+    test('«تراجع» is reached with Tab and pressed with Enter while the dialog is open; Tab never leaves the dialog', async ({ paired: page, api }) => {
       const title = await tickedWithNotice(page, api, 'keys');
       await page.getByRole('button', { name: 'مهمة جديدة' }).click();
       const dialog = page.getByRole('dialog', { name: 'مهمة جديدة' });
@@ -80,7 +86,7 @@ for (const size of SIZES) {
         await page.keyboard.press('Tab');
         const where = await page.evaluate(() => {
           const el = document.activeElement;
-          return { inDialog: !!el?.closest('dialog'), inNotice: !!el?.closest('.toast-dock'), name: el?.textContent?.trim() ?? '' };
+          return { inDialog: !!el?.closest('dialog'), inNotice: !!el?.closest('.layer-notice'), name: el?.textContent?.trim() ?? '' };
         });
         expect(where.inDialog || where.inNotice, `the focus left the dialog and the notice (on «${where.name}»)`).toBe(true);
         reached = where.inNotice && where.name === 'تراجع';
@@ -105,6 +111,7 @@ for (const size of SIZES) {
       for (const button of await dialog.locator('.layer-actions button').all()) {
         expect(overlaps(notice, await box(button)), 'the notice covers a footer button').toBe(false);
       }
+      expect(await toast.evaluate((el) => el.closest('dialog') !== null), 'the notice is inside the dialog').toBe(true);
       expect(notice.x).toBeGreaterThanOrEqual(0);
       expect(notice.x + notice.width).toBeLessThanOrEqual(size.width);
       expect(notice.y).toBeGreaterThanOrEqual(0);
@@ -161,3 +168,113 @@ for (const size of SIZES) {
     await api.send('DELETE', '/v1/ai/consent');
   });
 }
+
+// ---- round 2 of the review: the entrance of a drawer, the body of a dialog that shrinks, and Tab over a notice ----
+
+test('a dialog opened while the drawer is still entering covers the whole window', async ({ paired: page, api }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await api.send('DELETE', '/v1/ai/consent');
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
+  // the entrance is made long, so the dialog opens in the middle of it
+  await page.addStyleTag({ content: '.drawer, .dialog { animation-duration: 20s !important; animation-delay: 0s !important; }' });
+  await page.keyboard.press('Control+KeyK');
+  const drawer = page.getByRole('dialog', { name: 'سؤال' });
+  await expect(drawer).toBeVisible();
+  await drawer.getByLabel('السؤال').fill('ما حالة أهدافي؟');
+  // the button moves with the entrance, so Playwright would wait for it to rest: the click event is sent from the page
+  await drawer.getByRole('button', { name: 'سؤال', exact: true }).evaluate((button) => (button as HTMLElement).click());
+  const consent = page.getByRole('dialog', { name: /Anthropic/ });
+  await expect(consent).toBeVisible();
+  const state = await page.evaluate(() => {
+    const drawerEl = document.querySelector('.drawer');
+    const running = document.getAnimations().filter((a) => a.playState === 'running' && drawerEl !== null && (a.effect as KeyframeEffect | null)?.target === drawerEl).length;
+    const rectOf = (el: Element | null) => {
+      const r = el?.getBoundingClientRect();
+      return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+    };
+    // the layer of the dialog (inside the drawer) against the layer of the drawer itself, which is the window
+    const inner = document.querySelector('.drawer .layer, .layer .layer');
+    const outer = document.querySelector('.layer');
+    return { running, rect: rectOf(inner), outer: rectOf(outer) };
+  });
+  expect(state.running, 'the drawer is still entering').toBeGreaterThan(0);
+  expect(state.rect, 'the dialog has a layer').not.toBeNull();
+  expect(state.outer, 'the drawer has a layer').not.toBeNull();
+  expect(state.rect).toEqual(state.outer);
+  expect(Math.round(state.rect?.x ?? -1)).toBe(0);
+  expect(Math.round(state.rect?.y ?? -1)).toBe(0);
+  expect(Math.round(state.rect?.width ?? 0)).toBeGreaterThan(1440 - 20);
+  expect(Math.round(state.rect?.height ?? 0)).toBeGreaterThanOrEqual(900 - 20);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await api.send('DELETE', '/v1/ai/consent');
+});
+
+test('Tab over a notice at 390 by 400: every control it reaches is whole in the window and clear of the notice', async ({ paired: page, api }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tickedWithNotice(page, api, 'tab');
+  await page.getByRole('button', { name: 'مهمة جديدة' }).click();
+  const dialog = page.getByRole('dialog', { name: 'مهمة جديدة' });
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 400 });
+  await settleAnimations(page);
+  const toast = page.locator('.toast');
+  await expect(toast).toBeVisible();
+  for (let i = 0; i < 24; i += 1) {
+    await page.keyboard.press('Tab');
+    const seen = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el) return null;
+      const rectOf = (node: Element | null) => {
+        const r = node?.getBoundingClientRect();
+        return r ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+      };
+      return {
+        name: `${el.tagName.toLowerCase()} ${el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 20) ?? ''}`.trim(),
+        inNotice: el.closest('.toast') !== null,
+        rect: rectOf(el) as { x: number; y: number; width: number; height: number },
+        body: rectOf(el.closest('.layer-body')),
+        toast: rectOf(document.querySelector('.toast')),
+        height: document.documentElement.clientHeight,
+      };
+    });
+    expect(seen, 'something has the focus').not.toBeNull();
+    if (!seen || seen.inNotice) continue;
+    if (seen.body) {
+      // a control of the body: the body (which scrolls) ends where the notice begins, and the part of the control that
+      // the body shows is not empty: focus scrolled it into view and the notice is not over it
+      const top = Math.max(seen.rect.y, seen.body.y);
+      const bottom = Math.min(seen.rect.y + seen.rect.height, seen.body.y + seen.body.height);
+      expect(bottom - top, `«${seen.name}» is shown by the body`).toBeGreaterThan(8);
+      if (seen.toast) expect(seen.body.y + seen.body.height, `the body of the dialog ends above the notice (on «${seen.name}»)`).toBeLessThanOrEqual(seen.toast.y + 1);
+    } else {
+      expect(seen.rect.y, `«${seen.name}» is whole inside the window (top)`).toBeGreaterThanOrEqual(-1);
+      expect(seen.rect.y + seen.rect.height, `«${seen.name}» is whole inside the window (bottom)`).toBeLessThanOrEqual(seen.height + 1);
+      if (seen.toast) expect(overlaps(seen.rect, seen.toast), `«${seen.name}» is under the notice`).toBe(false);
+    }
+  }
+});
+
+test('the notice stays clear of the footer after the body of the dialog shrinks', async ({ paired: page, api }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await tickedWithNotice(page, api, 'shrink');
+  await page.getByRole('button', { name: 'مهمة جديدة' }).click();
+  const dialog = page.getByRole('dialog', { name: 'مهمة جديدة' });
+  await expect(dialog).toBeVisible();
+  await settleAnimations(page);
+  for (const height of [900, 560, 420]) {
+    await page.setViewportSize({ width: 1440, height });
+    await settleAnimations(page);
+    const notice = await box(page.locator('.toast'));
+    const footer = await box(dialog.locator('.layer-actions'));
+    expect(notice.y + notice.height, `at ${height}px the notice ends above the footer`).toBeLessThanOrEqual(footer.y + 1);
+    for (const button of await dialog.locator('.layer-actions button').all()) {
+      expect(overlaps(notice, await box(button)), `at ${height}px the notice covers a footer button`).toBe(false);
+    }
+    expect(await page.locator('.toast').evaluate((el) => el.closest('dialog') !== null), 'the notice is inside the dialog').toBe(true);
+  }
+});
