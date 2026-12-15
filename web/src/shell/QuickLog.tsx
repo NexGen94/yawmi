@@ -172,14 +172,13 @@ function QuickSheet({ onClose }: { onClose(): void }) {
   );
 }
 
-/** Where the panel opens: beside «تسجيل عادة», at the button's height and next to the side panel (or the
- *  rail), so the entries of the navigation stay visible under the button. Without that button (the
- *  shortcut on a page that shows none) it falls back to the element that opened it. */
+/** Where the panel opens: under the button that opened it (the «جديد» of the top bar), or, failing that, under the
+ *  first visible opener of the page. */
 function anchorOf(opener: HTMLElement | null): HTMLElement | null {
-  return document.querySelector<HTMLElement>('.log-button') ?? opener;
+  return opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-quick-log-opener]');
 }
 
-/** The panel of a desk or a tablet: beside «تسجيل عادة», not a modal (the page stays reachable). Escape and a
+/** The panel of a desk or a tablet: under the opener, not a modal (the page stays reachable). Escape and a
  *  press outside close it. */
 function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose(): void }) {
   const panel = useRef<HTMLDivElement>(null);
@@ -192,12 +191,11 @@ function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose()
     if (!el) return;
     const anchor = anchorOf(opener);
     if (anchor) {
-      const edge = (anchor.closest('.sidebar') ?? anchor).getBoundingClientRect();
-      const top = anchor.getBoundingClientRect().top;
+      const box = anchor.getBoundingClientRect();
       const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
-      el.style.insetBlockStart = `${Math.round(Math.min(Math.max(8, top), Math.max(8, innerHeight - el.offsetHeight - 8)))}px`;
-      // From the far edge of the side panel, towards the page.
-      el.style.insetInlineStart = `${Math.round((rtl ? innerWidth - edge.left : edge.right) + 8)}px`;
+      el.style.insetBlockStart = `${Math.round(Math.min(box.bottom + 8, Math.max(8, innerHeight - el.offsetHeight - 8)))}px`;
+      // From the opener's own start edge, towards the page.
+      el.style.insetInlineStart = `${Math.round(Math.max(8, rtl ? innerWidth - box.right : box.left))}px`;
     }
     el.querySelector<HTMLElement>('button, a[href]')?.focus();
     // In the capture phase, so the key is claimed here before the page's own Escape (dismissing its

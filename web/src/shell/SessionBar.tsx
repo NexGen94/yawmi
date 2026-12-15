@@ -1,48 +1,46 @@
 import { useEffect, useState } from 'preact/hooks';
 
-import { useStoredSession } from '../focus/data';
-import { loadSession } from '../focus/timer';
-import { fmt } from '../lib/format';
+import { clockText } from '../focus/timer';
+import { Icon, type IconName } from '../ui/Icon';
+import { onOwnPage, resumeSession, SESSION_HREF, SESSION_TITLE, secondsLeft, type SessionKind, useActiveSession } from './session';
 
-/** The minutes left of the planned time, or null once they have passed. */
-function minutesLeft(startedAt: string, plannedMinutes: number, now: number): number | null {
-  const rest = Math.ceil((Date.parse(startedAt) + plannedMinutes * 60_000 - now) / 60_000);
-  return rest > 0 ? rest : null;
-}
+const KIND_ICON: Record<SessionKind, IconName> = { focus: 'timer', breath: 'wind', meditate: 'leaf' };
 
-/** «جلسة تركيز جارية»: a link back to the focus page while a session runs on this device. In the wide header
- *  (`header`) or just above the bottom bar on a phone (`bar`). The time left comes from the stored record
- *  (the start and the planned minutes) and is left out once the plan has passed. Not drawn on /focus itself,
- *  nor for a session whose end is frozen (that one is «جلسة تركيز بلا حفظ» in the quick access). The shell mounts
- *  it with the path as its key, so it reads the device again on every page. */
-export function SessionBar({ path, place }: { path: string; place: 'header' | 'bar' }) {
-  const mark = useStoredSession();
-  const [remaining, setRemaining] = useState<number | null>(null);
+/** The one bar for a session that runs (D-171 #13): focus, breath and meditation look alike. A floating pill
+ *  over the page with the kind, the time left and «العودة إلى الجلسة». It shows on every page but the
+ *  session's own (and on its own too while the person has put it aside), and it follows a hand-over from one
+ *  kind to another. The state is the shell's (shell/session.ts), so a navigation never loses it. */
+export function SessionBar({ path }: { path: string }) {
+  const { session, minimised } = useActiveSession(path);
+  const [now, setNow] = useState(() => Date.now());
+  const visible = session !== null && (minimised || !onOwnPage(session.kind, path));
 
   useEffect(() => {
-    if (mark !== 'running') return;
-    let alive = true;
-    const read = (): void => {
-      void loadSession()
-        .then((session) => {
-          if (alive && session !== null) setRemaining(minutesLeft(session.startedAt, session.plannedMinutes, Date.now()));
-        })
-        .catch(() => undefined);
-    };
-    read();
-    const timer = setInterval(read, 30_000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [mark]);
+    if (!visible) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [visible, session?.kind, session?.startedAt]);
 
-  if (mark !== 'running' || path === '/focus') return null;
+  useEffect(() => {
+    document.documentElement.classList.toggle('has-sess', visible);
+    return () => document.documentElement.classList.remove('has-sess');
+  }, [visible]);
+
+  if (!visible || session === null) return null;
+  const left = secondsLeft(session, now);
   return (
-    <a class={`session-bar session-bar-${place}`} href="/focus">
-      <span class="session-dot" aria-hidden="true" />
-      <span>جلسة تركيز جارية</span>
-      {remaining !== null && <span class="session-left">{`· باقي ${fmt.count(remaining, 'minute')}`}</span>}
-    </a>
+    <section class="sess-bar" aria-label="جلسة جارية" data-kind={session.kind}>
+      <span class="sess-ic">
+        <Icon name={KIND_ICON[session.kind]} />
+      </span>
+      <span class="sess-text">
+        <span class="sess-title">{SESSION_TITLE[session.kind]}</span>
+        {left !== null && <span class="sess-left">{`متبقٍ ${clockText(left)}`}</span>}
+      </span>
+      <a class="sess-back" href={SESSION_HREF[session.kind]} onClick={resumeSession}>
+        العودة إلى الجلسة
+      </a>
+    </section>
   );
 }

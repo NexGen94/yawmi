@@ -1,6 +1,6 @@
 import { navigate } from '../lib/navigate';
 
-// One entry point for «سؤال»: the header button and both shortcuts call openAsk(). The side
+// One entry point for «سؤال»: the header button and the mobile capsule call openAsk(). The side
 // panel (task 20) subscribes with onAskOpen. Until something subscribes, the /ask page opens.
 const listeners = new Set<() => void>();
 

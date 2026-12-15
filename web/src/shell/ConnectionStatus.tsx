@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 
+import { fmt } from '../lib/format';
+import { onOutboxChange, pending } from '../sync/outbox';
+
 const OFFLINE_NOTE = 'تُحفظ التسجيلات على الجهاز وتُرسل عند عودة الاتصال.';
 
 /** Whether the browser says it is online; follows the two events. */
@@ -30,20 +33,48 @@ export function OfflineNote({ lead = false }: { lead?: boolean }) {
   );
 }
 
+/** How many events wait in the outbox on this device. Read on mount, when the outbox says it changed, when the
+ *  connection changes, and every few seconds (an event queued does not call the outbox's listeners). */
+export function usePendingCount(): number {
+  const online = useOnline();
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const read = (): void => {
+      void pending()
+        .then((n) => alive && setCount(n))
+        .catch(() => undefined);
+    };
+    read();
+    const stop = onOutboxChange(read);
+    const timer = setInterval(read, 5000);
+    return () => {
+      alive = false;
+      stop();
+      clearInterval(timer);
+    };
+  }, [online]);
+  return count;
+}
+
 // The connection state at the foot of the sidebar (in the top bar under 900px). A polite live
-// region, so a screen reader hears the change without losing its place.
+// region, so a screen reader hears the change without losing its place. It says how many events wait to be sent.
 export function ConnectionStatus() {
   const online = useOnline();
+  const waiting = usePendingCount();
+  const label = online ? 'متصل' : 'بلا اتصال';
+  const count = waiting > 0 ? `${fmt.num(waiting)} بانتظار الإرسال` : online ? 'كل شيء محفوظ' : 'كل شيء على الجهاز';
   return (
     <p
       class="connection"
       role="status"
       aria-live="polite"
       data-state={online ? 'online' : 'offline'}
-      title={online ? 'متصل' : 'بلا اتصال'}
+      title={`${label} · ${count}`}
     >
       <span class="connection-dot" aria-hidden="true" />
-      <span class="connection-label">{online ? 'متصل' : 'بلا اتصال'}</span>
+      <span class="connection-label">{label}</span>
+      <span class="connection-count" data-waiting={waiting > 0 ? '' : undefined}>{`· ${count}`}</span>
       {online ? null : <span class="connection-note">{OFFLINE_NOTE}</span>}
     </p>
   );

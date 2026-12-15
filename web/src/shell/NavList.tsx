@@ -1,49 +1,37 @@
-import { useFavorites } from '../data/favorites';
+import { useRef, useState } from 'preact/hooks';
+
+import { SIDEBAR_FAVORITES, toggleFavorite, useFavorites, favoritesFull, MAX_FAVORITES } from '../data/favorites';
+import { fmt } from '../lib/format';
+import { Drawer } from '../ui/Drawer';
+import { Icon } from '../ui/Icon';
 import { FAVORITE_ICONS, favoriteActive, favoriteHref, isActive, NAV_GROUPS, type NavLink } from './nav';
 
-export function Icon({ d, class: cls = 'nav-icon' }: { d: string; class?: string }) {
-  return (
-    <svg class={cls} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d={d} />
-    </svg>
-  );
-}
-
-/** The letters of a `G …` shortcut beside an item: a hint for the eye (Latin keys, left to right). */
-export function KeyHint({ keys }: { keys: readonly string[] }) {
-  return (
-    <kbd class="nav-kbd" dir="ltr" aria-hidden="true">
-      {keys.join(' ')}
-    </kbd>
-  );
-}
-
-/** One navigation item. On the rail the label is small, under the icon. */
+/** One navigation item. On the rail the label is hidden (it stays the item's name and its tip). */
 export function NavItem({ link, path, rail = false }: { link: NavLink; path: string; rail?: boolean }) {
   return (
-    <a class="nav-link" href={link.href} aria-current={isActive(link.href, path) ? 'page' : undefined}>
-      <Icon d={link.icon} />
+    <a class="nav-item" href={link.href} title={rail ? link.label : undefined} aria-current={isActive(link.href, path) ? 'page' : undefined}>
+      <Icon name={link.icon} />
       <span class="nav-label">{link.label}</span>
-      {!rail && link.kbd && <KeyHint keys={link.kbd} />}
     </a>
   );
 }
 
-/** The groups of the navigation. The side panel gives each a visible heading; the rail gives it a
- *  hairline above (CSS) and keeps the heading as the list's name for screen readers. */
+/** The groups of the navigation. The side panel gives each a visible heading (the last one has none, only a
+ *  hairline above); the rail keeps the headings as the lists' names for screen readers. */
 export function NavGroups({ path, rail = false }: { path: string; rail?: boolean }) {
   return (
     <>
       {NAV_GROUPS.map((group) => {
         const headingId = `nav-group-${group.id}`;
+        const shown = !rail && group.quiet !== true;
         return (
-          <div class="nav-section" key={group.id}>
-            {!rail && (
+          <div class="nav-section" data-group={group.id} key={group.id}>
+            {shown && (
               <p class="nav-group-label" id={headingId}>
                 {group.label}
               </p>
             )}
-            <ul class="nav-list" role="list" aria-labelledby={rail ? undefined : headingId} aria-label={rail ? group.label : undefined}>
+            <ul class="nav-list" role="list" aria-labelledby={shown ? headingId : undefined} aria-label={shown ? undefined : group.label}>
               {group.items.map((link) => (
                 <li key={link.href}>
                   <NavItem link={link} path={path} rail={rail} />
@@ -57,35 +45,94 @@ export function NavGroups({ path, rail = false }: { path: string; rail?: boolean
   );
 }
 
-/** «المفضلة» under the groups: the goals, habits and tasks starred, newest first. Nothing at all when there are
- *  none. On the rail each is an icon with its title as the tip and the name. */
+/** «المفضلة» under the groups (D-171 #8): the goals, habits and tasks starred, newest first. The panel lists the
+ *  first ten; past ten a «عرض الكل (n)» button opens all of them (up to fifty) in a sheet. Nothing at all when
+ *  there are none. The rail shows only the star with the count; the sheet is the way to the list there. */
 export function NavFavorites({ path, rail = false }: { path: string; rail?: boolean }) {
   const list = useFavorites();
+  const [all, setAll] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
   if (list.length === 0) return null;
   const headingId = 'nav-group-favorites';
+  const shown = list.slice(0, SIDEBAR_FAVORITES);
   return (
-    <div class="nav-section nav-favorites">
+    <div class="nav-section nav-favorites sb-fav">
       {!rail && (
-        <p class="nav-group-label" id={headingId}>
-          المفضلة
-        </p>
-      )}
-      <ul class="nav-list" role="list" aria-labelledby={rail ? undefined : headingId} aria-label={rail ? 'المفضلة' : undefined}>
-        {list.map((f) => (
-          <li key={`${f.kind}:${f.ref}`}>
-            <a
-              class="nav-link"
-              href={favoriteHref(f)}
-              title={f.title}
-              aria-label={rail ? f.title : undefined}
-              aria-current={favoriteActive(f, path) ? 'page' : undefined}
+        <div class="fav-head">
+          <p class="nav-group-label" id={headingId}>
+            <Icon name="star" size={16} />
+            <span>المفضلة</span>
+          </p>
+          {list.length > SIDEBAR_FAVORITES && (
+            <button
+              type="button"
+              class="fav-all"
+              ref={opener}
+              aria-haspopup="dialog"
+              onClick={(event) => {
+                (event.currentTarget as HTMLElement).focus();
+                setAll(true);
+              }}
             >
-              <Icon d={FAVORITE_ICONS[f.kind]} />
-              {!rail && <span class="nav-label">{f.title}</span>}
+              {`عرض الكل (${fmt.num(list.length)})`}
+            </button>
+          )}
+        </div>
+      )}
+      {!rail && (
+        <ul class="nav-list fav-list" role="list" aria-labelledby={headingId}>
+          {shown.map((f) => (
+            <li key={`${f.kind}:${f.ref}`}>
+              <a class="nav-item fav-item" href={favoriteHref(f)} title={f.title} aria-current={favoriteActive(f, path) ? 'page' : undefined}>
+                <Icon name={FAVORITE_ICONS[f.kind]} size={16} />
+                <span class="nav-label">{f.title}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rail && (
+        <ul class="nav-list" role="list" aria-label="المفضلة">
+          <li>
+            <button type="button" class="nav-item fav-rail" title="المفضلة" aria-label={`المفضلة (${fmt.num(list.length)})`} onClick={() => setAll(true)}>
+              <Icon name="star" />
+              <span class="nav-label">المفضلة</span>
+            </button>
+          </li>
+        </ul>
+      )}
+      <FavoritesSheet open={all} onClose={() => setAll(false)} />
+    </div>
+  );
+}
+
+const KIND_WORD = { task: 'مهمة', goal: 'هدف', habit: 'عادة' } as const;
+
+/** The sheet of every favorite (up to fifty): each row leads to its page and has the star to take it off. */
+export function FavoritesSheet({ open, onClose }: { open: boolean; onClose(): void }) {
+  const list = useFavorites();
+  return (
+    <Drawer open={open} title={`المفضلة (${fmt.num(list.length)})`} onClose={onClose}>
+      <p class="fav-note">{`تُحفظ حتى ${fmt.num(MAX_FAVORITES)}، وتعرض اللوحة الجانبية أول ${fmt.num(SIDEBAR_FAVORITES)}.`}</p>
+      {favoritesFull() && <p class="fav-note" role="status">{`وصلت القائمة إلى ${fmt.num(MAX_FAVORITES)}: أزل نجمة لإضافة غيرها.`}</p>}
+      <ul class="fav-sheet" role="list">
+        {list.map((f) => (
+          <li key={`${f.kind}:${f.ref}`} class="fav-row">
+            <button
+              type="button"
+              class="fav-star"
+              aria-label={`إزالة «${f.title}» من المفضلة`}
+              onClick={() => toggleFavorite(f)}
+            >
+              <Icon name="star" size={16} />
+            </button>
+            <a class="fav-link" href={favoriteHref(f)} onClick={onClose}>
+              {f.title}
             </a>
+            <span class="fav-kind">{KIND_WORD[f.kind]}</span>
           </li>
         ))}
       </ul>
-    </div>
+    </Drawer>
   );
 }

@@ -19,7 +19,6 @@ const TOKENS = 'src/styles/tokens.css';
 const rel = (path: string): string => relative(webRoot, path).replaceAll('\\', '/');
 
 export const EMOJI_ALLOWLIST = [
-  'src/shell/quick-actions.ts',
   'src/pages/mission/index.tsx',
   'src/pages/calendar/calendar.css',
   'src/pages/settings/sections/nudges.tsx',
@@ -414,13 +413,12 @@ describe('src/ writes no emoji, but the four files a later task cleans', () => {
     }
   });
 
-  it('lists exactly those four, and they exist', () => {
+  it('lists exactly those three, and they exist', () => {
     expect([...EMOJI_ALLOWLIST].sort()).toEqual(
       [
         'src/pages/calendar/calendar.css',
         'src/pages/mission/index.tsx',
         'src/pages/settings/sections/nudges.tsx',
-        'src/shell/quick-actions.ts',
       ].sort(),
     );
     for (const name of EMOJI_ALLOWLIST) expect(existsSync(join(webRoot, name)), name).toBe(true);
