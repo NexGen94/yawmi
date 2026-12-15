@@ -1,11 +1,13 @@
 import { h } from 'preact';
 
-import { ICONS, type IconName } from './icons';
+import type { Shape } from './icons';
 
-export type { IconName };
+/** The shapes of one icon, imported by name: `import { inbox } from './icons'`. Importing the shape (not
+ *  looking it up by a string) is what lets the bundle carry only the icons a screen draws. */
+export type IconShape = readonly Shape[];
 
 export interface IconProps {
-  name: IconName;
+  icon: IconShape;
   /** Side of the square box in px. 20 unless the place needs a smaller or a larger icon. */
   size?: 16 | 20 | 24;
   class?: string;
@@ -20,7 +22,7 @@ export interface IconProps {
 
 /** A monochrome line icon of the v3 set: `currentColor` strokes of 1.75, round caps and joins, no
  *  fill. It takes the colour of the text around it. */
-export function Icon({ name, size = 20, class: extra, label, flip = false }: IconProps) {
+export function Icon({ icon, size = 20, class: extra, label, flip = false }: IconProps) {
   const cls = ['ic', flip ? 'ic-flip' : '', extra ?? ''].filter(Boolean).join(' ');
   return (
     <svg
@@ -36,7 +38,7 @@ export function Icon({ name, size = 20, class: extra, label, flip = false }: Ico
       focusable="false"
       {...(label === undefined ? { 'aria-hidden': 'true' } : { role: 'img', 'aria-label': label })}
     >
-      {ICONS[name].map(([tag, attrs], i) => h(tag, { ...attrs, key: i }))}
+      {icon.map(([tag, attrs], i) => h(tag, { ...attrs, key: i }))}
     </svg>
   );
 }

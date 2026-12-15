@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { Button } from '../../src/ui/Button';
+import { tasks } from '../../src/ui/icons';
 import { StateFrame } from '../../src/ui/StateFrame';
 
 const noop = (): void => undefined;
@@ -111,7 +112,7 @@ describe('StateFrame, empty and first use', () => {
       <StateFrame
         state="ready"
         empty
-        icon="tasks"
+        icon={tasks}
         emptyTitle="أنجزت كل مهام اليوم"
         emptyText="يمكن مراجعة ما أُنجز."
         emptyAction={

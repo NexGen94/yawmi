@@ -4,7 +4,8 @@ import { getTimeZone } from '../lib/calendar';
 import { getDigits } from '../lib/format';
 import { Badge } from './Badge';
 import { Button } from './Button';
-import { Icon, type IconName } from './Icon';
+import { Icon, type IconShape } from './Icon';
+import { cloud, inbox, refresh } from './icons';
 import { Skeleton } from './Skeleton';
 
 export interface StateFrameProps {
@@ -14,8 +15,8 @@ export interface StateFrameProps {
   empty?: boolean;
   /** One sentence that says what is missing («لا عادات بعد.»). */
   emptyText: string;
-  /** The line icon of the empty state (default `inbox`). */
-  icon?: IconName;
+  /** The line icon of the empty state, as its shape (`import { tasks } from './icons'`); default `inbox`. */
+  icon?: IconShape;
   /** A short bold title above `emptyText` («أنجزت كل مهام اليوم»). Without it `emptyText` is the only line. */
   emptyTitle?: string;
   /** The action that fills the page («عادة جديدة»). */
@@ -78,7 +79,7 @@ export function StateFrame(props: StateFrameProps) {
   const emptyBlock = (
     <div class="state-message state-empty">
       <span class="state-icon" aria-hidden="true">
-        <Icon name={icon ?? 'inbox'} size={24} />
+        <Icon icon={icon ?? inbox} size={24} />
       </span>
       {emptyTitle && <p class="state-title">{emptyTitle}</p>}
       {emptyText && <p class="state-text">{emptyText}</p>}
@@ -105,7 +106,7 @@ export function StateFrame(props: StateFrameProps) {
         body = (
           <>
             <div class="state-banner" role="status">
-              <Icon name="cloud" size={20} />
+              <Icon icon={cloud} size={20} />
               <p class="state-banner-text">
                 {TEXT.refreshFailed} · {taken ? TEXT.lastCopy : TEXT.lastCopyUndated}
                 {taken && (
@@ -127,12 +128,12 @@ export function StateFrame(props: StateFrameProps) {
       body = (
         <div class="state-message state-error" role="alert">
           <span class="state-icon" aria-hidden="true">
-            <Icon name="cloud" size={24} />
+            <Icon icon={cloud} size={24} />
           </span>
           <p class="state-title">{TEXT.error}</p>
           <p class="state-text">{TEXT.errorNote}</p>
           <Button variant="primary" onClick={onRetry}>
-            <Icon name="refresh" size={16} />
+            <Icon icon={refresh} size={16} />
             {TEXT.retry}
           </Button>
         </div>
