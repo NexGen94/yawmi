@@ -631,6 +631,7 @@ describe('no keyboard shortcut (D-171)', () => {
         <AppShell>
           <Router>
             <Route path="/" component={Noted} />
+            <Route path="/elsewhere" component={Noted} />
           </Router>
         </AppShell>
       </LocationProvider>,
