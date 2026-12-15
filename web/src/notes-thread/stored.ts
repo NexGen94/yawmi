@@ -24,8 +24,8 @@
 // thread keeps its order. A refused note leaves the count and stays on screen until it is removed.
 
 import type { components } from '../api/schema';
-import { kvDeleteFor, kvDeletePrefix, kvEntries, kvSetFor, mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
-import { listUnsent } from '../sync/outbox';
+import { kvDeleteFor, kvEntries, mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
+import { keepUnsent, listUnsent } from '../sync/outbox';
 
 export type ItemKind = 'task' | 'habit';
 
@@ -89,17 +89,13 @@ function changed(): void {
   for (const listener of [...changes]) listener();
 }
 
-/** Writes one note for the scope `ticket` was taken in; a person changed since gets nothing. Resolves
- *  whether it was written (false: the caller keeps it and says so). */
+/** Writes one note for the scope `ticket` was taken in; a person changed since gets nothing, and neither does a
+ *  session a revoked session's wipe cut (`cutUnsent` in sync/outbox.ts, V2-F7). Resolves whether it was written
+ *  (false: the caller keeps it and says so). */
 export async function keepNote(note: PendingNote, ticket: Ticket): Promise<boolean> {
-  const kept = await kvSetFor(NOTE_KEY + note.id, note, ticket).catch(() => false);
+  const kept = await keepUnsent(NOTE_KEY + note.id, note, () => ticketHolds(ticket)).catch(() => false);
   changed();
   return kept;
-}
-
-/** A revoked device keeps nothing unsent (as the outbox and its quarantine): every note of the person in force. */
-export function clearStoredNotes(): Promise<void> {
-  return kvDeletePrefix(NOTE_KEY);
 }
 
 /** Removes one note for the scope `ticket` was taken in. */

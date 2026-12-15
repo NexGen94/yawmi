@@ -30,7 +30,7 @@ export const CREATED_AT = '2026-12-14T06:00:00+00:00';
 export function server() {
   const notes: Stored[] = [];
   const calls: Call[] = [];
-  const state: { down: boolean; get?: () => Response | undefined; post?: Answer; patch?: Answer; del?: Answer } = { down: false };
+  const state: { down: boolean; events?: () => Response; get?: () => Response | undefined; post?: Answer; patch?: Answer; del?: Answer } = { down: false };
   const out = (n: Stored) => ({
     id: n.id,
     kind: n.kind,
@@ -42,8 +42,9 @@ export function server() {
     editable_until: n.editable_until ?? '2999-12-15T06:00:00+00:00',
   });
   const route = (method: string, path: string, body: Record<string, unknown> | undefined): Response => {
-    // the outbox's own sync: the server is busy, so its events stay queued (this stub keeps no tasks)
-    if (path === '/v1/events') return json({ detail: 'busy' }, 503);
+    // the outbox's own sync: the server is busy, so its events stay queued (this stub keeps no tasks), unless
+    // `state.events` answers
+    if (path === '/v1/events') return state.events?.() ?? json({ detail: 'busy' }, 503);
     if (path === '/v1/notes' && method === 'GET') return state.get?.() ?? json({ items: notes.map(out), next_cursor: null });
     if (path === '/v1/notes' && method === 'POST') {
       const custom = state.post?.(body);

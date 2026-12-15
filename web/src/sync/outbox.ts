@@ -6,6 +6,13 @@
 // `errors[].loc`. Such an event is moved to a separate `quarantine` store, never dropped, so the
 // events around it can still go. `quarantined()` counts them, `listQuarantined()` shows them and
 // `requeue(id)` puts one back (a refusal can be the server's, e.g. a type it does not know yet).
+//
+// A revoked device keeps nothing unsent (`cutUnsent`, V2-F7): the wipe is decided for one database and one
+// session (its device id, read when the revoke is decided), and runs under the transition lock. In one transaction
+// it does nothing if a later session holds that database (another device id stored), or clears everything unsent
+// and leaves a cut naming the revoked session. Every writer of unsent content (`enqueue`, `keepUnsent`) reads the
+// cut in the transaction of its own write and refuses while the revoked session (or no session) is stored: a write
+// another tab began before the wipe and that lands after it included. A new session (`establishSession`) ends it.
 
 import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 
@@ -23,6 +30,11 @@ type Schemas = components['schemas'];
 const DB_VERSION = 3;
 const STORE = 'outbox';
 const QUARANTINE = 'quarantine';
+const KV = 'kv';
+/** The `kv` key of the cut a revoked session's wipe leaves (`cutUnsent`): `{ device }`. */
+export const UNSENT_CUT_KEY = 'unsent-cut';
+/** The `kv` key under which auth/session.ts keeps the device id the server gave the session in force. */
+const DEVICE_KEY = 'device_id';
 const EVENTS_URL = '/v1/events';
 /** `EventBatch.events` has `maxItems: 100` (D-119); a longer batch is refused as a whole. */
 const MAX_BATCH = 100;
@@ -209,6 +221,33 @@ let wasBlocked = false;
 
 /** The millisecond timestamp inside a UUIDv7, or NaN if `id` does not look like one. */
 const idTime = (id: string): number => Number.parseInt(id.slice(0, 8) + id.slice(9, 13), 16);
+
+/** The cut of a revoked session's wipe: the device id of that session (null: it had none). */
+interface UnsentCut {
+  device: string | null;
+}
+
+const asDevice = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+
+const asCut = (value: unknown): UnsentCut | null =>
+  typeof value === 'object' && value !== null && 'device' in value ? { device: asDevice((value as UnsentCut).device) } : null;
+
+/** The `kv` store, in the transaction of a write. */
+interface KvAccess {
+  get(key: string): Promise<unknown>;
+}
+
+/**
+ * Whether the cut in `kv` refuses a write of unsent content, read in the transaction of that write. The device id
+ * stored now names the session in force: the revoked one's is refused, and so is none (the wipe removed it and no
+ * session has begun since); another one is a later session, which writes. `establishSession` removes the cut.
+ */
+async function cutRefuses(kv: KvAccess): Promise<boolean> {
+  const cut = asCut(await kv.get(UNSENT_CUT_KEY));
+  if (cut === null) return false;
+  const device = asDevice(await kv.get(DEVICE_KEY));
+  return device === null || device === cut.device;
+}
 
 // Ids are the queue order, so the next id must never sort before one already issued.
 let lastIdTime = 0;
@@ -403,7 +442,8 @@ const isEventType = (type: unknown): type is EventType =>
 /**
  * Queue an event. Resolves with its id once it is safely stored. Rejects with `InvalidEventError`,
  * storing nothing, if `type` is not one of `EVENT_TYPES` or `payload` is not a plain object, and with
- * `ScopeHeldError`, storing nothing, if the page is held by another person (see there).
+ * `ScopeHeldError`, storing nothing, if the page is held by another person (see there) or if a revoked
+ * session's wipe cut its queue after this call began (`cutUnsent`): the event belongs to that session.
  */
 export async function enqueue(type: EventType, payload: EventPayload, occurredAt: Date = new Date()): Promise<string> {
   if (!isEventType(type)) throw new InvalidEventError(`unknown event type: ${JSON.stringify(type)}`);
@@ -420,8 +460,80 @@ export async function enqueue(type: EventType, payload: EventPayload, occurredAt
   // Never reuse a millisecond, so that events queued back to back keep the order they were queued in.
   lastIdTime = Math.max(Date.now(), lastIdTime + 1);
   const id = uuidv7(lastIdTime);
-  await db.add(STORE, { id, type, payload, occurred_at, tz: getTimeZone() });
+  // The cut is read in the transaction of the write: a wipe runs either wholly before it or after it.
+  const tx = db.transaction([STORE, KV], 'readwrite');
+  if (await cutRefuses(tx.objectStore(KV))) {
+    await tx.done;
+    throw new ScopeHeldError();
+  }
+  await Promise.all([tx.objectStore(STORE).add({ id, type, payload, occurred_at, tz: getTimeZone() }), tx.done]);
   return id;
+}
+
+/**
+ * Puts `value` at `key` of `kv`, for unsent content, unless a revoked session's wipe cut it (`cutUnsent`): the cut
+ * is read in the transaction of the write. `holds` (the writer's scope ticket) is asked
+ * before the database is opened and again right before the transaction, with no `await` between. Resolves
+ * whether it was written.
+ */
+export async function keepUnsent(key: string, value: unknown, holds: () => boolean): Promise<boolean> {
+  if (!holds()) return false;
+  const db = await openDb();
+  if (!holds()) return false;
+  const tx = db.transaction(KV, 'readwrite');
+  if (await cutRefuses(tx.store)) {
+    await tx.done;
+    return false;
+  }
+  await Promise.all([tx.store.put(value, key), tx.done]);
+  return true;
+}
+
+/** The device id of the session whose data the database `name` holds, read on a connection of its own (bounded
+ *  by `boundMs`): what a revoke decided now is about (`cutUnsent`). Null when none is stored; undefined when it
+ *  could not be read (not known). */
+export async function unsentDevice(name: string, boundMs: number): Promise<string | null | undefined> {
+  let device: string | null | undefined;
+  await withDbNamed(name, boundMs, async (db) => {
+    device = asDevice(await db.get(KV, DEVICE_KEY));
+  });
+  return device;
+}
+
+/**
+ * The wipe of a revoked session's unsent content in the database `name`; `device` is that session's device id, read
+ * when the revoke was decided (`unsentDevice`; undefined when that read failed: the device id stored now is taken
+ * for the revoked session's). Run under the transition lock. In one transaction: if the device id stored now is another (a later session holds the database: the same person signed in again, or this browser
+ * signed out), nothing changes and it resolves false; otherwise every event of the outbox and the quarantine and
+ * every `kv` value under each of `prefixes` goes, the cut `{ device }` stays for the writers (`cutRefuses`), and it
+ * resolves true. `holds` (the scope ticket of the decision) is asked once the database is open, right before the
+ * transaction. On a connection of its own (`withDbNamed`, bounded by `boundMs`). Never throws: a failure resolves
+ * true, as a wipe that ran.
+ */
+export async function cutUnsent(
+  name: string,
+  device: string | null | undefined,
+  prefixes: readonly string[],
+  boundMs: number,
+  holds: () => boolean,
+): Promise<boolean> {
+  let later = false;
+  await withDbNamed(name, boundMs, async (db) => {
+    if (!holds()) return;
+    const tx = db.transaction([STORE, QUARANTINE, KV], 'readwrite');
+    const kv = tx.objectStore(KV);
+    const stored = asDevice(await kv.get(DEVICE_KEY));
+    if (device !== undefined && stored !== device) {
+      later = true;
+      await tx.done;
+      return;
+    }
+    const cleared = [tx.objectStore(STORE).clear(), tx.objectStore(QUARANTINE).clear()];
+    const notes = prefixes.map((prefix) => kv.delete(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
+    await Promise.all([...cleared, ...notes, kv.put({ device: stored } satisfies UnsentCut, UNSENT_CUT_KEY), tx.done]);
+  });
+  if (!later) changed();
+  return !later;
 }
 
 /** How many events are waiting to be sent. */
@@ -599,6 +711,9 @@ async function quarantine(
   const tx = db.transaction([STORE, QUARANTINE], 'readwrite');
   for (const [index, errors] of blamed) {
     const event = events[index] as OutboxEvent;
+    // Only an event still queued: a revoked session's wipe (`cutUnsent`) or a discard may have removed it while
+    // the batch was out, and the copy in memory must not bring it back.
+    if ((await tx.objectStore(STORE).getKey(event.id)) === undefined) continue;
     void tx.objectStore(QUARANTINE).put({ ...event, errors, quarantined_at });
     void tx.objectStore(STORE).delete(event.id);
   }

@@ -22,12 +22,13 @@ import { clearSession } from '../focus/timer';
 import { withLock } from '../lib/locks';
 import { navigate } from '../lib/navigate';
 import { dropPushHere } from '../push/subscribe';
-import { clearStoredNotes, countStoredNotes, flushStoredNotes } from '../notes-thread/stored';
-import { clearOutbox, clearQuarantine, flush, pending } from '../sync/outbox';
-import { currentUser, isScoped, scopeGeneration, sessionUnresolved, setSessionUnresolved } from '../sync/scope';
+import { countStoredNotes, flushStoredNotes, NOTE_KEY } from '../notes-thread/stored';
+import { cutUnsent, flush, pending, unsentDevice } from '../sync/outbox';
+import { currentUser, dbName, isScoped, type ScopeTicket, scopeGeneration, sessionUnresolved, setSessionUnresolved, ticketHolds } from '../sync/scope';
 import { resetCalendar } from '../lib/calendar';
 import { clearCache, kvDelete, kvGet } from './cache';
 import { clearAllDrafts } from './drafts';
+import { storageLimits } from './limits';
 import { closeScope } from './scope-end';
 
 const DEVICE_ID_KEY = 'device_id';
@@ -374,10 +375,14 @@ export async function clearLocalSessionData(still: () => boolean = () => true): 
   }
 }
 
-/** Everything logged on this device and not accepted by the server yet, of the person signed in
- *  now. Each store on its own, so a failure in one leaves the other cleared. */
-async function clearUnsent(): Promise<void> {
-  await Promise.allSettled([clearOutbox(), clearQuarantine(), clearStoredNotes()]);
+/** Everything logged on this device and not accepted by the server yet, of the session whose revoke was decided:
+ *  its database (`ticket`) and its device id (`device`, read at the decision). Run under the transition lock, in
+ *  one transaction (`cutUnsent`, V2-F7) that leaves the cut every later write reads in its own: a write another tab
+ *  began before it and that lands after it does not stay. Resolves false, having done nothing, once a later session
+ *  holds that database (the same person signed in again in another tab, or this browser signed out). Nothing once
+ *  the scope of `ticket` is no longer in force. */
+function clearUnsent(ticket: ScopeTicket, device: string | null | undefined): Promise<boolean> {
+  return cutUnsent(ticket.db, device, [NOTE_KEY], storageLimits.sweepMs, () => ticketHolds(ticket));
 }
 
 let wiping: { generation: number; done: Promise<void> } | null = null;
@@ -406,7 +411,8 @@ export function wipeSettled(): Promise<void> {
  * person's scope (nothing is sent until someone signs in) and show the sign-in, which comes back to
  * the page that was open. Every request of the page may report it; they share one wipe. A device the
  * server calls revoked may be a lost one, so its unsent events go too (the owner's decision,
- * 2026-11-23); a session refused for any other reason keeps them. Returns the unsubscribe.
+ * 2026-11-23), unless a later session holds that database by the time the wipe runs (`clearUnsent`); a session
+ * refused for any other reason keeps them. Returns the unsubscribe.
  */
 export function installUnauthorizedWipe(): () => void {
   return onUnauthorized((reason) => {
@@ -417,9 +423,15 @@ export function installUnauthorizedWipe(): () => void {
     const generation = scopeGeneration();
     if (wiping !== null && wiping.generation === generation) return;
     const still = (): boolean => scopeGeneration() === generation;
+    // A revoked device's unsent content goes with it (V2-F7): decided for this person's database and this session,
+    // whose device id is read now, before the wait for the lock. (A sign-in of the same person that ends before
+    // this read lands would be taken for the revoked session: a sign-in takes a server round trip, the read does not.)
+    const ticket: ScopeTicket = { generation, db: dbName() };
+    const decided = reason === 'revoked' ? unsentDevice(ticket.db, storageLimits.sweepMs) : undefined;
     const done = exclusiveWhile(still, async () => {
       if (!still()) return;
-      if (reason === 'revoked') await clearUnsent();
+      // A later session holds the database: this wipe is of a session that is over, and the new one stays.
+      if (decided !== undefined && !(await clearUnsent(ticket, await decided))) return;
       if (!still()) return;
       await clearLocalSessionData(still);
       if (!still()) return;
