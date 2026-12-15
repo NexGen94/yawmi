@@ -232,7 +232,7 @@ function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose()
   );
 }
 
-/** Opens when `openQuickLog()` is called (the round «+», «تسجيل عادة», `N`): a sheet on a phone, a
+/** Opens when `openQuickLog()` is called (the round «+», and «تسجيل عادة» in the «جديد» menu): a sheet on a phone, a
  *  panel elsewhere. Mounted once by the shell. */
 export function QuickLogHost() {
   const wide = useMedia(WIDE);
@@ -249,7 +249,7 @@ export function QuickLogHost() {
   useEffect(
     () =>
       onQuickLogOpen(() => {
-        // Already open (N pressed again, a second tap on the opener): keep the first opener, so the focus
+        // Already open (a second tap on the opener): keep the first opener, so the focus
         // goes back to it and not to something inside the panel.
         if (isOpen.current) return;
         const active = document.activeElement;

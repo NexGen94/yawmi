@@ -1,17 +1,20 @@
-import { AskButton } from './AskButton';
-import { ConnectionStatus, OfflineNote } from './ConnectionStatus';
-import { FOOT } from './nav';
-import { Icon } from './NavList';
-import { BrandMark } from './Sidebar';
-import { SessionBar } from './SessionBar';
-import { ThemeToggle } from './ThemeToggle';
+import { useState } from 'preact/hooks';
 
-// The header above every page. Wide (640px and up): the theme control and the «سؤال» capsule with
-// Ctrl+K (not on /ask, where the page is the question). Phone: the name at the start (under 420px it
-// gives way, the page's own <h1> says where the person is) and, at the end, the theme control (it stays
-// where it was on main) and ONE capsule with «سؤال» (round), the connection state and the settings.
-// Each page writes its own <h1> below it.
+import { Icon } from '../ui/Icon';
+import { AskButton } from './AskButton';
+import { Breadcrumbs } from './Breadcrumbs';
+import { ConnectionStatus, OfflineNote, SaveStatus } from './ConnectionStatus';
+import { FOOT } from './nav';
+import { NewMenu } from './NewMenu';
+import { SearchSheet, TopSearch } from './Search';
+import { BrandMark } from './Sidebar';
+
+// The header above every page (D-172). 640px and up: the breadcrumbs at the start, the search in the middle,
+// then the save state, «جديد» and «سؤال» (not on /ask, where the page is the question). Under 640px: the name with
+// the mark and ONE capsule (search, «سؤال», the connection dot, the settings). The theme control is in Settings.
+// Each page writes its own <h1> below it. No key opens any of it (D-171).
 export function TopBar(props: { narrow: boolean; ask: boolean; path: string }) {
+  const [searching, setSearching] = useState(false);
   if (props.narrow) {
     return (
       <header class="topbar topbar-phone">
@@ -19,26 +22,28 @@ export function TopBar(props: { narrow: boolean; ask: boolean; path: string }) {
           <BrandMark />
           <span class="brand">يومي</span>
         </div>
-        <div class="topbar-tools">
-          <ThemeToggle compact />
-          <div class="phone-capsule">
-            {props.ask && <AskButton round />}
-            <ConnectionStatus />
-            <a class="capsule-settings" href={FOOT.settings.href} aria-label={FOOT.settings.label}>
-              <Icon d={FOOT.settings.icon} />
-            </a>
-          </div>
+        <div class="phone-capsule">
+          <button type="button" class="icon-btn" aria-label="فتح البحث" aria-haspopup="dialog" onClick={() => setSearching(true)}>
+            <Icon name="search" />
+          </button>
+          {props.ask && <AskButton round />}
+          <ConnectionStatus />
+          <a class="icon-btn capsule-settings" href={FOOT.settings.href} aria-label={FOOT.settings.label}>
+            <Icon name="settings" />
+          </a>
         </div>
         <OfflineNote lead />
+        <SearchSheet open={searching} onClose={() => setSearching(false)} />
       </header>
     );
   }
   return (
     <header class="topbar">
-      <SessionBar key={props.path} path={props.path} place="header" />
-      <OfflineNote />
-      <div class="topbar-actions">
-        <ThemeToggle compact />
+      <Breadcrumbs path={props.path} />
+      <TopSearch />
+      <div class="tb-end">
+        <SaveStatus />
+        <NewMenu />
         {props.ask && <AskButton />}
       </div>
     </header>

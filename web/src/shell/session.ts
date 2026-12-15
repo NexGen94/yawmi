@@ -23,7 +23,7 @@ export interface ShellSession {
 
 /** The page of each kind: where «العودة إلى الجلسة» leads. */
 export const SESSION_HREF: Record<SessionKind, string> = { focus: '/focus', breath: '/breath', meditate: '/meditate' };
-export const SESSION_TITLE: Record<SessionKind, string> = { focus: 'تركيز', breath: 'تنفّس', meditate: 'تأمل' };
+export const SESSION_TITLE: Record<SessionKind, string> = { focus: 'التركيز', breath: 'التنفّس', meditate: 'التأمل' };
 
 let published: ShellSession | null = null;
 let minimised = false;

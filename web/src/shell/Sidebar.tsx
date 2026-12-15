@@ -62,7 +62,7 @@ export function Sidebar(props: { path: string }) {
       <div class="sidebar-bar">
         <BrandMark />
         <span class="brand">يومي</span>
-        {!pairing && (
+        {!pairing && !autoRail && (
           <button
             type="button"
             class="rail-button"

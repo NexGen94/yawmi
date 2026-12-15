@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 // emoji, spelled out or escaped (\u{1F514}, \uD83D\uDD14, &#x1F514;, &#128276;, a CSS \1F514).
 // A static scan cannot see a colour or an emoji that is computed at run time (String.fromCodePoint(n), a
 // string joined from parts): that is out of its reach, and the review of a change is where it is caught.
-// Four files still carry emoji and are cleaned by later tasks of the v3 plan. They are listed below, and
+// Three files still carry emoji and are cleaned by later tasks of the v3 plan. They are listed below, and
 // the list may only shrink: a listed file with no emoji left fails, so whoever cleans it removes it.
 
 const webRoot = resolve(import.meta.dirname, '..');

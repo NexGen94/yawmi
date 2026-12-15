@@ -2,16 +2,17 @@ import type { APIRequestContext, Page } from '@playwright/test';
 
 import { pairFreshUser } from './account';
 import { expectNoSeriousA11y } from './a11y';
-import { expect, riyadhToday, test } from './fixtures';
+import { expect, test } from './fixtures';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
-// V2-P1 (D-158 م1, م2, م6): the full-width shell, the quick-action rail and the favorites in the side panel.
+// V2-P1 (D-158 م1, م2, م6), V3-02 (D-171, D-172): the full-width shell, «جديد» in the top bar (the quick-action rail and
+// the floating quick button are gone) and the favorites in the side panel (ten, then «عرض الكل (n)» for up to fifty).
 // The sizes are set with setViewportSize (the config has the 1280 and 390 projects only). The shots at 390,
 // 1440 and 1920 in both schemes are read by the design review.
 
-// The rail and the favorites follow the person across devices (V2-P8): what one test changes is kept on the
-// server for that person. So every test that changes them, or counts them from the default, is a brand-new
-// person of its own, never the shared owner.
+// The favorites follow the person across devices (V2-P8): what one test changes is kept on the server for that
+// person. So every test that changes them, or counts them from the default, is a brand-new person of its own,
+// never the shared owner.
 
 type Scheme = 'light' | 'dark';
 
@@ -55,11 +56,9 @@ interface Frame {
   /** The side padding of the main column, one side. */
   padding: number;
   sidebar: number;
-  rail: number;
 }
 
-/** What the three zones take: the side panel (or the rail, or nothing under 640px), the quick rail
- *  (1200px and up), and the main column with its padding. */
+/** What the zones take: the side panel (or the rail, or nothing under 640px), and the main column with its padding. */
 async function frame(page: Page): Promise<Frame> {
   return page.evaluate(() => {
     const width = (selector: string): number => {
@@ -75,7 +74,6 @@ async function frame(page: Page): Promise<Frame> {
       main: main.getBoundingClientRect().width,
       padding: parseFloat(getComputedStyle(main).paddingInlineStart),
       sidebar: width('.sidebar'),
-      rail: width('.quick-rail'),
     };
   });
 }
@@ -84,15 +82,15 @@ test('fills the width at 390, 1440, 1920', async ({ paired: page }) => {
   for (const width of [390, 1440, 1920]) {
     await open(page, '/', width);
     const f = await frame(page);
-    // what is left of the window after the side panel, the quick rail and the main column is at most
-    // the two paddings: nothing is held back by a maximum width
-    expect(f.viewport - f.main - f.sidebar - f.rail, `at ${width}: ${JSON.stringify(f)}`).toBeLessThanOrEqual(2 * f.padding);
+    // what is left of the window after the side panel and the main column is at most the two paddings:
+    // nothing is held back by a maximum width
+    expect(f.viewport - f.main - f.sidebar, `at ${width}: ${JSON.stringify(f)}`).toBeLessThanOrEqual(2 * f.padding);
     expect(f.padding, `the side padding at ${width}`).toBe(width < 640 ? 16 : 20);
     await expectNoHorizontalScroll(page);
   }
 });
 
-// The pages the lead named: the main column takes everything the side panel and the quick rail leave.
+// The pages the lead named: the main column takes everything the side panel leaves.
 const MAIN_PAGES = ['/', '/day', '/calendar', '/habits', '/tasks', '/goals', '/review', '/focus', '/breath', '/settings'];
 
 test('every main page fills the width at 1440 and 1920', async ({ paired: page }) => {
@@ -100,7 +98,7 @@ test('every main page fills the width at 1440 and 1920', async ({ paired: page }
     for (const path of MAIN_PAGES) {
       await open(page, path, width);
       const f = await frame(page);
-      expect(f.main, `${path} at ${width}: ${JSON.stringify(f)}`).toBeGreaterThanOrEqual(f.viewport - f.sidebar - f.rail - 2 * f.padding - 4);
+      expect(f.main, `${path} at ${width}: ${JSON.stringify(f)}`).toBeGreaterThanOrEqual(f.viewport - f.sidebar - 2 * f.padding - 4);
       await expectNoHorizontalScroll(page);
     }
   }
@@ -125,96 +123,62 @@ test('the tasks and the calendar fill the main column, not only a capped strip o
   }
 });
 
-test('the quick rail: a 56px column at the inline end, five links, «تخصيص» last', async ({ page, request }) => {
+test('no quick rail and no key chip: «جديد» is a button in the top bar, with a menu of three', async ({ page, request }) => {
   await pairFreshUser(page, request);
   await open(page, '/', 1440);
-  const rail = page.getByRole('complementary', { name: 'اختصارات سريعة' });
-  await expect(rail).toBeVisible();
-  const box = await rail.boundingBox();
-  const side = await page.locator('.sidebar').boundingBox();
-  expect(box?.width).toBe(56);
-  // Arabic: the side panel is at the right, the quick rail at the left, edge to edge and full height
-  // (a classic scrollbar of up to 15px may sit at either edge)
-  const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
-  expect(box?.x ?? 99).toBeLessThanOrEqual(15);
-  expect(Math.abs((side?.x ?? 0) + (side?.width ?? 0) - clientWidth)).toBeLessThanOrEqual(15);
-  expect((box?.x ?? 0) + 56).toBeLessThan((side?.x ?? 0));
-  expect(box?.height).toBe(900);
-  const links = rail.getByRole('link');
-  await expect(links).toHaveCount(5);
-  await expect(links.nth(0)).toHaveAttribute('aria-label', 'عادة جديدة');
-  await expect(links.nth(4)).toHaveAttribute('aria-label', 'الصباح');
-  await expect(rail.getByRole('button').last()).toHaveAttribute('aria-label', 'تخصيص');
+  await expect(page.getByRole('complementary', { name: 'اختصارات سريعة' })).toHaveCount(0);
+  await expect(page.locator('.quick-rail, .quick-fab, kbd, [aria-keyshortcuts]')).toHaveCount(0);
+  const header = page.getByRole('banner');
+  const button = header.getByRole('button', { name: 'جديد' });
+  await expect(button).toBeVisible();
+  await button.click();
+  await expect(page.getByRole('menuitem')).toHaveText(['مهمة', 'موعد', 'تسجيل عادة']);
+  await expectNoSeriousA11y(page);
   await expectTargets44(page);
+  await shot(page, 'new-menu-1440');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(button).toBeFocused();
 });
 
-test('«مهمة جديدة» opens the form with the title focused; «في التقويم» opens it on today', async ({ paired: page }) => {
+test('«مهمة» in «جديد» opens the task form with the title focused; «موعد» opens the calendar sheet', async ({ paired: page }) => {
   await open(page, '/', 1440);
-  const rail = page.getByRole('complementary', { name: 'اختصارات سريعة' });
-  await rail.getByRole('link', { name: 'مهمة جديدة' }).click();
+  const header = page.getByRole('banner');
+  await header.getByRole('button', { name: 'جديد' }).click();
+  await page.getByRole('menuitem', { name: 'مهمة', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'مهمة جديدة' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('textbox', { name: 'العنوان' })).toBeFocused();
   await dialog.getByRole('button', { name: 'إلغاء' }).click();
   await expect(dialog).toBeHidden();
 
-  await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
-  await page.getByRole('complementary', { name: 'اختصارات سريعة' }).getByRole('link', { name: 'في التقويم' }).click();
-  const second = page.getByRole('dialog', { name: 'مهمة جديدة' });
-  await expect(second).toBeVisible();
-  await expect(second.getByRole('textbox', { name: 'يوم محدد' })).toHaveValue(riyadhToday());
+  await header.getByRole('button', { name: 'جديد' }).click();
+  await page.getByRole('menuitem', { name: 'موعد' }).click();
+  await expect(page).toHaveURL(/\/calendar\?.*new=event/);
 });
 
-test('«تخصيص»: hide and reorder at once, kept after a reload', async ({ page, request }) => {
-  await pairFreshUser(page, request);
-  await open(page, '/', 1440);
-  const rail = page.getByRole('complementary', { name: 'اختصارات سريعة' });
-  await rail.getByRole('button', { name: 'تخصيص' }).click();
-  const dialog = page.getByRole('dialog', { name: 'تخصيص الاختصارات' });
-  await expect(dialog.getByRole('switch')).toHaveCount(8);
-  await dialog.getByRole('switch', { name: 'الصباح' }).click();
-  await dialog.getByRole('switch', { name: 'التنفّس' }).click();
-  await dialog.getByRole('button', { name: /^التنفّس، أعلى$/ }).click();
-  await dialog.getByRole('button', { name: /^التنفّس، أعلى$/ }).click();
-  const names = async (): Promise<(string | null)[]> => rail.getByRole('link').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
-  expect(await names()).toEqual(['عادة جديدة', 'مهمة جديدة', 'في التقويم', 'التنفّس', 'جلسة تركيز']);
-  await expectNoSeriousA11y(page);
-  await shot(page, 'quick-customize-1440');
-  await dialog.getByRole('button', { name: 'إغلاق' }).click();
-
-  await page.reload();
-  const again = page.getByRole('complementary', { name: 'اختصارات سريعة' });
-  await expect(again.getByRole('link')).toHaveCount(5);
-  await expect
-    .poll(async () => again.getByRole('link').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label'))))
-    .toEqual(['عادة جديدة', 'مهمة جديدة', 'في التقويم', 'التنفّس', 'جلسة تركيز']);
-});
-
-test('under 1200px one floating «اختصارات» opens a drawer with the same links', async ({ page, request }) => {
+test('at 390 and 900 there is one round floating button at most, the quick log in the bottom bar, and no «اختصارات»', async ({ page, request }) => {
   await pairFreshUser(page, request);
   for (const width of [390, 900]) {
     await open(page, '/', width);
-    await expect(page.getByRole('complementary', { name: 'اختصارات سريعة' })).toHaveCount(0);
-    const fab = page.getByRole('button', { name: 'اختصارات', exact: true });
-    await expect(fab).toBeVisible();
-    await expectTargets44(page);
-    // above the bottom bar of the phone, not over it
+    await expect(page.getByRole('button', { name: 'اختصارات', exact: true })).toHaveCount(0);
+    await expect(page.locator('.quick-fab, .quick-rail')).toHaveCount(0);
     if (width < 640) {
-      const bar = await page.locator('.bottom-bar .bar-tabs').boundingBox();
-      const button = await fab.boundingBox();
-      expect((button?.y ?? 0) + (button?.height ?? 0)).toBeLessThanOrEqual(bar?.y ?? 0);
+      const plus = page.locator('.bar-plus');
+      await expect(plus).toHaveCount(1);
+      await expect(plus).toHaveAttribute('aria-label', 'تسجيل سريع');
+      const bar = await page.locator('.bottom-bar').boundingBox();
+      const button = await plus.boundingBox();
+      expect(button?.width).toBe(button?.height);
+      expect((button?.y ?? 0) + (button?.height ?? 0), 'the round button sits inside the bar').toBeLessThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+      await expectTargets44(page);
+      await plus.click();
+      await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(plus).toBeFocused();
+    } else {
+      await expect(page.locator('.bar-plus')).toHaveCount(0);
     }
-    await fab.click();
-    const drawer = page.getByRole('dialog', { name: 'اختصارات سريعة' });
-    await expect(drawer).toBeVisible();
-    await expect(drawer.getByRole('link')).toHaveCount(5);
-    await expectNoSeriousA11y(page);
-    await expectTargets44(page);
-    await shot(page, `quick-drawer-${width}`);
-    await drawer.getByRole('link', { name: /مهمة جديدة/ }).click();
-    await expect(page.getByRole('dialog', { name: 'مهمة جديدة' })).toBeVisible();
-    await expect(drawer).toBeHidden();
   }
 });
 
@@ -249,7 +213,7 @@ test('favorites: a habit and a task starred show in the side panel, newest first
   await expect(page.getByRole('dialog', { name: 'تعديل المهمة' })).toBeVisible();
 });
 
-test('favorites on the rail (800px): icons with a tip, and on the phone inside the drawer', async ({ page, request }) => {
+test('favorites on the rail (800px): one star with the count that opens the sheet; Escape returns the focus', async ({ page, request }) => {
   const code = await freshPersonWithHabit(page, request);
   await open(page, `/habits/${code}`, 1440);
   await page.getByRole('button', { name: 'إضافة إلى المفضلة', exact: true }).click();
@@ -257,15 +221,17 @@ test('favorites on the rail (800px): icons with a tip, and on the phone inside t
   await expect(side.getByRole('list', { name: 'المفضلة' })).toBeVisible();
 
   await open(page, `/habits/${code}`, 800);
-  const link = page.locator('.sidebar').getByRole('list', { name: 'المفضلة' }).getByRole('link');
-  await expect(link).toHaveCount(1);
-  await expect(link.first()).toHaveAttribute('title', /.+/);
-
-  await open(page, '/', 390);
-  await page.getByRole('button', { name: 'اختصارات', exact: true }).click();
-  const drawer = page.getByRole('dialog', { name: 'اختصارات سريعة' });
-  await expect(drawer.getByRole('heading', { name: 'المفضلة' })).toBeVisible();
-  await expect(drawer.getByRole('link', { name: /./ })).toHaveCount(6);
+  const star = page.locator('.sidebar').getByRole('button', { name: 'المفضلة (1)' });
+  await expect(star).toBeVisible();
+  await star.focus();
+  await page.keyboard.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'المفضلة (1)' });
+  await expect(sheet.getByRole('link')).toHaveCount(1);
+  await expect(sheet.getByRole('link').first()).toHaveAttribute('href', `/habits/${code}`);
+  await expectNoSeriousA11y(page);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(star).toBeFocused();
 });
 
 test('shots at 390, 1440 and 1920 in both schemes; no serious axe violation, no sideways scroll', async ({ paired: page }, testInfo) => {

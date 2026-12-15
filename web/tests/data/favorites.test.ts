@@ -42,27 +42,27 @@ afterEach(() => {
 const task = (n: number) => ({ kind: 'task' as const, ref: `t${n}`, title: `مهمة ${n}` });
 
 describe('favorites', () => {
-  it('toggle adds and removes, newest first, max 10', async () => {
+  it('toggle adds and removes, newest first, up to 50 and none dropped to make room (D-171 #8)', async () => {
     const { fav } = tab;
     await fav.restoreFavorites();
     expect(fav.getFavorites()).toEqual([]);
 
     for (let n = 1; n <= 12; n += 1) fav.toggleFavorite(task(n));
-    // ten of twelve: the two oldest fell off, the newest is first
-    expect(fav.getFavorites().map((f) => f.ref)).toEqual(['t12', 't11', 't10', 't9', 't8', 't7', 't6', 't5', 't4', 't3']);
+    // all twelve: the eleventh and the twelfth push none of the first ten out; the newest is first
+    expect(fav.getFavorites().map((f) => f.ref)).toEqual(['t12', 't11', 't10', 't9', 't8', 't7', 't6', 't5', 't4', 't3', 't2', 't1']);
     expect(fav.isFavorite('task', 't12')).toBe(true);
-    expect(fav.isFavorite('task', 't1')).toBe(false);
+    expect(fav.isFavorite('task', 't1')).toBe(true);
 
     // the same ref under another kind is another favorite
     expect(fav.isFavorite('goal', 't12')).toBe(false);
     fav.toggleFavorite({ kind: 'goal', ref: 't12', title: 'هدف' });
     expect(fav.getFavorites()[0]).toEqual({ kind: 'goal', ref: 't12', title: 'هدف' });
-    expect(fav.getFavorites()).toHaveLength(10);
+    expect(fav.getFavorites()).toHaveLength(13);
 
     // a second toggle removes it, and the rest keep their order
     fav.toggleFavorite({ kind: 'goal', ref: 't12', title: 'هدف' });
     expect(fav.isFavorite('goal', 't12')).toBe(false);
-    expect(fav.getFavorites().map((f) => f.ref)).toEqual(['t12', 't11', 't10', 't9', 't8', 't7', 't6', 't5', 't4']);
+    expect(fav.getFavorites().map((f) => f.ref)).toEqual(['t12', 't11', 't10', 't9', 't8', 't7', 't6', 't5', 't4', 't3', 't2', 't1']);
 
     // it is on this device, in the person's own database, under the key 'favorites'
     await vi.waitFor(async () => {
@@ -121,17 +121,17 @@ describe('favorites', () => {
     expect(tab.fav.getFavorites()).toEqual([]);
   });
 
-  it('ignores a damaged saved value: wrong kinds, blanks, doubles and more than ten', async () => {
+  it('ignores a damaged saved value: wrong kinds, blanks, doubles and more than fifty', async () => {
     const { openDb } = tab.outbox;
     const db = await openDb();
-    const good = Array.from({ length: 12 }, (_, n) => ({ kind: 'task', ref: `t${n}`, title: `مهمة ${n}` }));
+    const good = Array.from({ length: 60 }, (_, n) => ({ kind: 'task', ref: `t${n}`, title: `مهمة ${n}` }));
     await db.put(
       'kv',
       [{ kind: 'nope', ref: 'x', title: 'x' }, { kind: 'goal', ref: '', title: 'x' }, { kind: 'goal', ref: 'g', title: '' }, 7, null, good[0], good[0], ...good],
       'favorites',
     );
     await tab.fav.restoreFavorites();
-    expect(tab.fav.getFavorites().map((f) => f.ref)).toEqual(good.slice(0, 10).map((f) => f.ref));
+    expect(tab.fav.getFavorites().map((f) => f.ref)).toEqual(good.slice(0, 50).map((f) => f.ref));
   });
 });
 

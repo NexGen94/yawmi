@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/app';
+import { openAsk } from '../../src/ask/controller';
 import { READY_QUESTIONS } from '../../src/pages/ask/AskPanel';
 import { closeDb } from '../../src/sync/outbox';
 import { card, coded, consent, consentRequired, grounded, json, memoryItem, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
@@ -31,6 +32,7 @@ afterEach(() => {
 const QUOTA = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
 const RATE = 'طلبات الذكاء متقاربة جداً؛ يمكن المحاولة بعد دقيقة.';
 
+// D-171: no key opens «سؤال»; the button does (and `openAsk()` for the pages that call it, such as the home card).
 const ctrlK = (): boolean => fireEvent.keyDown(document, { code: 'KeyK', key: 'ن', ctrlKey: true });
 
 function serve(over: Record<string, Handler> = {}) {
@@ -57,11 +59,23 @@ const ask = async (dialog: HTMLElement, question: string): Promise<void> => {
 };
 
 describe('the ask panel: opening and closing', () => {
-  it('Ctrl+K opens the panel with the focus in the question field', async () => {
+  it('Ctrl+K and / open nothing any more (D-171): the button is the way', async () => {
     serve();
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
     ctrlK();
+    fireEvent.keyDown(document, { code: 'Slash', key: 'ظ' });
+    fireEvent.keyDown(document, { code: 'Slash', key: '/' });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(location.pathname).toBe('/');
+  });
+
+  it('the «سؤال» button opens the panel with the focus in the question field', async () => {
+    serve();
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
+    fireEvent.click(await screen.findByRole('button', { name: 'سؤال' }));
     const dialog = await screen.findByRole('dialog', { name: 'سؤال' });
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText('السؤال')));
   });
@@ -82,19 +96,19 @@ describe('the ask panel: opening and closing', () => {
     serve();
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
-    ctrlK();
+    openAsk();
     await screen.findByRole('dialog', { name: 'سؤال' });
-    ctrlK();
+    openAsk();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
-  it('the /ask page holds the same panel in the page, and Ctrl+K there focuses its field', async () => {
+  it('the /ask page holds the same panel in the page, and opening «سؤال» there focuses its field', async () => {
     serve();
     history.replaceState(null, '', '/ask');
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'سؤال' });
     const field = await screen.findByLabelText('السؤال');
-    ctrlK();
+    openAsk();
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(field));
   });

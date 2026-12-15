@@ -5,9 +5,10 @@ import { pairFreshUser } from './account';
 import { API_URL, expect, SYNC_TIMEOUT, test } from './fixtures';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
-// V2-P8: the favorites and the quick rail follow one person to their other browser. A new ordinary person
-// of its own (never the owner, whose rail the other specs read), paired in two browser contexts: what is
-// starred and hidden in the first shows in the second after a reload, through the server.
+// V2-P8, V3-02: the favorites follow one person to their other browser (the quick rail is gone, D-171: the
+// server keeps its `quick_rail` value, the app no longer reads or writes it). A new ordinary person of its own,
+// paired in two browser contexts: what is starred in the first shows in the second after a reload, through the
+// server, and neither browser sends or draws a quick rail.
 
 async function pairedContext(browser: Browser, baseURL: string, code: string): Promise<Page> {
   const context = await browser.newContext({ baseURL, locale: 'ar-SA', timezoneId: 'Asia/Riyadh', viewport: { width: 1440, height: 900 } });
@@ -20,14 +21,8 @@ async function pairedContext(browser: Browser, baseURL: string, code: string): P
   return page;
 }
 
-const railNames = (page: Page): Promise<(string | null)[]> =>
-  page
-    .getByRole('complementary', { name: 'اختصارات سريعة' })
-    .getByRole('link')
-    .evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')));
-
-test('a favorite and the quick rail set in one browser show in the second after a reload', async ({ browser, request }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'one run is enough: the rail shows at 1200px and up');
+test('a favorite set in one browser shows in the second after a reload, and no quick rail is sent or drawn', async ({ browser, request }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one run is enough: the side panel with the favorites shows at 1200px and up');
   const baseURL = testInfo.project.use.baseURL as string;
   const first = await request.post(`${API_URL}/__e2e/pair-code?fresh=true`);
   expect(first.ok(), 'POST /__e2e/pair-code?fresh=true').toBe(true);
@@ -36,10 +31,14 @@ test('a favorite and the quick rail set in one browser show in the second after 
   const second = await request.post(`${API_URL}/__e2e/pair-code?user=${person.user_id}`);
   expect(second.ok(), 'POST /__e2e/pair-code?user=').toBe(true);
   const b = await pairedContext(browser, baseURL, ((await second.json()) as { code: string }).code);
-  const before = await railNames(b);
-  expect(before).toEqual(await railNames(a));
+  await expect(a.locator('.quick-rail, .quick-fab')).toHaveCount(0);
+  await expect(b.locator('.quick-rail, .quick-fab')).toHaveCount(0);
+  const sentRail: string[] = [];
+  a.on('request', (r) => {
+    if (r.url().includes('/v1/events') && r.method() === 'POST' && (r.postData() ?? '').includes('"quick_rail"')) sentRail.push(r.url());
+  });
 
-  // A: a task starred, and the morning hidden from the rail; both reach the server
+  // A: a task starred; it reaches the server
   const title = `مهمة تتبع الشخص ${Date.now().toString(36)}`;
   await a.goto('/tasks');
   await a.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
@@ -48,24 +47,13 @@ test('a favorite and the quick rail set in one browser show in the second after 
   await a.getByRole('button', { name: `إضافة إلى المفضلة: ${title}` }).click();
   expect((await starred).ok()).toBe(true);
 
-  const rail = a.getByRole('complementary', { name: 'اختصارات سريعة' });
-  await rail.getByRole('button', { name: 'تخصيص' }).click();
-  const dialog = a.getByRole('dialog', { name: 'تخصيص الاختصارات' });
-  const hidden = a.waitForResponse((r) => r.url().includes('/v1/events') && r.request().method() === 'POST' && (r.request().postData() ?? '').includes('"quick_rail"'), { timeout: SYNC_TIMEOUT });
-  await dialog.getByRole('switch', { name: 'الصباح' }).click();
-  await dialog.getByRole('button', { name: 'إغلاق' }).click();
-  expect((await hidden).ok()).toBe(true);
-  const after = await railNames(a);
-  expect(after).not.toContain('الصباح');
-
-  // B: the same person, its own browser: after a reload it has both
+  // B: the same person, its own browser: after a reload it has the favorite
   await b.reload();
   await expect(b.locator('.sidebar').getByRole('list', { name: 'المفضلة' }).getByRole('link').first()).toContainText(title, { timeout: SYNC_TIMEOUT });
-  await expect.poll(() => railNames(b), { timeout: SYNC_TIMEOUT }).toEqual(after);
   // and they stay through another reload (kept on B's device now)
   await b.reload();
   await expect(b.locator('.sidebar').getByRole('list', { name: 'المفضلة' }).getByRole('link').first()).toContainText(title);
-  await expect.poll(() => railNames(b)).toEqual(after);
+  expect(sentRail, 'no quick_rail event is sent').toEqual([]);
 
   await a.context().close();
   await b.context().close();

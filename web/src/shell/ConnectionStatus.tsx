@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 
 import { fmt } from '../lib/format';
 import { onOutboxChange, pending } from '../sync/outbox';
+import { Icon } from '../ui/Icon';
 
 const OFFLINE_NOTE = 'تُحفظ التسجيلات على الجهاز وتُرسل عند عودة الاتصال.';
 
@@ -55,6 +56,21 @@ export function usePendingCount(): number {
     };
   }, [online]);
   return count;
+}
+
+/** The save state in the top bar (D-172): «محفوظ» with the cloud, or «بلا اتصال» with the crossed signal, and how many
+ *  events wait to be sent. Plain text: the live region of `ConnectionStatus` is the one a screen reader hears. */
+export function SaveStatus() {
+  const online = useOnline();
+  const waiting = usePendingCount();
+  const queue = `${fmt.num(waiting)} بانتظار الإرسال`;
+  const text = online ? (waiting > 0 ? queue : 'محفوظ') : waiting > 0 ? `بلا اتصال · ${queue}` : 'بلا اتصال';
+  return (
+    <span class="tb-sync" data-state={online ? 'online' : 'offline'} title={online ? undefined : OFFLINE_NOTE}>
+      <Icon name={online ? 'cloud' : 'wifioff'} size={16} />
+      {text}
+    </span>
+  );
 }
 
 // The connection state at the foot of the sidebar (in the top bar under 900px). A polite live

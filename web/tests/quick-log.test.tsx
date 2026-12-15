@@ -171,7 +171,7 @@ describe('quick log: the sheet holds the focus and closes on the backdrop (it re
 describe('quick log: where the panel opens, and what a second open does', () => {
   const rect = (r: Partial<DOMRect>): (() => DOMRect) => () => ({ x: 0, y: 0, width: 0, height: 0, top: 0, right: 0, bottom: 0, left: 0, toJSON: () => ({}), ...r }) as DOMRect;
 
-  it('N with the focus on the page body opens it beside «تسجيل عادة», not at an unset position', async () => {
+  it('with the focus on the page body it opens under the first opener of the page («جديد»), not at an unset position', async () => {
     setWidth(1440);
     routeFetch(fetchMock, { habits: [READ], logs: [] });
     render(
@@ -179,11 +179,11 @@ describe('quick log: where the panel opens, and what a second open does', () => 
         <aside class="sidebar" ref={(el) => {
           if (el) el.getBoundingClientRect = rect({ left: 1160, right: 1440, top: 0, bottom: 800 });
         }}>
-          <button type="button" class="log-button" ref={(el) => {
+          <button type="button" data-quick-log-opener="" ref={(el) => {
               if (el) el.getBoundingClientRect = rect({ left: 1170, right: 1430, top: 96, bottom: 140 });
             }}
           >
-            تسجيل عادة
+            جديد
           </button>
         </aside>
         <QuickLogHost />
@@ -194,12 +194,12 @@ describe('quick log: where the panel opens, and what a second open does', () => 
     openQuickLog();
     const panel = (await screen.findByRole('region', { name: 'تسجيل عادة' })) as HTMLElement;
     const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
-    expect(panel.style.insetBlockStart).toBe('96px');
-    // beside the side panel, on its page side: the entries under the button stay visible
-    expect(panel.style.insetInlineStart).toBe(`${rtl ? 1440 - 1160 + 8 : 1440 + 8}px`);
+    // under the opener (its bottom edge at 140 plus 8), from its own start edge towards the page
+    expect(panel.style.insetBlockStart).toBe('148px');
+    expect(panel.style.insetInlineStart).toBe(`${rtl ? 1440 - 1430 : 1170}px`);
   });
 
-  it('a second open while it is open (N again) keeps the first opener: Escape returns the focus there', async () => {
+  it('a second open while it is open (a second tap) keeps the first opener: Escape returns the focus there', async () => {
     const opener = await openFrom(1440, { habits: [READ], logs: [] });
     const panel = await screen.findByRole('region', { name: 'تسجيل عادة' });
     expect(panel.contains(document.activeElement)).toBe(true);

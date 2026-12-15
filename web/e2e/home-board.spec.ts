@@ -174,10 +174,9 @@ test.describe('1920 by 1080', () => {
       });
       return {
         view: document.documentElement.clientWidth,
-        // the shell has the side panel at one end and the quick rail at the other (D-158): the content is between them
+        // the shell has the side panel at one end (D-171: the quick rail is gone): the content is the rest
         shell: (document.querySelector('.shell') as HTMLElement).getBoundingClientRect().width,
         side: (document.querySelector('.sidebar') as HTMLElement).getBoundingClientRect().width,
-        rail: (document.querySelector('.quick-rail') as HTMLElement | null)?.getBoundingClientRect().width ?? 0,
         mainLeft: box.left,
         mainRight: box.right,
         pad: parseFloat(style.paddingLeft) + parseFloat(style.paddingRight),
@@ -186,10 +185,10 @@ test.describe('1920 by 1080', () => {
         cells,
       };
     });
-    // the content area is the whole window between the side panel (300px at most) and the quick rail, with no cap of
+    // the content area is the whole window beside the side panel (300px at most), with no cap of
     // its own, and the grid is all of it but its own padding
     expect(m.side, 'the side panel is wider than 300px').toBeLessThanOrEqual(300);
-    expect(Math.abs(m.mainRight - m.mainLeft - (m.shell - m.side - m.rail)), 'the content area does not fill the window between the side panel and the rail').toBeLessThanOrEqual(1);
+    expect(Math.abs(m.mainRight - m.mainLeft - (m.shell - m.side)), 'the content area does not fill the window beside the side panel').toBeLessThanOrEqual(1);
     expect(Math.abs(m.gridRight - m.gridLeft - (m.mainRight - m.mainLeft - m.pad)), 'the grid is narrower than the content area').toBeLessThanOrEqual(1);
     // the first two rows are whole: their cards start at one edge of the grid and end at the other
     const rows = new Map<number, typeof m.cells>();

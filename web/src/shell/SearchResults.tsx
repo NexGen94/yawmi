@@ -1,0 +1,143 @@
+import { useMemo } from 'preact/hooks';
+
+import { useGoals } from '../goals/data';
+import { useHabitsToday } from '../habits/useHabitsToday';
+import { useTasks } from '../tasks/useTasks';
+import { Icon, type IconName } from '../ui/Icon';
+import { navLinks } from './nav';
+import { matches, split } from './search-text';
+
+// The results of the search (D-172, D-171 clarification: the search is a visible control, no key opens it): the
+// pages of the app and the person's own tasks, habits and goals, found in what the pages already read. This module
+// is loaded the first time the field is used (shell/Search.tsx imports it on demand), so the readers of tasks, habits
+// and goals stay out of the first load.
+
+interface Hit {
+  key: string;
+  icon: IconName;
+  title: string;
+  meta: string;
+  href: string;
+}
+
+interface Group {
+  id: 'pages' | 'tasks' | 'habits' | 'goals';
+  title: string;
+  hits: Hit[];
+}
+
+const LIMITS = { pages: 3, tasks: 4, habits: 3, goals: 3 } as const;
+
+function Marked({ title, query }: { title: string; query: string }) {
+  const parts = split(title, query);
+  if (parts === null || parts[1] === '') return <bdi>{title}</bdi>;
+  return (
+    <bdi>
+      {parts[0]}
+      <mark>{parts[1]}</mark>
+      {parts[2]}
+    </bdi>
+  );
+}
+
+/** The groups that hold something for `query`. Pure over what the readers gave, so it is easy to test. */
+export function searchGroups(
+  query: string,
+  data: {
+    tasks: readonly { id: string; title: string; done: boolean; archived: boolean }[];
+    habits: readonly { code: string; title: string }[];
+    goals: readonly { ref: string; title: string }[];
+  },
+): Group[] {
+  const groups: Group[] = [
+    {
+      id: 'pages',
+      title: 'الصفحات',
+      hits: navLinks()
+        .filter((l) => matches(l.label, query))
+        .slice(0, LIMITS.pages)
+        .map((l) => ({ key: `page:${l.href}`, icon: l.icon, title: l.label, meta: 'صفحة', href: l.href })),
+    },
+    {
+      id: 'tasks',
+      title: 'المهام',
+      hits: data.tasks
+        .filter((t) => !t.archived && matches(t.title, query))
+        .slice(0, LIMITS.tasks)
+        .map((t) => ({ key: `task:${t.id}`, icon: 'tasks' as const, title: t.title, meta: t.done ? 'منجزة' : 'مهمة', href: `/tasks?task=${encodeURIComponent(t.id)}` })),
+    },
+    {
+      id: 'habits',
+      title: 'العادات',
+      hits: data.habits
+        .filter((h) => matches(h.title, query))
+        .slice(0, LIMITS.habits)
+        .map((h) => ({ key: `habit:${h.code}`, icon: 'repeat' as const, title: h.title, meta: 'عادة', href: `/habits/${encodeURIComponent(h.code)}` })),
+    },
+    {
+      id: 'goals',
+      title: 'الأهداف',
+      hits: data.goals
+        .filter((g) => matches(g.title, query))
+        .slice(0, LIMITS.goals)
+        .map((g) => ({ key: `goal:${g.ref}`, icon: 'target' as const, title: g.title, meta: 'هدف', href: `/goals/${encodeURIComponent(g.ref)}` })),
+    },
+  ];
+  return groups.filter((g) => g.hits.length > 0);
+}
+
+/** What `query` finds. `onPick` is called when a result is followed, so the field can close its list. */
+export function SearchResults({ query, onPick }: { query: string; onPick(): void }) {
+  const tasks = useTasks();
+  const habits = useHabitsToday('all');
+  const goals = useGoals();
+  const goalItems = useMemo(
+    () =>
+      goals.data === undefined
+        ? []
+        : [
+            ...goals.data.outcomes.map((o) => ({ ref: o.code, title: o.title })),
+            ...goals.data.cards.map((c) => ({ ref: c.page_id, title: c.title })),
+          ],
+    [goals.data],
+  );
+  const habitItems = useMemo(() => habits.items.map((i) => ({ code: i.habit.code, title: i.habit.title_ar })), [habits.items]);
+  const groups = useMemo(
+    () => searchGroups(query, { tasks: tasks.items, habits: habitItems, goals: goalItems }),
+    [query, tasks.items, habitItems, goalItems],
+  );
+  const reading = tasks.state === 'loading' || habits.state === 'loading' || goals.state === 'loading';
+
+  if (groups.length === 0) {
+    return reading ? (
+      <div class="pop-empty" role="status">
+        <span>جارٍ البحث…</span>
+      </div>
+    ) : (
+      <div class="pop-empty" role="status">
+        <b>{`لا نتائج لـ«${query.trim()}»`}</b>
+        <span>البحث في الصفحات والمهام والعادات والأهداف.</span>
+      </div>
+    );
+  }
+  return (
+    <div class="pop-results">
+      {groups.map((group) => (
+        <div key={group.id} class="pop-section" role="group" aria-label={group.title}>
+          <div class="pop-group" aria-hidden="true">
+            {group.title}
+          </div>
+          {group.hits.map((hit) => (
+            <a key={hit.key} class="pop-item" href={hit.href} onClick={onPick}>
+              <Icon name={hit.icon} />
+              <span class="pi-t">
+                <Marked title={hit.title} query={query} />
+              </span>
+              <span class="pi-m">{hit.meta}</span>
+            </a>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// V2-P8: the quick rail, the favorites and the home layout follow the person across devices. Each store
+// V2-P8: the favorites and the home layout (and, until D-171, the quick rail) follow the person across devices. Each store
 // shows the device copy at once, takes the server's value only when it is newer, writes a change through
 // the event queue (`prefs_saved`, stamped with the moment of the change) and starts again on every change
 // of person. Real IndexedDB, real scope, the real outbox; no network.
@@ -14,7 +14,6 @@ import { defaultLayout, hideCard, loadLayout, saveLayout } from '../../src/home/
 import { type HomeLayoutState, useHomeLayout } from '../../src/pages/home/useHomeLayout';
 import { useSettings } from '../../src/settings/data';
 import { applySynced } from '../../src/settings/synced-merge';
-import { defaultRail, setShown, useRail, visibleActions, type RailPrefs } from '../../src/shell/quick-actions';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { readNamed } from '../helpers/idb-named';
@@ -26,12 +25,7 @@ const B_DB = `yawmi-user-${USER_B}`;
 const OLD = '2026-12-01T08:00:00.000Z';
 const NEW = '2026-12-10T08:00:00.000Z';
 
-let rail: { prefs: RailPrefs; update(next: RailPrefs): void } | null = null;
 let board: HomeLayoutState | null = null;
-function RailProbe() {
-  rail = useRail();
-  return <output data-testid="rail">{visibleActions(rail.prefs).join(',')}</output>;
-}
 function FavProbe() {
   const list = fav.useFavorites();
   return <output data-testid="fav">{list.map((f) => `${f.kind}:${f.ref}:${f.title}`).join('|')}</output>;
@@ -39,7 +33,7 @@ function FavProbe() {
 
 /** What GET /v1/settings returns for the synced keys (the other keys do not matter here). */
 const server = (keys: Record<string, { value: unknown; updated_at: string } | null>) =>
-  ({ quick_rail: null, favorites: null, home_layout: null, nudges: null, ...keys }) as unknown as Parameters<typeof applySynced>[0];
+  ({ favorites: null, home_layout: null, nudges: null, ...keys }) as unknown as Parameters<typeof applySynced>[0];
 
 const pending = async (key: string) =>
   (await listPending()).filter((e) => e.type === 'prefs_saved' && (e.payload as { key: string }).key === key);
@@ -49,7 +43,6 @@ beforeEach(() => {
   // a pass through another person leaves the modules' memory at its start, as a fresh page has it
   setCurrentUser(USER_B);
   setCurrentUser(USER_A);
-  rail = null;
 });
 
 afterEach(async () => {
@@ -64,90 +57,14 @@ afterEach(async () => {
   loadScope();
 });
 
-describe('the quick rail across devices', () => {
-  it('shows the device copy at once and takes a newer server value, kept with its moment', async () => {
-    await kvSet('quick-rail', setShown(defaultRail(), 'mood', true));
-    await kvSet('quick-rail.at', OLD);
-    const view = render(<RailProbe />);
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toContain('mood'));
-
-    applySynced(server({ quick_rail: { value: ['breath', 'habit'], updated_at: NEW } }), scopeTicket());
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toBe('breath,habit'));
-    await waitFor(async () => expect(await readNamed(A_DB, 'kv', 'quick-rail.at')).toBe(NEW));
-    const kept = await readNamed<RailPrefs>(A_DB, 'kv', 'quick-rail');
-    expect(kept && visibleActions(kept)).toEqual(['breath', 'habit']);
-    // taking the server's value is not a change of the person: nothing is queued
-    expect(await pending('quick_rail')).toHaveLength(0);
-  });
-
-  it('keeps a device copy newer than the server value', async () => {
-    const mine = setShown(defaultRail(), 'mood', true);
-    await kvSet('quick-rail', mine);
-    await kvSet('quick-rail.at', NEW);
-    const view = render(<RailProbe />);
-    applySynced(server({ quick_rail: { value: ['breath'], updated_at: OLD } }), scopeTicket());
+describe('the quick rail is gone (D-171)', () => {
+  it('a quick_rail value the server still holds is taken by no store and queues nothing', async () => {
+    await fav.restoreFavorites();
+    applySynced({ ...server({}), quick_rail: { value: ['breath', 'habit'], updated_at: NEW } } as unknown as Parameters<typeof applySynced>[0], scopeTicket());
     await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(view.getByTestId('rail').textContent).toBe(visibleActions(mine).join(','));
-    expect(await readNamed(A_DB, 'kv', 'quick-rail.at')).toBe(NEW);
-  });
-
-  it('a copy kept before the sync (no moment) gives way to any server value', async () => {
-    await kvSet('quick-rail', setShown(defaultRail(), 'mood', true));
-    const view = render(<RailProbe />);
-    applySynced(server({ quick_rail: { value: ['task'], updated_at: OLD } }), scopeTicket());
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toBe('task'));
-  });
-
-  it('an empty rail from the server hides every action', async () => {
-    const view = render(<RailProbe />);
-    applySynced(server({ quick_rail: { value: [], updated_at: OLD } }), scopeTicket());
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toBe(''));
-    expect(rail?.prefs.order).toHaveLength(8);
-  });
-
-  it('a change is kept, stamped and queued with the shown actions, offline included', async () => {
-    render(<RailProbe />);
-    await waitFor(() => expect(rail).not.toBeNull());
-    const next = setShown(defaultRail(), 'morning', false);
-    rail?.update(next);
-    await waitFor(async () => expect(await pending('quick_rail')).toHaveLength(1));
-    const [event] = await pending('quick_rail');
-    expect(event?.payload).toEqual({ key: 'quick_rail', value: visibleActions(next) });
-    expect(await readNamed(A_DB, 'kv', 'quick-rail')).toEqual(next);
-    expect(await readNamed(A_DB, 'kv', 'quick-rail.at')).toBe(event?.occurred_at);
-  });
-
-  it('a change made while the device copy and the server value are on their way stays', async () => {
-    await kvSet('quick-rail', setShown(defaultRail(), 'mood', true));
-    await kvSet('quick-rail.at', OLD);
-    const view = render(<RailProbe />);
-    // the server's value (older than now) is out; the person changes the rail before anything was read
-    applySynced(server({ quick_rail: { value: ['breath'], updated_at: NEW } }), scopeTicket());
-    const next = setShown(defaultRail(), 'task', false);
-    rail?.update(next);
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    expect(view.getByTestId('rail').textContent).toBe(visibleActions(next).join(','));
-    await waitFor(async () => expect(await readNamed(A_DB, 'kv', 'quick-rail')).toEqual(next));
-  });
-
-  it('a server value read for one person is never taken for the next', async () => {
-    const view = render(<RailProbe />);
-    await waitFor(() => expect(rail).not.toBeNull());
-    const forA = scopeTicket();
-    setCurrentUser(USER_B);
-    applySynced(server({ quick_rail: { value: ['breath'], updated_at: NEW } }), forA);
-    await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(view.getByTestId('rail').textContent).toBe(visibleActions(defaultRail()).join(','));
-    expect(await readNamed(B_DB, 'kv', 'quick-rail')).toBeUndefined();
     expect(await readNamed(A_DB, 'kv', 'quick-rail')).toBeUndefined();
-  });
-
-  it('a change of person forgets the adopted rail', async () => {
-    const view = render(<RailProbe />);
-    applySynced(server({ quick_rail: { value: ['breath'], updated_at: NEW } }), scopeTicket());
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toBe('breath'));
-    setCurrentUser(USER_B);
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toBe(visibleActions(defaultRail()).join(',')));
+    expect(await pending('quick_rail')).toHaveLength(0);
+    expect(await listPending()).toHaveLength(0);
   });
 });
 
@@ -214,41 +131,60 @@ describe('the favorites across devices', () => {
     expect(await pending('favorites')).toHaveLength(0);
   });
 
-  // Another device may keep up to 50 (the server's limit); this one shows and edits ten. Its own write keeps
-  // the ones past ten it never showed, so what it shows is what it would show after taking its write back.
+  // D-171 #8: a person keeps up to 50 (the server's limit) and none is dropped to make room: the side panel
+  // lists ten and «عرض الكل» the rest, so the device and the server hold the same list.
   const many = (n: number) => Array.from({ length: n }, (_, i) => ({ kind: 'task' as const, id: `t${i + 1}`, title: `مهمة ${i + 1}` }));
   const sent = async () => {
     const all = await pending('favorites');
     return (all[all.length - 1]?.payload as { value: { id: string }[] }).value.map((f) => f.id);
   };
 
-  it('a list of more than ten keeps the ones past ten when this device writes it back', async () => {
+  it('a list of more than ten is kept whole, and a new star on top drops none of it', async () => {
     const view = render(<FavProbe />);
     applySynced(server({ favorites: { value: many(14), updated_at: NEW } }), scopeTicket());
-    await waitFor(() => expect(view.getByTestId('fav').textContent?.split('|')).toHaveLength(10));
-    expect(fav.isFavorite('task', 't11')).toBe(false);
-    // a star on top: the tenth shown falls off (as it always did), the four never shown stay
+    await waitFor(() => expect(view.getByTestId('fav').textContent?.split('|')).toHaveLength(14));
+    expect(fav.isFavorite('task', 't11')).toBe(true);
     fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(1));
-    expect(await sent()).toEqual(['G-1', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't11', 't12', 't13', 't14']);
-    // taking it off brings the first one past ten into view, as taking the write back would
+    expect(await sent()).toEqual(['G-1', ...many(14).map((m) => m.id)]);
+    // taking it off puts the list back as it was
     fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(2));
-    expect(await sent()).toEqual(['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't11', 't12', 't13', 't14']);
-    expect(fav.getFavorites().map((f) => f.ref)).toEqual(['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't11']);
-    // starring one past ten moves it to the top, once (the server refuses a double)
+    expect(await sent()).toEqual(many(14).map((m) => m.id));
+    // starring one again moves it to the top, once (the server refuses a double)
     fav.toggleFavorite({ kind: 'task', ref: 't13', title: 'مهمة 13' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(3));
-    expect(await sent()).toEqual(['t13', 't1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't12', 't14']);
+    expect(fav.getFavorites().filter((f) => f.ref === 't13')).toHaveLength(0);
   });
 
-  it('the ones past ten are kept on the device and are the next person\'s to lose', async () => {
+  it('keeps fifty and refuses the fifty-first without dropping any', async () => {
+    const view = render(<FavProbe />);
+    applySynced(server({ favorites: { value: many(50), updated_at: NEW } }), scopeTicket());
+    await waitFor(() => expect(view.getByTestId('fav').textContent?.split('|')).toHaveLength(50));
+    expect(fav.favoritesFull()).toBe(true);
+    expect(fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' })).toBe(false);
+    expect(fav.getFavorites()).toHaveLength(50);
+    expect(fav.isFavorite('task', 't50')).toBe(true);
+    expect(fav.isFavorite('goal', 'G-1')).toBe(false);
+    expect(await pending('favorites')).toHaveLength(0);
+    // taking one off makes room
+    expect(fav.toggleFavorite({ kind: 'task', ref: 't50', title: 'مهمة 50' })).toBe(true);
+    expect(fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' })).toBe(true);
+    expect(fav.getFavorites()).toHaveLength(50);
+  });
+
+  it('a list kept on two keys before D-171 (ten and the rest) is read as one', async () => {
+    await kvSet('favorites', many(10).map((m) => ({ kind: m.kind, ref: m.id, title: m.title })));
+    await kvSet('favorites-more', many(12).slice(10).map((m) => ({ kind: m.kind, ref: m.id, title: m.title })));
+    await fav.restoreFavorites();
+    expect(fav.getFavorites().map((f) => f.ref)).toEqual(many(12).map((m) => m.id));
+    await waitFor(async () => expect(await readNamed<unknown[]>(A_DB, 'kv', 'favorites-more')).toEqual([]));
+    expect(await readNamed<unknown[]>(A_DB, 'kv', 'favorites')).toHaveLength(12);
+  });
+
+  it('the next person does not inherit the list', async () => {
     applySynced(server({ favorites: { value: many(12), updated_at: NEW } }), scopeTicket());
-    await waitFor(async () => expect(await readNamed(A_DB, 'kv', 'favorites-more')).toEqual([
-      { kind: 'task', ref: 't11', title: 'مهمة 11' },
-      { kind: 'task', ref: 't12', title: 'مهمة 12' },
-    ]));
-    expect(await readNamed<unknown[]>(A_DB, 'kv', 'favorites')).toHaveLength(10);
+    await waitFor(async () => expect(await readNamed<unknown[]>(A_DB, 'kv', 'favorites')).toHaveLength(12));
     setCurrentUser(USER_B);
     await fav.restoreFavorites();
     fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
@@ -409,7 +345,7 @@ describe('the settings reading', () => {
 
   it('hands the synced keys of GET /v1/settings to the stores, with no other request', async () => {
     const urls: string[] = [];
-    const body = { mission: '', vision: '', digits: 'latn', quick_rail: { value: ['mood', 'habit'], updated_at: NEW } };
+    const body = { mission: '', vision: '', digits: 'latn', favorites: { value: [{ kind: 'habit', id: 'read', title: 'القراءة' }], updated_at: NEW } };
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -420,10 +356,10 @@ describe('the settings reading', () => {
     const view = render(
       <>
         <Reader />
-        <RailProbe />
+        <FavProbe />
       </>,
     );
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toBe('mood,habit'));
+    await waitFor(() => expect(view.getByTestId('fav').textContent).toBe('habit:read:القراءة'));
     expect(urls.filter((url) => url.includes('/v1/settings'))).toHaveLength(1);
     expect(urls.every((url) => url.includes('/v1/settings'))).toBe(true);
   });
@@ -432,8 +368,8 @@ describe('the settings reading', () => {
   // stamp. The server's clock (the Date of the answer) puts the stamp back where the server has it.
   const H = 3_600_000;
   const M = 60_000;
-  const readWith = (quickRail: { value: string[]; updated_at: string }, date: string | null) => {
-    const body = { mission: '', vision: '', digits: 'latn', quick_rail: quickRail };
+  const readWith = (favorites: { value: { kind: string; id: string; title: string }[]; updated_at: string }, date: string | null) => {
+    const body = { mission: '', vision: '', digits: 'latn', favorites };
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => {
@@ -444,35 +380,36 @@ describe('the settings reading', () => {
     );
   };
 
+  const ONE = (id: string) => [{ kind: 'habit', id, title: id }];
+
   it('a device clock hours ahead does not hide a newer value of another device', async () => {
     const serverNow = Date.now() - 20 * H;
-    await kvSet('quick-rail', setShown(defaultRail(), 'mood', true));
+    await kvSet('favorites', [{ kind: 'habit', ref: 'mine', title: 'mine' }]);
     // stamped 30 minutes ago by the fast clock: the server kept it at 25 minutes ago, its time
-    await kvSet('quick-rail.at', new Date(Date.now() - 30 * M).toISOString());
-    readWith({ value: ['breath'], updated_at: new Date(serverNow - 10 * M).toISOString() }, new Date(serverNow).toUTCString());
+    await kvSet('favorites.at', new Date(Date.now() - 30 * M).toISOString());
+    readWith({ value: ONE('theirs'), updated_at: new Date(serverNow - 10 * M).toISOString() }, new Date(serverNow).toUTCString());
     const view = render(
       <>
         <Reader />
-        <RailProbe />
+        <FavProbe />
       </>,
     );
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toBe('breath'));
+    await waitFor(() => expect(view.getByTestId('fav').textContent).toBe('habit:theirs:theirs'));
   });
 
   it('an answer with no server clock, or a clock within five minutes, weighs the stamps as they are', async () => {
-    await kvSet('quick-rail', setShown(defaultRail(), 'mood', true));
-    await kvSet('quick-rail.at', new Date(Date.now() - 30 * M).toISOString());
-    const older = { value: ['breath'], updated_at: new Date(Date.now() - 40 * M).toISOString() };
+    await kvSet('favorites', [{ kind: 'habit', ref: 'mine', title: 'mine' }]);
+    await kvSet('favorites.at', new Date(Date.now() - 30 * M).toISOString());
+    const older = { value: ONE('theirs'), updated_at: new Date(Date.now() - 40 * M).toISOString() };
     readWith(older, new Date(Date.now() - 4 * M).toUTCString());
     const view = render(
       <>
         <Reader />
-        <RailProbe />
+        <FavProbe />
       </>,
     );
-    await waitFor(() => expect(view.getByTestId('rail').textContent).toContain('mood'));
+    await waitFor(() => expect(view.getByTestId('fav').textContent).toBe('habit:mine:mine'));
     await new Promise((resolve) => setTimeout(resolve, 60));
-    expect(view.getByTestId('rail').textContent).toContain('mood');
-    expect(view.getByTestId('rail').textContent).not.toBe('breath');
+    expect(view.getByTestId('fav').textContent).toBe('habit:mine:mine');
   });
 });
