@@ -95,10 +95,10 @@ export default function TasksPage() {
   // The stars of the side panel follow the tasks this page holds: a task that is gone or done leaves them,
   // a renamed one is renamed there. Only on a fresh, whole reading (not a saved copy, not a failed one).
   const liveTasks = useMemo(() => {
-    if (tasks.state !== 'ready' || tasks.stale || tasks.failed) return null;
+    if (tasks.state !== 'ready' || !tasks.fresh || tasks.stale || tasks.failed) return null;
     const titles = new Map(tasks.items.filter((t) => !t.done).map((t) => [t.id, t.title]));
     return (ref: string): string | undefined => titles.get(ref);
-  }, [tasks.state, tasks.stale, tasks.failed, tasks.items]);
+  }, [tasks.state, tasks.fresh, tasks.stale, tasks.failed, tasks.items]);
   useSyncFavorites('task', liveTasks);
 
   const itemsRef = useRef(tasks.items);
@@ -399,10 +399,10 @@ export default function TasksPage() {
           مهمة جديدة
         </Button>
       </div>
-      <p class="tasks-meta">{(tasks.state === 'ready' || tasks.state === 'offline') && !none ? meta : ''}</p>
+      <p class="tasks-meta">{(tasks.state === 'ready' || tasks.state === 'offline' || tasks.failed) && !none ? meta : ''}</p>
       <StateFrame
-        state={tasks.failed ? 'error' : tasks.state}
-        stale={tasks.stale || tasks.failed}
+        state={tasks.state}
+        stale={tasks.stale}
         cachedAt={tasks.cachedAt}
         failedText={REFRESH_FAILED}
         empty={none}

@@ -65,6 +65,10 @@ export interface QueryOptions {
    *  what the person typed: a copy for each search would pile up on the device, and the copy of another
    *  search is no answer to this one. Read for the key of the moment: it must not change without the key. */
   cache?: boolean;
+  /** On a failed reading that is not the connection (an HTTP error), keep the last good answer, or on a fresh visit the
+   *  saved copy, instead of showing nothing: `state` is `error` and `stale` is true, `cachedAt` is the time of the data
+   *  kept. Off by default: most pages show the failure alone (default false). */
+  keepOnError?: boolean;
 }
 
 /** Reads `fetcher` for `key`, with the saved copy as the answer offline. `fetcher` gets an
@@ -83,6 +87,10 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
   fetcherRef.current = fetcher;
   const cacheRef = useRef(options.cache !== false);
   cacheRef.current = options.cache !== false;
+  const keepRef = useRef(options.keepOnError === true);
+  keepRef.current = options.keepOnError === true;
+  // The data held and the key it was read for: a failure keeps it only for the same key.
+  const heldRef = useRef<{ key: string; has: boolean }>({ key, has: false });
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -128,6 +136,7 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
       try {
         const result = await bounded(fetcherRef.current, cancel.signal);
         if (cancelled || !ticketHolds(ticket)) return;
+        heldRef.current = { key, has: true };
         setData(result);
         setTicket(ticket);
         setCachedAt(new Date().toISOString());
@@ -145,19 +154,49 @@ export function useQuery<T>(key: string, fetcher: (signal: AbortSignal) => Promi
           }
           if (cancelled || !ticketHolds(ticket)) return;
           if (cached !== undefined) {
+            heldRef.current = { key, has: true };
             setData(cached.value);
             setTicket(ticket);
             setCachedAt(cached.savedAt);
             setState('offline');
             setStale(true);
           } else {
+            heldRef.current = { key, has: false };
             setData(undefined);
             setTicket(undefined);
             setCachedAt(undefined);
             setState('offline');
             setStale(false);
           }
+        } else if (keepRef.current) {
+          // A server failure: the last good answer stays (its time with it); with none, the saved copy of a fresh visit.
+          let kept = heldRef.current.has && heldRef.current.key === key;
+          let cached: { value: T; savedAt: string } | undefined;
+          if (!kept) {
+            try {
+              cached = cacheRef.current ? await readCache<T>(key) : undefined;
+            } catch {
+              cached = undefined;
+            }
+          }
+          if (cancelled || !ticketHolds(ticket)) return;
+          if (cached !== undefined) {
+            heldRef.current = { key, has: true };
+            setData(cached.value);
+            setTicket(ticket);
+            setCachedAt(cached.savedAt);
+            kept = true;
+          }
+          if (!kept) {
+            heldRef.current = { key, has: false };
+            setData(undefined);
+            setTicket(undefined);
+            setCachedAt(undefined);
+          }
+          setState('error');
+          setStale(kept);
         } else {
+          heldRef.current = { key, has: false };
           setData(undefined);
           setTicket(undefined);
           setState('error');

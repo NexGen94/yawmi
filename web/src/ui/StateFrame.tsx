@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 
 import { getTimeZone } from '../lib/calendar';
 import { getDigits } from '../lib/format';
@@ -76,7 +77,37 @@ function clock(iso: string): { text: string; iso: string } | undefined {
 /** The four states every page draws (design section 4). The outer element stays the same in
  *  every state, so moving from loading to ready changes only what is inside it. */
 export function StateFrame(props: StateFrameProps) {
-  const { state, empty, emptyText, emptyAction, stale, onRetry, children, skeleton, staleLabel, icon, emptyTitle, cachedAt, failedText } = props;
+  const { state, empty, emptyText, emptyAction, stale, onRetry: retryNow, children, skeleton, staleLabel, icon, emptyTitle, cachedAt, failedText } = props;
+
+  // Focus after «إعادة المحاولة»: while the request runs the button stays where it is (a page that keeps a copy keeps the
+  // banner, so does the frame in `error` with `stale`). When the answer replaces what the button was in, the focus must
+  // not fall to <body>: it goes to the heading of the content that came, or, if it failed again, to the new retry button.
+  const frame = useRef<HTMLDivElement>(null);
+  const retried = useRef<{ from: StateFrameProps['state']; loaded: boolean } | null>(null);
+  const onRetry = (): void => {
+    retried.current = { from: state, loaded: false };
+    retryNow();
+  };
+  useLayoutEffect(() => {
+    const asked = retried.current;
+    const root = frame.current;
+    if (!asked || !root) return;
+    if (state === 'loading') {
+      asked.loaded = true;
+      return;
+    }
+    if (state === asked.from && !asked.loaded) return; // still the answer the button was in: the request is out
+    retried.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body) return; // the focus is still on a control: the retry button, or somewhere the person went
+    const target =
+      state === 'error' || (state === 'offline' && !stale)
+        ? root.querySelector<HTMLElement>('.state-banner button, .state-message button')
+        : (root.querySelector<HTMLElement>('[data-state-focus], h1, h2, h3, h4') ?? root);
+    if (!target) return;
+    if (!target.hasAttribute('tabindex') && !(target instanceof HTMLButtonElement)) target.setAttribute('tabindex', '-1');
+    target.focus();
+  });
 
   const emptyBlock = (
     <div class="state-message state-empty">
@@ -164,7 +195,7 @@ export function StateFrame(props: StateFrameProps) {
   }
 
   return (
-    <div class="state-frame" aria-busy={state === 'loading' ? 'true' : 'false'}>
+    <div ref={frame} class="state-frame" aria-busy={state === 'loading' ? 'true' : 'false'}>
       {body}
     </div>
   );
