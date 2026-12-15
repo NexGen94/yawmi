@@ -344,7 +344,7 @@
         '<div style="margin-top:12px">' + body + '</div></section>';
     },
     post: function (root, s, o) {
-      if (!s.goal || !o.nav) return;
+      if (!s.goal || !(o.nav || o.init)) return;
       var h = root.querySelector('#gh-' + s.goal);
       if (h) { h.closest('.gcard').scrollIntoView({ block: 'center' }); h.focus({ preventScroll: true }); }
     }

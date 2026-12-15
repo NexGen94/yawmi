@@ -11,10 +11,25 @@
     'fav', 'search', 'q', 'quick', 'newmenu', 'confirm', 'tab', 'section', 'suggest', 'method', 'motion', 'rail', 'step', 'goal', 'habit', 'day'];
   var STICKY = ['theme', 'state', 'controls', 'audit', 'rail', 'motion', 'ask', 'askstate'];
   var PAGEKEYS = ['mode', 'run', 'view', 'new', 'task', 'customize', 'fav', 'search', 'q', 'quick', 'newmenu', 'confirm', 'tab', 'section', 'suggest', 'method', 'step', 'goal', 'habit', 'day', 'askq'];
+  /* Every URL value is checked before use: fixed words from a list, ids and numbers by pattern; anything else is dropped */
+  var ID = /^[a-z0-9]{1,24}$/;
+  var VALID = {
+    theme: /^(light|dark)$/, ask: /^(0|1|open)$/, askq: /^(plan|late|week|goal|none)$/, askstate: /^(loading|error|unavailable)$/,
+    state: /^(empty|loading|error|offline)$/, controls: /^(0|1|open)$/, audit: /^1$/, mode: /^(focus|breath|meditate)$/,
+    run: /^(focus|breath|meditate)$/, sess: /^min$/, view: /^(month|week|agenda|tree|roadmap|due)$/, 'new': /^(event|task)$/,
+    task: ID, customize: /^1$/, fav: /^(1|all)$/, search: /^1$/, quick: /^1$/, newmenu: /^1$/, confirm: /^(account|history)$/,
+    tab: /^(week|journal|mood|upcoming|nodate|done)$/, section: /^(me|remind|ai|device)$/, suggest: /^1$/, method: /^[a-z]{1,16}$/,
+    motion: /^0$/, rail: /^1$/, step: /^after$/, goal: /^(g[0-9]{1,3}|none)$/, habit: /^h[0-9]{1,3}$/, day: /^[0-9]{1,2}$/
+  };
   function parse(search) {
     var p = new URLSearchParams(search), o = {};
-    KEYS.forEach(function (k) { var v = p.get(k); if (v !== null && v !== '') o[k] = v; });
-    if (!o.screen || !Y.TITLES[o.screen]) o.screen = 'home';
+    KEYS.forEach(function (k) {
+      var v = p.get(k);
+      if (v === null || v === '') return;
+      if (k === 'q') { o.q = v.slice(0, 80); return; } /* free text: always escaped where shown */
+      if (k === 'screen' || (VALID[k] && VALID[k].test(v))) o[k] = v;
+    });
+    if (!o.screen || !Object.prototype.hasOwnProperty.call(Y.TITLES, o.screen)) o.screen = 'home';
     if (o.ask === 'open') o.ask = '1';
     if (o.ask && o.ask !== '1') o.ask = '0';
     return o;
@@ -31,7 +46,7 @@
   var ic = Y.ic = function (n, cls) { return '<svg class="ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; };
   Y.esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   /* Wrap runs of Latin digits, times and percentages so they stay isolated inside Arabic text */
-  var n = Y.n = function (t) { return String(t).replace(/(\d[\d,.:%·–\-+]*\d%?|\d%?)/g, '<span class="num">$1</span>'); };
+  var n = Y.n = function (t) { return Y.esc(String(t)).replace(/(\d[\d,.:%·–\-+]*\d%?|\d%?)/g, '<span class="num">$1</span>'); };
   Y.ring = function (pct, icon, cls) {
     return '<div class="ring-wrap' + (cls ? ' ' + cls : '') + '"><svg class="ring" viewBox="0 0 52 52" aria-hidden="true"><circle class="trk" cx="26" cy="26" r="22"/>' +
       '<circle class="val" cx="26" cy="26" r="22" pathLength="100" stroke-dasharray="' + pct + ' 100"/></svg>' + (icon ? ic(icon) : '') + '</div>';
@@ -97,7 +112,7 @@
     h += '<section class="sb-fav" aria-labelledby="fav-h"><div class="fav-head"><span class="sb-label" id="fav-h">' + ic('star', 'ic-xs') + 'المفضلة</span>' +
       (fav.length > 10 ? '<button class="fav-all" type="button" data-open="fav">عرض الكل (' + n(fav.length) + ')</button>' : '') + '</div><div class="fav-list">' +
       fav.slice(0, 10).map(function (f) {
-        return '<a class="nav-item fav-item" href="?screen=' + f.go.split('&')[0] + '" data-go="' + f.go + '" title="' + f.t + '">' + ic(f.icon, 'ic-sm kind') + '<span class="lbl">' + f.t + '</span></a>';
+        return '<a class="nav-item fav-item" href="?screen=' + f.go.split('&')[0] + '" data-go="' + Y.esc(f.go) + '" title="' + Y.esc(f.t) + '">' + ic(f.icon, 'ic-sm kind') + '<span class="lbl">' + f.t + '</span></a>';
       }).join('') + '</div></section>';
     var off = S.state === 'offline';
     h += '<div class="sb-foot">' + navItem({ s: 'settings', t: 'الإعدادات', i: 'settings' }) +
@@ -631,7 +646,7 @@
     input.setAttribute('aria-invalid', 'true');
     var id = (input.id || 'f') + '-err', m = document.getElementById(id);
     if (!m) { m = document.createElement('p'); m.className = 'field-err'; m.id = id; (input.closest('.quick-add, .n-compose') || input).insertAdjacentElement('afterend', m); }
-    m.innerHTML = ic('info', 'ic-xs') + msg;
+    m.innerHTML = ic('info', 'ic-xs') + Y.esc(msg);
     input.setAttribute('aria-describedby', id);
     input.focus();
   };
@@ -802,7 +817,7 @@
     if (S.state === 'offline') seedOffline();
     Y.inits.forEach(function (f) { f(); });
     Y.applyPrefs();
-    Y.render();
+    Y.render({ init: true });
   };
   Y.KEYS = KEYS;
 })();

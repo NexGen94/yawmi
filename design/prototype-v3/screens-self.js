@@ -417,7 +417,7 @@
     return html;
   },
     post: function (root, s, o) {
-      var k = o.jump || (o.nav && s.section);
+      var k = o.jump || ((o.nav || o.init) && s.section);
       if (!k) return;
       var h = root.querySelector('#set-' + k + ' .set-sec-h');
       if (h) { h.scrollIntoView({ block: 'start' }); h.focus({ preventScroll: true }); }
@@ -427,12 +427,13 @@
 
   /* ---------------- Confirm dialog (account deletion asks for the word «حذف») ---------------- */
   Y.overlays.confirm = function (kind) {
+    kind = kind === 'account' ? 'account' : 'history'; /* the value comes from the URL: only these two */
     var acc = kind === 'account';
     var typed = Y.draft('confirm', 'word', '');
     return '<div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cf-h" aria-describedby="cf-d" data-overlay="confirm"><h2 id="cf-h" tabindex="-1">' + (acc ? 'حذف الحساب؟' : 'حذف سجل المحادثات؟') + '</h2>' +
       '<p id="cf-d">' + (acc ? 'يُجدول الحساب وكل بياناته للحذف بعد ' + n(30) + ' يوماً، ويمكن إلغاء ذلك قبلها. للتأكيد تُكتب كلمة «حذف».' : 'تُحذف ' + n(Y.askHist().length) + ' محادثات من هذا الحساب. ويمكن التراجع مباشرة بعد الحذف.') + '</p>' +
       (acc ? '<div class="field"><label class="field-label" for="cf-w">اكتب «حذف»</label><input class="input" id="cf-w" data-draft="confirm.word" data-confirm-word value="' + Y.esc(typed) + '" autocomplete="off" autofocus></div>' : '') +
-      '<div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn btn-quiet" type="button" data-close="confirm">إلغاء</button><button class="btn btn-danger" type="button" data-act="confirm-yes" data-id="' + kind + '"' + (acc && typed.trim() !== 'حذف' ? ' aria-disabled="true"' : '') + '>' + (acc ? 'جدولة الحذف' : 'حذف السجل') + '</button></div></div>';
+      '<div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn btn-quiet" type="button" data-close="confirm">إلغاء</button><button class="btn btn-danger" type="button" data-act="confirm-yes" data-id="' + Y.esc(kind) + '"' + (acc && typed.trim() !== 'حذف' ? ' aria-disabled="true"' : '') + '>' + (acc ? 'جدولة الحذف' : 'حذف السجل') + '</button></div></div>';
   };
   document.addEventListener('input', function (e) {
     if (!e.target.matches('[data-confirm-word]')) return;

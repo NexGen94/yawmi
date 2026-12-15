@@ -343,7 +343,7 @@
       '<button class="icon-btn" type="button" data-close="fav" aria-label="إغلاق">' + ic('x') + '</button></div><div class="dr-body" style="gap:4px">' +
       D.favorites.map(function (f, i) {
         return '<div class="cz-row"><a class="cz-t" href="?screen=' + f.go.split('&')[0] + '" data-go="' + f.go + '"><b class="cz-n">' + n(f.t) + '</b><span>' + K[f.k] + (i >= 10 ? ' · خارج القائمة' : '') + '</span></a>' +
-          '<button class="icon-btn star-btn" type="button" data-act="fav-remove" data-i="' + i + '" data-id="' + i + '" aria-label="إزالة ' + f.t + ' من المفضلة">' + ic('star', 'ic-sm') + '</button></div>';
+          '<button class="icon-btn star-btn" type="button" data-act="fav-remove" data-i="' + i + '" data-id="' + i + '" aria-label="إزالة ' + Y.esc(f.t) + ' من المفضلة">' + ic('star', 'ic-sm') + '</button></div>';
       }).join('') + '</div></div>';
   };
   Y.overlays.quick = function () {
