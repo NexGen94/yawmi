@@ -9,17 +9,19 @@
 <script>
 /* Prototype state, set before the first paint, read from ?query and #hash.
    screen=home|day|morning|evening|week|calendar|tasks|habits|habit|achievements|goals|sessions|mission|review|settings|ask
-   theme=light|dark  ask=0|1|action  card=done  state=empty|loading|offline  controls=0|1|open  audit=1
-   mode=focus|breath|meditate  run=focus|breath|meditate  view=month|week|tree|roadmap  new=event|task  task=<id>
-   customize=1  fav=all  search=1  quick=1  tab=week|journal|mood  section=<id>  suggest=1 */
+   theme=light|dark  ask=0|1  askq=plan|late|week|goal  askstate=loading|error|unavailable
+   state=empty|loading|error|offline  controls=0|1|open  audit=1
+   mode=focus|breath|meditate  run=focus|breath|meditate  sess=min  view=month|week|agenda|tree|roadmap|due
+   new=event|task  task=<id>  goal=<id>  habit=<id>  day=<n>  customize=1  fav=1  search=1&q=<text>  quick=1
+   tab=week|journal|mood  section=<id>  suggest=1  confirm=account|history */
 (function () {
   var p = new URLSearchParams(location.search + '&' + location.hash.replace(/^#/, ''));
   var d = document.documentElement;
   d.dataset.theme = p.get('theme') === 'dark' ? 'dark' : 'light';
   var ask = p.get('ask');
-  d.dataset.ask = ask === '1' || ask === 'open' ? 'open' : ask === 'action' ? 'action' : 'closed';
+  d.dataset.ask = ask === '1' || ask === 'open' ? 'open' : 'closed';
   var st = p.get('state');
-  d.dataset.state = st === 'empty' || st === 'loading' || st === 'offline' ? st : 'normal';
+  d.dataset.state = st === 'empty' || st === 'loading' || st === 'offline' || st === 'error' ? st : 'normal';
   var c = p.get('controls');
   d.dataset.controls = c === '0' ? 'hidden' : c === 'open' || c === '1' ? 'open' : 'auto';
   d.classList.add('boot');
@@ -148,6 +150,7 @@
   <button class="fab" id="fab" type="button" data-open="quick" aria-label="إضافة سريعة" title="إضافة سريعة"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
 </div>
 
+<div id="sessbar"></div>
 <div id="layer"></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
