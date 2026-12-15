@@ -26,6 +26,9 @@ export interface GridProps {
   busy: boolean;
   gridRef: Ref<HTMLDivElement>;
   onSelect(day: Day): void;
+  /** A click on an appointment's line in a week cell opens it. The line stays out of the accessibility
+   *  tree (the cell names the day); a keyboard opens the same appointment from its row in the day panel. */
+  onOpen?(item: CalendarItem): void;
   onKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void;
 }
 
@@ -41,11 +44,21 @@ function lineOf(i: CalendarItem): string {
   return i.start === null ? i.title : `${i.start} ${i.title}`;
 }
 
+/** The line of an item in a week cell; an appointment's line opens it on a click (the cell is selected too). */
+function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarItem): void }) {
+  if (onOpen === undefined || item.kind !== 'appointment' || item.source_ref === null) return <span class="cal-it">{lineOf(item)}</span>;
+  return (
+    <span class="cal-it cal-it-open" data-appointment={item.source_ref} onClick={() => onOpen(item)}>
+      {lineOf(item)}
+    </span>
+  );
+}
+
 /** The week and month views: a WAI-ARIA grid with one cell in the tab order (the selected day) and the
  *  keys of `model.keyTarget` on the grid. The cells are drawn from the person's week and the days alone,
  *  so they stay (and keep the focus) while a span's answer is on its way. */
 export function Grid(props: GridProps) {
-  const { view, rows, weekStart, day, month, summaryOf, itemsOf, labelledBy, describedBy, busy, gridRef, onSelect, onKeyDown } = props;
+  const { view, rows, weekStart, day, month, summaryOf, itemsOf, labelledBy, describedBy, busy, gridRef, onSelect, onOpen, onKeyDown } = props;
   const first = WEEK_START_DAY[weekStart];
   return (
     <div
@@ -95,9 +108,7 @@ export function Grid(props: GridProps) {
                 {lines.length > 0 && (
                   <span class="cal-its" aria-hidden="true">
                     {lines.map((i) => (
-                      <span key={i.id} class="cal-it">
-                        {lineOf(i)}
-                      </span>
+                      <LineOf key={i.id} item={i} onOpen={onOpen} />
                     ))}
                   </span>
                 )}

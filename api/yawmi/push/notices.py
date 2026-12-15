@@ -354,7 +354,7 @@ async def alert_notices(ctx: NoticeContext, now: datetime) -> list[Notice]:
         day = moment.astimezone(ctx.local.tzinfo).date()
         if await _is_claimed(ctx, item.kind, ref, day):
             continue
-        found.append(Notice(item.kind, ref, day, alert_body(item, minutes), item.navigate))
+        found.append(Notice(item.kind, ref, day, alert_body(item, minutes, now), item.navigate))
     return found
 
 

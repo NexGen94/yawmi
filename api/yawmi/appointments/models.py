@@ -8,9 +8,10 @@ id is the client's (a UUIDv7): a resent create returns the stored row. The appoi
 removed by its user: `DELETE` sets `deleted_at` and hides it.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Annotated, Any, Self
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import (
     AfterValidator,
@@ -44,15 +45,31 @@ def _title(text: str) -> str:
 
 AppointmentTitle = Annotated[StorableText, Field(max_length=TITLE_MAX), AfterValidator(_title)]
 
-# The years 2000..2099 as local days: 00:00 on 2000-01-01 in UTC+14 and the midnight that ends
-# 2099-12-31 in UTC-12 are both inside.
-_SLACK = timedelta(hours=14)
+# A first, zone-free bound: the years 2000..2099 in any zone lie between 00:00 on 2000-01-01 in
+# UTC+14 and the midnight that ends 2099-12-31 in UTC-12. The route then checks the local years in
+# the user's zone (`in_local_years`).
+_EAST = timedelta(hours=14)
+_WEST = timedelta(hours=12)
+_OUT_OF_RANGE = "الوقت خارج النطاق المعقول"
+
+
+def out_of_range() -> PydanticCustomError:
+    return PydanticCustomError("datetime_out_of_range", _OUT_OF_RANGE)
 
 
 def _in_years(value: datetime) -> datetime:
-    if not EARLIEST - _SLACK <= value <= LATEST + _SLACK:
-        raise PydanticCustomError("datetime_out_of_range", "الوقت خارج النطاق المعقول")
+    if not EARLIEST - _EAST <= value <= LATEST + _WEST:
+        raise out_of_range()
     return value
+
+
+def in_local_years(starts: datetime, ends: datetime, tz: str) -> bool:
+    """The span lies in the local days 2000-01-01..2099-12-31 of `tz`: it starts on or after the
+    first instant of 2000 there and ends at or before the first instant of 2100 there."""
+    zone = ZoneInfo(tz)
+    first = datetime.combine(EARLIEST.date(), time(0), zone)
+    after = datetime.combine(LATEST.date(), time(0), zone)
+    return first <= starts and ends <= after
 
 
 def _iso_text(value: object) -> object:

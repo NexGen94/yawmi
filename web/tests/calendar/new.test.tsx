@@ -178,7 +178,8 @@ describe('calendar_new', () => {
     fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب الأسنان' } });
     fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(await screen.findByText(`${NEW_WORDS.savedEarlier}: طبيب`)).toBeTruthy();
+    // V2-F10: and it names what was typed since and not saved
+    expect(await screen.findByText(`${NEW_WORDS.savedEarlier}: طبيب؛ لم يُحفظ: العنوان`)).toBeTruthy();
     expect(screen.queryByText('أُضيف الموعد: طبيب الأسنان')).toBeNull();
   });
 
