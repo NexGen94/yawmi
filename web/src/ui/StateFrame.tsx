@@ -1,7 +1,10 @@
 import type { ComponentChildren } from 'preact';
 
+import { getTimeZone } from '../lib/calendar';
+import { getDigits } from '../lib/format';
 import { Badge } from './Badge';
 import { Button } from './Button';
+import { Icon, type IconName } from './Icon';
 import { Skeleton } from './Skeleton';
 
 export interface StateFrameProps {
@@ -11,11 +14,18 @@ export interface StateFrameProps {
   empty?: boolean;
   /** One sentence that says what is missing («لا عادات بعد.»). */
   emptyText: string;
+  /** The line icon of the empty state (default `inbox`). */
+  icon?: IconName;
+  /** A short bold title above `emptyText` («أنجزت كل مهام اليوم»). Without it `emptyText` is the only line. */
+  emptyTitle?: string;
   /** The action that fills the page («عادة جديدة»). */
   emptyAction?: ComponentChildren;
   /** With `offline`: the children are the last saved copy, shown with a badge. Without it,
-   *  offline means there is no copy yet. */
+   *  offline means there is no copy yet. With `error`: the children are the saved copy, kept under a
+   *  dated banner with a retry (finding A1-34); without it, error means there is no copy. */
   stale?: boolean;
+  /** When the saved copy was taken (an ISO time). With a cached `error` the banner says «آخر نسخة HH:MM». */
+  cachedAt?: string;
   onRetry(): void;
   children: ComponentChildren;
   /** Placeholders with the size of the page's content (default: three lines). */
@@ -29,6 +39,9 @@ const TEXT = {
   loading: 'جارٍ التحميل',
   error: 'تعذّر التحميل',
   errorNote: 'لم يستجب الخادم. لم يتغيّر شيء مما هو محفوظ.',
+  refreshFailed: 'تعذّر التحديث',
+  lastCopy: 'آخر نسخة',
+  lastCopyUndated: 'آخر نسخة محفوظة',
   retry: 'إعادة المحاولة',
   stale: 'نسخة محفوظة · بلا اتصال',
   noCopy: 'لا نسخة محفوظة بعد',
@@ -44,15 +57,32 @@ function DefaultSkeleton() {
   );
 }
 
+/** «14:05»: the time of day in the person's zone, 24 hours, in the digits they chose. */
+function clock(iso: string): { text: string; iso: string } | undefined {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return undefined;
+  const text = new Intl.DateTimeFormat(`ar-SA-u-ca-gregory-nu-${getDigits()}`, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: getTimeZone(),
+  }).format(at);
+  return { text, iso: at.toISOString() };
+}
+
 /** The four states every page draws (design section 4). The outer element stays the same in
  *  every state, so moving from loading to ready changes only what is inside it. */
 export function StateFrame(props: StateFrameProps) {
-  const { state, empty, emptyText, emptyAction, stale, onRetry, children, skeleton, staleLabel } = props;
+  const { state, empty, emptyText, emptyAction, stale, onRetry, children, skeleton, staleLabel, icon, emptyTitle, cachedAt } = props;
 
   const emptyBlock = (
-    <div class="state-message">
-      <p class="state-text">{emptyText}</p>
-      {emptyAction}
+    <div class="state-message state-empty">
+      <span class="state-icon" aria-hidden="true">
+        <Icon name={icon ?? 'inbox'} size={24} />
+      </span>
+      {emptyTitle && <p class="state-title">{emptyTitle}</p>}
+      {emptyText && <p class="state-text">{emptyText}</p>}
+      {emptyAction && <div class="state-action">{emptyAction}</div>}
     </div>
   );
 
@@ -68,17 +98,47 @@ export function StateFrame(props: StateFrameProps) {
         </>
       );
       break;
-    case 'error':
+    case 'error': {
+      if (stale) {
+        // A saved copy exists: it stays, and the banner says when it is from (A1-34).
+        const taken = cachedAt ? clock(cachedAt) : undefined;
+        body = (
+          <>
+            <div class="state-banner" role="status">
+              <Icon name="cloud" size={20} />
+              <p class="state-banner-text">
+                {TEXT.refreshFailed} · {taken ? TEXT.lastCopy : TEXT.lastCopyUndated}
+                {taken && (
+                  <>
+                    {' '}
+                    <bdi>
+                      <time dateTime={taken.iso}>{taken.text}</time>
+                    </bdi>
+                  </>
+                )}
+              </p>
+              <Button onClick={onRetry}>{TEXT.retry}</Button>
+            </div>
+            {empty ? emptyBlock : children}
+          </>
+        );
+        break;
+      }
       body = (
         <div class="state-message state-error" role="alert">
+          <span class="state-icon" aria-hidden="true">
+            <Icon name="cloud" size={24} />
+          </span>
           <p class="state-title">{TEXT.error}</p>
           <p class="state-text">{TEXT.errorNote}</p>
           <Button variant="primary" onClick={onRetry}>
+            <Icon name="refresh" size={16} />
             {TEXT.retry}
           </Button>
         </div>
       );
       break;
+    }
     case 'offline':
       body = stale ? (
         <>

@@ -129,11 +129,12 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 .card {
   min-inline-size: 0;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-card);
-  padding: var(--sp-5);
-  box-shadow: var(--card-shadow);
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  padding-block: 18px 16px;
+  padding-inline: var(--sp-5);
+  box-shadow: var(--shadow);
 }
 
 .card-title {
@@ -218,7 +219,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 :is(.dialog, .drawer) .field-error {
-  color: var(--c-signal-ink);
+  color: var(--err-ink);
 }
 
 :is(.dialog, .drawer) .disclosure {
@@ -646,13 +647,13 @@ input[type='checkbox']:disabled {
   padding-inline: var(--sp-4);
   /* Neutral at rest, 3 to 1 on the field and the card in both schemes; teal while typed in (R-handover
      m-1: a teal border on every resting field competed with the one primary button). */
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-field);
-  background: var(--c-surface-2);
-  color: var(--c-ink);
+  border: 1px solid var(--c-line); /* = --border-control (tests/styles pairs them); components.test pins this name */
+  border-radius: var(--r-row);
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
   font-size: var(--fs-body);
-  transition: border-color var(--t-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease-v3);
 }
 
 @media (width < 900px) {
@@ -666,7 +667,7 @@ input[type='checkbox']:disabled {
 }
 
 .field-input:focus {
-  border-color: var(--c-blue);
+  border-color: var(--c-blue); /* = --ring */
 }
 
 /* A date or a time reads left to right, but its text and placeholder sit at the start of the Arabic
@@ -689,8 +690,8 @@ input[type='checkbox']:disabled {
 }
 
 .field-input[aria-invalid='true'] {
-  border-color: var(--c-signal);
-  box-shadow: inset 0 0 0 1px var(--c-signal);
+  border-color: var(--err-ink);
+  box-shadow: inset 0 0 0 1px var(--err-ink);
 }
 
 .field-textarea {
@@ -718,7 +719,7 @@ input[type='checkbox']:disabled {
 }
 
 .field-error {
-  color: var(--c-signal-ink);
+  color: var(--err-ink);
   font-weight: 600;
 }
 
