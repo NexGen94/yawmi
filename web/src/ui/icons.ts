@@ -3,6 +3,9 @@
 // shape for shape, no icon library. Icon.tsx draws them all the same way: a 24 by 24 box, no fill,
 // `currentColor` strokes of 1.75 with round caps and joins. A shape that needs more says so itself
 // (the `mark` ring is 2.25, its dot is filled); nothing here names a colour but `currentColor`.
+// Mirroring in right-to-left is the caller's choice (`flip` on <Icon>), not a property of the icon: the
+// prototype mirrors `panel` in one place only (the expand button). `fwd` and `back` are drawn for
+// right-to-left already (`fwd` points left, `back` points right) and are never mirrored.
 
 export type Shape = readonly [tag: string, attrs: Readonly<Record<string, string | number>>];
 
@@ -363,9 +366,3 @@ export type IconName = keyof typeof DATA;
 export const ICONS: Readonly<Record<IconName, readonly Shape[]>> = DATA;
 
 export const ICON_NAMES = Object.keys(ICONS) as readonly IconName[];
-
-/** Icons that Icon.tsx mirrors under dir="rtl" (class `ic-flip`, index.css). Only the ones the
- *  prototype mirrors: `panel` (the sidebar toggle, drawn for a left-hand sidebar). `fwd` and `back`
- *  are drawn for right-to-left already (`fwd` points left, `back` points right), so they are not
- *  mirrored; mirroring them would reverse them against the approved prototype. */
-export const FLIP_IN_RTL: ReadonlySet<IconName> = new Set<IconName>(['panel']);

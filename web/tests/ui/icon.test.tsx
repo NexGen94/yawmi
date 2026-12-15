@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Icon } from '../../src/ui/Icon';
-import { FLIP_IN_RTL, ICON_NAMES, ICONS, type IconName } from '../../src/ui/icons';
+import { ICON_NAMES, ICONS, type IconName } from '../../src/ui/icons';
 
 // V3-01: the 96 line icons of the approved prototype (design/prototype-v3, D-172), drawn by one
 // component: a 24-grid box, no fill, currentColor strokes of 1.75, round caps and joins.
@@ -27,7 +27,7 @@ const styles = resolve(import.meta.dirname, '..', '..', 'src', 'styles');
 
 afterEach(cleanup);
 
-function draw(name: IconName, props: { size?: 16 | 20 | 24; class?: string; label?: string } = {}): SVGSVGElement {
+function draw(name: IconName, props: { size?: 16 | 20 | 24; class?: string; label?: string; flip?: boolean } = {}): SVGSVGElement {
   const { container } = render(<Icon name={name} {...props} />);
   const svg = container.querySelector('svg');
   if (!svg) throw new Error(`${name}: no <svg>`);
@@ -100,9 +100,11 @@ describe('<Icon>', () => {
 });
 
 describe('mirroring in right-to-left', () => {
-  it('marks only what the prototype mirrors: the panel toggle; fwd and back are already drawn for RTL', () => {
-    expect([...FLIP_IN_RTL]).toEqual(['panel']);
-    expect(draw('panel').getAttribute('class')).toBe('ic ic-flip');
+  it('is the caller\'s choice: no icon mirrors by itself, flip does (the prototype mirrors panel on expand only)', () => {
+    for (const name of ICON_NAMES) expect(draw(name).getAttribute('class'), name).toBe('ic');
+    expect(draw('panel').getAttribute('class')).toBe('ic'); // the collapse button
+    expect(draw('panel', { flip: true }).getAttribute('class')).toBe('ic ic-flip'); // the expand button
+    expect(draw('panel', { flip: true, class: 'muted' }).getAttribute('class')).toBe('ic ic-flip muted');
     expect(draw('fwd').getAttribute('class')).toBe('ic');
     expect(draw('back').getAttribute('class')).toBe('ic');
   });

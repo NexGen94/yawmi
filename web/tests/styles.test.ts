@@ -469,6 +469,7 @@ describe('tokens.css values (the beach palette, #71)', () => {
     '--dur-slow': '320ms',
     '--ease-v3': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
     '--shadow': 'var(--card-shadow)',
+    '--font-v3': '"IBM Plex Sans Arabic v3", system-ui, sans-serif',
   };
 
   // The dark block (@media (prefers-color-scheme: dark)): only color tokens and the focus rings change.
@@ -706,13 +707,26 @@ describe('index.css', () => {
     );
   });
 
-  it('self-hosts the Arabic and Latin subsets of weights 400, 500, 600 and 700, no other weight or subset', () => {
+  const LIVE = "'IBM Plex Sans Arabic'";
+  const V3 = "'IBM Plex Sans Arabic v3'";
+  const liveFaces = faces.filter((b) => field(b, 'font-family') === LIVE);
+  const v3Faces = faces.filter((b) => field(b, 'font-family') === V3);
+  const tag = (block: string): string =>
+    `${/-(arabic|latin)-\d+-normal\.woff2/.exec(block)?.[1]}-${field(block, 'font-weight')}`;
+
+  it('self-hosts the Arabic and Latin subsets, no other family, weight or subset', () => {
     // The package's per-subset stylesheets carry no unicode-range, so they are not imported.
     expect(imports.filter((name) => name.startsWith('@fontsource/'))).toEqual([]);
-    const seen = faces.map(
-      (block) => `${/-(arabic|latin)-\d+-normal\.woff2/.exec(block)?.[1]}-${field(block, 'font-weight')}`,
-    );
-    expect(seen.sort()).toEqual([
+    expect(liveFaces.length + v3Faces.length).toBe(faces.length);
+  });
+
+  it('the live family declares exactly 400 and 600, as on main: a new weight there would restyle every page', () => {
+    expect(liveFaces.map(tag).sort()).toEqual(['arabic-400', 'arabic-600', 'latin-400', 'latin-600']);
+    expect(liveFaces.map((b) => field(b, 'font-weight')).sort()).toEqual(['400', '400', '600', '600']);
+  });
+
+  it('the opt-in v3 family declares 400, 500, 600 and 700, both subsets', () => {
+    expect(v3Faces.map(tag).sort()).toEqual([
       'arabic-400',
       'arabic-500',
       'arabic-600',
@@ -724,19 +738,31 @@ describe('index.css', () => {
     ]);
   });
 
+  it('--font stays the live family, --font-v3 names the opt-in one, and nothing but a v3 token uses it yet', () => {
+    const tokenText = read(tokens);
+    expect(tokenText).toMatch(/--font:\s*"IBM Plex Sans Arabic",\s*system-ui,\s*sans-serif;/);
+    expect(tokenText).toMatch(/--font-v3:\s*"IBM Plex Sans Arabic v3",\s*system-ui,\s*sans-serif;/);
+    expect(index).not.toMatch(/font-family:\s*var\(--font-v3\)/);
+  });
+
   it.each([
-    ['arabic', '400'],
-    ['arabic', '500'],
-    ['arabic', '600'],
-    ['arabic', '700'],
-    ['latin', '400'],
-    ['latin', '500'],
-    ['latin', '600'],
-    ['latin', '700'],
-  ])('the %s %s face has swap, its own unicode-range and files that exist', (subset, weight) => {
-    const block = faces.find((b) => b.includes(`-${subset}-${weight}-normal.woff2`)) ?? '';
+    [LIVE, 'arabic', '400'],
+    [LIVE, 'arabic', '600'],
+    [LIVE, 'latin', '400'],
+    [LIVE, 'latin', '600'],
+    [V3, 'arabic', '400'],
+    [V3, 'arabic', '500'],
+    [V3, 'arabic', '600'],
+    [V3, 'arabic', '700'],
+    [V3, 'latin', '400'],
+    [V3, 'latin', '500'],
+    [V3, 'latin', '600'],
+    [V3, 'latin', '700'],
+  ])('%s: the %s %s face has swap, its own unicode-range and files that exist', (family, subset, weight) => {
+    const block =
+      faces.find((b) => field(b, 'font-family') === family && b.includes(`-${subset}-${weight}-normal.woff2`)) ?? '';
     expect(block, 'face is declared').not.toBe('');
-    expect(field(block, 'font-family')).toBe("'IBM Plex Sans Arabic'");
+    expect(field(block, 'font-family')).toBe(family);
     expect(field(block, 'font-display')).toBe('swap');
     expect(field(block, 'font-weight')).toBe(weight);
     expect(field(block, 'font-style')).toBe('normal');
@@ -764,7 +790,7 @@ describe('index.css', () => {
 });
 
 describe('the built CSS (vite build)', () => {
-  it('declares both subsets at 400, 500, 600 and 700 with unicode-range and swap, and no font in the precache', () => {
+  it('declares the live family at 400 and 600 and the v3 family at 400 to 700, with unicode-range and swap, and no font in the precache', () => {
     const out = mkdtempSync(join(tmpdir(), 'yawmi-font-build-'));
     try {
       const viteBin = join(webRoot, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -780,19 +806,22 @@ describe('the built CSS (vite build)', () => {
         .map((file) => read(join(assets, file)))
         .join('\n');
       const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1] ?? '');
-      expect(faces).toHaveLength(8);
-      const seen = new Set<string>();
+      expect(faces).toHaveLength(12);
+      const seen = { live: new Set<string>(), v3: new Set<string>() };
       for (const block of faces) {
         const subset = /-(arabic|latin)-\d+-normal-[\w-]+\.woff2/.exec(block)?.[1] ?? '';
         const weight = /font-weight:\s*(\d+)/.exec(block)?.[1] ?? '';
+        const family = /font-family:\s*["']?([^;"'}]+)["']?\s*[;}]/.exec(block)?.[1]?.trim() ?? '';
+        expect(['IBM Plex Sans Arabic', 'IBM Plex Sans Arabic v3'], block).toContain(family);
         expect(subset, block).not.toBe('');
         expect(block).toMatch(/font-display:\s*swap/);
         const range = /unicode-range:([^;}]+)/.exec(block)?.[1] ?? '';
         expect(range, block).not.toBe('');
         expect(codePointRanges(range), subset + ' ' + weight).toBe(codePointRanges(packageRange(subset, weight)));
-        seen.add(subset + '-' + weight);
+        seen[family.endsWith('v3') ? 'v3' : 'live'].add(subset + '-' + weight);
       }
-      expect([...seen].sort()).toEqual([
+      expect([...seen.live].sort()).toEqual(['arabic-400', 'arabic-600', 'latin-400', 'latin-600']);
+      expect([...seen.v3].sort()).toEqual([
         'arabic-400',
         'arabic-500',
         'arabic-600',
@@ -803,6 +832,7 @@ describe('the built CSS (vite build)', () => {
         'latin-700',
       ]);
 
+      // 12 faces, 8 files: the v3 family reuses the 400 and 600 files of the live one.
       expect(readdirSync(assets).filter((file) => file.endsWith('.woff2'))).toHaveLength(8);
       expect(read(join(out, 'sw.js'))).not.toMatch(/woff/);
     } finally {

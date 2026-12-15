@@ -80,7 +80,7 @@
   --c-scale-5: #0E1C28;
   --card-shadow: 0 1px 2px var(--c-shadow), 0 14px 30px -22px var(--c-shadow-deep);
 
-  /* Type: IBM Plex Sans Arabic 400, 500, 600 and 700, self-hosted by index.css, with system fallbacks */
+  /* Type: IBM Plex Sans Arabic 400 and 600, self-hosted by index.css, with system fallbacks */
   --font: "IBM Plex Sans Arabic", system-ui, sans-serif;
   /* The face of the outcome codes (G- and eight hex digits) */
   --font-code: "Segoe UI", system-ui, Arial, sans-serif;
@@ -209,6 +209,9 @@
 
   /* The shadow of a card: the live one, so there is one source */
   --shadow: var(--card-shadow);
+
+  /* Type of v3: the opt-in Plex family (400, 500, 600 and 700) declared in index.css; --font stays 400 and 600 */
+  --font-v3: "IBM Plex Sans Arabic v3", system-ui, sans-serif;
   /* v3 roles: end */
 }
 

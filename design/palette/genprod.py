@@ -170,6 +170,8 @@ V3_SHARED = [
         "--dur-fast": "120ms", "--dur-mid": "200ms", "--dur-slow": "320ms", "--ease-v3": "cubic-bezier(0.2, 0.8, 0.2, 1)"}),
     ("The shadow of a card: the live one, so there is one source", {
         "--shadow": "var(--card-shadow)"}),
+    ("Type of v3: the opt-in Plex family (400, 500, 600 and 700) declared in index.css; --font stays 400 and 600", {
+        "--font-v3": '"IBM Plex Sans Arabic v3", system-ui, sans-serif'}),
 ]
 
 V3_BEGIN = "/* v3 roles: begin (written by design/palette/genprod.py, do not edit by hand) */"

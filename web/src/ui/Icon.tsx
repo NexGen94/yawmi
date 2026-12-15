@@ -1,6 +1,6 @@
 import { h } from 'preact';
 
-import { FLIP_IN_RTL, ICONS, type IconName } from './icons';
+import { ICONS, type IconName } from './icons';
 
 export type { IconName };
 
@@ -12,12 +12,16 @@ export interface IconProps {
   /** What the icon says, when it stands alone (an icon-only control names itself on the control,
    *  not here). Without it the icon is decoration and is hidden from assistive technology. */
   label?: string;
+  /** Mirror the icon under dir="rtl" (class `ic-flip`, index.css). Only the caller knows whether this
+   *  use of the icon points at a side: the prototype mirrors `panel` on the expand button and not on
+   *  the collapse one. There is no automatic list. */
+  flip?: boolean;
 }
 
 /** A monochrome line icon of the v3 set: `currentColor` strokes of 1.75, round caps and joins, no
  *  fill. It takes the colour of the text around it. */
-export function Icon({ name, size = 20, class: extra, label }: IconProps) {
-  const cls = ['ic', FLIP_IN_RTL.has(name) ? 'ic-flip' : '', extra ?? ''].filter(Boolean).join(' ');
+export function Icon({ name, size = 20, class: extra, label, flip = false }: IconProps) {
+  const cls = ['ic', flip ? 'ic-flip' : '', extra ?? ''].filter(Boolean).join(' ');
   return (
     <svg
       class={cls}
