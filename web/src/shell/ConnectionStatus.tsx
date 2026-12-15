@@ -25,10 +25,10 @@ function useOnline(): boolean {
 
 /** What offline means, in the header, where the sidebar has no room for the sentence: beside a rail (CSS shows
  *  it there) and, on a phone, in a row of its own that leads with the word, because under 380px the capsule
- *  holds a dot only. Hidden from assistive technology: the live region of `ConnectionStatus` says it. */
-export function OfflineNote({ lead = false }: { lead?: boolean }) {
+ *  holds a dot only; with `strip`, a line under the top bar on a desktop or a rail (the sidebar's own sentence is hidden there). Hidden from assistive technology: the live region of `ConnectionStatus` says it. */
+export function OfflineNote({ lead = false, strip = false }: { lead?: boolean; strip?: boolean }) {
   return useOnline() ? null : (
-    <p class="topbar-offline" aria-hidden="true">
+    <p class={strip ? 'topbar-offline offline-strip' : 'topbar-offline'} aria-hidden="true">
       {lead ? `بلا اتصال · ${OFFLINE_NOTE}` : OFFLINE_NOTE}
     </p>
   );
@@ -92,6 +92,12 @@ export function ConnectionStatus() {
       <span class="connection-label">{label}</span>
       <span class="connection-count" data-waiting={waiting > 0 ? '' : undefined}>{`· ${count}`}</span>
       {online ? null : <span class="connection-note">{OFFLINE_NOTE}</span>}
+      {/* the capsule of a phone shows the number alone, when something waits (the sentence above stays in the live region) */}
+      {waiting > 0 && (
+        <span class="connection-badge" aria-hidden="true">
+          {fmt.num(waiting)}
+        </span>
+      )}
     </p>
   );
 }

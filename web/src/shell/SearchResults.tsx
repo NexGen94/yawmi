@@ -1,14 +1,20 @@
 import { useMemo } from 'preact/hooks';
 
-import { useGoals } from '../goals/data';
+import { api } from '../api/client';
+import { unwrap } from '../api/unwrap';
+import { useQuery } from '../data/query';
+import { fromOrdinal, toOrdinal } from '../domain/days';
+import { useGoals, useToday } from '../goals/data';
 import { useHabitsToday } from '../habits/useHabitsToday';
+import { eventDayAt } from '../lib/calendar';
 import { useTasks } from '../tasks/useTasks';
 import { Icon, type IconName } from '../ui/Icon';
 import { navLinks } from './nav';
 import { matches, split } from './search-text';
 
 // The results of the search (D-172, D-171 clarification: the search is a visible control, no key opens it): the
-// pages of the app and the person's own tasks, habits and goals, found in what the pages already read. This module
+// pages of the app and the person's own tasks, habits, goals and upcoming appointments, found in what the pages already read
+// (the appointments are read here, once, for the next 400 days). This module
 // is loaded the first time the field is used (shell/Search.tsx imports it on demand), so the readers of tasks, habits
 // and goals stay out of the first load.
 
@@ -21,12 +27,15 @@ interface Hit {
 }
 
 interface Group {
-  id: 'pages' | 'tasks' | 'habits' | 'goals';
+  id: 'pages' | 'tasks' | 'habits' | 'goals' | 'appointments';
   title: string;
   hits: Hit[];
 }
 
-const LIMITS = { pages: 3, tasks: 4, habits: 3, goals: 3 } as const;
+const LIMITS = { pages: 3, tasks: 4, habits: 3, goals: 3, appointments: 3 } as const;
+
+/** The span the server takes at most in one read. */
+const APPOINTMENT_SPAN_DAYS = 399;
 
 function Marked({ title, query }: { title: string; query: string }) {
   const parts = split(title, query);
@@ -47,6 +56,7 @@ export function searchGroups(
     tasks: readonly { id: string; title: string; done: boolean; archived: boolean }[];
     habits: readonly { code: string; title: string }[];
     goals: readonly { ref: string; title: string }[];
+    appointments?: readonly { id: string; title: string; day: string }[];
   },
 ): Group[] {
   const groups: Group[] = [
@@ -82,6 +92,14 @@ export function searchGroups(
         .slice(0, LIMITS.goals)
         .map((g) => ({ key: `goal:${g.ref}`, icon: 'target' as const, title: g.title, meta: 'هدف', href: `/goals/${encodeURIComponent(g.ref)}` })),
     },
+    {
+      id: 'appointments',
+      title: 'المواعيد',
+      hits: (data.appointments ?? [])
+        .filter((a) => matches(a.title, query))
+        .slice(0, LIMITS.appointments)
+        .map((a) => ({ key: `appointment:${a.id}`, icon: 'cal' as const, title: a.title, meta: `موعد · ${a.day}`, href: `/calendar?view=agenda&day=${a.day}` })),
+    },
   ];
   return groups.filter((g) => g.hits.length > 0);
 }
@@ -91,6 +109,16 @@ export function SearchResults({ query, onPick }: { query: string; onPick(): void
   const tasks = useTasks();
   const habits = useHabitsToday('all');
   const goals = useGoals();
+  const today = useToday();
+  const appointments = useQuery(`search-appointments:${today}`, () =>
+    api
+      .GET('/v1/appointments', { params: { query: { from: today, to: fromOrdinal(toOrdinal(today) + APPOINTMENT_SPAN_DAYS), limit: 100 } } })
+      .then(unwrap),
+  );
+  const appointmentItems = useMemo(
+    () => (appointments.data?.items ?? []).map((a) => ({ id: a.id, title: a.title, day: eventDayAt(Date.parse(a.starts_at), { tz: a.tz }) })),
+    [appointments.data],
+  );
   const goalItems = useMemo(
     () =>
       goals.data === undefined
@@ -103,10 +131,10 @@ export function SearchResults({ query, onPick }: { query: string; onPick(): void
   );
   const habitItems = useMemo(() => habits.items.map((i) => ({ code: i.habit.code, title: i.habit.title_ar })), [habits.items]);
   const groups = useMemo(
-    () => searchGroups(query, { tasks: tasks.items, habits: habitItems, goals: goalItems }),
-    [query, tasks.items, habitItems, goalItems],
+    () => searchGroups(query, { tasks: tasks.items, habits: habitItems, goals: goalItems, appointments: appointmentItems }),
+    [query, tasks.items, habitItems, goalItems, appointmentItems],
   );
-  const reading = tasks.state === 'loading' || habits.state === 'loading' || goals.state === 'loading';
+  const reading = tasks.state === 'loading' || habits.state === 'loading' || goals.state === 'loading' || appointments.state === 'loading';
 
   if (groups.length === 0) {
     return reading ? (
@@ -116,7 +144,7 @@ export function SearchResults({ query, onPick }: { query: string; onPick(): void
     ) : (
       <div class="pop-empty" role="status">
         <b>{`لا نتائج لـ«${query.trim()}»`}</b>
-        <span>البحث في الصفحات والمهام والعادات والأهداف.</span>
+        <span>البحث في الصفحات والمهام والعادات والأهداف والمواعيد القادمة.</span>
       </div>
     );
   }

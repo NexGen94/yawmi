@@ -1,9 +1,9 @@
 import { Icon } from '../ui/Icon';
 import { tabOf, TABS } from './nav';
-import { openQuickLog } from './overlays';
+import { NewMenu } from './NewMenu';
 
 // Under 640px: one floating bar at the bottom (D-172): four tabs (the open one grows and shows its word) and ONE
-// round primary button beside them, which opens the quick log. «التقدّم» leads to the habits and holds the goals and
+// round primary button beside them, which opens the quick-add choices (log a habit, a task, an appointment). «التقدّم» leads to the habits and holds the goals and
 // the review; «الجلسات» leads to the focus and holds the breathing and the meditation. The search, «سؤال» and the
 // settings are in the header's capsule.
 export function BottomBar({ path }: { path: string }) {
@@ -18,9 +18,7 @@ export function BottomBar({ path }: { path: string }) {
           </a>
         ))}
       </div>
-      <button type="button" class="bar-plus" data-quick-log-opener="" aria-label="تسجيل سريع" onClick={openQuickLog}>
-        <Icon name="plus" size={24} />
-      </button>
+      <NewMenu bar />
     </nav>
   );
 }

@@ -151,10 +151,15 @@ describe('the favorites across devices', () => {
     await fav.toggleFavorite({ kind: 'goal', ref: 'G-1', title: 'هدف' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(2));
     expect(await sent()).toEqual(many(14).map((m) => m.id));
-    // starring one again moves it to the top, once (the server refuses a double)
+    // unstarring one in the middle sends exactly the rest, in the order they had (never a double, never a drop)
     await fav.toggleFavorite({ kind: 'task', ref: 't13', title: 'مهمة 13' });
     await waitFor(async () => expect(await pending('favorites')).toHaveLength(3));
     expect(fav.getFavorites().filter((f) => f.ref === 't13')).toHaveLength(0);
+    expect(await sent()).toEqual(many(14).map((m) => m.id).filter((id) => id !== 't13'));
+    // and starring it again puts it on top, once
+    await fav.toggleFavorite({ kind: 'task', ref: 't13', title: 'مهمة 13' });
+    await waitFor(async () => expect(await pending('favorites')).toHaveLength(4));
+    expect(await sent()).toEqual(['t13', ...many(14).map((m) => m.id).filter((id) => id !== 't13')]);
   });
 
   it('keeps fifty and refuses the fifty-first without dropping any', async () => {

@@ -1,0 +1,146 @@
+import type { Page } from '@playwright/test';
+
+import { type Api, expect, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
+import { shot } from './shots';
+
+// V3-02 (D-171 #13): a breath, a meditation and a focus session live in the shell. Leaving their page puts them aside on
+// the session bar instead of ending them. Every test moves between pages by clicking links, never by a new load: a
+// load starts the app again and a breath or a meditation (held in memory by design) would be lost with it.
+
+interface Session {
+  pattern: string;
+  duration_seconds: number | null;
+  completed: boolean;
+  feeling: string | null;
+}
+
+async function sessionsOf(api: Api, kind: 'breath' | 'meditation'): Promise<Session[]> {
+  const today = riyadhToday();
+  const { items } = await api.get<{ items: Session[] }>(`/v1/breath/sessions?from=${today}&to=${today}&kind=${kind}`);
+  return items;
+}
+
+/** A fake clock, so the minutes and the five-second send are run by `fastForward`. */
+async function open(page: Page, path: string, heading: string): Promise<void> {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.clock.install();
+  await page.goto(path);
+  await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+  await expect(page.locator('main .skeleton')).toHaveCount(0);
+  await page.waitForLoadState('networkidle');
+}
+
+const bar = (page: Page) => page.getByRole('region', { name: 'جلسة جارية' });
+const side = (page: Page, name: string) => page.locator('.sidebar').getByRole('link', { name, exact: true });
+
+test.describe('the session bar over the pages', () => {
+  test.beforeEach(({}, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'one project is enough: the side panel is the way between the pages');
+  });
+
+  test('a breath put aside by a link keeps running; its time ends it while away, once, and the server has it', async ({ paired: page, api }) => {
+    const before = (await sessionsOf(api, 'breath')).length;
+    await open(page, '/breath', 'التنفّس');
+    await page.getByRole('slider', { name: 'المدة' }).fill('1');
+    await page.getByRole('button', { name: 'بدء', exact: true }).click();
+    await expect(page.getByRole('img', { name: /فقاعة التنفّس/ })).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+
+    await side(page, 'المهام').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+    await expect(bar(page)).toBeVisible();
+    await expect(bar(page).locator('.sess-title')).toHaveText('التنفّس');
+    await expect(bar(page).locator('.sess-left')).toContainText('متبقٍ');
+    await shot(page, 'session-bar-breath-1440');
+
+    // the bar leads back to the same run, not to a new start
+    await bar(page).getByRole('link', { name: 'العودة إلى الجلسة' }).click();
+    await expect(page.getByRole('img', { name: /فقاعة التنفّس/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'بدء', exact: true })).toHaveCount(0);
+    await expect(bar(page)).toHaveCount(0);
+
+    // away again, and the minute runs out there
+    await side(page, 'المهام').click();
+    await expect(bar(page)).toBeVisible();
+    await page.clock.fastForward(61_000);
+    await expect(bar(page)).toHaveCount(0);
+    await page.clock.fastForward(6_000); // the five-second send
+    await expect
+      .poll(async () => (await sessionsOf(api, 'breath')).length, { timeout: SYNC_TIMEOUT })
+      .toBe(before + 1);
+    const saved = (await sessionsOf(api, 'breath')).at(-1);
+    expect(saved).toMatchObject({ duration_seconds: 60, completed: true, feeling: null });
+  });
+
+  test('pause from the bar stops the clock; «استئناف» on the page of the session carries it on', async ({ paired: page }) => {
+    await open(page, '/breath', 'التنفّس');
+    await page.getByRole('slider', { name: 'المدة' }).fill('5');
+    await page.getByRole('button', { name: 'بدء', exact: true }).click();
+    await expect(page.getByRole('img', { name: /فقاعة التنفّس/ })).toBeVisible();
+    await side(page, 'المهام').click();
+    await expect(bar(page)).toBeVisible();
+
+    await bar(page).getByRole('button', { name: 'إيقاف الجلسة مؤقتاً' }).click();
+    await expect(bar(page).locator('.sess-left')).toHaveText('متوقفة مؤقتاً');
+    await page.clock.fastForward(120_000);
+    await expect(bar(page).locator('.sess-left')).toHaveText('متوقفة مؤقتاً');
+
+    await bar(page).getByRole('link', { name: 'العودة إلى الجلسة' }).click();
+    await expect(page.getByText('الجلسة متوقفة مؤقتاً')).toBeVisible();
+    await page.getByRole('button', { name: 'استئناف', exact: true }).click();
+    await expect(page.getByText('الجلسة متوقفة مؤقتاً')).toHaveCount(0);
+    // five minutes planned, two stood still and a little ran before: more than four minutes are left
+    await expect(page.locator('.breath-left')).toContainText(/المتبقي [4-5]:/);
+    // a few seconds more, so that ending it is a session (under one second nothing is recorded)
+    await page.clock.fastForward(5_000);
+    await page.getByRole('button', { name: 'إنهاء' }).click();
+    await page.getByRole('button', { name: 'تجاوز' }).click();
+  });
+
+  test('a meditation put aside in its minutes returns to /meditate/session, and the bar goes when it ends there', async ({ paired: page, api }) => {
+    const before = (await sessionsOf(api, 'meditation')).length;
+    await open(page, '/meditate', 'التأمل');
+    await page.getByRole('radio', { name: '5', exact: true }).click();
+    await page.getByRole('button', { name: 'بدء التأمل' }).click();
+    await expect(page.getByText(/تبدأ الجلسة بعد/)).toBeVisible();
+    await page.clock.fastForward(10_000);
+    await expect(page.getByRole('timer')).toBeVisible();
+
+    await side(page, 'المهام').click();
+    await expect(bar(page)).toBeVisible();
+    await expect(bar(page).locator('.sess-title')).toHaveText('التأمل');
+    await expect(bar(page).getByRole('link', { name: 'العودة إلى الجلسة' })).toHaveAttribute('href', '/meditate/session');
+    await bar(page).getByRole('link', { name: 'العودة إلى الجلسة' }).click();
+    await expect(page).toHaveURL(/\/meditate\/session$/);
+    await expect(page.getByRole('timer')).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+    await page.clock.fastForward(30_000);
+    await page.getByRole('button', { name: 'إنهاء' }).click();
+    await page.getByRole('button', { name: 'تجاوز السؤال' }).click();
+    await page.clock.fastForward(6_000);
+    await expect
+      .poll(async () => (await sessionsOf(api, 'meditation')).length, { timeout: SYNC_TIMEOUT })
+      .toBe(before + 1);
+  });
+
+  test('«تنفّس أولاً»: the breath, then the focus session begins by itself and the bar follows it', async ({ paired: page }) => {
+    await open(page, '/focus', 'التركيز');
+    await page.getByRole('link', { name: 'تنفّس أولاً' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'التنفّس' })).toBeVisible();
+    await expect(page.getByText(/بعد هذه الجلسة يبدأ التركيز/)).toBeVisible();
+    await page.getByRole('slider', { name: 'المدة' }).fill('1');
+    await page.getByRole('button', { name: 'بدء', exact: true }).click();
+    await expect(page.getByRole('img', { name: /فقاعة التنفّس/ })).toBeVisible();
+
+    // away from the page while the minute runs out: the focus starts and the bar changes kind
+    await side(page, 'المهام').click();
+    await expect(bar(page)).toBeVisible();
+    await page.clock.fastForward(61_000);
+    await expect(bar(page).locator('.sess-title')).toHaveText('التركيز');
+    await bar(page).getByRole('link', { name: 'العودة إلى الجلسة' }).click();
+    await expect(page).toHaveURL(/\/focus$/);
+    await expect(page.getByRole('timer')).toBeVisible();
+    await expect(bar(page)).toHaveCount(0);
+    await page.getByRole('button', { name: 'إنهاء' }).click();
+  });
+});

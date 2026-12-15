@@ -378,7 +378,7 @@ describe('navigation by size', () => {
 describe('the bottom bar (under 640px)', () => {
   beforeEach(() => setWidth(390));
 
-  it('has four tabs in order and the round button «تسجيل سريع», no «المزيد»', () => {
+  it('has four tabs in order and the round button «إضافة سريعة», no «المزيد»', () => {
     render(<App />);
     const bar = mainNav();
     const links = within(bar).getAllByRole('link');
@@ -388,7 +388,7 @@ describe('the bottom bar (under 640px)', () => {
       ['التقدّم', '/habits'],
       ['الجلسات', '/focus'],
     ]);
-    expect(within(bar).getByRole('button', { name: 'تسجيل سريع' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'إضافة سريعة' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'المزيد' })).toBeNull();
     expect(document.querySelector('.nav-sheet')).toBeNull();
   });
@@ -405,13 +405,14 @@ describe('the bottom bar (under 640px)', () => {
     expect(within(mainNav()).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page')).toHaveLength(0);
   });
 
-  it('shows the mark and the name of the page in the header, with ONE capsule: search, «سؤال», the connection state and the settings', () => {
+  it('shows the mark and the name of the page in the header, with ONE capsule: search, the favorites, «سؤال», the connection state and the settings', () => {
     render(<App />);
     const header = screen.getByRole('banner');
     expect(header.querySelector('.brand-mark')).not.toBeNull();
     expect(header.querySelector('.topbar-title')?.textContent).toBe('الرئيسية');
     const capsule = header.querySelector('.phone-capsule') as HTMLElement;
     expect(within(capsule).getByRole('button', { name: 'فتح البحث' })).toBeTruthy();
+    expect(within(capsule).getByRole('button', { name: 'المفضلة' })).toBeTruthy();
     expect(within(capsule).getByRole('button', { name: 'سؤال' })).toBeTruthy();
     expect(within(capsule).getByRole('status').textContent).toContain('متصل');
     expect(within(capsule).getByRole('link', { name: 'الإعدادات' }).getAttribute('href')).toBe('/settings');
@@ -424,16 +425,68 @@ describe('the bottom bar (under 640px)', () => {
     expect(header.querySelector('.theme-toggle, .theme-option')).toBeNull();
   });
 
-  it('has exactly ONE round floating button at 390px: the quick log, beside the tabs and never stacked over them', () => {
+  it('has exactly ONE round floating button at 390px: the quick add, beside the tabs and never stacked over them', () => {
     render(<App />);
     const round = [...document.querySelectorAll<HTMLElement>('.bar-plus, .quick-fab, .fab, .quick-btn')];
     expect(round.map((el) => el.className)).toEqual(['bar-plus']);
-    expect(round[0]?.getAttribute('aria-label')).toBe('تسجيل سريع');
+    expect(round[0]?.getAttribute('aria-label')).toBe('إضافة سريعة');
     // it is a sibling of the tabs inside the bar, not a second fixed element over the page
-    expect(round[0]?.parentElement).toBe(document.querySelector('.bottom-bar'));
+    expect(round[0]?.closest('.bottom-bar')).not.toBeNull();
+    expect(round[0]?.parentElement?.parentElement).toBe(document.querySelector('.bottom-bar'));
     expect(document.querySelector('.quick-rail')).toBeNull();
     // the search button of the capsule opens the search, not the quick log
     expect(document.querySelectorAll('[data-quick-log-opener]')).toHaveLength(1);
+  });
+
+  it('the round button offers the three quick adds of the prototype: log a habit, a task, an appointment', () => {
+    render(<App />);
+    const plus = within(mainNav()).getByRole('button', { name: 'إضافة سريعة' });
+    expect(plus.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(plus);
+    expect(plus.getAttribute('aria-expanded')).toBe('true');
+    const menu = screen.getByRole('menu', { name: 'جديد' });
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.map((el) => [el.textContent, el.getAttribute('href')])).toEqual([
+      ['مهمة', '/tasks?new=1'],
+      ['موعد', '/calendar?new=event'],
+      ['تسجيل عادة', null],
+    ]);
+    // the menu opens over the button, inside the bar's own stacking
+    expect(menu.classList.contains('pop-up')).toBe(true);
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(plus);
+  });
+
+  it('choosing «موعد» leaves the focus on the button, so the dialog it opens can give it back; the focus leaving the menu closes it', () => {
+    render(<App />);
+    const plus = within(mainNav()).getByRole('button', { name: 'إضافة سريعة' });
+    fireEvent.click(plus);
+    const appointment = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'موعد' });
+    appointment.focus();
+    fireEvent.click(appointment);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(plus);
+    // Tab leaves the menu and closes it
+    fireEvent.click(plus);
+    const first = within(screen.getByRole('menu')).getAllByRole('menuitem')[0] as HTMLElement;
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Tab' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    // focus moving to another control of the page closes it too
+    fireEvent.click(plus);
+    const other = within(screen.getByRole('banner')).getByRole('button', { name: 'فتح البحث' });
+    fireEvent.focusOut(within(screen.getByRole('menu')).getAllByRole('menuitem')[0] as HTMLElement, { relatedTarget: other });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('has a visible favorites entry in the capsule that opens the same sheet as the side panel (all the favorites)', async () => {
+    render(<App />);
+    const capsule = document.querySelector('.phone-capsule') as HTMLElement;
+    fireEvent.click(within(capsule).getByRole('button', { name: 'المفضلة' }));
+    const sheet = await screen.findByRole('dialog', { name: /المفضلة/ });
+    expect(sheet.querySelector('.fav-sheet')).not.toBeNull();
+    expect(within(sheet).getByText(/تُحفظ حتى/)).toBeTruthy();
   });
 
   it('shows no bottom bar on the pairing page', async () => {

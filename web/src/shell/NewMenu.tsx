@@ -4,10 +4,12 @@ import { Icon } from '../ui/Icon';
 import { openQuickLog } from './overlays';
 
 // «جديد» in the top bar (D-172, D-171: the quick add is a visible button, not a rail and not a key): a task, an
-// appointment, or logging a habit now. Escape closes it and returns the focus to the button; a press outside
-// closes it. The button is the opener the quick log gives the focus back to.
+// appointment, or logging a habit now. Under 640px the same three choices are behind the round «+» of the bottom bar
+// (`bar`). Escape closes it and returns the focus to the button; a press outside, or the focus leaving it, closes it.
+// The button is the opener that the quick log and the appointment dialog give the focus back to: choosing an item
+// puts the focus on it first, so it is still there when the item's own page or dialog closes.
 
-export function NewMenu() {
+export function NewMenu({ bar = false }: { bar?: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -27,6 +29,11 @@ export function NewMenu() {
     setOpen(false);
     if (back) button.current?.focus();
   };
+  /** An item was chosen: the menu goes, and the button keeps the focus for whatever the item opens. */
+  const chosen = (): void => {
+    setOpen(false);
+    button.current?.focus();
+  };
 
   const move = (step: 1 | -1): void => {
     const items = [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
@@ -36,13 +43,22 @@ export function NewMenu() {
 
   return (
     <div
-      class="new-menu"
+      class={bar ? 'new-menu new-menu-bar' : 'new-menu'}
       ref={root}
+      onFocusOut={(event) => {
+        // the focus went to somewhere outside the menu: it closes (a null target is a press, which the pointer handler sees)
+        const next = event.relatedTarget;
+        if (open && next instanceof Node && !root.current?.contains(next)) setOpen(false);
+      }}
       onKeyDown={(event) => {
         if (!open) return;
         if (event.key === 'Escape') {
           event.preventDefault();
           close(true);
+        } else if (event.key === 'Tab') {
+          // Tab leaves the menu: it closes, and the focus goes on from the button
+          button.current?.focus();
+          setOpen(false);
         } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
           event.preventDefault();
           move(event.key === 'ArrowDown' ? 1 : -1);
@@ -51,24 +67,25 @@ export function NewMenu() {
     >
       <button
         type="button"
-        class="btn-new"
+        class={bar ? 'bar-plus' : 'btn-new'}
         ref={button}
         data-quick-log-opener=""
         aria-haspopup="menu"
         aria-expanded={open ? 'true' : 'false'}
         aria-controls={open ? menuId : undefined}
+        aria-label={bar ? 'إضافة سريعة' : undefined}
         onClick={() => setOpen((v) => !v)}
       >
-        <Icon name="plus" />
-        <span>جديد</span>
+        <Icon name="plus" size={bar ? 24 : 20} />
+        {!bar && <span>جديد</span>}
       </button>
       {open && (
-        <div class="pop pop-end" id={menuId} role="menu" aria-label="جديد">
-          <a class="pop-item" role="menuitem" href="/tasks?new=1" onClick={() => close(false)}>
+        <div class={bar ? 'pop pop-end pop-up' : 'pop pop-end'} id={menuId} role="menu" aria-label="جديد">
+          <a class="pop-item" role="menuitem" href="/tasks?new=1" onClick={chosen}>
             <Icon name="listplus" />
             <span class="pi-t">مهمة</span>
           </a>
-          <a class="pop-item" role="menuitem" href="/calendar?new=event" onClick={() => close(false)}>
+          <a class="pop-item" role="menuitem" href="/calendar?new=event" onClick={chosen}>
             <Icon name="calplus" />
             <span class="pi-t">موعد</span>
           </a>
@@ -77,9 +94,7 @@ export function NewMenu() {
             class="pop-item"
             role="menuitem"
             onClick={() => {
-              close(false);
-              // the quick log takes the focused element as its opener: the button of the menu, which stays
-              button.current?.focus();
+              chosen();
               openQuickLog();
             }}
           >

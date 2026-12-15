@@ -1,8 +1,9 @@
+import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 
 import { pairFreshUser } from './account';
 import { expectNoSeriousA11y } from './a11y';
-import { expect, test } from './fixtures';
+import { expect, riyadhToday, test } from './fixtures';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // V2-P1 (D-158 م1, م2, م6), V3-02 (D-171, D-172): the full-width shell, «جديد» in the top bar (the quick-action rail and
@@ -155,6 +156,17 @@ test('«مهمة» in «جديد» opens the task form with the title focused; �
   await header.getByRole('button', { name: 'جديد' }).click();
   await page.getByRole('menuitem', { name: 'موعد' }).click();
   await expect(page).toHaveURL(/\/calendar\?.*new=event/);
+  // the appointment dialog opens with its fields, on today's date, and the focus moves into it
+  const appointment = page.getByRole('dialog', { name: 'جديد' });
+  await expect(appointment).toBeVisible();
+  await expect(appointment.locator(':focus'), 'the focus is inside the dialog').toHaveCount(1);
+  await expect(appointment.getByRole('textbox', { name: 'العنوان' })).toBeVisible();
+  await expect(appointment.getByRole('textbox', { name: 'اليوم', exact: true })).toHaveValue(riyadhToday());
+  for (const field of ['يبدأ', 'ينتهي']) await expect(appointment.getByLabel(field, { exact: true })).toBeVisible();
+  // Escape closes it, and the focus goes back to «جديد» (the opener that stays in the bar), not to the page's top
+  await page.keyboard.press('Escape');
+  await expect(appointment).toBeHidden();
+  await expect(header.getByRole('button', { name: 'جديد' })).toBeFocused();
 });
 
 test('at 390 and 900 there is one round floating button at most, the quick log in the bottom bar, and no «اختصارات»', async ({ page, request }) => {
@@ -166,13 +178,26 @@ test('at 390 and 900 there is one round floating button at most, the quick log i
     if (width < 640) {
       const plus = page.locator('.bar-plus');
       await expect(plus).toHaveCount(1);
-      await expect(plus).toHaveAttribute('aria-label', 'تسجيل سريع');
+      await expect(plus).toHaveAttribute('aria-label', 'إضافة سريعة');
       const bar = await page.locator('.bottom-bar').boundingBox();
       const button = await plus.boundingBox();
       expect(button?.width).toBe(button?.height);
+      // round (the radius is half its side) and beside the tabs, never over them
+      const radius = await plus.evaluate((el) => getComputedStyle(el).borderTopLeftRadius);
+      expect(radius === '50%' || parseFloat(radius) >= (button?.width ?? 0) / 2, `round: ${radius}`).toBe(true);
+      const tabs = await page.locator('.bar-tabs').boundingBox();
+      const apart = (button?.x ?? 0) >= (tabs?.x ?? 0) + (tabs?.width ?? 0) - 1 || (button?.x ?? 0) + (button?.width ?? 0) <= (tabs?.x ?? 0) + 1;
+      expect(apart, 'the button and the tabs do not overlap').toBe(true);
       expect((button?.y ?? 0) + (button?.height ?? 0), 'the round button sits inside the bar').toBeLessThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
       await expectTargets44(page);
       await plus.click();
+      // the three quick adds of the prototype
+      await expect(page.getByRole('menuitem')).toHaveText(['مهمة', 'موعد', 'تسجيل عادة']);
+      // the menu opens over the button and stays inside the screen
+      const menuBox = await page.getByRole('menu').boundingBox();
+      expect((menuBox?.y ?? 0) + (menuBox?.height ?? 0), 'the menu is above the button').toBeLessThanOrEqual((button?.y ?? 0) + 1);
+      expect(menuBox?.x ?? -1).toBeGreaterThanOrEqual(0);
+      await page.getByRole('menuitem', { name: 'تسجيل عادة' }).click();
       await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(plus).toBeFocused();
@@ -232,6 +257,61 @@ test('favorites on the rail (800px): one star with the count that opens the shee
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
   await expect(star).toBeFocused();
+});
+
+test('1440x900 with fifty favorites: ten in the side panel and «عرض الكل (50)», and the pinned settings link whole in the window', async ({ page, request }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
+  await pairFreshUser(page, request);
+  const refreshed = await page.request.post('/v1/auth/refresh', { data: {} });
+  expect(refreshed.ok(), 'POST /v1/auth/refresh').toBe(true);
+  const { access_token: token } = (await refreshed.json()) as { access_token: string };
+  const value = Array.from({ length: 50 }, (_, i) => ({ kind: 'task', id: `t${i + 1}`, title: `مهمة مفضلة ${i + 1}` }));
+  const sent = await page.request.post('/v1/events', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: {
+      events: [{ id: randomUUID(), type: 'prefs_saved', occurred_at: new Date().toISOString(), tz: 'Asia/Riyadh', payload: { key: 'favorites', value } }],
+    },
+  });
+  expect(sent.ok(), 'POST /v1/events (fifty favorites)').toBe(true);
+  await open(page, '/', 1440);
+  const side = page.locator('.sidebar');
+  await expect(side.getByRole('button', { name: /^عرض الكل/ })).toContainText('50');
+  await expect(side.getByRole('list', { name: 'المفضلة' }).getByRole('link')).toHaveCount(10);
+  const settings = side.getByRole('link', { name: 'الإعدادات' });
+  await expect(settings).toBeVisible();
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  const box = await settings.boundingBox();
+  expect((box?.y ?? 0) + (box?.height ?? 0), 'the settings link ends inside a 900px window').toBeLessThanOrEqual(900);
+  expect(box?.y ?? -1, 'and starts inside it').toBeGreaterThanOrEqual(0);
+  // nothing of the panel is cut: the list that grew did not push the foot out
+  const cut = await side.evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(cut, 'the panel is not cut').toBeLessThanOrEqual(1);
+  await shot(page, 'favorites-fifty-1440');
+});
+
+test('favorites on a phone (390): a star in the header capsule opens the same sheet; each row leads to its page; Escape returns the focus', async ({ page, request }) => {
+  const code = await freshPersonWithHabit(page, request);
+  await open(page, `/habits/${code}`, 390);
+  await page.getByRole('button', { name: 'إضافة إلى المفضلة', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'إزالة من المفضلة', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await open(page, '/', 390);
+  const entry = page.locator('.phone-capsule').getByRole('button', { name: 'المفضلة' });
+  await expect(entry).toBeVisible();
+  await expectTargets44(page);
+  await expectNoHorizontalScroll(page);
+  await entry.focus();
+  await page.keyboard.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'المفضلة (1)' });
+  await expect(sheet.getByRole('link')).toHaveCount(1);
+  await expect(sheet.getByRole('link').first()).toHaveAttribute('href', `/habits/${code}`);
+  await expectNoSeriousA11y(page);
+  await shot(page, 'favorites-sheet-390');
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await expect(entry).toBeFocused();
+  await entry.click();
+  await page.getByRole('dialog', { name: 'المفضلة (1)' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(new RegExp(`/habits/${code}$`));
 });
 
 test('shots at 390, 1440 and 1920 in both schemes; no serious axe violation, no sideways scroll', async ({ paired: page }, testInfo) => {

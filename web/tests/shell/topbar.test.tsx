@@ -77,6 +77,21 @@ describe('what the search finds', () => {
     expect(groups[2]?.hits.map((h) => h.href)).toEqual(['/goals/G%202']);
   });
 
+  it('finds an upcoming appointment by its title, with its day, and leads to that day in the agenda', () => {
+    const groups = searchGroups('طبيب', {
+      tasks: [],
+      habits: [],
+      goals: [],
+      appointments: [
+        { id: 'a1', title: 'موعد الطبيب', day: '2026-12-20' },
+        { id: 'a2', title: 'اجتماع', day: '2026-12-21' },
+      ],
+    });
+    expect(groups.map((g) => g.id)).toEqual(['appointments']);
+    expect(groups[0]?.title).toBe('المواعيد');
+    expect(groups[0]?.hits.map((h) => [h.title, h.href, h.meta])).toEqual([['موعد الطبيب', '/calendar?view=agenda&day=2026-12-20', 'موعد · 2026-12-20']]);
+  });
+
   it('finds the pages by name', () => {
     const groups = searchGroups('العادات', { tasks: [], habits: [], goals: [] });
     expect(groups.map((g) => g.id)).toEqual(['pages']);
@@ -94,6 +109,16 @@ describe('the breadcrumbs', () => {
     expect(current.textContent).toBe('العادات');
     expect(current.tagName).not.toBe('A');
     expect(within(nav).getAllByRole('link').length).toBe(items.length - 1);
+  });
+
+  it('name each link with its place, so the side panel link of the same word is not the same name; the visible word stays in the name', () => {
+    render(<Breadcrumbs path="/habits" />);
+    const nav = screen.getByRole('navigation', { name: 'المسار' });
+    for (const link of within(nav).getAllByRole('link')) {
+      const visible = (link.textContent ?? '').trim();
+      expect(link.getAttribute('aria-label'), visible).toBe(`${visible} (في المسار)`);
+      expect(link.getAttribute('aria-label')?.startsWith(visible)).toBe(true);
+    }
   });
 
   it('draw an empty frame for a path that is no page', () => {
@@ -222,6 +247,32 @@ describe('what is saved, and what waits', () => {
       expect(text).toContain('بانتظار الإرسال');
     });
     expect(document.querySelector('.tb-sync')?.getAttribute('data-state')).toBe('offline');
+  });
+
+  it('offline on a desktop or a rail the top bar also says what it means, in a sentence under it (the sidebar one is hidden on the rail)', async () => {
+    render(<TopBar narrow={false} ask path="/habits" />);
+    expect(document.querySelector('.offline-strip')).toBeNull();
+    await act(async () => {
+      fireEvent(window, new Event('offline'));
+    });
+    await waitFor(() => expect(document.querySelector('.offline-strip')?.textContent).toBe('تُحفظ التسجيلات على الجهاز وتُرسل عند عودة الاتصال.'));
+    await act(async () => {
+      fireEvent(window, new Event('online'));
+    });
+    await waitFor(() => expect(document.querySelector('.offline-strip')).toBeNull());
+  });
+
+  it('the phone capsule shows a compact number when something waits, and nothing when nothing does; the sentence stays in the live region', async () => {
+    mocks.waiting = 0;
+    const { container } = render(<TopBar narrow ask path="/habits" />);
+    await waitFor(() => expect(container.querySelector('.phone-capsule .connection')).not.toBeNull());
+    expect(container.querySelector('.connection-badge')).toBeNull();
+    cleanup();
+    mocks.waiting = 12;
+    const second = render(<TopBar narrow ask path="/habits" />);
+    await waitFor(() => expect(second.container.querySelector('.phone-capsule .connection-badge')?.textContent).toMatch(/^(12|١٢)$/));
+    expect(second.container.querySelector('.connection-badge')?.getAttribute('aria-hidden')).toBe('true');
+    expect(second.container.querySelector('.phone-capsule .connection')?.textContent).toMatch(/بانتظار الإرسال/);
   });
 
   it('the connection state of the foot and the capsule carries the count too', async () => {

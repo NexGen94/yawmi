@@ -78,8 +78,9 @@ test('quick log: the panel at 1440 and the sheet at 390, shots and Escape', asyn
   await expect(open).toBeFocused();
 
   await openHome(page, 390);
-  const plus = page.getByRole('button', { name: 'تسجيل سريع' });
+  const plus = page.getByRole('button', { name: 'إضافة سريعة' });
   await plus.click();
+  await page.getByRole('menuitem', { name: 'تسجيل عادة' }).click();
   const sheet = page.getByRole('dialog', { name: 'تسجيل عادة' });
   await expect(sheet).toBeVisible();
   await expectNoSeriousA11y(page);
@@ -317,7 +318,8 @@ test('quick log at 1440 opens under «جديد» in the top bar, not over the si
 test('quick log at 390: the tick circle is at the inline start of each row, as on home', async ({ paired: page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'one project is enough');
   await openHome(page, 390);
-  await page.getByRole('button', { name: 'تسجيل سريع' }).click();
+  await page.getByRole('button', { name: 'إضافة سريعة' }).click();
+  await page.getByRole('menuitem', { name: 'تسجيل عادة' }).click();
   const sheet = page.getByRole('dialog', { name: 'تسجيل عادة' });
   await expect(sheet).toBeVisible();
   const row = sheet.locator('.quick-row').first();
@@ -387,6 +389,9 @@ test('rail at 768: every entry a 44px target with its name; offline is a word in
   const state = page.getByRole('banner').locator('.tb-sync');
   await expect(state).toBeVisible();
   await expect(state).toContainText('بلا اتصال');
+  // the sentence is drawn too, under the bar: the rail hides the one of the sidebar
+  await expect(page.locator('.offline-strip')).toBeVisible();
+  await expect(page.locator('.offline-strip')).toContainText('تُحفظ التسجيلات على الجهاز');
   expect(await state.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(12);
   const ring = await rail.locator('.connection-dot').evaluate((el) => getComputedStyle(el).borderTopWidth);
   expect(parseFloat(ring), 'offline is a ring, not only another colour').toBeGreaterThanOrEqual(2);
@@ -457,6 +462,9 @@ test('side panel at 1280x800: every link in the window with no inner scroll, onl
   ] as const) {
     await page.goto(path);
     await expect(page.locator('main')).toBeVisible();
+    // the sign-in refreshes the token in the background: leaving before it settles aborts the refresh, whose rotated
+    // cookie is then lost to the next load (the next page opens signed out)
+    await page.waitForLoadState('networkidle');
     await expect(page.locator('.sidebar .nav-item[aria-current="page"]'), `${path}: the current mark`).toHaveText(new RegExp(name));
     await inWindow(`${path} online`);
     await expect(page.locator('.sidebar .nav-item[aria-current="page"]')).toBeInViewport({ ratio: 1 });
