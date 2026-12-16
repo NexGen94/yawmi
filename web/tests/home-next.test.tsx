@@ -69,16 +69,16 @@ describe('home next step: one primary button by time of day', () => {
     expect(primaries()).toEqual([start]);
   });
 
-  it('09:00 and the morning saved with 25 planned minutes: «بدء تركيز 25 دقيقة» to /focus', async () => {
+  it('09:00 and the morning saved with 25 planned minutes: «بدء تركيز 25 دقيقة» to /focus?minutes=25', async () => {
     await renderHome(9, { journal: [morningEntry({ planned_minutes: 25 })] });
     const focus = screen.getByRole('link', { name: 'بدء تركيز 25 دقيقة' });
-    expect(focus.getAttribute('href')).toBe('/focus');
+    expect(focus.getAttribute('href')).toBe('/focus?minutes=25');
     expect(primaries()).toEqual([focus]);
   });
 
   it('09:00, the morning saved with no plan: the daily focus target of the settings', async () => {
     await renderHome(9, { journal: [morningEntry({ planned_minutes: null })], settings: { focus_daily_target_min: 90 } });
-    expect(screen.getByRole('link', { name: 'بدء تركيز 90 دقيقة' }).getAttribute('href')).toBe('/focus');
+    expect(screen.getByRole('link', { name: 'بدء تركيز 90 دقيقة' }).getAttribute('href')).toBe('/focus?minutes=90');
   });
 
   it('09:00, saved, and no minutes known anywhere: «بدء تركيز» without a number', async () => {

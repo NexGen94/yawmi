@@ -222,7 +222,7 @@ describe('home: the morning and evening cards', () => {
     render(<HomePage />);
     await screen.findByText('حُفظت · 90 دقيقة مقررة');
     const focus = screen.getByRole('link', { name: 'بدء تركيز 90 دقيقة' });
-    expect(focus.getAttribute('href')).toBe('/focus');
+    expect(focus.getAttribute('href')).toBe('/focus?minutes=90');
     expect(focus.classList.contains('btn-primary')).toBe(true);
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
   });

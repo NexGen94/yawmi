@@ -23,8 +23,9 @@ export function NextStep({ now, morningSaved, closed, focusMinutes }: NextStepPr
   if (userHour(now) >= EVENING_FROM_HOUR) link = { href: '/day/evening', label: 'إغلاق اليوم' };
   else if (!morningSaved) link = { href: '/day/morning', label: 'بدء يومية الصباح' };
   else {
-    const minutes = focusMinutes === null ? '' : ` ${fmt.count(focusMinutes, 'minute')}`;
-    link = { href: '/focus', label: `بدء تركيز${minutes}` };
+    // the session opens at the minutes the button says (the focus page reads `?minutes=`)
+    if (focusMinutes === null) link = { href: '/focus', label: 'بدء تركيز' };
+    else link = { href: `/focus?minutes=${focusMinutes}`, label: `بدء تركيز ${fmt.count(focusMinutes, 'minute')}` };
   }
   return (
     <div class="next-step">
