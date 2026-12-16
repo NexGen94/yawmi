@@ -1,3 +1,4 @@
+import { FavoriteToggle } from '../../ui/FavoriteToggle';
 import { doneDayOf } from '../../tasks/buckets';
 import type { TaskItem } from '../../tasks/types';
 import { doneWord, dueWord } from '../../tasks/words';
@@ -89,11 +90,15 @@ export function TaskRow({ task, today, goal, hideGoal = false, showToToday = fal
           )}
         </p>
       </div>
-      {showToToday && late && (
-        <button type="button" class="task-act" aria-label={`لليوم: ${task.title}`} onClick={() => onToToday(task)}>
-          لليوم
-        </button>
-      )}
+      <div class="task-end">
+        {showToToday && late && (
+          <button type="button" class="task-act" aria-label={`لليوم: ${task.title}`} onClick={() => onToToday(task)}>
+            لليوم
+          </button>
+        )}
+        {/* a done task is not kept among the favorites (the page drops it from them), so it has no star */}
+        {!task.done && <FavoriteToggle kind="task" itemRef={task.id} title={task.title} context={task.title} />}
+      </div>
     </li>
   );
 }

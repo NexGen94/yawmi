@@ -5,7 +5,6 @@ import { CheckRow } from '../ui/CheckRow';
 import { Badge } from '../ui/Badge';
 import { fmt } from '../lib/format';
 import { amount, lateWord, PERIOD_WORD } from './amount';
-import { dayWithHijri } from './dates';
 import { strengthParts } from './strength-words';
 import { isCleanToday, isDoneToday, polarityOf, roundUpNeed, type HabitTodayItem } from './useHabitsToday';
 import type { HabitUnit } from './types';
@@ -80,7 +79,7 @@ function staticNote(item: HabitTodayItem): string | undefined {
 
 function stateBadge(item: HabitTodayItem): string | undefined {
   if (item.state === 'archived') return 'مؤرشفة';
-  if (item.state === 'upcoming') return `تبدأ في ${dayWithHijri(item.habit.start_day)}`;
+  if (item.state === 'upcoming') return `تبدأ في ${fmt.day(item.habit.start_day)}`;
   return undefined;
 }
 

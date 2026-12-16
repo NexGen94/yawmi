@@ -40,6 +40,7 @@ from urllib.parse import urlsplit
 from uuid import UUID
 
 from yawmi import limits
+from yawmi.appointments.store import AsyncpgAppointmentStore
 from yawmi.db.tenant import Tenant, tenant_db
 from yawmi.domain.days import to_local
 from yawmi.domain.habits import HabitLog, HabitSpec
@@ -192,6 +193,7 @@ async def tick(
     journal: Any = None,
     goal_sources: GoalSources | None = None,
     focus: Any = None,
+    appointments: Any = None,
 ) -> int:
     """Send the reminders due at `now`; returns how many messages the push services accepted."""
     if now.tzinfo is None or now.utcoffset() is None:
@@ -222,6 +224,9 @@ async def tick(
             week_start=week_start,
             goal_sources=goal_sources,
             focus=focus,
+            appointments=appointments,
+            # the alerts of tasks read the same task store as the goal notices
+            tasks=goal_sources.tasks if goal_sources is not None else None,
             claimed=store.notice_claimed,
         )
         for provider in notices.PROVIDERS:
@@ -459,6 +464,7 @@ def build_tick_once(
             journal=AsyncpgJournalReader(db),
             goal_sources=goal_sources_for(tenant, db),
             focus=AsyncpgFocusStore(db),
+            appointments=AsyncpgAppointmentStore(db),
         )
 
     async def tick_once(now: datetime) -> int:

@@ -347,5 +347,5 @@
     }
   ],
   "function": "period_bounds",
-  "rulesVersion": 2
+  "rulesVersion": 3
 }

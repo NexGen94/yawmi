@@ -618,5 +618,5 @@
     }
   ],
   "function": "is_scheduled",
-  "rulesVersion": 2
+  "rulesVersion": 3
 }

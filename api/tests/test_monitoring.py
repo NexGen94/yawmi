@@ -1,5 +1,5 @@
 """Monitoring without personal content (W16, F): the readiness probe, the structured error log,
-the alert hook and the refusal to start on an error DSN that nothing can send to."""
+the alert hook (the error DSN: tests/test_error_tracking.py)."""
 
 import asyncio
 import json
@@ -12,7 +12,7 @@ import pytest
 from api_harness import TokenDevices
 from fastapi import FastAPI
 from httpx import ASGITransport
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr
 
 from yawmi.alerts import ALERT_WINDOW, KINDS, Alerts
 from yawmi.auth.tokens import issue_access
@@ -326,26 +326,6 @@ def test_the_uvicorn_filter_lets_a_record_with_a_non_text_message_through() -> N
     record = logger.makeRecord("uvicorn.error", logging.ERROR, __file__, 1, message, (), None)  # type: ignore[arg-type]
     assert all(f.filter(record) for f in logger.filters)
     assert record.msg is message
-
-
-# --- YAWMI_ERROR_DSN_FILE ------------------------------------------------------------------------
-
-
-def test_error_dsn_set_refuses_start() -> None:
-    """No sender is implemented: a set value is a mistake that must stop the boot with a clear
-    message, never be ignored silently."""
-    with pytest.raises(ValidationError, match="YAWMI_ERROR_DSN_FILE"):
-        Settings(
-            database_url="postgresql://yawmi_api@localhost:5432/raqib",
-            jwt_secret=SecretStr(SECRET),
-            error_dsn_file=Path("/run/yawmi/error_dsn"),
-        )
-    ok = Settings(
-        database_url="postgresql://yawmi_api@localhost:5432/raqib",
-        jwt_secret=SecretStr(SECRET),
-        error_dsn_file="",  # compose passes an empty string while it is unset
-    )
-    assert ok.error_dsn_file is None
 
 
 def test_settings_defaults_for_the_limits_and_the_alerts(monkeypatch: pytest.MonkeyPatch) -> None:

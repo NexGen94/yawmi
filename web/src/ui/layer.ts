@@ -4,7 +4,7 @@
 // closes the dialog alone.
 
 import type { RefObject } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 const FOCUSABLE = [
   'a[href]:not([tabindex="-1"])',
@@ -36,6 +36,45 @@ const inertByLayer = new Set<HTMLElement>();
 let savedHtmlOverflow: string | null = null;
 let savedBodyOverflow: string | null = null;
 
+// The place a notice (Toast) is drawn while a layer is open: the status host of the topmost layer, between its body and
+// its footer. Toast reads it with `useLayerNotice`, so the notice sits inside the layer: in its focus trap, in its
+// reading order, and outside the inert part of the page.
+let noticeHost: HTMLElement | null = null;
+const noticeListeners = new Set<(host: HTMLElement | null) => void>();
+// What had the focus last in each layer, apart from the notice: where the focus goes back when the notice goes.
+const lastFocus = new WeakMap<HTMLElement, HTMLElement>();
+
+function setNoticeHost(next: HTMLElement | null): void {
+  if (next === noticeHost) return;
+  noticeHost = next;
+  for (const listener of noticeListeners) listener(next);
+}
+
+/** The status host of the topmost open layer (`.layer-notice`), or null with no layer open. Changes when a layer opens,
+ *  closes, or another one comes on top. */
+export function useLayerNotice(): HTMLElement | null {
+  const [host, setHost] = useState<HTMLElement | null>(noticeHost);
+  useLayoutEffect(() => {
+    noticeListeners.add(setHost);
+    setHost(noticeHost);
+    return () => {
+      noticeListeners.delete(setHost);
+    };
+  }, []);
+  return host;
+}
+
+/** The notice went while a layer is open: the focus must not fall to <body>. It goes back to the control that had it
+ *  last in that layer (else the first one, else the panel). Nothing happens when the focus is already in the layer. */
+export function restoreLayerFocus(): void {
+  const top = topLayer();
+  const active = document.activeElement;
+  if (!top || (active && active !== document.body && top.contains(active))) return;
+  const back = lastFocus.get(top);
+  const target = back?.isConnected && !back.closest('[inert]') ? back : (focusables(top)[0] ?? top);
+  target.focus();
+}
+
 function topLayer(): HTMLElement | undefined {
   const innermost = open.filter((layer) => !open.some((other) => other !== layer && layer.contains(other)));
   return innermost.at(-1);
@@ -48,6 +87,7 @@ function isTop(root: HTMLElement): boolean {
 /** Locks root scrolling and marks every sibling branch outside the topmost open layer `inert`. */
 function syncModalState(): void {
   const top = topLayer();
+  setNoticeHost(top?.querySelector<HTMLElement>(':scope > .layer-notice') ?? null);
   if (!top) {
     for (const el of inertByLayer) {
       el.inert = false;
@@ -126,6 +166,7 @@ export function useModalLayer(isOpen: boolean, panel: RefObject<HTMLElement | nu
       const first =
         (body && focusables(body)[0]) ?? all.find((el) => el.dataset.layerClose === undefined) ?? all[0] ?? root;
       first.focus();
+      if (first !== root) lastFocus.set(root, first);
     }
 
     const onKey = (event: KeyboardEvent): void => {
@@ -156,7 +197,11 @@ export function useModalLayer(isOpen: boolean, panel: RefObject<HTMLElement | nu
       }
     };
     const onFocusIn = (event: FocusEvent): void => {
-      if (!isTop(root) || !(event.target instanceof Node) || root.contains(event.target)) return;
+      if (!isTop(root) || !(event.target instanceof Node)) return;
+      if (root.contains(event.target)) {
+        if (event.target instanceof HTMLElement && !event.target.closest('.layer-notice')) lastFocus.set(root, event.target);
+        return;
+      }
       (focusables(root)[0] ?? root).focus();
     };
     const backdrop = root.parentElement?.querySelector<HTMLElement>('[data-layer-backdrop]');

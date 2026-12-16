@@ -1,11 +1,12 @@
 import { useLocation } from 'preact-iso';
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 
-import { Timeline } from '../../charts/Timeline';
+import { useSyncFavorites } from '../../data/favorites';
 import { type GoalTable, TABLES } from '../../goals/columns';
 import { useGoalColumns } from '../../goals/columnsData';
 import { isEmptyLocal, useOnline, useToday } from '../../goals/data';
 import { useEditableGoals } from '../../goals/editable';
+import { resolveGoal, titleOf } from '../../goals/target';
 import { Button } from '../../ui/Button';
 import { Disclosure } from '../../ui/Disclosure';
 import { fmt } from '../../lib/format';
@@ -20,6 +21,7 @@ import { GoalsTable } from './GoalsTable';
 import { Horizons } from './Horizons';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
 import { OutcomeTree } from './OutcomeTree';
+import { Roadmap } from './timeline/Roadmap';
 import './goals.css';
 
 type View = 'tree' | 'table' | 'due' | 'timeline' | 'horizons';
@@ -28,7 +30,7 @@ const VIEWS: readonly { value: View; label: string }[] = [
   { value: 'tree', label: 'الشجرة' },
   { value: 'table', label: 'الجدول' },
   { value: 'due', label: 'الأقرب استحقاقاً' },
-  { value: 'timeline', label: 'الخط الزمني' },
+  { value: 'timeline', label: 'الخارطة' },
   { value: 'horizons', label: 'الآفاق' },
 ];
 
@@ -52,8 +54,6 @@ function GoalsSkeleton() {
 }
 
 export default function GoalsPage() {
-  // The timeline opens on the plan year that holds today; «الخطة كاملة» shows all five years.
-  const [fullPlan, setFullPlan] = useState(false);
   const goals = useEditableGoals();
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
   const location = useLocation();
@@ -63,6 +63,17 @@ export default function GoalsPage() {
   const view = parseView(location.query?.view);
   const table = parseTable(location.query?.table);
   const data = goals.data;
+  // The goals starred in the side panel follow the plan this page holds: one that is no longer in it leaves
+  // them, a renamed one is renamed there. Only on a fresh reading (not a saved copy). A goal's status is free
+  // text of the plan with no closed value, so the status never removes a favorite.
+  const liveGoals = useMemo(() => {
+    if (data === undefined || goals.state !== 'ready' || goals.stale) return null;
+    return (ref: string): string | undefined => {
+      const target = resolveGoal(data, ref);
+      return target === undefined ? undefined : titleOf(target);
+    };
+  }, [data, goals.state, goals.stale]);
+  useSyncFavorites('goal', liveGoals);
 
   const choose = (next: { view?: View; table?: GoalTable }): void => {
     const query = new URLSearchParams({ view: next.view ?? view });
@@ -123,23 +134,7 @@ export default function GoalsPage() {
                 />
               )}
               {view === 'due' && <DueReport milestones={data.milestones} today={today} titles={new Map(data.outcomes.map((o) => [o.code, o.title]))} />}
-              {view === 'timeline' && (
-                <>
-                  <div class="timeline-range">
-                    <Button onClick={() => setFullPlan(!fullPlan)} aria-pressed={fullPlan ? 'true' : 'false'}>
-                      {fullPlan ? 'السنة الحالية' : 'الخطة كاملة'}
-                    </Button>
-                  </div>
-                  <Timeline
-                    cycles={data.cycles}
-                    milestones={data.milestones}
-                    today={today}
-                    label="الخط الزمني للخطة"
-                    range={fullPlan ? 'full' : 'year'}
-                    titles={new Map(data.outcomes.map((o) => [o.code, o.title]))}
-                  />
-                </>
-              )}
+              {view === 'timeline' && <Roadmap goals={data} today={today} />}
               {view === 'horizons' && <Horizons goals={data} today={today} />}
             </div>
           </div>

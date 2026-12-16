@@ -5,7 +5,6 @@ import { unwrap } from '../../api/unwrap';
 import type { HabitLogOut } from '../../data/pending';
 import { useQuery } from '../../data/query';
 import type { Day } from '../../domain/types';
-import { dayWithHijri } from '../../habits/dates';
 import { logsFrom } from '../../habits/todayData';
 import type { HabitOut } from '../../habits/types';
 import { fmt } from '../../lib/format';
@@ -54,7 +53,7 @@ const weekdayOf = (day: Day): string => fmt.day(day).split('،')[0] ?? '';
 const KEY: readonly ('done' | 'skipped' | 'missed' | 'none' | 'off')[] = ['done', 'skipped', 'missed', 'none', 'off'];
 
 /** The year of one habit, a day to a cell: filled done, hatched rest or skip, a ring for a day that was not met,
- *  a dot for a day off. A WAI-ARIA grid with one tab stop; the cell names give the date, its Hijri date and the
+ *  a dot for a day off. A WAI-ARIA grid with one tab stop; the cell names give the date and the
  *  state in words. Missed is a neutral ring, never red. Its own error and retry: the page around it still works. */
 export function HabitYearGrid({ habit, today, recent }: HabitYearGridProps) {
   const year = useQuery<HabitLogOut[]>(yearKey(habit.code, today), (signal) => loadYear(habit.code, today, signal));
@@ -74,7 +73,7 @@ export function HabitYearGrid({ habit, today, recent }: HabitYearGridProps) {
     const logs = [...year.data.filter((l) => l.day < from), ...recent.filter((l) => l.habit_code === habit.code)];
     return dayStates(habit, logs, first, today, YEAR_DAYS).map((cell) => ({
       ...cell,
-      name: `${dayWithHijri(cell.day)}: ${dayWord(cell.state, abstain)}`,
+      name: `${fmt.day(cell.day)}: ${dayWord(cell.state, abstain)}`,
     }));
   }, [year.data, recent, habit, first, today, abstain]);
 
@@ -166,7 +165,7 @@ export function HabitYearGrid({ habit, today, recent }: HabitYearGridProps) {
       </div>
       {at && (
         <p class="yg-read" aria-hidden="true">
-          <b>{dayWithHijri(at.day)}</b>
+          <b>{fmt.day(at.day)}</b>
           {`: ${dayWord(at.state, abstain)}.`}
         </p>
       )}

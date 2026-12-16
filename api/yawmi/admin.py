@@ -85,6 +85,7 @@ that is the only read made first.
 
 import argparse
 import asyncio
+import json
 import os
 import secrets
 import sys
@@ -92,6 +93,8 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
+
+import asyncpg
 
 from yawmi.account_deletion import FinishReport, finish_deletions
 from yawmi.auth.deps import DeviceInfo, DeviceStore, StaleAccount
@@ -568,11 +571,97 @@ def _migrate(args: argparse.Namespace) -> int:
     return 0
 
 
+AUDIT_MARK = "yawmi-admin-audit"
+
+
+def _outcome(exit_code: int | None) -> str:
+    return "error" if exit_code is None else ("ok" if exit_code == 0 else "failed")
+
+
+def audit_line(
+    command: str,
+    exit_code: int | None,
+    *,
+    at: datetime | None = None,
+    stored: bool | None = None,
+) -> str:
+    """One JSON line per command run (C-50): its kind, the UTC time it ended and its outcome.
+
+    Nothing else, by design: no argument (a user id, a device id, a name, a file), no output
+    (a code, a token) and no error text, so the line carries no secret or personal data.
+    `exit_code` is `None` when the command ended on an unexpected exception. `stored` says
+    whether the same record reached `yawmi.admin_audit` (0022); `main` always sets it."""
+    when = (at or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds")
+    record: dict[str, object] = {
+        "event": AUDIT_MARK,
+        "command": command,
+        "at": when,
+        "outcome": _outcome(exit_code),
+    }
+    if exit_code is not None:
+        record["exit_code"] = exit_code
+    if stored is not None:
+        record["stored"] = stored
+    return json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+
+
+STORE_AUDIT = (
+    "INSERT INTO yawmi.admin_audit (command, ended_at, outcome, exit_code) VALUES ($1, $2, $3, $4)"
+)
+AUDIT_STORE_TIMEOUT_S = 10
+
+
+async def _insert_audit(dsn: str, command: str, exit_code: int | None, at: datetime) -> None:
+    conn = await asyncpg.connect(
+        dsn,
+        timeout=AUDIT_STORE_TIMEOUT_S,
+        command_timeout=AUDIT_STORE_TIMEOUT_S,
+        server_settings={"timezone": "UTC"},
+    )
+    try:
+        await conn.execute(STORE_AUDIT, command, at, _outcome(exit_code), exit_code)
+    finally:
+        await conn.close()
+
+
+def store_audit(command: str, exit_code: int | None, at: datetime) -> bool:
+    """Write the command's record to `yawmi.admin_audit` (C-50, 0022); `True` once it is there.
+
+    Connects as `YAWMI_DATABASE_URL`, the login every command already uses (yawmi_api holds
+    INSERT and nothing else on the table). Never raises and never prints: the command's own
+    result is not changed by its record, and a record that could not be written (no URL, the
+    database down, a database built `--to 0020` that has no such table yet) is told by
+    `"stored":false` on the audit line instead. No error text is kept: it may carry the URL."""
+    dsn = os.environ.get("YAWMI_DATABASE_URL")
+    if not dsn:
+        return False
+    try:
+        asyncio.run(_insert_audit(dsn, command, exit_code, at))
+    except Exception:  # noqa: BLE001  # told by "stored":false; the message may carry the URL
+        return False
+    return True
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     args = build_parser().parse_args(argv)
+    exit_code: int | None = None
+    try:
+        exit_code = _run(args)
+        return exit_code
+    finally:
+        at = datetime.now(UTC)
+        try:
+            stored = store_audit(args.command, exit_code, at)
+        except KeyboardInterrupt:  # a second Ctrl-C while storing: the line below is still written
+            stored = False
+        # stderr, never stdout: stdout carries only a code or a token, so it can be piped
+        print(audit_line(args.command, exit_code, at=at, stored=stored), file=sys.stderr)
+
+
+def _run(args: argparse.Namespace) -> int:
     if args.command in USER_COMMANDS and args.user is None:
         print(MISSING_USER, file=sys.stderr)
         return 2

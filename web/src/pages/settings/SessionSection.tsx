@@ -5,6 +5,7 @@ import { TransitionBusy } from '../../auth/transition';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Dialog } from '../../ui/Dialog';
+import { sectionAnchor } from './sections';
 
 /** The account signed in, from GET /v1/me. */
 export interface AccountInfo {
@@ -61,7 +62,7 @@ export function SessionSection({ deviceName, disabled, paired = true, account, o
   };
 
   return (
-    <Card title="الحساب" class="settings-card">
+    <Card title="الحساب" class="settings-card" id={sectionAnchor('session')}>
       {account !== undefined && (
         <dl class="settings-account">
           <div class="settings-account-row">

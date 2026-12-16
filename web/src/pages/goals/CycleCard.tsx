@@ -1,7 +1,6 @@
 import { ProgressBar } from '../../charts/ProgressBar';
 import type { Day } from '../../domain/types';
 import { cycleDayText, cyclePosition } from '../../goals/horizons';
-import { dayWithHijri } from '../../habits/dates';
 import type { GoalsOut } from '../../goals/types';
 import { fmt } from '../../lib/format';
 import { Card } from '../../ui/Card';
@@ -21,8 +20,8 @@ export function CycleCard({ goals, today }: { goals: GoalsOut; today: Day }) {
       <ProgressBar value={index / length} label={position.phase === 'review' ? 'تقدّم أسبوع المراجعة' : 'تقدّم الدورة'} />
       <p class="cycle-dates">
         {position.phase === 'review'
-          ? `${dayWithHijri(cycle.review_start)} إلى ${dayWithHijri(cycle.review_end)}`
-          : `${dayWithHijri(cycle.start_date)} إلى ${dayWithHijri(cycle.end_date)}`}
+          ? `${fmt.day(cycle.review_start)} إلى ${fmt.day(cycle.review_end)}`
+          : `${fmt.day(cycle.start_date)} إلى ${fmt.day(cycle.end_date)}`}
       </p>
     </Card>
   );

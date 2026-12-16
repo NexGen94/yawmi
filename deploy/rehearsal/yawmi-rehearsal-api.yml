@@ -17,7 +17,6 @@ services:
       YAWMI_DB_HOST: yawmi-rehearsal-pg
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:?YAWMI_DB_NAME is required}
       YAWMI_FORWARDED_ALLOW_IPS: localhost
-      YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
       YAWMI_PUSH_ENABLED: "false"
       YAWMI_SIGNUP_OPEN: "false"

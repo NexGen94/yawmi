@@ -1,6 +1,5 @@
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
-import { hijriMonthsOf } from '../../lib/hijri-months';
 import { statsMonth, useWritingStats, type WritingStats } from '../../review/log';
 import { monthLabel } from '../../review/mood-stats';
 import { Button } from '../../ui/Button';
@@ -18,7 +17,7 @@ function Figures({ stats }: { stats: WritingStats }) {
     <div class="writing-body">
       <p class="writing-count">{daysOf(stats.days_written, stats.days_elapsed)}</p>
       <p class="writing-month">
-        <span>{monthLabel(stats.month)}</span> <span class="review-hijri" dir="auto">{`هجرياً: ${hijriMonthsOf(stats.month).join(' – ')}`}</span>
+        <span>{monthLabel(stats.month)}</span>
       </p>
       {stats.streak_current > 0 ? (
         <p class="writing-streak">
@@ -35,7 +34,7 @@ function Figures({ stats }: { stats: WritingStats }) {
 }
 
 /** The writing days of the month (H-13 §2): the days with a journal entry over the days passed, the
- *  Gregorian month with the Hijri month or months beside it, and the flexible streak. A streak of 0
+ *  Gregorian month, and the flexible streak. A streak of 0
  *  is never a loss: it is a welcome back. When the figures cannot be read the page says so, and the
  *  log below stays as it is. */
 export function WritingDays({ today }: { today: Day }) {

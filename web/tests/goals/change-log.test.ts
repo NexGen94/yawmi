@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { fmt } from '../../src/lib/format';
 import { canUndo, valueText } from '../../src/pages/goals/ChangeLog';
 import { change } from '../helpers/goal-detail-fixtures';
 
 describe('valueText of the change log (Task 24)', () => {
   it('writes a day as a date in words, not as «2026-11-12»', () => {
-    // the day in words, with its Umm al-Qura date beside it (m15)
-    expect(valueText('2026-11-12')).toBe(`الخميس، 12 نوفمبر 2026 (${fmt.hijri('2026-11-12')})`);
+    // the day in words, Gregorian alone (D-159)
+    expect(valueText('2026-11-12')).toBe('الخميس، 12 نوفمبر 2026');
   });
 
   it('keeps the other values as they were', () => {

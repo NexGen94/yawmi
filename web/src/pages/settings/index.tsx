@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { api } from '../../api/client';
 import { kvGet } from '../../data/cache';
@@ -14,6 +14,8 @@ import { AiSection } from './AiSection';
 import { AiStyleSection } from './AiStyleSection';
 import { CalendarSection } from './CalendarSection';
 import { DayRemindersSection } from './DayRemindersSection';
+import { RestDaySection } from './RestDaySection';
+import { WeeklyReviewSection } from './WeeklyReviewSection';
 import { DisplaySection } from './DisplaySection';
 import { LensesList } from './LensesList';
 import { MemoryList } from './MemoryList';
@@ -21,8 +23,8 @@ import { NotificationsSection } from './NotificationsSection';
 import { PrivacySection } from './PrivacySection';
 import { ProfileSection } from './ProfileSection';
 import { type AccountInfo, SessionSection } from './SessionSection';
+import { sectionAnchor, sectionFromQuery } from './sections';
 import { TargetsSection } from './TargetsSection';
-import { ShortcutsSection } from './ShortcutsSection';
 import './settings.css';
 
 export interface SettingsPageProps {
@@ -127,6 +129,26 @@ export default function SettingsPage(props: SettingsPageProps) {
   // record alone (read from this device, not from the server) it says «بلا اتصال».
   const staleLabel = props.stale === undefined && settings.data === undefined ? 'بلا اتصال' : undefined;
 
+  // `/settings?section=…`: once the settings are read (the sections keep their places before and
+  // after), the page goes to that section once, and its heading takes the focus. An unknown section
+  // leaves the page at the top.
+  const linked = useRef(false);
+  // A saved copy shown offline has its sections too.
+  const ready = (computedState === 'ready' || (computedState === 'offline' && stale)) && settings.query.state !== 'loading';
+  useEffect(() => {
+    if (linked.current || !ready) return;
+    linked.current = true;
+    const section = sectionFromQuery(window.location.search);
+    if (section === null) return;
+    const card = document.getElementById(sectionAnchor(section));
+    if (card === null) return;
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    card.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    const heading = card.querySelector<HTMLElement>('.card-title');
+    heading?.setAttribute('tabindex', '-1');
+    heading?.focus({ preventScroll: true });
+  }, [ready]);
+
   const handleRetry = () => {
     if (props.onRetry) {
       props.onRetry();
@@ -164,6 +186,8 @@ export default function SettingsPage(props: SettingsPageProps) {
         {settings.data !== undefined && (
           <>
             <DayRemindersSection settings={settings.data} online={!isOffline} onSave={settings.save} />
+            <RestDaySection online={!isOffline} />
+            <WeeklyReviewSection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <DisplaySection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <CalendarSection settings={settings.data} online={!isOffline} onSave={settings.save} />
             <TargetsSection settings={settings.data} online={!isOffline} onSave={settings.save} />
@@ -175,7 +199,6 @@ export default function SettingsPage(props: SettingsPageProps) {
         )}
         <SessionSection deviceName={deviceName} paired={paired} disabled={isOffline} account={account} />
         <PrivacySection online={!isOffline} aiCard={settings.data !== undefined} />
-        <ShortcutsSection />
       </StateFrame>
     </div>
   );
