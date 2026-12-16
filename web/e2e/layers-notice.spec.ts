@@ -128,7 +128,8 @@ for (const size of SIZES) {
     await api.send('DELETE', '/v1/ai/consent');
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
-    await page.keyboard.press('Control+KeyK');
+    // no shortcut opens it (D-171): the «سؤال» button of the header does
+    await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
     const drawer = page.getByRole('dialog', { name: 'سؤال' });
     await expect(drawer).toBeVisible();
     await drawer.getByLabel('السؤال').fill('ما حالة أهدافي؟');
@@ -179,7 +180,8 @@ test('a dialog opened while the drawer is still entering covers the whole window
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
   // the entrance is made long, so the dialog opens in the middle of it
   await page.addStyleTag({ content: '.drawer, .dialog { animation-duration: 20s !important; animation-delay: 0s !important; }' });
-  await page.keyboard.press('Control+KeyK');
+  // no shortcut opens it (D-171): the «سؤال» button of the header does
+  await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
   const drawer = page.getByRole('dialog', { name: 'سؤال' });
   await expect(drawer).toBeVisible();
   await drawer.getByLabel('السؤال').fill('ما حالة أهدافي؟');
