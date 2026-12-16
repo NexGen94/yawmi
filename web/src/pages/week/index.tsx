@@ -102,7 +102,7 @@ export default function WeekPage() {
 
   // What is not known (loading, a failure, offline with no saved copy) is «…» on the strip, never «none».
   const habitsKnown = calendar.state === 'ready' || (calendar.state === 'offline' && calendar.stale);
-  const tasksKnown = tasks.state === 'ready' || (tasks.state === 'offline' && tasks.stale);
+  const tasksKnown = tasks.state === 'ready' || ((tasks.state === 'offline' || tasks.state === 'error') && tasks.stale);
 
   const stats = dayStats(days, calendar.items, tasks.items, today);
   const grouped = weekTasks(tasks.items, days, today);
@@ -164,7 +164,7 @@ export default function WeekPage() {
         <Card title={TASKS} class="week-card week-card-tasks">
           {/* the add sits outside the list's frame: it works while the list cannot be read (the outbox takes it) */}
           <QuickAdd key={`${person}:${first}`} days={days} addOn={addDay(days, today)} onAdd={onAdd} />
-          <StateFrame state={tasks.state} stale={tasks.stale} onRetry={tasks.reload} skeleton={lines(4)} emptyText={TASKS_EMPTY}>
+          <StateFrame state={tasks.state} stale={tasks.stale} cachedAt={tasks.cachedAt} onRetry={tasks.reload} skeleton={lines(4)} emptyText={TASKS_EMPTY}>
             <WeekTaskList grouped={grouped} today={today} onTick={onTick} />
           </StateFrame>
         </Card>

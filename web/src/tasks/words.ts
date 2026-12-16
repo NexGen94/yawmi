@@ -32,6 +32,9 @@ export function scopeEmpty(scope: Scope): string {
 
 export const EMPTY_TITLE = 'لا مهام بعد';
 export const EMPTY_TEXT = 'المهمة عمل يُنجَز مرة واحدة، وتُربط بهدف إن كانت خطوة نحوه. وما يتكرر يُضاف عادة.';
+/** The banner over the last copy (StateFrame adds «آخر نسخة HH:MM» and the retry), and what stays true under it. */
+export const REFRESH_FAILED = 'تعذّر تحديث المهام الآن';
+export const WRITES_NOTE = 'ما يُضاف أو يُؤشَّر يُرسل حين يعود الخادم.';
 export const ERROR_NOTE = 'تعذّر تحديث المهام الآن. هذه آخر نسخة محفوظة، وما يُضاف أو يُؤشَّر يُرسل حين يعود الخادم.';
 export const OFFLINE_NOTE = 'الإضافة والتعديل والتأشير تُحفظ على هذا الجهاز بعلامة «بانتظار الإرسال»، وتُرسل عند عودة الاتصال.';
 export const SAVE_FAILED = 'تعذّر حفظ المهمة على هذا الجهاز. لم يتغيّر شيء.';

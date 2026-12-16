@@ -35,6 +35,8 @@ export function Drawer({ open, title, onClose, children, actions }: DrawerProps)
         <div class="layer-body" data-layer-body>
           {children}
         </div>
+        {/* where a notice (Toast) is drawn while this layer is the top one: a live region that is here before its text */}
+        <div class="layer-notice" aria-live="polite" />
         {actions && <div class="layer-actions">{actions}</div>}
       </dialog>
     </div>

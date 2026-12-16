@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/preact';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Icon } from '../../src/ui/Icon';
-import { ICON_NAMES, ICONS, type IconName } from '../../src/ui/icons';
+import * as SHAPES from '../../src/ui/icons';
+import { ICON_NAMES, ICONS, type IconName } from '../../src/ui/icon-set';
 
 // V3-01: the 96 line icons of the approved prototype (design/prototype-v3, D-172), drawn by one
 // component: a 24-grid box, no fill, currentColor strokes of 1.75, round caps and joins.
@@ -28,13 +29,17 @@ const styles = resolve(import.meta.dirname, '..', '..', 'src', 'styles');
 afterEach(cleanup);
 
 function draw(name: IconName, props: { size?: 16 | 20 | 24; class?: string; label?: string; flip?: boolean } = {}): SVGSVGElement {
-  const { container } = render(<Icon name={name} {...props} />);
+  const { container } = render(<Icon icon={ICONS[name]} {...props} />);
   const svg = container.querySelector('svg');
   if (!svg) throw new Error(`${name}: no <svg>`);
   return svg;
 }
 
 describe('the icon set', () => {
+  it('every shape exported by icons.ts is in the registry, and the other way round: a new icon cannot go untested', () => {
+    expect(Object.keys(SHAPES).sort()).toEqual([...ICON_NAMES].sort());
+  });
+
   it('has exactly the 96 names of the prototype, in its order', () => {
     expect(PROTOTYPE_NAMES).toHaveLength(96);
     expect(new Set(PROTOTYPE_NAMES).size).toBe(96);
@@ -118,3 +123,27 @@ describe('mirroring in right-to-left', () => {
 function svgSize(svg: SVGSVGElement): string {
   return `${svg.getAttribute('width')}x${svg.getAttribute('height')}`;
 }
+
+// V3-03 review: the first load carries only the shapes a screen imports. The registry (all 96, in order) is for
+// tests; a source file that imported it, or the whole of './icons' as a namespace, would put 96 icons back in the
+// entry chunk (+4.5 kB gzip).
+describe('the first-load budget', () => {
+  it('no source file imports the whole set: icon-set stays test-only, and ./icons is imported by name', () => {
+    const src = resolve(import.meta.dirname, '..', '..', 'src');
+    const files: string[] = [];
+    const walk = (dir: string): void => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) walk(path);
+        else if (/\.tsx?$/.test(entry.name)) files.push(path);
+      }
+    };
+    walk(src);
+    const offenders = files.filter((file) => {
+      const text = readFileSync(file, 'utf8');
+      return /icon-set['"]/.test(text) || /import\s+\*\s+as\s+\w+\s+from\s+['"][^'"]*\/icons['"]/.test(text);
+    });
+    // icon-set.ts itself reads the namespace: that is its job, and nothing in src imports icon-set.
+    expect(offenders.map((f) => f.replace(src, '')).filter((f) => !f.endsWith('icon-set.ts'))).toEqual([]);
+  });
+});
