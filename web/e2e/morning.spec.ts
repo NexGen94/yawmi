@@ -38,12 +38,16 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
   const point = page.getByRole('radiogroup', { name: 'الحماس' }).getByRole('radio', { name: 'عالٍ', exact: true });
   await point.click();
   await expect(point).toHaveAttribute('aria-checked', 'true');
-  const thanks = `امتنان ${projectName} ${Date.now()}`;
-  await page.getByLabel('الامتنان 1').fill(thanks);
-  // V3-05: a new morning shows its three gratitude lines at once (was: «سطر آخر» opened the second line). A
-  // morning saved by an earlier run shows its own lines, so the second line is only looked for when it is there.
-  const second = page.getByLabel('الامتنان 2', { exact: true });
-  if ((await second.count()) > 0) await expect(second).toBeVisible();
+  // V3-05: a new morning shows its three gratitude lines at once (was: «سطر آخر» opened the second line). The
+  // test saves all three, so a morning saved by an earlier run shows three too: the lines are checked without
+  // a condition (GPT review r1: the second line was looked for only when it was there).
+  const stamp = Date.now();
+  const thanks = [1, 2, 3].map((n) => `امتنان ${n} ${projectName} ${stamp}`);
+  for (const [i, text] of thanks.entries()) {
+    const line = page.getByLabel(`الامتنان ${i + 1}`, { exact: true });
+    await expect(line).toBeVisible();
+    await line.fill(text);
+  }
 
   await expectNoSeriousA11y(page);
   await expectNoHorizontalScroll(page);
@@ -62,7 +66,7 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
           title: morning?.answers.priorities?.[0]?.title,
           minutes: morning?.answers.planned_minutes,
           enthusiasm: morning?.answers.enthusiasm,
-          thanks: morning?.answers.gratitude?.[0],
+          thanks: morning?.answers.gratitude,
         };
       },
       { timeout: SYNC_TIMEOUT },
