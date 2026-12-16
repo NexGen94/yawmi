@@ -23,13 +23,14 @@ import { Button } from '../../ui/Button';
 import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
 import { Icon, type IconShape } from '../../ui/Icon';
-import { book, check, fwd, info, moon, plus, repeat, sunrise, tasks as tasksIcon, timer, wifioff } from '../../ui/icons';
+import { book, check, fwd, info, moon, plus, repeat, sunrise, tasks as tasksIcon, wifioff } from '../../ui/icons';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { TaskRow } from '../tasks/TaskRow';
 import { DayTimeline } from './DayTimeline';
+import { FocusStart } from './FocusStart';
 import { minuteOfDay, useClock } from './useClock';
 import { useDayData } from './useDayData';
 import '../tasks/tasks.css';
@@ -352,7 +353,9 @@ export default function DayBoard() {
       ? { href: '/day/morning', icon: sunrise, label: 'حفظ الصباح' }
       : part === 'evening' && !eveningClosed
         ? { href: '/day/evening', icon: moon, label: 'إغلاق اليوم' }
-        : { href: '/focus', icon: timer, label: 'بدء تركيز' };
+        : null;
+  // after a saved morning, its planned minutes (GPT review r1 #4)
+  const planned = data.entries.find((e) => e.day === today && e.part === 'morning')?.answers.planned_minutes;
 
   const header = (
     <div class="board-head">
@@ -360,10 +363,14 @@ export default function DayBoard() {
         <p class="board-date">{fmt.day(today)}</p>
         <h1 tabIndex={-1}>اليوم</h1>
       </div>
-      <a class="btn btn-primary board-next" href={next.href}>
-        <Icon icon={next.icon} size={16} />
-        {next.label}
-      </a>
+      {next === null ? (
+        <FocusStart class="btn btn-primary board-next" planned={typeof planned === 'number' ? planned : null} />
+      ) : (
+        <a class="btn btn-primary board-next" href={next.href}>
+          <Icon icon={next.icon} size={16} />
+          {next.label}
+        </a>
+      )}
     </div>
   );
 

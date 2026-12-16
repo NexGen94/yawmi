@@ -1,4 +1,3 @@
-import { useLocation } from 'preact-iso';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { ConsentNotice } from '../../ai/ConsentDialog';
@@ -21,11 +20,9 @@ import { Card } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
-import { Icon } from '../../ui/Icon';
-import { timer } from '../../ui/icons';
 import { clearSaved, readDraft, readSaved, markSaved, writeDraft } from './draft';
 import { EnthusiasmScale } from './EnthusiasmScale';
-import { focusHref, startPlannedFocus } from './focus-link';
+import { FocusStart } from './FocusStart';
 import { type Level, levelOf, wordOf } from './enthusiasm';
 import { GratitudeFields, gratitudeLines } from './GratitudeFields';
 import { LIMITS } from './limits';
@@ -161,9 +158,6 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
     return entry ? fromEntry(entry.answers) : fromInsight(stored);
   });
   const [busy, setBusy] = useState(false);
-  const { route } = useLocation();
-  // a start under way: a second press of «بدء تركيز» starts nothing more
-  const starting = useRef(false);
   // The free text is folded unless it already holds words (V2-P5, 2أ); the person's toggle then stands.
   const [noteOpen] = useState(() => state.note.trim() !== '');
   const ai = useAi();
@@ -520,29 +514,7 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
           <Button variant={savedNow ? 'quiet' : 'primary'} aria-disabled={busy ? 'true' : undefined} onClick={() => void save()}>
             حفظ الصباح
           </Button>
-          {savedNow && (
-            <a
-              class="btn btn-primary"
-              href={focusHref(state.planned)}
-              onClick={(e) => {
-                // With planned minutes the session starts here, through the one-session guard; without, the link
-                // opens the focus page as it is. A modified click (new tab) keeps the plain link. The router's
-                // click listener sits on `window` and does not honour preventDefault, so the click stops here.
-                const planned = state.planned;
-                if (planned === null || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                e.stopPropagation();
-                if (starting.current) return;
-                starting.current = true;
-                void startPlannedFocus(planned, (href) => route(href)).finally(() => {
-                  starting.current = false;
-                });
-              }}
-            >
-              <Icon icon={timer} size={16} />
-              {state.planned === null ? 'بدء تركيز' : `بدء تركيز ${fmt.stat(state.planned, 'minute')}`}
-            </a>
-          )}
+          {savedNow && <FocusStart class="btn btn-primary" planned={state.planned} />}
         </div>
       </section>
       {ai.dialog}

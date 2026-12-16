@@ -11,6 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { components } from '../../src/api/schema';
 
+// the one-session start of the focus (V3-02): stubbed, so the test sees what the board asks of it
+const begin = vi.hoisted(() => vi.fn());
+vi.mock('../../src/focus/start', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/focus/start')>();
+  return { ...original, beginFocus: begin };
+});
+
 vi.mock('../../src/sync/outbox', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../src/sync/outbox')>();
   return { ...original, scheduleFlush: vi.fn() };
@@ -124,6 +131,8 @@ beforeEach(async () => {
   closeDb();
   Object.assign(globalThis, { indexedDB: new IDBFactory() });
   localStorage.clear();
+  begin.mockReset();
+  begin.mockResolvedValue({ startedAt: NOW, plannedMinutes: 50 });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW));
   await clearOutbox();
@@ -158,6 +167,37 @@ describe('/day is the board (acceptance 1)', () => {
     expect(evening.getAttribute('href')).toBe('/day/evening');
     expect(evening.textContent).toContain('مفتوحة');
     expect(screen.getByRole('link', { name: /الحماس والامتنان/ }).getAttribute('href')).toBe('/day/log');
+  });
+});
+
+// GPT review r1 #4: the header's next step after a saved morning carries its planned minutes, by the same start
+// as the morning's dock (one session at a time); without a positive figure it is the plain focus page.
+describe('the next step of the header', () => {
+  const morning = (planned: number | null): JournalEntryOut => ({
+    day: DAY,
+    part: 'morning',
+    logged_at: `${DAY}T04:00:00Z`,
+    answers: { priorities: [], planned_minutes: planned },
+  });
+
+  it('after a saved morning of 50 minutes is «بدء تركيز 50 دقيقة», which starts that session and opens /focus', async () => {
+    serve({ journal: [morning(50)] });
+    await openBoard();
+    const head = document.querySelector('.board-head') as HTMLElement;
+    const start = await within(head).findByRole('link', { name: 'بدء تركيز 50 دقيقة' });
+    expect(start.getAttribute('href')).toBe('/focus?minutes=50');
+    fireEvent.click(start);
+    await waitFor(() => expect(location.pathname).toBe('/focus'));
+    expect(begin).toHaveBeenCalledWith({ minutes: 50 });
+  });
+
+  it('after a saved morning of 0 minutes is the plain «بدء تركيز», and starts nothing', async () => {
+    serve({ journal: [morning(0)] });
+    await openBoard();
+    const head = document.querySelector('.board-head') as HTMLElement;
+    const start = await within(head).findByRole('link', { name: 'بدء تركيز' });
+    expect(start.getAttribute('href')).toBe('/focus');
+    expect(begin).not.toHaveBeenCalled();
   });
 });
 

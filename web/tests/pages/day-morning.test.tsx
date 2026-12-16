@@ -9,7 +9,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writeDraft } from '../../src/pages/day/draft';
-import { focusHref } from '../../src/pages/day/focus-link';
+import { focusHref, focusMinutes } from '../../src/pages/day/focus-link';
 import { closeDb } from '../../src/sync/outbox';
 import { click, DAY, entry, NOW, offline, openDay, pendingOf, stubApi, type } from './day-helpers';
 
@@ -49,6 +49,16 @@ async function openMorning(data: Parameters<typeof stubApi>[0] = {}) {
 }
 
 const dock = (): HTMLElement => screen.getByRole('region', { name: 'حفظ الصباح' });
+
+describe('focusMinutes', () => {
+  it('keeps a positive figure and reads 0, a negative or no figure as unplanned', () => {
+    expect(focusMinutes(50)).toBe(50);
+    expect(focusMinutes(0)).toBeNull();
+    expect(focusMinutes(-5)).toBeNull();
+    expect(focusMinutes(null)).toBeNull();
+    expect(focusHref(0)).toBe('/focus');
+  });
+});
 
 describe('focusHref', () => {
   it('hands the minutes on as ?minutes=N, or opens /focus as it is without a figure', () => {
@@ -123,6 +133,16 @@ describe('the save bar', () => {
     fireEvent.click(await within(dock()).findByRole('link', { name: 'بدء تركيز 90 دقيقة' }));
     await waitFor(() => expect(location.pathname).toBe('/focus'));
     expect(location.search).toBe('?minutes=90');
+  });
+
+  // GPT review r1 #1: 0 is a valid saved figure, but no session of 0 minutes is offered or started
+  it('a saved morning with 0 planned minutes takes the unplanned path: «بدء تركيز» to /focus, nothing started', async () => {
+    await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: 0 })] });
+    const start = await within(dock()).findByRole('link', { name: 'بدء تركيز' });
+    expect(start.getAttribute('href')).toBe('/focus');
+    fireEvent.click(start);
+    await waitFor(() => expect(location.pathname).toBe('/focus'));
+    expect(begin).not.toHaveBeenCalled();
   });
 
   it('a saved morning without planned minutes offers «بدء تركيز» to /focus as it is', async () => {
