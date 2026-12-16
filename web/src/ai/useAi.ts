@@ -138,6 +138,11 @@ export function useAi(): UseAi {
     alive.current = true;
     return () => {
       alive.current = false;
+      // A question still waiting on the dialog of a view that is gone ends without a consent, so its caller is not
+      // left waiting (V3-10A: the conversation outlives the panel that asked).
+      const current = waiting.current;
+      waiting.current = null;
+      current?.settle({ kind: 'consent_required' });
     };
   }, []);
 
@@ -160,7 +165,8 @@ export function useAi(): UseAi {
       // The person changed while the call was out: A's reply is not handed over, and the consent dialog does
       // not open for B. `consent_required` is what `grant` answers for a failed ticket; each caller shows it.
       if (!ticketHolds(ticket)) return { kind: 'consent_required' };
-      if (first.kind !== 'consent_required' || options.prompt === false) return first;
+      // No dialog can open for a view that is gone: the caller shows the consent notice in its place.
+      if (first.kind !== 'consent_required' || options.prompt === false || !alive.current) return first;
       // One question at a time: an older one that still waits ends without a consent.
       waiting.current?.settle({ kind: 'consent_required' });
       return new Promise<AiResult<T>>((resolve) => {

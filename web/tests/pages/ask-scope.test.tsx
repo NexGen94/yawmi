@@ -155,7 +155,7 @@ describe('the conversation kept between the panel and the /ask page (V3-10A)', (
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
     await screen.findByText(ANSWER);
     // the first conversation goes to this session's history, and a second one starts
-    fireEvent.click(within(screen.getByRole('complementary', { name: 'المحادثات السابقة' })).getByRole('button', { name: 'محادثة جديدة' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'المحادثات السابقة' })).getByRole('button', { name: 'محادثة جديدة' }));
     await screen.findByText(LEAD);
 
     await act(async () => otherTabSignsOut());
@@ -170,7 +170,7 @@ describe('the conversation kept between the panel and the /ask page (V3-10A)', (
     expect((field as HTMLTextAreaElement).value).toBe('');
     expect(document.body.textContent).not.toContain(ANSWER);
     expect(document.body.textContent).not.toContain(QUESTION);
-    expect(within(screen.getByRole('complementary', { name: 'المحادثات السابقة' })).getByText('لا محادثات في هذه الجلسة.')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'المحادثات السابقة' })).getByText('لا محادثات في هذه الجلسة.')).toBeTruthy();
   });
 
   it('an answer that lands after the panel moved to the page is shown on the page, for the same person', async () => {

@@ -28,6 +28,7 @@ import '../../ai/ai.css';
 import { api } from '../../api/client';
 import { scopeFetch } from '../../data/cache';
 import { userHour } from '../../lib/day-part';
+import { fmt } from '../../lib/format';
 import { OFFLINE_NOTE } from '../../lib/notes';
 import { useSettings } from '../../settings/data';
 import { Button } from '../../ui/Button';
@@ -151,7 +152,7 @@ function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy }: TurnVie
           ))}
           {insight.question && <p class="ai-question">{insight.question}</p>}
           {(cards.length > 0 || days.length > 0) && (
-            <Disclosure summary={`المصادر (${cards.length})`}>
+            <Disclosure summary={`المصادر (${fmt.num(cards.length)})`}>
               <SourceCards cards={cards} days={days} />
             </Disclosure>
           )}
@@ -362,7 +363,7 @@ export function AskFoot({ place }: AskFootProps) {
         </button>
       </div>
       <p class="ask-privacy">{privacyLine(s.provider)}</p>
-      {s.owner === false && <p class="ask-quota">{`${DAILY_ASKS} طلبات في اليوم لهذا الحساب، ويتجدد الرصيد عند منتصف الليل.`}</p>}
+      {s.owner === false && <p class="ask-quota">{`${fmt.num(DAILY_ASKS)} طلبات في اليوم لهذا الحساب، ويتجدد الرصيد عند منتصف الليل.`}</p>}
       {asker.dialog}
     </form>
   );

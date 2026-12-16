@@ -60,7 +60,7 @@ export function Suggestions({ disabled, onAsk }: SuggestionsProps) {
       {
         question: 'كيف كان هذا الأسبوع؟',
         title: 'مراجعة هذا الأسبوع',
-        detail: known ? `المنجز في آخر 7 أيام: ${tasksN(doneWeek)}` : 'ما أُنجز وما تأخر في آخر 7 أيام',
+        detail: known ? `المنجز في آخر ${fmt.count(7, 'day')}: ${tasksN(doneWeek)}` : `ما أُنجز وما تأخر في آخر ${fmt.count(7, 'day')}`,
       },
       { question: 'أي هدف يحتاج انتباهاً؟', title: 'أي هدف يحتاج انتباهاً؟', detail: 'الأهداف ومحطاتها القريبة' },
     ];

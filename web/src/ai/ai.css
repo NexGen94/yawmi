@@ -68,7 +68,7 @@
   justify-content: flex-end;
   gap: var(--sp-1);
   margin-block-start: calc(var(--sp-2) * -1);
-  background: var(--surface);
+  background: var(--glass-solid);
 }
 
 .ask-empty {

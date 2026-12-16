@@ -19,9 +19,6 @@ import { callAi, unwrapAi } from './useAi';
 
 export type AskRange = '7d' | '30d' | 'cycle';
 
-/** The server's codes of a 503 that say the assistant is not open, as against a passing failure. */
-export const NOT_OPEN = new Set(['ai_not_configured', 'ai_disabled']);
-
 export type TurnPhase =
   | { kind: 'loading' }
   | { kind: 'ok'; insight: GroundedInsight }

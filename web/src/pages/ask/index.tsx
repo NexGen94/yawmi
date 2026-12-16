@@ -31,7 +31,7 @@ export default function AskPage() {
         </div>
         <AskPanel />
       </section>
-      <aside class="ask-history" aria-label="المحادثات السابقة">
+      <section class="ask-history" aria-label="المحادثات السابقة">
         <button type="button" class="btn btn-quiet ask-new" onClick={newConversation}>
           محادثة جديدة
         </button>
@@ -48,7 +48,7 @@ export default function AskPage() {
             ))}
           </ul>
         )}
-      </aside>
+      </section>
     </div>
   );
 }

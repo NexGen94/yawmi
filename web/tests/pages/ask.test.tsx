@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/app';
 import { openAsk } from '../../src/ask/controller';
+import { navigate } from '../../src/lib/navigate';
 import { userToday } from '../../src/lib/today';
 import { closeDb } from '../../src/sync/outbox';
 import { card, coded, consent, consentRequired, grounded, json, memoryItem, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
@@ -206,16 +207,44 @@ describe('the panel moves to the full page and back', () => {
     expect(within(dialog).queryByText(LINE_2)).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'توسيع إلى صفحة كاملة' }));
     await waitFor(() => expect(location.pathname).toBe('/ask'));
-    const history_ = await screen.findByRole('complementary', { name: 'المحادثات السابقة' });
+    const history_ = await screen.findByRole('region', { name: 'المحادثات السابقة' });
     const earlier = within(history_).getByRole('button', { name: /ما حالة أهدافي؟/ });
     fireEvent.click(earlier);
+    expect(await within(screen.getByRole('main')).findByText(LINE_2)).toBeTruthy();
+  });
+
+  it('a reply that needs a consent and lands after the panel moved is not left loading: the page offers the consent', async () => {
+    let release: (r: Response) => void = () => undefined;
+    const gate = new Promise<Response>((resolve) => (release = resolve));
+    serve({ 'POST /v1/ask': () => gate, 'GET /v1/ai/consent': () => json(consent()) });
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    await within(dialog).findByText('جارٍ القراءة من المهام والعادات والأهداف');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'توسيع إلى صفحة كاملة' }));
+    await waitFor(() => expect(location.pathname).toBe('/ask'));
+    await act(async () => {
+      release(consentRequired());
+      await gate;
+    });
+    const main = screen.getByRole('main');
+    expect(await within(main).findByText('الذكاء الاصطناعي متوقف حتى الموافقة')).toBeTruthy();
+    expect((within(main).getByRole('button', { name: 'إرسال' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('Back to /ask closes the panel: the page holds the assistant, never both', async () => {
+    serve();
+    const dialog = await openPanel();
+    await ask(dialog, 'ما حالة أهدافي؟');
+    await within(dialog).findByText(LINE_2);
+    await act(async () => navigate('/ask'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await within(screen.getByRole('main')).findByText(LINE_2)).toBeTruthy();
   });
 
   it('the page says when no conversation is kept yet: the history lives in this session only', async () => {
     serve();
     await openPage();
-    const history_ = screen.getByRole('complementary', { name: 'المحادثات السابقة' });
+    const history_ = screen.getByRole('region', { name: 'المحادثات السابقة' });
     expect(within(history_).getByText('لا محادثات في هذه الجلسة.')).toBeTruthy();
   });
 });

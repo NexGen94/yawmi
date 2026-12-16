@@ -50,6 +50,15 @@ export function AskDrawer() {
     [],
   );
 
+  // On /ask the page holds the assistant: a route there (Back, a link) closes the panel, so it is never on screen twice.
+  useEffect(() => {
+    const onRoute = (): void => {
+      if (location.pathname === '/ask') setOpen(false);
+    };
+    addEventListener('popstate', onRoute);
+    return () => removeEventListener('popstate', onRoute);
+  }, []);
+
   // The shell is gone: the conversation of this mount goes with it.
   useEffect(() => endAsk, []);
 
