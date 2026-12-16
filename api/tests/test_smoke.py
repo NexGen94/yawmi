@@ -2,4 +2,4 @@ import yawmi
 
 
 def test_version():
-    assert yawmi.__version__ == "0.4.0"
+    assert yawmi.__version__ == "0.4.3"

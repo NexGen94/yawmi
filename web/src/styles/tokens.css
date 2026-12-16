@@ -1,12 +1,16 @@
-/* Design tokens: palette «Sunny Beach» (solid, no glass; ported by value from the W8 mock tokens-sunny.css, D-106).
+/* Design tokens: palette D «أزرق الفجر» (solid, no glass, D-106; chosen by the owner, D-156).
+   The values are generated, not typed: design/palette/genprod.py derives them from OKLCH lightness and
+   chroma on D's hues, and rewrites this file and the pinned test values together
+   (python -X utf8 design/palette/genprod.py web). Change the generator, not a hex here.
    The only file in src/ that may contain a color value: every other stylesheet and component reads these
    variables. Logical properties only. The first definition of each color token in :root is a 6-digit hex
    (or an 8-digit one with alpha) on its own line.
 
-   Roles: the page is a quiet light grey-green, cards are white, ink is deep petrol. Teal (--c-blue) is the
-   primary action, links and icons. The sand gold (--c-warm) is for the one thing to do now, never for
-   decoration. Calm teal (--c-calm) draws progress and done marks. Red (--c-signal) is for real errors only:
-   a habit behind its pace is never red.
+   Roles (unchanged from #71): the page is a quiet cool grey, cards are white, ink is deep night blue. Dawn
+   blue (--c-blue) is the primary action, links and icons. The peach (--c-warm) is for the one thing to do
+   now, never for decoration. Calm blue (--c-calm) draws progress and done marks, one step lighter than the
+   action so that done never competes with what is left. Red (--c-signal) is for real errors only: a habit
+   behind its pace is never red.
 
    Schemes: light in plain :root; dark under prefers-color-scheme (unless the person chose light) and
    under :root[data-theme="dark"] (the person chose dark). The two dark blocks hold the same values
@@ -17,63 +21,63 @@
   color-scheme: light dark;
 
   /* Surfaces and ink */
-  --c-bg: #F4F5F0;
+  --c-bg: #F2F5F8;
   --c-surface: #FFFFFF;
-  --c-ink: #1D3742;
-  --c-ink-2: #44606B;
+  --c-ink: #0E1C28;
+  --c-ink-2: #2E3B46;
 
-  /* Deep sea: the primary action, links, icons, meaningful borders; pale for tints */
-  --c-blue: #197469;
-  --c-blue-light: #BFE3DC;
-  --c-blue-pale: #DCF1EE;
+  /* Dawn blue: the primary action, links, icons, meaningful borders; pale for tints */
+  --c-blue: #266595;
+  --c-blue-light: #B6D5F0;
+  --c-blue-pale: #DFEFFE;
 
   /* Red: real errors only (a refused save, a refused code), never lateness or pace. Signal is for marks; text uses signal-ink */
-  --c-signal: #B83D24;
-  --c-signal-ink: #A8341D;
-  --c-signal-bg: #FCE8E3;
+  --c-signal: #B63A3F;
+  --c-signal-ink: #A12F35;
+  --c-signal-bg: #FFEBE9;
 
   /* Surfaces, borders and semantic hues */
-  --c-tray: #E6E9E3;
-  --c-surface-2: #ECEEE9;
-  --c-surface-3: #D8DDD7;
-  --c-seg-on: #197469;
-  --c-border: #D4DAD3;
-  --c-line: #6C838C;
-  --c-hero-bg: #EAF5F3;
-  --c-hero-border: #2A9D8F;
+  --c-tray: #E8EBEF;
+  --c-surface-2: #EEF1F5;
+  --c-surface-3: #DDE0E4;
+  --c-seg-on: #266595;
+  --c-border: #D6D9DD;
+  --c-line: #6E7983;
+  --c-hero-bg: #E4F2FE;
+  --c-hero-border: #5492C5;
   --c-on-accent: #FFFFFF;
-  --c-blue-hover: #135F55;
-  --c-sand: #855E08;
-  --c-sand-soft: #FAF1D8;
-  --c-amber: #9E4F12;
-  --c-amber-soft: #FDECE0;
-  --c-scrim: #1D37426B;
-  --c-shadow: #1D374214;
-  --c-shadow-deep: #1D374240;
+  --c-blue-hover: #0B517F;
+  --c-sand: #984B16;
+  --c-sand-soft: #FEEADF;
+  --c-amber: #735601;
+  --c-amber-soft: #FEE5B3;
+  --c-scrim: #0E1C286B;
+  --c-shadow: #0E1C2814;
+  --c-shadow-deep: #0E1C2840;
 
   /* The one thing to do now (warm), and the calm marks of progress and of what is done */
-  --c-warm: #E9C46A;
-  --c-on-warm: #2A1B02;
-  --c-warm-ink: #855E08;
-  --c-calm: #1F8579;
+  --c-warm: #F7B28C;
+  --c-on-warm: #341A09;
+  --c-warm-ink: #984B16;
+  --c-calm: #437AA6;
 
   /* The navigation surfaces: sidebar, rail, bottom bar */
   --c-sidebar-bg: #FFFFFF;
-  --c-sidebar-hover: #ECEEE9;
-  --c-side-ink: #1D3742;
-  --c-side-muted: #44606B;
-  --c-side-pill: #197469;
+  --c-sidebar-hover: #EEF1F5;
+  --c-side-ink: #0E1C28;
+  --c-side-muted: #2E3B46;
+  --c-side-pill: #266595;
   --c-side-pill-ink: #FFFFFF;
-  --c-side-sub: #F4F5F0;
-  --c-side-line: #D4DAD3;
-  --c-side-focus: #197469;
+  --c-side-sub: #F2F5F8;
+  --c-side-line: #D6D9DD;
+  --c-side-focus: #266595;
 
   /* Ordered five-step scale (the mood year grid): pale to ink, monotonic in lightness */
-  --c-scale-1: #DCF1EE;
-  --c-scale-2: #7CC7BB;
-  --c-scale-3: #1F8579;
-  --c-scale-4: #197469;
-  --c-scale-5: #1D3742;
+  --c-scale-1: #DFEFFE;
+  --c-scale-2: #92BDE2;
+  --c-scale-3: #437AA6;
+  --c-scale-4: #266595;
+  --c-scale-5: #0E1C28;
   --card-shadow: 0 1px 2px var(--c-shadow), 0 14px 30px -22px var(--c-shadow-deep);
 
   /* Type: IBM Plex Sans Arabic 400 and 600, self-hosted by index.css, with system fallbacks */
@@ -121,10 +125,94 @@
   --rail-w: 80px;
   --content-max: 1120px;
 
-  /* Focus ring (an outline, components.css): a mid sea green, 3 to 1 on every light ground and on the
-     deep-sea sidebar too (the skip link is drawn there). Inside the navigation surfaces it is rebound
+  /* Focus ring (an outline, components.css): the dawn blue, 3 to 1 on every light ground and on the
+     sidebar too (the skip link is drawn there). Inside the navigation surfaces it is rebound
      to --c-side-focus, stronger there (layout.css). */
-  --c-focus: #197469;
+  --c-focus: #266595;
+
+  /* v3 roles: begin (written by design/palette/genprod.py, do not edit by hand) */
+
+  /* Surfaces and ink: --ink-3 is the quietest text, still 4.5 to 1 on the card and the page */
+  --bg: #F2F5F8;
+  --tray: #E8EBEF;
+  --surface: #FFFFFF;
+  --surface-2: #EEF1F5;
+  --surface-3: #DDE0E4;
+  --hair: #D6D9DD;
+  --border-control: #6E7983;
+  --ink: #0E1C28;
+  --ink-2: #2E3B46;
+  --ink-3: #46535E;
+
+  /* Dawn blue: the action, and the pale tints of it */
+  --primary: #266595;
+  --primary-hover: #0B517F;
+  --on-primary: #FFFFFF;
+  --accent: #266595;
+  --accent-soft: #DFEFFE;
+  --accent-line: #B6D5F0;
+
+  /* Done and progress (calm blue), the one thing to do now (warm), lateness (neutral, never red), errors (red) */
+  --ok: #437AA6;
+  --ok-soft: #DFEFFE;
+  --on-ok: #FFFFFF;
+  --warm: #984B16;
+  --warm-soft: #FEEADF;
+  --warm-ink: #984B16;
+  --warm-fill: #F7B28C;
+  --on-warm: #341A09;
+  --late: #2E3B46;
+  --late-soft: #E8EBEF;
+  --err: #B63A3F;
+  --err-ink: #A12F35;
+  --err-soft: #FFEBE9;
+  --amber: #735601;
+  --amber-soft: #FEE5B3;
+
+  /* Focus ring, the five-step scale, floating glass (with its solid fallback), the navigation, the scrim */
+  --ring: #266595;
+  --s1: #DFEFFE;
+  --s2: #92BDE2;
+  --s3: #437AA6;
+  --s4: #266595;
+  --s5: #0E1C28;
+  --glass: #FFFFFFBD;
+  --glass-solid: #FFFFFF;
+  --glass-edge: #0E1C2817;
+  --side: #FFFFFF;
+  --nav-cur-bg: #266595;
+  --nav-cur-ink: #FFFFFF;
+  --scrim: #0E1C286B;
+
+  /* The shadow of a floating layer, and the immersive grounds of a session */
+  --shadow-float: 0 1px 2px #0E1C2814, 0 18px 40px -18px #0E1C2860;
+  --immersive: #0E1C28;
+  --immersive-2: #16293A;
+  --on-immersive: #F7F8FC;
+  --on-immersive-2: #B9C8D8;
+
+  /* Spacing: the live scale holds 1 to 8 (the prototype's 32px step is --sp-7 here); this adds the step past it */
+  --sp-10: 40px;
+
+  /* Corners of v3: panels and sheets, cards, rows and fields, chips and small items, pills */
+  --r-panel: 24px;
+  --r-card: 20px;
+  --r-row: 14px;
+  --r-chip: 10px;
+  --r-pill: 9999px;
+
+  /* Motion of v3: three durations, and its own curve (the live --ease is another one) */
+  --dur-fast: 120ms;
+  --dur-mid: 200ms;
+  --dur-slow: 320ms;
+  --ease-v3: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* The shadow of a card: the live one, so there is one source */
+  --shadow: var(--card-shadow);
+
+  /* Type of v3: the opt-in Plex family (400, 500, 600 and 700) declared in index.css; --font stays 400 and 600 */
+  --font-v3: "IBM Plex Sans Arabic v3", system-ui, sans-serif;
+  /* v3 roles: end */
 }
 
 :root[data-theme="light"] {
@@ -135,66 +223,128 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
 
-    /* Deep night sea surfaces and light ink */
-    --c-bg: #152830;
-    --c-surface: #1F3944;
-    --c-ink: #F5F7F6;
-    --c-ink-2: #C0D5DC;
+    /* Night blue surfaces and light ink */
+    --c-bg: #0E1727;
+    --c-surface: #1C2536;
+    --c-ink: #F7F8FC;
+    --c-ink-2: #DAE3F4;
 
-    /* Sea foam: the primary action on dark */
-    --c-blue: #4ED4C4;
-    --c-blue-light: #2A7C76;
-    --c-blue-pale: #1A4E4B;
+    /* Dawn sky: the primary action on dark */
+    --c-blue: #95CAF8;
+    --c-blue-light: #486D8C;
+    --c-blue-pale: #21384B;
 
     /* Red (real errors only) */
-    --c-signal: #FF9A82;
-    --c-signal-ink: #FFC4B5;
-    --c-signal-bg: #4E2A23;
+    --c-signal: #FB817F;
+    --c-signal-ink: #FEC3C0;
+    --c-signal-bg: #472020;
 
     /* Surfaces, borders and semantic hues */
-    --c-tray: #1B323C;
-    --c-surface-2: #264653;
-    --c-surface-3: #335B6B;
-    --c-seg-on: #4ED4C4;
-    --c-border: #335867;
-    --c-line: #7FA0AC;
-    --c-hero-bg: #234350;
-    --c-hero-border: #2A9D8F;
-    --c-on-accent: #071917;
-    --c-blue-hover: #7BE3D6;
-    --c-sand: #E9C46A;
-    --c-sand-soft: #453F25;
-    --c-amber: #F4A261;
-    --c-amber-soft: #4D3824;
-    --c-scrim: #0A161CB8;
+    --c-tray: #151E2F;
+    --c-surface-2: #242E40;
+    --c-surface-3: #384355;
+    --c-seg-on: #95CAF8;
+    --c-border: #333D50;
+    --c-line: #909FB9;
+    --c-hero-bg: #1D3040;
+    --c-hero-border: #5E92BD;
+    --c-on-accent: #091C2C;
+    --c-blue-hover: #B6DDFE;
+    --c-sand: #F2AB83;
+    --c-sand-soft: #462F23;
+    --c-amber: #F5C761;
+    --c-amber-soft: #453513;
+    --c-scrim: #01030EB8;
     --c-shadow: #00000000;
     --c-shadow-deep: #00000000;
 
-    --c-warm: #E9C46A;
-    --c-on-warm: #2A1B02;
-    --c-warm-ink: #E9C46A;
-    --c-calm: #3FB5A8;
+    --c-warm: #F2AB83;
+    --c-on-warm: #341A09;
+    --c-warm-ink: #F2AB83;
+    --c-calm: #77A4CA;
 
-    --c-sidebar-bg: #10222A;
-    --c-sidebar-hover: #264653;
-    --c-side-ink: #F5F7F6;
-    --c-side-muted: #C0D5DC;
-    --c-side-pill: #2A7C76;
+    --c-sidebar-bg: #091121;
+    --c-sidebar-hover: #242E40;
+    --c-side-ink: #F7F8FC;
+    --c-side-muted: #DAE3F4;
+    --c-side-pill: #486D8C;
     --c-side-pill-ink: #FFFFFF;
-    --c-side-sub: #1F3944;
-    --c-side-line: #335867;
-    --c-side-focus: #E9C46A;
+    --c-side-sub: #1C2536;
+    --c-side-line: #333D50;
+    --c-side-focus: #F2AB83;
 
     /* Ordered five-step scale: from the surface up to ink, monotonic in lightness */
-    --c-scale-1: #1D4B4A;
-    --c-scale-2: #2A7C76;
-    --c-scale-3: #3FB5A8;
-    --c-scale-4: #8CE6DA;
-    --c-scale-5: #F5F7F6;
+    --c-scale-1: #1C3041;
+    --c-scale-2: #486D8C;
+    --c-scale-3: #77A4CA;
+    --c-scale-4: #95CAF8;
+    --c-scale-5: #F7F8FC;
     --card-shadow: none;
 
-    /* Focus ring: warm sand on the night sea */
-    --c-focus: #E9C46A;
+    /* Focus ring: warm peach on the night blue */
+    --c-focus: #F2AB83;
+
+    /* v3 roles: begin (written by design/palette/genprod.py, do not edit by hand) */
+
+    /* Surfaces and ink: --ink-3 is the quietest text, still 4.5 to 1 on the card and the page */
+    --bg: #0E1727;
+    --tray: #151E2F;
+    --surface: #1C2536;
+    --surface-2: #242E40;
+    --surface-3: #384355;
+    --hair: #333D50;
+    --border-control: #909FB9;
+    --ink: #F7F8FC;
+    --ink-2: #DAE3F4;
+    --ink-3: #C3CEE0;
+
+    /* Dawn blue: the action, and the pale tints of it */
+    --primary: #95CAF8;
+    --primary-hover: #B6DCFB;
+    --on-primary: #091C2C;
+    --accent: #95CAF8;
+    --accent-soft: #21384B;
+    --accent-line: #486D8C;
+
+    /* Done and progress (calm blue), the one thing to do now (warm), lateness (neutral, never red), errors (red) */
+    --ok: #77A4CA;
+    --ok-soft: #1C3041;
+    --on-ok: #0E1727;
+    --warm: #F2AB83;
+    --warm-soft: #462F23;
+    --warm-ink: #F2AB83;
+    --warm-fill: #F2AB83;
+    --on-warm: #341A09;
+    --late: #DAE3F4;
+    --late-soft: #242E40;
+    --err: #FB817F;
+    --err-ink: #FB817F;
+    --err-soft: #472020;
+    --amber: #F5C761;
+    --amber-soft: #453513;
+
+    /* Focus ring, the five-step scale, floating glass (with its solid fallback), the navigation, the scrim */
+    --ring: #F2AB83;
+    --s1: #1C3041;
+    --s2: #486D8C;
+    --s3: #77A4CA;
+    --s4: #95CAF8;
+    --s5: #F7F8FC;
+    --glass: #1C2536B8;
+    --glass-solid: #1C2536;
+    --glass-edge: #FFFFFF14;
+    --side: #091121;
+    --nav-cur-bg: #486D8C;
+    --nav-cur-ink: #FFFFFF;
+    --scrim: #01030EB8;
+
+    /* The shadow of a floating layer, and the immersive grounds of a session */
+    --shadow-float: 0 20px 48px -16px #000000B3;
+    --immersive: #070D18;
+    --immersive-2: #111B2C;
+    --on-immersive: #F7F8FC;
+    --on-immersive-2: #A9B8CC;
+    /* v3 roles: end */
   }
 }
 
@@ -202,58 +352,120 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --c-bg: #152830;
-  --c-surface: #1F3944;
-  --c-ink: #F5F7F6;
-  --c-ink-2: #C0D5DC;
+  --c-bg: #0E1727;
+  --c-surface: #1C2536;
+  --c-ink: #F7F8FC;
+  --c-ink-2: #DAE3F4;
 
-  --c-blue: #4ED4C4;
-  --c-blue-light: #2A7C76;
-  --c-blue-pale: #1A4E4B;
+  --c-blue: #95CAF8;
+  --c-blue-light: #486D8C;
+  --c-blue-pale: #21384B;
 
-  --c-signal: #FF9A82;
-  --c-signal-ink: #FFC4B5;
-  --c-signal-bg: #4E2A23;
+  --c-signal: #FB817F;
+  --c-signal-ink: #FEC3C0;
+  --c-signal-bg: #472020;
 
-  --c-tray: #1B323C;
-  --c-surface-2: #264653;
-  --c-surface-3: #335B6B;
-  --c-seg-on: #4ED4C4;
-  --c-border: #335867;
-  --c-line: #7FA0AC;
-  --c-hero-bg: #234350;
-  --c-hero-border: #2A9D8F;
-  --c-on-accent: #071917;
-  --c-blue-hover: #7BE3D6;
-  --c-sand: #E9C46A;
-  --c-sand-soft: #453F25;
-  --c-amber: #F4A261;
-  --c-amber-soft: #4D3824;
-  --c-scrim: #0A161CB8;
+  --c-tray: #151E2F;
+  --c-surface-2: #242E40;
+  --c-surface-3: #384355;
+  --c-seg-on: #95CAF8;
+  --c-border: #333D50;
+  --c-line: #909FB9;
+  --c-hero-bg: #1D3040;
+  --c-hero-border: #5E92BD;
+  --c-on-accent: #091C2C;
+  --c-blue-hover: #B6DDFE;
+  --c-sand: #F2AB83;
+  --c-sand-soft: #462F23;
+  --c-amber: #F5C761;
+  --c-amber-soft: #453513;
+  --c-scrim: #01030EB8;
   --c-shadow: #00000000;
   --c-shadow-deep: #00000000;
 
-  --c-warm: #E9C46A;
-  --c-on-warm: #2A1B02;
-  --c-warm-ink: #E9C46A;
-  --c-calm: #3FB5A8;
+  --c-warm: #F2AB83;
+  --c-on-warm: #341A09;
+  --c-warm-ink: #F2AB83;
+  --c-calm: #77A4CA;
 
-  --c-sidebar-bg: #10222A;
-  --c-sidebar-hover: #264653;
-  --c-side-ink: #F5F7F6;
-  --c-side-muted: #C0D5DC;
-  --c-side-pill: #2A7C76;
+  --c-sidebar-bg: #091121;
+  --c-sidebar-hover: #242E40;
+  --c-side-ink: #F7F8FC;
+  --c-side-muted: #DAE3F4;
+  --c-side-pill: #486D8C;
   --c-side-pill-ink: #FFFFFF;
-  --c-side-sub: #1F3944;
-  --c-side-line: #335867;
-  --c-side-focus: #E9C46A;
+  --c-side-sub: #1C2536;
+  --c-side-line: #333D50;
+  --c-side-focus: #F2AB83;
 
-  --c-scale-1: #1D4B4A;
-  --c-scale-2: #2A7C76;
-  --c-scale-3: #3FB5A8;
-  --c-scale-4: #8CE6DA;
-  --c-scale-5: #F5F7F6;
+  --c-scale-1: #1C3041;
+  --c-scale-2: #486D8C;
+  --c-scale-3: #77A4CA;
+  --c-scale-4: #95CAF8;
+  --c-scale-5: #F7F8FC;
   --card-shadow: none;
 
-  --c-focus: #E9C46A;
+  --c-focus: #F2AB83;
+
+  /* v3 roles: begin (written by design/palette/genprod.py, do not edit by hand) */
+
+  /* Surfaces and ink: --ink-3 is the quietest text, still 4.5 to 1 on the card and the page */
+  --bg: #0E1727;
+  --tray: #151E2F;
+  --surface: #1C2536;
+  --surface-2: #242E40;
+  --surface-3: #384355;
+  --hair: #333D50;
+  --border-control: #909FB9;
+  --ink: #F7F8FC;
+  --ink-2: #DAE3F4;
+  --ink-3: #C3CEE0;
+
+  /* Dawn blue: the action, and the pale tints of it */
+  --primary: #95CAF8;
+  --primary-hover: #B6DCFB;
+  --on-primary: #091C2C;
+  --accent: #95CAF8;
+  --accent-soft: #21384B;
+  --accent-line: #486D8C;
+
+  /* Done and progress (calm blue), the one thing to do now (warm), lateness (neutral, never red), errors (red) */
+  --ok: #77A4CA;
+  --ok-soft: #1C3041;
+  --on-ok: #0E1727;
+  --warm: #F2AB83;
+  --warm-soft: #462F23;
+  --warm-ink: #F2AB83;
+  --warm-fill: #F2AB83;
+  --on-warm: #341A09;
+  --late: #DAE3F4;
+  --late-soft: #242E40;
+  --err: #FB817F;
+  --err-ink: #FB817F;
+  --err-soft: #472020;
+  --amber: #F5C761;
+  --amber-soft: #453513;
+
+  /* Focus ring, the five-step scale, floating glass (with its solid fallback), the navigation, the scrim */
+  --ring: #F2AB83;
+  --s1: #1C3041;
+  --s2: #486D8C;
+  --s3: #77A4CA;
+  --s4: #95CAF8;
+  --s5: #F7F8FC;
+  --glass: #1C2536B8;
+  --glass-solid: #1C2536;
+  --glass-edge: #FFFFFF14;
+  --side: #091121;
+  --nav-cur-bg: #486D8C;
+  --nav-cur-ink: #FFFFFF;
+  --scrim: #01030EB8;
+
+  /* The shadow of a floating layer, and the immersive grounds of a session */
+  --shadow-float: 0 20px 48px -16px #000000B3;
+  --immersive: #070D18;
+  --immersive-2: #111B2C;
+  --on-immersive: #F7F8FC;
+  --on-immersive-2: #A9B8CC;
+  /* v3 roles: end */
 }

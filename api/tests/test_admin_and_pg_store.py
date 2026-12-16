@@ -217,6 +217,7 @@ async def test_pg_rotate_refresh_reports_whether_a_row_changed() -> None:
     assert hit.calls[0][2] == (device_id, "old", "new", ttl)
     assert "refresh_rotated_at > now() - $4::interval" in hit.calls[0][1]
     assert "refresh_rotated_at = now()" in hit.calls[0][1]
+    assert "prev_refresh_hash = refresh_hash" in hit.calls[0][1]  # the replaced hash is kept
     miss = FakePool(execute="UPDATE 0")
     assert (
         await AsyncpgDeviceStore(miss).rotate_refresh(device_id, "old", "new", max_age=ttl) is False
@@ -226,7 +227,8 @@ async def test_pg_rotate_refresh_reports_whether_a_row_changed() -> None:
     assert kinds == ["execute", "begin", "begin", "fetchval", "end", "end"]  # no push delete
     _, sql, args = miss.calls[3]
     assert args == (device_id, "old", REFRESH_REUSE_GRACE)
-    assert "refresh_hash <> $2" in sql
+    assert "prev_refresh_hash = $2" in sql  # exactly the rotated token, never any wrong one
+    assert "refresh_hash <> $2" not in sql
     assert "kind <> 'service'" in sql
 
 

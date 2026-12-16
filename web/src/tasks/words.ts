@@ -1,11 +1,12 @@
 // The words of the tasks page. Every date is said in words («اليوم»، «غداً»، «بعد 4 أيام»، «متأخرة يومين»)
-// and the word carries the whole date, Gregorian and Umm al-Qura, in its accessible name; an absolute date
-// is written with its Hijri date beside it. Neutral: no gendered address, no blame, no countdown.
+// and the word carries the whole Gregorian date in its accessible name; an absolute date is written short.
+// Neutral: no gendered address, no blame, no countdown.
 
 import { toOrdinal } from '../domain/days';
 import type { Day } from '../domain/types';
 import { fmt } from '../lib/format';
 import { DONE_WINDOW_DAYS } from './buckets';
+import { fullDay, shortDay, type DayWord } from './due-word';
 import type { Scope } from './types';
 
 export const SCOPES: readonly { value: Scope; label: string }[] = [
@@ -31,48 +32,24 @@ export function scopeEmpty(scope: Scope): string {
 
 export const EMPTY_TITLE = 'لا مهام بعد';
 export const EMPTY_TEXT = 'المهمة عمل يُنجَز مرة واحدة، وتُربط بهدف إن كانت خطوة نحوه. وما يتكرر يُضاف عادة.';
+/** The banner over the last copy (StateFrame adds «آخر نسخة HH:MM» and the retry), and what stays true under it. */
+export const REFRESH_FAILED = 'تعذّر تحديث المهام الآن';
+export const WRITES_NOTE = 'ما يُضاف أو يُؤشَّر يُرسل حين يعود الخادم.';
 export const ERROR_NOTE = 'تعذّر تحديث المهام الآن. هذه آخر نسخة محفوظة، وما يُضاف أو يُؤشَّر يُرسل حين يعود الخادم.';
 export const OFFLINE_NOTE = 'الإضافة والتعديل والتأشير تُحفظ على هذا الجهاز بعلامة «بانتظار الإرسال»، وتُرسل عند عودة الاتصال.';
 export const SAVE_FAILED = 'تعذّر حفظ المهمة على هذا الجهاز. لم يتغيّر شيء.';
 
-/** «28 نوفمبر (18 جمادى الآخرة 1448 هـ)». */
-export const dayWithHijri = (iso: Day): string => `${fmt.dayShort(iso)} (${fmt.hijri(iso)})`;
+// The due day in words is in tasks/due-word.ts, which the home page imports alone (the rest of this file
+// is the tasks page's, and stays out of the first load: tests/chunks.test.ts).
+export { dueWord, fullDay, shortDay, type DayWord } from './due-word';
 
-/** The whole date: «الثلاثاء، 1 ديسمبر 2026 (21 جمادى الآخرة 1448 هـ)». */
-export const fullDay = (iso: Day): string => `${fmt.day(iso)} (${fmt.hijri(iso)})`;
-
-/** A number of days after «بعد» or «متأخرة»: «يوماً واحداً»، «يومين»، «4 أيام»، «12 يوماً». */
-function daysWord(n: number): string {
-  if (n === 1) return 'يوماً واحداً';
-  if (n === 2) return fmt.countAfter(2, 'day');
-  return fmt.count(n, 'day');
-}
-
-export interface DayWord {
-  /** What the row shows. */
-  text: string;
-  /** The whole date, for the accessible name of a word that is not a date; null when `text` is one. */
-  full: string | null;
-}
-
-/** The due day of an open task in words, from `today`. A day a week or more ahead is its date. */
-export function dueWord(due: Day | null, today: Day): DayWord {
-  if (due === null) return { text: 'بلا موعد', full: null };
-  const d = toOrdinal(due) - toOrdinal(today);
-  if (d < 0) return { text: `متأخرة ${daysWord(-d)}`, full: fullDay(due) };
-  if (d === 0) return { text: 'اليوم', full: fullDay(due) };
-  if (d === 1) return { text: 'غداً', full: fullDay(due) };
-  if (d < 7) return { text: `بعد ${daysWord(d)}`, full: fullDay(due) };
-  return { text: dayWithHijri(due), full: null };
-}
-
-/** When a done task was done: «أُنجزت اليوم»، «أُنجزت أمس»، «أُنجزت 12 نوفمبر (…)». */
+/** When a done task was done: «أُنجزت اليوم»، «أُنجزت أمس»، «أُنجزت 12 نوفمبر». */
 export function doneWord(day: Day | null, today: Day): DayWord {
   if (day === null) return { text: 'منجزة', full: null };
   const d = toOrdinal(today) - toOrdinal(day);
   if (d === 0) return { text: 'أُنجزت اليوم', full: fullDay(day) };
   if (d === 1) return { text: 'أُنجزت أمس', full: fullDay(day) };
-  return { text: `أُنجزت ${dayWithHijri(day)}`, full: null };
+  return { text: `أُنجزت ${shortDay(day)}`, full: null };
 }
 
 /** «5 مهام مفتوحة»، «مهمتان مفتوحتان»، «مهمة واحدة مفتوحة». */

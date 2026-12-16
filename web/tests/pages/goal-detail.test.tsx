@@ -449,7 +449,7 @@ describe('goal detail: a card and a milestone', () => {
   it('a card page shows the target date and the next step, and its milestones', async () => {
     const { container } = await open('c-health', {}, 'خطة اللياقة');
     expect(await screen.findByText('حجز موعد الفحص')).toBeTruthy();
-    expect(screen.getByText(`${fmt.day('2026-12-31')} (${fmt.hijri('2026-12-31')})`)).toBeTruthy();
+    expect(screen.getByText(fmt.day('2026-12-31'))).toBeTruthy();
     expect(rowOf(container, 'm-blood')).toBeTruthy();
     expect(server.called('GET', /pace/)).toHaveLength(0);
     expect(screen.getByRole('link', { name: 'عادة من هذا الهدف' }).getAttribute('href')).toBe('/habits/new?goal=c-health');

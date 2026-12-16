@@ -176,7 +176,14 @@ async def test_export_has_no_secret_columns(client: httpx.AsyncClient, pg: Pg) -
     response = await export_of(client, pg, pg.a)
     keys = _walk_keys(response.json()["tables"])
     assert [k for k in sorted(keys) if SECRET_COLUMN.search(k)] == []
-    for forbidden in ("p256dh", "auth", "refresh_hash", "request_hash", "refresh_rotated_at"):
+    for forbidden in (
+        "p256dh",
+        "auth",
+        "refresh_hash",
+        "prev_refresh_hash",
+        "request_hash",
+        "refresh_rotated_at",
+    ):
         assert forbidden not in keys
     assert "https://push.example" not in response.text  # the push endpoints are not exported
     assert all(

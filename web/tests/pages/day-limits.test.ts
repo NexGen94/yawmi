@@ -67,6 +67,9 @@ describe('refusalReason', () => {
     expect(refusalReason([{ loc: loc('win'), type: 'string_too_long', msg: '' }])).toContain('إنجاز اليوم');
     expect(refusalReason([{ loc: loc('priorities', 0, 'title'), type: 'string_too_long', msg: '' }])).toContain('الأولوية');
   });
+  it('names the enthusiasm by the name of its section, «الحماس»', () => {
+    expect(refusalReason([{ loc: loc('enthusiasm'), type: 'string_too_long', msg: '' }])).toBe('«الحماس» أطول من الحد المسموح');
+  });
   it('says too many items for a list over its limit', () => {
     expect(refusalReason([{ loc: ['body', 'events', 0, 'payload', 'activities'], type: 'too_long', msg: '' }])).toContain('الأنشطة');
   });

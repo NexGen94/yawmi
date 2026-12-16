@@ -2,11 +2,13 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop } from './a11y';
 import { expect, newPairCode, PROJECT_DATA, riyadhToday, sharedStateTest as test, SYNC_TIMEOUT } from './fixtures';
+import { showHomeCard } from './home-cards';
 
 // One whole path with the keyboard and nothing else (Task 24, step 5): pairing, a tick, the evening
 // journal, then a question. No click, no mouse: every control is reached with Tab (so each one is in
 // the tab order and shows where it is) and used with Enter, Space or the arrow keys. The second test
-// is the Arabic layout: K types «ن» and / types «ظ», and the shortcuts go by the physical key.
+// is the Arabic layout: K types «ن» and / types «ظ», and, since D-171, no key of either layout opens
+// anything: «سؤال» is a button, reached with Tab.
 
 const QUESTION = 'ما حالة أهدافي هذا الأسبوع؟';
 const FAKE_LINE = 'هذا رد ثابت من مزوّد وهمي للاختبار.';
@@ -24,6 +26,18 @@ async function tabTo(page: Page, target: Locator, max = 120): Promise<void> {
     await page.keyboard.press('Tab');
   }
   throw new Error(`Tab never reached the control within ${max} presses`);
+}
+
+/** Opens the folded habit groups with the keyboard alone (Tab to the fold button, Enter), so that every row can be read
+ *  without a click: this spec is the keyboard-only path. The groups are drawn once the habits are read, so it waits
+ *  for the first one before it counts the folds. */
+async function openHabitGroupsByKeyboard(page: Page): Promise<void> {
+  await page.locator('.due-habits .habit-group').first().waitFor();
+  const folded = page.locator('.group-fold-btn[aria-expanded="false"]');
+  while ((await folded.count()) > 0) {
+    await tabTo(page, folded.first());
+    await page.keyboard.press('Enter');
+  }
 }
 
 test('pairing, a tick, the evening journal and a question, with the keyboard alone', async ({
@@ -50,6 +64,7 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
 
   // ---- a quick add on a minutes habit: Tab to «+5», Enter ----
+  await openHabitGroupsByKeyboard(page);
   const row = page.locator(`li[data-code="${minutesCode}"]`);
   await expect(row).toBeVisible();
   const read = async (): Promise<number> => Number(/^\D*(\d+)/.exec((await row.locator('.check-note').innerText()).trim())?.[1] ?? 0);
@@ -61,6 +76,8 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await expect.poll(read).toBe(before + 5);
 
   // ---- the evening: the link «إغلاق اليوم», the mood with the arrow keys, the words, close ----
+  // (the day's entries start off on the board, and before 15:00 the quiet link is in them: switched on once, with the pointer)
+  await showHomeCard(page, /إدخالات اليوم/);
   const toEvening = page.getByRole('link', { name: /إغلاق اليوم|تعديل الإغلاق/ });
   await tabTo(page, toEvening);
   await page.keyboard.press('Enter');
@@ -96,8 +113,9 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
     )
     .toBe(marker);
 
-  // ---- a question: Ctrl+K, type, Tab to «سؤال», Enter, then the consent with Enter on «موافقة» ----
-  await page.keyboard.press('Control+KeyK');
+  // ---- a question: Tab to the «سؤال» button, Enter, type, Tab to «سؤال», Enter, then the consent with Enter on «موافقة» ----
+  await tabTo(page, page.getByRole('banner').getByRole('button', { name: 'سؤال' }), 160);
+  await page.keyboard.press('Enter');
   const panel = page.getByRole('dialog', { name: 'سؤال' });
   await expect(panel).toBeVisible();
   const question = panel.getByLabel('السؤال');
@@ -118,7 +136,7 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await api.send('DELETE', '/v1/ai/consent');
 });
 
-test('on the Arabic layout Ctrl+K and / open «سؤال», and Escape closes it', async ({ paired: page }) => {
+test('on the Arabic layout Ctrl+K and / open nothing (D-171), and the «سؤال» button opens and Escape closes it', async ({ paired: page }) => {
   // The keys of the Arabic layout: the physical key is the same, the character is not. Playwright
   // sends the characters of the US layout, so the events of the Arabic one are made here.
   const press = (code: string, key: string, ctrlKey: boolean): Promise<void> =>
@@ -131,26 +149,28 @@ test('on the Arabic layout Ctrl+K and / open «سؤال», and Escape closes it'
   const panel = page.getByRole('dialog', { name: 'سؤال' });
 
   await press('KeyK', 'ن', true);
+  await press('Slash', 'ظ', false);
+  await page.keyboard.press('Control+KeyK');
+  await page.keyboard.press('Slash');
+  await expect(panel).toHaveCount(0);
+
+  const button = page.getByRole('banner').getByRole('button', { name: 'سؤال' });
+  await button.focus();
+  await page.keyboard.press('Enter');
   await expect(panel).toBeVisible();
   await expect(panel.getByLabel('السؤال')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
+  await expect(button).toBeFocused();
 
-  await press('Slash', 'ظ', false);
-  await expect(panel).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(panel).toBeHidden();
-
-  // Inside a field the slash is text, not the shortcut; Ctrl+K still works there.
+  // Inside a field the slash is text and nothing else.
   await page.goto('/settings');
   await expect(page.getByRole('heading', { level: 1, name: 'الإعدادات' })).toBeVisible();
   const input = page.locator('input[type="text"], textarea').first();
   await input.focus();
   await press('Slash', 'ظ', false);
-  await expect(panel).toBeHidden();
   await press('KeyK', 'ن', true);
-  await expect(panel).toBeVisible();
-  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
 });
 
 // W10: the habits pages with the keyboard alone: the board, the rest day dialog and the new-habit editor.

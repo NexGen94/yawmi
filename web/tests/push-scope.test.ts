@@ -8,7 +8,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../src/api/auth';
-import { enablePush, PushSetupError, pushTimeouts } from '../src/push/subscribe';
+import { enablePush, PushSetupError } from '../src/push/enable';
+import { pushTimeouts } from '../src/push/subscribe';
 import { closeDb } from '../src/sync/outbox';
 import { endScope, setCurrentUser } from '../src/sync/scope';
 import { freshDevice, becomeB } from './helpers/scope-fixtures';

@@ -15,7 +15,6 @@ import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
-import { ContextColumn } from './ContextColumn';
 import './day.css';
 import { discardDraft, hasUnsavedDraft, pruneOldDrafts, reconcileDrafts } from './draft';
 import { EveningForm } from './EveningForm';
@@ -206,59 +205,59 @@ export default function DayPage() {
       <h1>اليوم</h1>
       <div class="day-head">
         <p class="day-date">
-          {fmt.day(viewDay)} · <span dir="auto">{fmt.hijri(viewDay)}</span>
+          {fmt.day(viewDay)}
         </p>
         <Segmented label="الفترة" options={PARTS} value={part} onChange={(next) => route(`/day/${next}`)} />
+        <a class="day-log-link" href="/day/log">
+          الحماس والامتنان: السجل
+        </a>
       </div>
-      <div class="page-cols">
-        <div class="day-main">
-          {held !== null && (
-            <section class="day-notice" aria-label="نص يوم أمس">
-              <p class="day-notice-text">نص يوم أمس لم يُحفظ بعد</p>
-              <div class="day-notice-actions">
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    // The words may have been cleared since: then there is nothing to save for that day.
-                    if (hasUnsavedDraft(held, part, refusedIds)) void saveRef.current?.();
-                    else setHeld(null);
-                  }}
-                >
-                  حفظه ليوم أمس
-                </Button>
-                <Button onClick={() => setHeld(null)}>الانتقال إلى اليوم</Button>
-              </div>
-            </section>
-          )}
-          {past.map((p) => (
-            <section key={`${p.day}-${p.part}`} class="day-notice" aria-label={`نص يوم أمس · ${PART_LABEL[p.part]}`}>
-              <p class="day-notice-text">
-                نص يوم أمس لم يُحفظ بعد <span class="day-note">({PART_LABEL[p.part]})</span>
-              </p>
-              <div class="day-notice-actions">
-                <Button
-                  onClick={() => {
-                    setHeld(p.day);
-                    if (p.part !== part) route(`/day/${p.part}`);
-                  }}
-                >
-                  فتحه
-                </Button>
-                <Button
-                  onClick={() => {
-                    discardDraft(p.day, p.part);
-                    setTick((n) => n + 1);
-                  }}
-                >
-                  حذفه
-                </Button>
-              </div>
-            </section>
-          ))}
-          {body}
-          {status.node}
-        </div>
-        {live && data.today && <ContextColumn plan={data.today.plan} day={viewDay} goals={goals.data} settings={settings.data} settingsState={settings.query.state} />}
+      <div class="day-main">
+        {held !== null && (
+          <section class="day-notice" aria-label="نص يوم أمس">
+            <p class="day-notice-text">نص يوم أمس لم يُحفظ بعد</p>
+            <div class="day-notice-actions">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  // The words may have been cleared since: then there is nothing to save for that day.
+                  if (hasUnsavedDraft(held, part, refusedIds)) void saveRef.current?.();
+                  else setHeld(null);
+                }}
+              >
+                حفظه ليوم أمس
+              </Button>
+              <Button onClick={() => setHeld(null)}>الانتقال إلى اليوم</Button>
+            </div>
+          </section>
+        )}
+        {past.map((p) => (
+          <section key={`${p.day}-${p.part}`} class="day-notice" aria-label={`نص يوم أمس · ${PART_LABEL[p.part]}`}>
+            <p class="day-notice-text">
+              نص يوم أمس لم يُحفظ بعد <span class="day-note">({PART_LABEL[p.part]})</span>
+            </p>
+            <div class="day-notice-actions">
+              <Button
+                onClick={() => {
+                  setHeld(p.day);
+                  if (p.part !== part) route(`/day/${p.part}`);
+                }}
+              >
+                فتحه
+              </Button>
+              <Button
+                onClick={() => {
+                  discardDraft(p.day, p.part);
+                  setTick((n) => n + 1);
+                }}
+              >
+                حذفه
+              </Button>
+            </div>
+          </section>
+        ))}
+        {body}
+        {status.node}
       </div>
     </div>
   );

@@ -1,0 +1,173 @@
+// The arithmetic of «هذا الأسبوع» (D-158 م3), pure: which seven days the page shows, its address, and
+// what each section draws from the data it is given. Days are `YYYY-MM-DD` strings and every sum goes
+// through the calendar's own helpers (ordinals of `domain/days`), so a zone or a clock change cannot move
+// a day. The week start is the person's (`lib/calendar`), always an argument here, never a constant.
+
+import { byDue } from '../tasks/buckets';
+import type { TaskItem } from '../tasks/types';
+import type { Day, WeekStart } from '../domain/types';
+import type { GoalOutcome, GoalsOut, MilestoneFull } from '../goals/types';
+import type { CalendarItem } from '../pages/calendar/data';
+import { addDays, habitState, type HabitState, parseDay, startOfWeek, summarize } from '../pages/calendar/model';
+
+// ---------- the week and its address ----------
+
+/** The first day of the week the page shows: the week that holds `?start=` when it is a real day (a day
+ *  in the middle of a week is snapped to that week's first day), else the week of today. */
+export function weekFirst(raw: unknown, today: Day, weekStart: WeekStart): Day {
+  return startOfWeek(parseDay(raw) ?? today, weekStart);
+}
+
+/** The seven days from `first`. */
+export function weekDaysFrom(first: Day): Day[] {
+  return Array.from({ length: 7 }, (_, i) => addDays(first, i));
+}
+
+export const stepWeek = (first: Day, direction: 1 | -1): Day => addDays(first, direction * 7);
+
+/** The address of the week that starts on `first`: bare for the week of today, `?start=` otherwise. */
+export function weekAddress(first: Day, today: Day, weekStart: WeekStart): string {
+  return first === startOfWeek(today, weekStart) ? '/week' : `/week?start=${first}`;
+}
+
+/** The day a quick add lands on: today when the week holds it, else the week's first day. */
+export const addDay = (days: readonly Day[], today: Day): Day => (days.includes(today) ? today : (days[0] ?? today));
+
+// ---------- the strip of the seven days ----------
+
+export interface DayStat {
+  day: Day;
+  today: boolean;
+  past: boolean;
+  /** Habits due that day (a rest day is not due) and how many of them are done. */
+  habits: { done: number; due: number };
+  /** `habits.done / habits.due`, or null with nothing due. */
+  ratio: number | null;
+  /** Tasks due that day (from the task list, done or not) and how many are done. */
+  tasks: { due: number; done: number };
+}
+
+const live = (task: TaskItem): boolean => !task.archived;
+
+export function dayStats(days: readonly Day[], items: readonly CalendarItem[], tasks: readonly TaskItem[], today: Day): DayStat[] {
+  return days.map((day) => {
+    const { habits } = summarize(day, items, today);
+    const due = habits.done + habits.unlogged + habits.scheduled;
+    const own = tasks.filter((t) => live(t) && t.due_day === day);
+    return {
+      day,
+      today: day === today,
+      past: day < today,
+      habits: { done: habits.done, due },
+      ratio: due === 0 ? null : habits.done / due,
+      tasks: { due: own.length, done: own.filter((t) => t.done).length },
+    };
+  });
+}
+
+// ---------- the tasks, by day ----------
+
+export interface WeekTasks {
+  /** Open tasks due before the week, shown first, and only on the week of today. */
+  overdue: TaskItem[];
+  /** Each day of the week with its tasks: open first (by due, then place), done after. */
+  byDay: { day: Day; tasks: TaskItem[] }[];
+  /** Every task the page lists. */
+  count: number;
+}
+
+const openFirst = (a: TaskItem, b: TaskItem): number => Number(a.done) - Number(b.done) || byDue(a, b);
+
+export function weekTasks(tasks: readonly TaskItem[], days: readonly Day[], today: Day): WeekTasks {
+  const first = days[0] ?? today;
+  const current = days.includes(today);
+  const shown = tasks.filter(live);
+  const overdue = current ? shown.filter((t) => !t.done && t.due_day !== null && t.due_day < first).sort(byDue) : [];
+  const byDay = days.map((day) => ({ day, tasks: shown.filter((t) => t.due_day === day).sort(openFirst) }));
+  return { overdue, byDay, count: overdue.length + byDay.reduce((n, d) => n + d.tasks.length, 0) };
+}
+
+// ---------- the habits, habit by day ----------
+
+/** A habit's day: the calendar's four states, or `off` when it is not scheduled that day. */
+export type CellState = HabitState | 'off';
+
+export interface HabitRow {
+  /** The habit's code, or null for an item that has none (it is then grouped by its name). */
+  code: string | null;
+  title: string;
+  cells: { day: Day; state: CellState }[];
+  /** Days of the week it is done, and days it is due (rest days left out). */
+  done: number;
+  due: number;
+}
+
+export function habitGrid(items: readonly CalendarItem[], days: readonly Day[], today: Day): HabitRow[] {
+  // one row per habit: by its code, or by its name when the item has no code (as the calendar does)
+  const byKey = new Map<string, { code: string | null; title: string; states: Map<Day, HabitState> }>();
+  for (const item of items) {
+    if (item.kind !== 'habit' || !days.includes(item.day)) continue;
+    const key = item.source_ref === null ? `title:${item.title}` : `code:${item.source_ref}`;
+    const row = byKey.get(key) ?? { code: item.source_ref, title: item.title, states: new Map<Day, HabitState>() };
+    row.states.set(item.day, habitState(item.status, item.day, today));
+    byKey.set(key, row);
+  }
+  const rows = [...byKey.values()].map(({ code, title, states }) => {
+    const cells = days.map((day) => ({ day, state: states.get(day) ?? ('off' as const) }));
+    const done = cells.filter((c) => c.state === 'done').length;
+    const due = cells.filter((c) => c.state !== 'off' && c.state !== 'rest').length;
+    return { code, title, cells, done, due };
+  });
+  return rows.sort((a, b) => a.title.localeCompare(b.title, 'ar') || (a.code ?? '').localeCompare(b.code ?? ''));
+}
+
+// ---------- the goals and their milestones ----------
+
+export interface GoalWeek {
+  code: string;
+  title: string;
+  /** Milestones done ÷ all, or null with no milestone. */
+  completion: number | null;
+  /** Its milestones due this week, by day. */
+  milestones: MilestoneFull[];
+  /** Its target day is before the week and it is not finished: still running, said late (neutral). */
+  late: boolean;
+}
+
+export interface WeekGoals {
+  /** The running goals: those with a milestone due this week first (by that day), then the others. */
+  goals: GoalWeek[];
+  /** Milestones due this week whose goal is not among the running ones (none, or not known). */
+  others: MilestoneFull[];
+  /** Every milestone due this week. */
+  due: number;
+}
+
+/** A goal still running: its milestones not all done. A goal's status is free text with no closed value,
+ *  so it is not read. One past its target day still runs (its milestones keep their goal's name) and is
+ *  marked late (lead ruling Q-1 on V2-P4). */
+const running = (goal: GoalOutcome): boolean => goal.completion !== 1;
+
+const byDueDate = (a: MilestoneFull, b: MilestoneFull): number =>
+  (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.page_id.localeCompare(b.page_id);
+
+export function weekGoals(data: GoalsOut, days: readonly Day[]): WeekGoals {
+  const first = days[0] ?? '';
+  const last = days[days.length - 1] ?? '';
+  const due = data.milestones
+    .filter((m) => m.due_date !== null && m.due_date >= first && m.due_date <= last)
+    .sort(byDueDate);
+  const goals = data.outcomes
+    .filter(running)
+    .map((g) => ({
+      code: g.code,
+      title: g.title,
+      completion: g.completion,
+      milestones: due.filter((m) => m.outcome_code === g.code),
+      late: g.target_date < first,
+    }));
+  const soonest = (g: GoalWeek): string => g.milestones[0]?.due_date ?? '9999';
+  goals.sort((a, b) => soonest(a).localeCompare(soonest(b)));
+  const listed = new Set(goals.map((g) => g.code));
+  return { goals, others: due.filter((m) => m.outcome_code === null || !listed.has(m.outcome_code)), due: due.length };
+}

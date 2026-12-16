@@ -1,6 +1,6 @@
 """المتجهات المشتركة `contracts/domain-vectors/v1/*.json` تطابق التنفيذ المرجعي، والمولّد يحرس ثباتها.
 
-كل ملف من الأربعة عشر يُحمَّل، وتُفحص صيغته وفرادة معرّفاته، ثم تُطبَّق الدالة المرجعية على كل
+كل ملف من الخمسة عشر يُحمَّل، وتُفحص صيغته وفرادة معرّفاته، ثم تُطبَّق الدالة المرجعية على كل
 `input` وتُقارن النتيجة بـ`expect` بقواعد الاتفاق: تطابق تام للأعداد الصحيحة والنصوص والقيم
 المنطقية، و`|Δ| ≤ tol` (أو `1e-9` إن لم يُحدَّد) للكسور. ثم يُفحص حارس المولّد: تغيير `expect`
 لمعرّف ملتزَم دون رفع `rulesVersion` يفشل، وكذلك تغيير `input` أو حذف معرّف أو غياب ملف ملتزَم
@@ -24,6 +24,7 @@ API_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = API_DIR.parent
 VECTORS_DIR = REPO_DIR / "contracts" / "domain-vectors" / "v1"
 V1_EXPECT = API_DIR / "tests" / "fixtures" / "vectors_v1_expect.json"
+V2_EXPECT = API_DIR / "tests" / "fixtures" / "vectors_v2_expect.json"
 
 FUNCTIONS: tuple[str, ...] = gen.FUNCTIONS
 RULES_VERSION: int = gen.RULES_VERSION
@@ -100,8 +101,10 @@ def test_close_rules(actual, expect, ok):
 # ---------------------------------------------------------------- الصيغة
 
 
-def test_fourteen_vector_files_exist():
-    assert len(FUNCTIONS) == 14
+def test_fifteen_vector_files_exist():
+    """أربعة عشر ملفاً حتى `rulesVersion` 2، والخامس عشر `kept_streak` في الإصدار 3 (V2-P9)."""
+    assert len(FUNCTIONS) == 15
+    assert FUNCTIONS[-1] == "kept_streak"
     missing = [fn for fn in FUNCTIONS if not (VECTORS_DIR / f"{fn}.json").exists()]
     assert missing == []
 
@@ -469,10 +472,13 @@ def test_rules_v2_keeps_every_v1_expectation():
 
 
 def test_rules_version_two_adds_exactly_twenty_abstain_cases():
-    """356 حالة: الـ312 الملتزَمة وأربع حالات امتناع لكل دالة من الخمس (332)، و24 حالة لـ`day_key`
-    في W4 بمناطق المستخدمين (لوس أنجلوس ولندن وغيرهما)؛ و`polarity` في حالات الامتناع وحدها."""
-    cases = _all_cases()
-    assert RULES_VERSION == 2
+    """356 حالة في `rulesVersion` 2: الـ312 الملتزَمة وأربع حالات امتناع لكل دالة من الخمس (332)،
+    و24 حالة لـ`day_key` في W4 بمناطق المستخدمين (لوس أنجلوس ولندن وغيرهما)؛ و`polarity` في حالات
+    الامتناع وحدها. ومنذ الإصدار 3 تُقرأ هذه الشروط على حالات الإصدار 2 (بصمتها الملتزَمة)، والحالات
+    الجديدة يحرسها `test_rules_version_three_adds_only_kept_streak_cases`."""
+    v2_ids = set(json.loads(V2_EXPECT.read_text(encoding="utf-8")))
+    cases = [(fn, case) for fn, case in _all_cases() if case["id"] in v2_ids]
+    assert RULES_VERSION >= 2
     assert len(cases) == 356
     abstain = sorted(case["id"] for _, case in cases if _ID.match(case["id"]).group("abstain"))
     assert abstain == sorted(
@@ -489,3 +495,34 @@ def test_rules_version_two_adds_exactly_twenty_abstain_cases():
             )
         elif habit is not None:
             assert "polarity" not in habit, case["id"]
+
+
+# ---------------------------------------------------------------- rulesVersion 3 (V2-P9)
+
+
+def test_rules_v3_keeps_every_v2_expectation():
+    """كل توقع من الـ356 الملتزَمة في `rulesVersion` 2 باقٍ كما هو بعد رفع الإصدار إلى 3.
+
+    البصمة وُلّدت من ملفات `main` (14dc71ef) قبل أي تعديل، بالدالة `_expect_fingerprint` نفسها.
+    """
+    v2 = json.loads(V2_EXPECT.read_text(encoding="utf-8"))
+    assert len(v2) == 356
+    current = {case["id"]: _expect_fingerprint(case) for _, case in _all_cases()}
+    assert sorted(set(v2) - set(current)) == []
+    assert sorted(i for i in v2 if i in current and current[i] != v2[i]) == []
+
+
+def test_rules_version_three_adds_only_kept_streak_cases():
+    """الإصدار 3 يضيف حالات `kept_streak` وحدها، بمدخلات `habit` و`logs` و`today` و`rest`."""
+    v2 = set(json.loads(V2_EXPECT.read_text(encoding="utf-8")))
+    cases = _all_cases()
+    assert RULES_VERSION == 3
+    added = [(fn, case) for fn, case in cases if case["id"] not in v2]
+    assert {fn for fn, _ in added} == {"kept_streak"}
+    assert len(added) == len(_read("kept_streak")["cases"]) >= 20
+    for _, case in added:
+        assert set(case["input"]) == {"habit", "logs", "today", "rest"}, case["id"]
+        assert case["input"]["habit"]["period"] == "day", case["id"]
+        for change in case["input"]["rest"]:
+            assert set(change) == {"weekday", "from"}, case["id"]
+            assert change["weekday"] is None or 0 <= change["weekday"] <= 6, case["id"]

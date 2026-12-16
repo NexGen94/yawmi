@@ -8,6 +8,10 @@ export interface TaskItem {
   due_day: Day | null;
   goal_ref: string | null;
   note: string | null;
+  /** The time of the day it is due (`HH:MM`, the person's zone), only with a day (V2-P10). */
+  due_time?: string | null;
+  /** The alerts before it, in minutes (at most two, distinct), only with a day. */
+  alert_minutes?: readonly number[];
   done: boolean;
   /** The instant it was done: the server's, or the time of the queued tick. Null while open. */
   done_at: string | null;
@@ -26,6 +30,9 @@ export interface TaskState {
   due_day: Day | null;
   goal_ref: string | null;
   note: string | null;
+  /** Carried whenever known, so a save keeps (or clears) them; left out, the server keeps what it has. */
+  due_time?: string | null;
+  alert_minutes?: readonly number[];
   done: boolean;
   archived: boolean;
 }
@@ -36,6 +43,8 @@ export interface NewTask {
   due_day: Day | null;
   goal_ref: string | null;
   note: string | null;
+  due_time?: string | null;
+  alert_minutes?: readonly number[];
 }
 
 export type Scope = 'today' | 'upcoming' | 'nodate' | 'done';

@@ -211,7 +211,6 @@ describe('the weekly ritual', () => {
     const card = await openWeek();
     // Saturday 14: the week runs Monday 9 to Sunday 15
     expect(card.textContent).toContain(`من ${fmt.dayShort('2026-11-09')} إلى ${fmt.dayShort('2026-11-15')}`);
-    expect(card.textContent).toContain(fmt.hijri('2026-11-09'));
     type('ما الذي نجح؟', 'نص');
     fireEvent.click(saveButton());
     await waitFor(() => expect(localStorage.getItem(key(USER, '2026-11-09'))).not.toBeNull());
@@ -241,12 +240,12 @@ describe('the weekly ritual', () => {
     for (const name of QUESTIONS) expect(field(name).getAttribute('aria-describedby')).toContain('-hint');
   });
 
-  it('shows the Hijri range beside the Gregorian range of the week', async () => {
+  it('shows the Gregorian range of the week alone, with no Hijri range beside it (D-159)', async () => {
     serve();
     await openWeek();
     const range = (await screen.findAllByText(new RegExp(`من ${fmt.dayShort("2026-11-08")} إلى ${fmt.dayShort("2026-11-14")}`)))[0] as HTMLElement;
-    expect(range.closest('.card')?.textContent).toContain(fmt.hijri('2026-11-08'));
-    expect(range.closest('.card')?.textContent).toContain(fmt.hijri('2026-11-14'));
+    expect(range.closest('.review-range')?.textContent).toBe(`الفترة: من ${fmt.dayShort('2026-11-08')} إلى ${fmt.dayShort('2026-11-14')}`);
+    expect(range.closest('.card')?.textContent).not.toContain('هـ');
   });
 });
 

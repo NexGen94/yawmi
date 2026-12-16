@@ -145,7 +145,7 @@ describe('settings: day reminders and the late notice', () => {
   });
 });
 
-describe('settings: the display and the shortcuts', () => {
+describe('settings: the display, and no shortcuts section (D-171)', () => {
   it('switching the digits to Arabic-Indic turns «12» into «١٢» on the page', async () => {
     await open();
     const sample = screen.getByTestId('digits-sample');
@@ -155,11 +155,11 @@ describe('settings: the display and the shortcuts', () => {
     expect(patches()).toEqual([{ digits: 'arab' }]);
   });
 
-  it('shows the shortcuts: Ctrl+K and /', async () => {
+  it('has no shortcuts section: no keys are listed anywhere on the page', async () => {
     await open();
-    const section = screen.getByRole('region', { name: 'الاختصارات' });
-    expect(within(section).getByText('Ctrl+K')).toBeTruthy();
-    expect(within(section).getByText('/')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'الاختصارات' })).toBeNull();
+    expect(screen.queryByText('Ctrl+K')).toBeNull();
+    expect(document.querySelector('kbd')).toBeNull();
   });
 
   it('without a connection the saves are disabled and say why', async () => {

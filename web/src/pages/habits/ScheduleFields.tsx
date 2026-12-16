@@ -4,7 +4,6 @@ import type { ScheduleKind } from '../../habits/types';
 import { Chips } from '../../ui/Chips';
 import { Field } from '../../ui/Field';
 import { Segmented } from '../../ui/Segmented';
-import { hijriHint } from './DateRangeFields';
 import { LockedGroup } from './LockedGroup';
 
 const KINDS: readonly { value: ScheduleKind; label: string }[] = [
@@ -85,7 +84,6 @@ export function ScheduleFields({ form, errors, locked, lockHint, withoutWeekdays
             value={form.anchor_day ?? ''}
             onInput={(value) => onChange({ ...form, anchor_day: value === '' ? null : value })}
             error={errors.anchor_day}
-            hint={hijriHint(form.anchor_day)}
             disabled={locked}
           />
         </div>
