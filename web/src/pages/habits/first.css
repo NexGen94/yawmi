@@ -12,11 +12,6 @@
   font-size: var(--fs-note);
 }
 
-.first-step-title:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
 .first-note {
   margin: 0 0 var(--sp-3);
   color: var(--ink-2);
