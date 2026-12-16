@@ -173,6 +173,8 @@ function HabitsBoard() {
         if (id !== null) ids.push(id);
       }
       const codes = [...new Set(plan.map((p) => p.code))];
+      // the person changed while the rest was queued: no note, and no «تراجع» for the next person
+      if (!ticketHolds(ticket)) return;
       setRestNote({ codes, ids, ticket, message: `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`, undoable: true });
       setRestDone((n) => n + 1);
       return;
@@ -184,6 +186,7 @@ function HabitsBoard() {
       await habits.vacation(code);
     }
     habits.clearLast();
+    if (!ticketHolds(ticket)) return;
     setRestNote({ codes, ticket, message: `يوم راحة اليوم: ${habitsWord(codes.length)}`, undoable: true });
     setRestDone((n) => n + 1);
   };
@@ -235,7 +238,8 @@ function HabitsBoard() {
         )}
         {!none && (
           <div class="habits-head-actions">
-            {candidates.length > 0 && <Button onClick={() => setRestOpen(true)}>يوم راحة</Button>}
+            {/* always shown (A5-03): a rest can start on a past day even when today holds nothing to rest */}
+            <Button onClick={() => setRestOpen(true)}>يوم راحة</Button>
             <a class="btn btn-quiet" href="/habits?library=1">
               مكتبة القوالب
             </a>

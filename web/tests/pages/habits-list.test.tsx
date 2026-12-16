@@ -683,12 +683,15 @@ describe('habits list: م5 a rest day, today only', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
   };
 
-  it('the button «يوم راحة» shows when a habit qualifies, and is not drawn when none does', async () => {
+  it('the button «يوم راحة» always shows (V3-08, A5-03), and with nothing to rest today the dialog says so', async () => {
     await openFive();
     expect(screen.getByRole('button', { name: 'يوم راحة' })).toBeTruthy();
     cleanup();
     await open('/habits', { habits: [DONE], today: todayOut([DONE]), logs: FIVE_LOGS });
-    expect(screen.queryByRole('button', { name: 'يوم راحة' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    expect(dialog.textContent).toContain('لا عادة مجدولة اليوم بلا تسجيل.');
+    expect((within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('the dialog says what happens and counts 2: the done, the partly logged and the unscheduled are left out', async () => {
@@ -759,11 +762,11 @@ describe('habits list: م5 a rest day, today only', () => {
     expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
   });
 
-  it('after confirming, the focus is on the page heading: the button that opened the dialog is gone', async () => {
+  it('after confirming, the focus is on the page heading (a stable place), and «يوم راحة» stays (V3-08)', async () => {
     await openFive();
     await confirm();
     await screen.findByRole('button', { name: 'تراجع' });
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'يوم راحة' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'يوم راحة' })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'العادات' })));
     expect(document.activeElement).not.toBe(document.body);
   });
@@ -785,6 +788,26 @@ describe('habits list: م5 a rest day, today only', () => {
       if (undo) fireEvent.click(undo);
       await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
       expect(await types()).toEqual(['habit_logged:vacation', 'habit_logged:vacation']);
+    } finally {
+      setCurrentUser(null);
+      loadScope();
+    }
+  });
+
+  it('a change of person while the rest is being queued leaves no note and no «تراجع»', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await openFive();
+      fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+      const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+      // the confirm is still awaiting its first log
+      setCurrentUser(USER_B);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+      expect(document.querySelector('.toast-live')?.textContent ?? '').not.toContain('يوم راحة اليوم');
     } finally {
       setCurrentUser(null);
       loadScope();
