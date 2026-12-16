@@ -215,47 +215,50 @@ export default function AchievementsPage() {
   const near = out ? out.habits.filter((h) => h.active && h.upcoming).length : 0;
   const grace = useGraceNotice(out);
   return (
-    <div class="ach-page">
-      <div class="ach-head">
-        <h1>إنجازاتي</h1>
-        {out && (
-          <p class="ach-head-sub">
-            <span>{count === 0 ? 'لا معالم بعد' : `${fmt.num(count)} محققة`}</span>
-            <span>{`${fmt.num(near)} قريبة`}</span>
-            <span>بلا نقاط ولا ترتيب بين الناس</span>
-          </p>
-        )}
+    <>
+      <div class="ach-page">
+        <div class="ach-head">
+          <h1>إنجازاتي</h1>
+          {out && (
+            <p class="ach-head-sub">
+              <span>{count === 0 ? 'لا معالم بعد' : `${fmt.num(count)} محققة`}</span>
+              <span>{`${fmt.num(near)} قريبة`}</span>
+              <span>بلا نقاط ولا ترتيب بين الناس</span>
+            </p>
+          )}
+        </div>
+        <StateFrame
+          state={query.state}
+          stale={query.stale}
+          emptyText={out ? emptyText(out) : ''}
+          empty={out !== undefined && out.habits.length === 0}
+          emptyAction={
+            <a class="btn btn-primary" href="/habits/new">
+              عادة جديدة
+            </a>
+          }
+          onRetry={query.reload}
+          skeleton={<PageSkeleton />}
+        >
+          {out && (
+            <>
+              {out.celebrate && <Celebration out={out} />}
+              <div class="ach-cols">
+                <div class="ach-col">
+                  <Reached out={out} />
+                  <Grace out={out} />
+                </div>
+                <div class="ach-col">
+                  <NotYet out={out} />
+                  <Next out={out} />
+                </div>
+              </div>
+            </>
+          )}
+        </StateFrame>
       </div>
-      <StateFrame
-        state={query.state}
-        stale={query.stale}
-        emptyText={out ? emptyText(out) : ''}
-        empty={out !== undefined && out.habits.length === 0}
-        emptyAction={
-          <a class="btn btn-primary" href="/habits/new">
-            عادة جديدة
-          </a>
-        }
-        onRetry={query.reload}
-        skeleton={<PageSkeleton />}
-      >
-        {out && (
-          <>
-            {out.celebrate && <Celebration out={out} />}
-            <div class="ach-cols">
-              <div class="ach-col">
-                <Reached out={out} />
-                <Grace out={out} />
-              </div>
-              <div class="ach-col">
-                <NotYet out={out} />
-                <Next out={out} />
-              </div>
-            </div>
-          </>
-        )}
-      </StateFrame>
+      {/* outside the page's size container, so its fixed dock is not anchored to it */}
       <Toast message={grace.message ?? ''} onDismiss={grace.message ? grace.dismiss : undefined} />
-    </div>
+    </>
   );
 }

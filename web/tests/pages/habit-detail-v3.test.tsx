@@ -112,6 +112,7 @@ async function open(habits: HabitOut[], code: string, logs: HabitLogOut[] = [], 
     <LocationProvider>
       <Router>
         <Route path="/habits/:code" component={HabitDetailPage} />
+        <Route default component={() => <p>غير موجود</p>} />
       </Router>
     </LocationProvider>,
   );
@@ -171,6 +172,61 @@ describe('habit detail v3: logging from the page', () => {
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
     const [event] = await listPending();
     expect(event?.payload).toMatchObject({ habit_code: 'walk', status: 'done', day: '2026-11-07' });
+    // the day shows done in the grid at once (the outbox is laid over the logs)
+    await waitFor(() => expect(screen.getByRole('img', { name: /أيام الدورة/ }).getAttribute('aria-label')).toContain('منجز 1'));
+    // and the page's toast offers «تراجع», which takes it back before the send
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+
+  it('offers only the days the habit was scheduled on', async () => {
+    // Saturdays only: in the week before Tuesday 10 November the one Saturday is the 7th
+    const saturdays = habit('sat', 'يوم السبت', { schedule_kind: 'weekdays', weekday_mask: 64, start_day: '2026-10-01' });
+    await open([saturdays], 'sat');
+    const missed = screen.getByRole('region', { name: 'تسجيل يوم فائت' });
+    const select = within(missed).getByRole('combobox', { name: 'اليوم الفائت' }) as HTMLSelectElement;
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['2026-11-07']);
+  });
+
+  it('the celebration card on the habit page offers writing the reason of a habit that has none', async () => {
+    const achievements = {
+      today: DAY,
+      grace_per_month: 2,
+      rest_weekday: 5,
+      habits: [
+        {
+          code: 'walk',
+          title_ar: 'المشي',
+          unit: 'day' as const,
+          active: true,
+          streak: 7,
+          best: 7,
+          grace_used: [],
+          grace_left: 2,
+          earned: [{ kind: 'week' as const, earned_on: '2026-11-09' }],
+          upcoming: { kind: 'month' as const, have: 7, need: 30 },
+        },
+      ],
+      celebrate: { code: 'walk', title_ar: 'المشي', kind: 'week' as const, earned_on: '2026-11-09' },
+    };
+    serve([WALK], []);
+    const base = fetchMock.getMockImplementation() as (input: RequestInfo | URL) => Promise<Response>;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      const request = input as Request;
+      if (request.method === 'POST' && new URL(request.url).pathname === '/v1/achievements/keep') return Response.json(achievements);
+      return base(input);
+    });
+    history.replaceState(null, '', '/habits/walk');
+    render(
+      <LocationProvider>
+        <Router>
+          <Route path="/habits/:code" component={HabitDetailPage} />
+          <Route default component={() => <p>غير موجود</p>} />
+        </Router>
+      </LocationProvider>,
+    );
+    const card = await screen.findByRole('region', { name: '7 أيام متصلة' });
+    expect(within(card).getByRole('link', { name: 'كتابة السبب' }).getAttribute('href')).toBe('/habits/walk/edit');
   });
 
   it('a missed day of a duration habit asks for its amount', async () => {

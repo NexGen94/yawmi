@@ -4,12 +4,14 @@
 
 import { useId, useState } from 'preact/hooks';
 
-import { logHabit } from '../../data/events';
+import type { LogHabitInput } from '../../data/events';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
+import { isScheduled } from '../../domain/periods';
 import type { GoalsOut } from '../../goals/types';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { STEP } from '../../habits/HabitRow';
 import { setHabitGoal } from '../../habits/save';
+import { habitSpecOf } from '../../habits/spec';
 import type { HabitOut } from '../../habits/types';
 import type { HabitTodayItem } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
@@ -71,13 +73,14 @@ export function TodayCard({ item, live, canRest, restLine, onTick, onAdd, onUnti
   );
 }
 
-/** The days a missed day can be logged for: yesterday back to seven days ago, not before the habit started. */
-export function missedDays(habit: Pick<HabitOut, 'start_day'>, today: string): string[] {
+/** The days a missed day can be logged for: yesterday back to seven days ago, on the days the habit was scheduled
+ *  (within its start and end days). */
+export function missedDays(habit: HabitOut, today: string): string[] {
+  const spec = habitSpecOf(habit, today);
   const days: string[] = [];
   for (let back = 1; back <= MISSED_DAYS; back += 1) {
     const day = fromOrdinal(toOrdinal(today) - back);
-    if (habit.start_day && day < habit.start_day) break;
-    days.push(day);
+    if (isScheduled(day, spec)) days.push(day);
   }
   return days;
 }
@@ -87,18 +90,19 @@ export interface MissedDayCardProps {
   today: string;
   /** The habit is in force (not archived, ended or yet to start). */
   inForce: boolean;
-  /** After the log is queued: the page reads its progress and milestones again. */
-  onLogged(day: string): void;
+  /** Queues the log of a past day (the page's hook, `logPast`); its outbox id, or null when nothing was queued. */
+  onLog(input: LogHabitInput & { day: string }): Promise<string | null>;
+  /** After the log is queued, with its outbox event: the page says it in its toast with «تراجع». */
+  onLogged(day: string, eventId: string): void;
 }
 
 /** «تسجيل يوم فائت»: a done day of the last week, with its amount for a count or a duration. The server keeps one log
  *  per habit and day, so this replaces what that day held. */
-export function MissedDayCard({ habit, today, inForce, onLogged }: MissedDayCardProps) {
+export function MissedDayCard({ habit, today, inForce, onLog, onLogged }: MissedDayCardProps) {
   const days = missedDays(habit, today);
   const [day, setDay] = useState<string>(days[0] ?? '');
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
-  const [said, setSaid] = useState('');
   const dayId = useId();
   const valueId = useId();
   const counted = habit.kind !== 'boolean';
@@ -106,7 +110,7 @@ export function MissedDayCard({ habit, today, inForce, onLogged }: MissedDayCard
   if (days.length === 0) {
     return (
       <Card title="تسجيل يوم فائت">
-        <p class="detail-note">لا يوم فائت بعد: بدأت العادة اليوم.</p>
+        <p class="detail-note">لا يوم مجدول في الأسبوع الماضي.</p>
       </Card>
     );
   }
@@ -118,10 +122,10 @@ export function MissedDayCard({ habit, today, inForce, onLogged }: MissedDayCard
       return;
     }
     setError('');
-    await logHabit(habit.code, counted ? { status: 'done', value: amount, day: chosen } : { status: 'done', day: chosen });
-    setSaid(`سُجّل ${fmt.day(chosen)}.`);
+    const eventId = await onLog(counted ? { status: 'done', value: amount, day: chosen } : { status: 'done', day: chosen });
+    if (eventId === null) return;
     setValue('');
-    onLogged(chosen);
+    onLogged(chosen, eventId);
   };
   return (
     <Card title="تسجيل يوم فائت">
@@ -166,9 +170,6 @@ export function MissedDayCard({ habit, today, inForce, onLogged }: MissedDayCard
           تسجيل اليوم الفائت
         </Button>
       </div>
-      <p class="detail-note" role="status">
-        {said}
-      </p>
       <p class="detail-note">يحل محل ما سُجّل في ذلك اليوم. ولا يُسجَّل أبعد من أسبوع.</p>
     </Card>
   );

@@ -191,6 +191,9 @@ export interface UseHabitsToday {
   vacation(code: string): Promise<void>;
   /** Takes back a log that is still in the outbox. False: it was already sent. */
   undo(eventId: string): Promise<boolean>;
+  /** Logs a past day of the last week (V3-08, «تسجيل يوم فائت»): the event carries `day`. Returns its outbox id for
+   *  «تراجع», or null when the person changed in this tab (SEC-7). Not today's quick log: `last` is left alone. */
+  logPast(code: string, input: LogHabitInput & { day: Day }): Promise<string | null>;
   /** The day (on the person's calendar) the page shows. */
   day: Day;
   /** The logs of the last 62 days with the outbox over them (the habit page draws its day grid). */
@@ -406,7 +409,20 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
     [day, undo],
   );
 
+  const logPast = useCallback(
+    async (code: string, input: LogHabitInput & { day: Day }): Promise<string | null> => {
+      const ticket = scopeTicket();
+      if (!ticketHolds(ticket)) return null;
+      const eventId = await logHabit(code, input);
+      await refreshPending();
+      emitHabitsLogged(self.current);
+      return eventId;
+    },
+    [refreshPending],
+  );
+
   return {
+    logPast,
     state,
     stale: query.stale,
     items,

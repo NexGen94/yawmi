@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
 import { getWeekStart } from '../../lib/calendar';
 import { Heatmap } from '../../charts/Heatmap';
@@ -226,6 +226,17 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
     progress.reload();
     kept.reload();
   };
+  // A missed day just logged: said in the page's toast, with «تراجع» while it waits in the outbox.
+  const [missed, setMissed] = useState<{ message: string; eventId?: string } | null>(null);
+  // A log made since (a tick, a skip, a rest) has its own note: the missed day's goes.
+  useEffect(() => {
+    if (habits.last) setMissed(null);
+  }, [habits.last]);
+  const undoMissed = async (eventId: string): Promise<void> => {
+    const taken = await habits.undo(eventId);
+    setMissed(taken ? null : { message: 'أُرسل التسجيل؛ التصحيح بتسجيل ذلك اليوم من جديد' });
+    habits.reload();
+  };
 
   return (
     <>
@@ -321,6 +332,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                   code={habit.code}
                   abstain={habit.polarity === 'abstain'}
                   rest={habit.polarity !== 'abstain' && habit.schedule_kind === 'every_day'}
+                  reason={habit.identity_text}
                 />
                 <Card title="التقدّم">
                   <dl class="facts">
@@ -382,7 +394,17 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                   onRest={() => void habits.vacation(habit.code)}
                 />
                 {habit.polarity !== 'abstain' && (
-                  <MissedDayCard key={habit.code} habit={habit} today={habits.day} inForce={inForce} onLogged={reread} />
+                  <MissedDayCard
+                    key={habit.code}
+                    habit={habit}
+                    today={habits.day}
+                    inForce={inForce}
+                    onLog={(input) => habits.logPast(habit.code, input)}
+                    onLogged={(day, eventId) => {
+                      setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId });
+                      habits.reload();
+                    }}
+                  />
                 )}
                 <PlanCard habit={habit} goals={goals.data} online={online} onSaved={reread} />
                 <NotesThreadMount
@@ -404,11 +426,19 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
           </>
         )}
       </StateFrame>
-      {/* One live region, kept mounted: the note of an archive, else the note of a log. */}
+      {/* One live region, kept mounted: the note of an archive, else of a missed day, else of a log. */}
       <Toast
-        message={archive.done?.message ?? note.message}
-        action={archive.done ? archive.done.undo && { label: 'تراجع', onAction: archive.done.undo } : note.action}
-        onDismiss={archive.done ? archive.dismiss : logDismiss}
+        message={archive.done?.message ?? missed?.message ?? note.message}
+        action={
+          archive.done
+            ? archive.done.undo && { label: 'تراجع', onAction: archive.done.undo }
+            : missed
+              ? missed.eventId === undefined
+                ? undefined
+                : { label: 'تراجع', onAction: () => void undoMissed(missed.eventId as string) }
+              : note.action
+        }
+        onDismiss={archive.done ? archive.dismiss : missed ? () => setMissed(null) : logDismiss}
       />
     </>
   );
