@@ -768,3 +768,51 @@ li.goal-item.goal-off {
   font-weight: 600;
   text-align: center;
 }
+
+/* V3-08: a rest from a day of the last week, with a length and a reason */
+.rest-range {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-block: var(--sp-3);
+}
+
+.rest-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rest-choices legend {
+  inline-size: 100%;
+  margin-block-end: var(--sp-1);
+}
+
+.rest-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.rest-choice:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+
+.rest-choice:has(input:disabled) {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.rest-choice input {
+  margin: 0;
+  accent-color: var(--primary);
+}

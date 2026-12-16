@@ -776,6 +776,61 @@ describe('habits list: م5 a rest day, today only', () => {
   });
 });
 
+describe('habits list: V3-08 a rest from a past day, with a reason', () => {
+  const R1 = habit('rest_1', 'أولى بلا تسجيل');
+  const R2 = habit('rest_2', 'ثانية بلا تسجيل');
+  const TWO = [R1, R2];
+  const openTwo = (logs: HabitLogOut[] = []) => open('/habits?status=all', { habits: TWO, today: todayOut(TWO), logs });
+  const pending = async (): Promise<string[]> =>
+    (await listPending())
+      .map((e) => {
+        const p = e.payload as { habit_code: string; status: string; day?: string; note?: string };
+        return `${p.habit_code}:${p.status}:${p.day ?? 'today'}:${p.note ?? ''}`;
+      })
+      .sort();
+
+  it('offers a start day of the last week, a reason and a length; lengths past today are off and the dialog says why', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    const start = within(dialog).getByRole('combobox', { name: 'من يوم' }) as HTMLSelectElement;
+    expect(Array.from(start.options).map((o) => o.value)).toEqual([
+      DAY, '2026-11-09', '2026-11-08', '2026-11-07', '2026-11-06', '2026-11-05', '2026-11-04', '2026-11-03',
+    ]);
+    expect(within(dialog).getByRole('radio', { name: 'سفر' })).toBeTruthy();
+    // from today only one day can be kept: the server keeps no day ahead of today
+    expect((within(dialog).getByRole('radio', { name: 'يوم واحد' }) as HTMLInputElement).disabled).toBe(false);
+    expect((within(dialog).getByRole('radio', { name: '3 أيام' }) as HTMLInputElement).disabled).toBe(true);
+    expect((within(dialog).getByRole('radio', { name: 'أسبوعان' }) as HTMLInputElement).disabled).toBe(true);
+    expect(dialog.textContent).toContain('الأيام القادمة لا تُحفظ مسبقاً');
+    fireEvent.change(start, { target: { value: '2026-11-08' } });
+    expect((within(dialog).getByRole('radio', { name: '3 أيام' }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it('three days from two days ago, for travel: a rest on each day that holds nothing, with the reason as its note', async () => {
+    await openTwo([{ habit_code: 'rest_1', day: '2026-11-09', status: 'done', value: null }]);
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'من يوم' }), { target: { value: '2026-11-08' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: '3 أيام' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'سفر' }));
+    // five habit-days: the done day of the first habit is left as it is
+    expect(dialog.textContent).toContain('5');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(5));
+    expect(await pending()).toEqual([
+      'rest_1:vacation:2026-11-08:يوم راحة: سفر',
+      `rest_1:vacation:${DAY}:يوم راحة: سفر`,
+      'rest_2:vacation:2026-11-08:يوم راحة: سفر',
+      'rest_2:vacation:2026-11-09:يوم راحة: سفر',
+      `rest_2:vacation:${DAY}:يوم راحة: سفر`,
+    ]);
+    // «تراجع» takes all five back while they wait
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+});
+
 describe('habits list: م11 the calm celebration is on for the board rows', () => {
   it('a tick the person makes puts the soft ring on that row, and a row that merely loads has none', async () => {
     await open();

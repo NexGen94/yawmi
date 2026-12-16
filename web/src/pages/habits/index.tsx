@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { useSyncFavorites } from '../../data/favorites';
 import { useGoals } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
-import { restCandidates } from '../../habits/rest-day';
+import { REST_REASON_WORD, type RestChoice, restCandidates, restPlan } from '../../habits/rest-day';
 import { EmptyStart } from '../../habits/EmptyStart';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
@@ -63,6 +63,8 @@ interface RestNote {
   codes: string[];
   message: string;
   undoable: boolean;
+  /** The outbox ids of a rest of several days (V3-08): «تراجع» takes each back. */
+  ids?: string[];
 }
 
 /** What the page is for, said to an account with no habit yet. */
@@ -150,7 +152,26 @@ function HabitsBoard() {
 
   // A rest day: today only, for the habits that hold nothing today.
   const candidates = restCandidates(habits.items);
-  const confirmRest = async (): Promise<void> => {
+  const confirmRest = async (choice?: RestChoice): Promise<void> => {
+    if (choice !== undefined) {
+      // V3-08: a rest from a past day, several days long, with its reason kept as the note of each log
+      const plan = restPlan(habits.items, habits.logs, choice, habits.day);
+      setRestOpen(false);
+      const ids: string[] = [];
+      for (const { code, day } of plan) {
+        keep(code);
+        const id = await habits.logPast(code, {
+          status: 'vacation',
+          day,
+          ...(choice.reason === null ? {} : { note: `يوم راحة: ${REST_REASON_WORD[choice.reason]}` }),
+        });
+        if (id !== null) ids.push(id);
+      }
+      const codes = [...new Set(plan.map((p) => p.code))];
+      setRestNote({ codes, ids, message: `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`, undoable: true });
+      setRestDone((n) => n + 1);
+      return;
+    }
     const codes = candidates.map((item) => item.habit.code);
     setRestOpen(false);
     for (const code of codes) {
@@ -164,7 +185,8 @@ function HabitsBoard() {
   const undoRest = async (): Promise<void> => {
     if (restNote === null) return;
     let all = true;
-    for (const code of restNote.codes) all = (await habits.release(code)) && all;
+    if (restNote.ids !== undefined) for (const id of restNote.ids) all = (await habits.undo(id)) && all;
+    else for (const code of restNote.codes) all = (await habits.release(code)) && all;
     setRestNote(all ? null : { ...restNote, message: REST_SENT, undoable: false });
   };
   // Another log replaces the rest note (as it replaces any note); Escape on it closes it.
@@ -251,7 +273,13 @@ function HabitsBoard() {
           </div>
         )}
       </StateFrame>
-      <RestDayDialog open={restOpen} count={candidates.length} onConfirm={() => void confirmRest()} onClose={() => setRestOpen(false)} />
+      <RestDayDialog
+        open={restOpen}
+        count={candidates.length}
+        onConfirm={(choice) => void confirmRest(choice)}
+        onClose={() => setRestOpen(false)}
+        range={{ today: habits.day, preview: (choice) => restPlan(habits.items, habits.logs, choice, habits.day).length }}
+      />
       <Toast
         message={restNote?.message ?? note.message}
         action={restNote ? (restNote.undoable ? { label: 'تراجع', onAction: () => void undoRest() } : undefined) : note.action}
