@@ -49,15 +49,15 @@ const GOALS = link('الأهداف', '/goals', target, /^\/goals(?:\/[^/]+)?$/, 
 const REVIEW = link('المراجعة', '/review', chart, /^\/review$/, 'progress');
 // «الجلسات» (D-171 #13): focus, breath and meditation are ONE item. It opens the focus, and the section switch
 // above those pages (SESSION_PAGES) moves between the three.
-const SESSIONS = link('الجلسات', '/focus', timer, /^\/(?:focus|breath|meditate(?:\/session)?)$/, 'sessions');
+const SESSIONS = link('الجلسات', '/focus', timer, /^\/(?:focus|breath|meditate)(?:\/session)?$/, 'sessions');
 const MISSION = link('رسالتي ورؤيتي', '/mission', compass, /^\/mission$/, 'progress');
 
 export const SETTINGS: NavLink = link('الإعدادات', '/settings', settings, /^\/settings$/, null);
 
 /** The pages inside «الجلسات», for the switch above them. */
 export const SESSION_PAGES: readonly NavLink[] = [
-  link('التركيز', '/focus', timer, /^\/focus$/, 'sessions'),
-  link('التنفّس', '/breath', wind, /^\/breath$/, 'sessions'),
+  link('التركيز', '/focus', timer, /^\/focus(?:\/session)?$/, 'sessions'),
+  link('التنفّس', '/breath', wind, /^\/breath(?:\/session)?$/, 'sessions'),
   link('التأمل', '/meditate', leaf, /^\/meditate(?:\/session)?$/, 'sessions'),
 ];
 
@@ -163,8 +163,8 @@ const TITLES: readonly (readonly [RegExp, string, string | null])[] = [
   [/^\/goals$/, 'الأهداف', null],
   [/^\/goals\/[^/]+$/, 'الهدف', '/goals'],
   [/^\/review$/, 'المراجعة', null],
-  [/^\/focus$/, 'التركيز', '/focus'],
-  [/^\/breath$/, 'التنفّس', '/focus'],
+  [/^\/focus(?:\/session)?$/, 'التركيز', '/focus'],
+  [/^\/breath(?:\/session)?$/, 'التنفّس', '/focus'],
   [/^\/meditate(?:\/session)?$/, 'التأمل', '/focus'],
   [/^\/mission$/, 'رسالتي ورؤيتي', null],
   [/^\/ask$/, 'سؤال', null],

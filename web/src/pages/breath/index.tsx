@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 // (for the stylesheet import below: the test tsconfig does not load vite client types itself)
 
+import { useLocation } from 'preact-iso';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { getWeekStart } from '../../lib/calendar';
@@ -85,6 +86,16 @@ export default function BreathPage() {
   const followUp = useFollowUp();
   const [checkin, setCheckin] = useState<CheckinStage | null>(null);
   const stage: Stage = checkin ?? (run === null ? { kind: 'idle' } : { kind: 'running', ...run });
+  // The running breath and the question after it have their own route (D-171 #15), as the meditation has: the start
+  // page goes on to it, and the session's page with nothing running (the end, a cold visit, a reload: the run lives in
+  // this tab's memory) comes back to the start, in place both ways. One component, so the question survives the move.
+  const { path, route } = useLocation();
+  const onSessionPage = path.replace(/\/+$/, '') === '/breath/session';
+  const inSession = stage.kind !== 'idle';
+  useEffect(() => {
+    if (inSession && !onSessionPage) route('/breath/session', true);
+    else if (!inSession && onSessionPage) route('/breath', true);
+  }, [inSession, onSessionPage]);
   const [active, setActive] = useState<'hold' | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const startRef = useRef<HTMLButtonElement | null>(null);
@@ -212,7 +223,7 @@ export default function BreathPage() {
     const started = focusStart.current;
     focusStart.current = null;
     void started?.then((ok) => {
-      if (ok && mounted.current) navigate('/focus');
+      if (ok && mounted.current) navigate('/focus/session');
     });
   };
 
@@ -241,7 +252,8 @@ export default function BreathPage() {
       <Card class="breath-safety">
         <p>{SAFETY_TEXT}</p>
       </Card>
-      <div class="page-cols">
+      {/* the session's page is the session alone: the week and the tests wait on the start page */}
+      <div class={onSessionPage ? 'breath-session-cols' : 'page-cols'}>
         <div class="breath-main">
           <HeroCard class="breath-hero">
             <div class="breath-stage" data-stage={stage.kind}>
@@ -295,27 +307,29 @@ export default function BreathPage() {
             </div>
           </HeroCard>
         </div>
-        <div class="breath-side">
-          <Card title="هذا الأسبوع" class="breath-card">
-            <StateFrame
-              state={sessionsQuery.state}
-              stale={sessionsQuery.stale}
-              empty={sessionsQuery.state !== 'loading' && sessions.length === 0}
-              emptyText="لا جلسات بعد."
-              emptyAction={<Button onClick={() => startRef.current?.focus()}>بدء جلسة</Button>}
-              onRetry={sessionsQuery.reload}
-              skeleton={
-                <div class="week-skeleton">
-                  <Skeleton round blockSize="112px" inlineSize="112px" />
-                  <Skeleton inlineSize="60%" />
-                </div>
-              }
-            >
-              <WeekRing sessions={sessions} today={today} weekStart={getWeekStart()} target={target} />
-            </StateFrame>
-          </Card>
-          <HoldTest {...testProps} />
-        </div>
+        {!onSessionPage && (
+          <div class="breath-side">
+            <Card title="هذا الأسبوع" class="breath-card">
+              <StateFrame
+                state={sessionsQuery.state}
+                stale={sessionsQuery.stale}
+                empty={sessionsQuery.state !== 'loading' && sessions.length === 0}
+                emptyText="لا جلسات بعد."
+                emptyAction={<Button onClick={() => startRef.current?.focus()}>بدء جلسة</Button>}
+                onRetry={sessionsQuery.reload}
+                skeleton={
+                  <div class="week-skeleton">
+                    <Skeleton round blockSize="112px" inlineSize="112px" />
+                    <Skeleton inlineSize="60%" />
+                  </div>
+                }
+              >
+                <WeekRing sessions={sessions} today={today} weekStart={getWeekStart()} target={target} />
+              </StateFrame>
+            </Card>
+            <HoldTest {...testProps} />
+          </div>
+        )}
       </div>
     </div>
   );

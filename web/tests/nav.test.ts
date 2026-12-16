@@ -22,7 +22,9 @@ describe('nav: tabOf', () => {
     ['/goals/G-1', 'progress'],
     ['/review', 'progress'],
     ['/focus', 'sessions'],
+    ['/focus/session', 'sessions'],
     ['/breath', 'sessions'],
+    ['/breath/session', 'sessions'],
     ['/meditate', 'sessions'],
     ['/meditate/session', 'sessions'],
     ['/ask', null],
@@ -55,6 +57,9 @@ describe('nav: only registered routes', () => {
     expect(registered('/calendar')).toBe(true);
     expect(registered('/meditate')).toBe(true);
     expect(registered('/meditate/session')).toBe(true);
+    // the focus and the breath have their session pages too (D-171 #15)
+    expect(registered('/focus/session')).toBe(true);
+    expect(registered('/breath/session')).toBe(true);
     expect(SESSION_PAGES.map((l) => [l.label, l.href])).toContainEqual(['التأمل', '/meditate']);
     // focus, breath and meditation are ONE item of the menu: «الجلسات»
     expect(navLinks().filter((l) => ['/focus', '/breath', '/meditate'].includes(l.href)).map((l) => l.label)).toEqual(['الجلسات']);
@@ -126,6 +131,8 @@ describe('nav: the breadcrumbs of the top bar', () => {
   it('puts focus, breath and meditation under «الجلسات»', () => {
     expect(crumbsOf('/breath').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التنفّس']);
     expect(crumbsOf('/meditate/session').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التأمل']);
+    expect(crumbsOf('/focus/session').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التركيز']);
+    expect(crumbsOf('/breath/session').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التنفّس']);
     expect(crumbsOf('/focus').map((c) => c.label)).toEqual(['يومي', 'الجلسات']);
   });
 

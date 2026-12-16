@@ -88,7 +88,7 @@ describe('the focus session and the bar', () => {
     view.rerender(<Shell open={false} />);
     await waitFor(() => expect(barOf()?.getAttribute('data-kind')).toBe('focus'));
     await waitFor(() => expect(barOf()?.querySelector('.sess-left')?.textContent).toBe('متبقٍ 15:00'));
-    expect(barOf()?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus');
+    expect(barOf()?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus/session');
     view.rerender(<Shell open />);
     await screen.findByRole('timer');
     expect(screen.getByRole('timer').textContent).toBe('15:00');
@@ -237,5 +237,54 @@ describe('a pause from another tab', () => {
     });
     expect(localStorage.getItem(FOCUS_KEY)).not.toBe(before);
     expect(localStorage.getItem(FOCUS_KEY)).not.toBeNull();
+  });
+});
+
+// D-171 #15: the running session has its own route, /focus/session, as the meditation has /meditate/session. The
+// start page and the session page are one component, so nothing is lost on the way between them.
+describe('the route of the session', () => {
+  it('«بدء» moves to /focus/session in place (no new history entry), and saving comes back to /focus with the note', async () => {
+    const before = history.length;
+    await startSession();
+    await waitFor(() => expect(location.pathname).toBe('/focus/session'));
+    expect(history.length).toBe(before);
+    await at(10);
+    press('إنهاء');
+    fireEvent.click(await screen.findByRole('button', { name: 'حفظ الجلسة' }));
+    await waitFor(() => expect(location.pathname).toBe('/focus'));
+    expect(await screen.findByText(/^حُفظت الجلسة/)).toBeTruthy();
+  });
+
+  it('a session started from a link with ?goal lands on /focus/session without the query', async () => {
+    history.replaceState(null, '', '/focus?goal=G-1');
+    await startSession();
+    await waitFor(() => expect(location.pathname).toBe('/focus/session'));
+    expect(location.search).toBe('');
+  });
+
+  it('opened again on /focus/session with a stored session, it stays there and shows the clock (no bounce before the read)', async () => {
+    await startSession();
+    cleanup();
+    resetSession();
+    history.replaceState(null, '', '/focus/session');
+    routeFocus(fetchMock);
+    render(<Shell open />);
+    await screen.findByRole('timer');
+    expect(location.pathname).toBe('/focus/session');
+  });
+
+  it('/focus/session with no session goes to /focus in place', async () => {
+    history.replaceState(null, '', '/focus/session');
+    routeFocus(fetchMock);
+    render(<Shell open />);
+    await screen.findByRole('button', { name: 'بدء' });
+    await waitFor(() => expect(location.pathname).toBe('/focus'));
+  });
+
+  it('the bar leads back to /focus/session', async () => {
+    const view = await startSession();
+    view.rerender(<Shell open={false} />);
+    await waitFor(() => expect(barOf()).not.toBeNull());
+    expect(barOf()?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus/session');
   });
 });

@@ -97,7 +97,7 @@ describe('leaving the page of a running breath', () => {
     expect(await breathEvents()).toHaveLength(0);
     const bar = barOf();
     expect(bar?.getAttribute('data-kind')).toBe('breath');
-    expect(bar?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/breath');
+    expect(bar?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/breath/session');
 
     // back: the same run, not a fresh start, and the bar steps aside
     view.rerender(<Shell open />);
@@ -190,7 +190,7 @@ describe('«تنفّس أولاً»: the focus after the breath', () => {
     expect(peekFollowUp()).toBeNull();
   });
 
-  it('answering starts the focus session and takes the person to /focus', async () => {
+  it('answering starts the focus session and takes the person to /focus/session', async () => {
     setFollowUp({ minutes: 25, goalRef: null, habitCode: null, planId: null });
     render(<Shell open />);
     await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
@@ -201,7 +201,7 @@ describe('«تنفّس أولاً»: the focus after the breath', () => {
     await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
     press('تجاوز');
     await waitFor(async () => expect((await loadSession())?.plannedMinutes).toBe(25));
-    await waitFor(() => expect(location.pathname).toBe('/focus'));
+    await waitFor(() => expect(location.pathname).toBe('/focus/session'));
     expect(await breathEvents()).toHaveLength(1);
     expect(peekFollowUp()).toBeNull();
   });
@@ -306,5 +306,43 @@ describe('a pause across midnight', () => {
       duration_seconds: 60,
       completed: true,
     });
+  });
+});
+
+// D-171 #15: the running breath and its question have their own route, /breath/session.
+describe('the route of the breath', () => {
+  it('«بدء» moves to /breath/session in place, and the answered question comes back to /breath', async () => {
+    const before = history.length;
+    await openAndStart(5);
+    await waitFor(() => expect(location.pathname).toBe('/breath/session'));
+    expect(history.length).toBe(before);
+    at(30_000);
+    press('إنهاء');
+    await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
+    expect(location.pathname).toBe('/breath/session');
+    press('أهدأ');
+    await waitFor(() => expect(location.pathname).toBe('/breath'));
+    await screen.findByRole('button', { name: 'بدء' });
+  });
+
+  it('/breath/session with nothing running (a cold visit, a reload) goes to /breath in place', async () => {
+    history.replaceState(null, '', '/breath/session');
+    render(<Shell open />);
+    await screen.findByRole('button', { name: 'بدء' });
+    await waitFor(() => expect(location.pathname).toBe('/breath'));
+  });
+
+  it('the breath to focus hand-over, left unanswered: the bar is the focus, and it leads back to /focus/session', async () => {
+    setFollowUp({ minutes: 25 });
+    const view = render(<Shell open />);
+    await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
+    chooseMinutes(1);
+    press('بدء');
+    await bubble();
+    at(60_000);
+    await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
+    view.rerender(<Shell open={false} />);
+    await waitFor(() => expect(barOf()?.getAttribute('data-kind')).toBe('focus'));
+    expect(barOf()?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus/session');
   });
 });

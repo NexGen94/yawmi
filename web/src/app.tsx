@@ -77,7 +77,9 @@ export function App() {
           <Route path="/goals/:ref" component={GoalDetailPage} />
           <Route path="/review" component={ReviewPage} />
           <Route path="/focus" component={FocusPage} />
+          <Route path="/focus/session" component={FocusPage} />
           <Route path="/breath" component={BreathPage} />
+          <Route path="/breath/session" component={BreathPage} />
           <Route path="/meditate" component={MeditatePage} />
           <Route path="/meditate/session" component={MeditatePage} />
           <Route path="/ask" component={AskPage} />

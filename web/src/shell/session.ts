@@ -46,7 +46,8 @@ export interface RunHooks {
 }
 
 /** The page of each kind: where «العودة إلى الجلسة» leads. */
-export const SESSION_HREF: Record<SessionKind, string> = { focus: '/focus', breath: '/breath', meditate: '/meditate/session' };
+// Each session has its own page (D-171 #15), as the meditation has had since W14.
+export const SESSION_HREF: Record<SessionKind, string> = { focus: '/focus/session', breath: '/breath/session', meditate: '/meditate/session' };
 export const SESSION_TITLE: Record<SessionKind, string> = { focus: 'التركيز', breath: 'التنفّس', meditate: 'التأمل' };
 
 let live: ShellSession | null = null;
@@ -324,9 +325,11 @@ export function secondsLeft(session: ShellSession, now: number): number | null {
   return Math.max(0, left);
 }
 
-/** Whether the path is the page of the session itself: for a meditation only the session's own page, not the start page. */
+/** Whether the path is the page of the session itself. For a meditation only the session's own page: its start page
+ *  says where the running one is. The start page of a focus or a breath goes on to the session's page by itself
+ *  while one runs (pages/focus, pages/breath), so it counts as the session's page too. */
 export function onOwnPage(kind: SessionKind, path: string): boolean {
-  if (kind === 'focus') return path === '/focus';
-  if (kind === 'breath') return path === '/breath';
+  if (kind === 'focus') return path === '/focus' || path === '/focus/session';
+  if (kind === 'breath') return path === '/breath' || path === '/breath/session';
   return path === '/meditate/session';
 }

@@ -324,6 +324,35 @@ test('meditate-session: the settle, the minutes and the question pass the checks
   await expect(page.getByRole('button', { name: 'بدء التأمل' })).toBeVisible();
 });
 
+// D-171 #15: a running focus session and a running breath have their own routes, reached by «بدء» on the start page
+// (a cold visit goes back to the start page), so their views get the checks on the way. Each ends without a record:
+// the focus is discarded, the breath ended under a second records nothing.
+// route: /focus/session
+test('focus-session: the running session and its wrap-up pass the checks', async ({ paired: page }) => {
+  await page.goto('/focus');
+  await settle(page, 'التركيز');
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page).toHaveURL(/\/focus\/session$/);
+  await expect(page.getByRole('timer')).toBeVisible();
+  await inspect(page, 'focus-session-running');
+  await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'حفظ الجلسة' })).toBeVisible();
+  await inspect(page, 'focus-session-wrapup');
+  await page.getByRole('button', { name: 'تجاهل الجلسة' }).click();
+  await expect(page).toHaveURL(/\/focus$/, { timeout: 15_000 });
+});
+
+// route: /breath/session
+test('breath-session: the running breath passes the checks, and its start page is where it ends', async ({ paired: page }) => {
+  await page.goto('/breath');
+  await settle(page, 'التنفّس');
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page).toHaveURL(/\/breath\/session$/);
+  await inspect(page, 'breath-session-running');
+  await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+  await expect(page).toHaveURL(/\/breath$/);
+});
+
 // W18, the pages of sign-in. They are shown without a session, so they have a test of their own: a fresh
 // browser, no pairing. The e2e build has no sign-in service (the key is a build variable), so the
 // login page is in its «not set up» state here, and the callback fails at once; the form with the
