@@ -53,6 +53,13 @@ class CalendarItem(BaseModel):
     source_ref: str | None = Field(
         description="رمز العادة أو معرّف المهمة أو الجلسة أو المحطة أو الموعد"
     )
+    rest: bool = Field(
+        default=False,
+        description=(
+            "عادة في يوم الراحة الأسبوعي الساري في يومها، وهي عادة بناء جدولها «كل يوم» "
+            "(عادة الامتناع والعادة بأيام مسمّاة بلا راحة)؛ false لغير العادات. لا يغيّر `status`"
+        ),
+    )
 
 
 class CalendarOut(BaseModel):
@@ -63,4 +70,11 @@ class CalendarOut(BaseModel):
     tz: str = Field(description="المنطقة الزمنية للمستخدم التي رُسمت بها ساعات الحائط")
     week_start: Literal["sat", "sun", "mon"]
     days: int = Field(description="عدد أيام المدى، لرسم الشبكة قبل العناصر")
+    rest_days: list[date] = Field(
+        default_factory=list,
+        description=(
+            "أيام المدى التي هي يوم الراحة الأسبوعي الساري فيها: كل تغيير يسري من يومه فلا يتبدّل "
+            "يوم مضى، وبلا تغيير الجمعة"
+        ),
+    )
     items: list[CalendarItem]
