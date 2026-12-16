@@ -57,10 +57,11 @@ function GoalsSkeleton() {
   );
 }
 
-/** The plan narrowed to what is still on (`?active=1`, D-162): the big goals and cards not over, and the open
- *  milestones. A goal past its date is still on and stays, with its «تجاوز موعده». */
+/** The plan narrowed to the goals still on (`?active=1`, D-162): the big goals and cards not over. Their milestones
+ *  stay whole, done ones included, so a goal's progress reads the same with the filter on. A goal past its date is
+ *  still on and stays, with its «تجاوز موعده». */
 function onlyActive(plan: GoalsOut): GoalsOut {
-  return { ...plan, outcomes: activeOutcomes(plan.outcomes), cards: activeCards(plan.cards), milestones: plan.milestones.filter((m) => !m.done) };
+  return { ...plan, outcomes: activeOutcomes(plan.outcomes), cards: activeCards(plan.cards) };
 }
 
 const NEW_ITEMS: readonly { kind: NewGoalKind; label: string }[] = [
@@ -138,7 +139,8 @@ export default function GoalsPage() {
                 {`الجارية (${fmt.num(activeCount)})`}
               </button>
             </div>
-            <CycleCard goals={data} today={today} />
+            {/* the pace of the whole cycle reads the whole plan, whatever the filter */}
+            <CycleCard goals={plan ?? data} today={today} />
             {data.outcomes.length > 0 && (
               <div class="goals-strip">
                 <Disclosure summary={`الأهداف الكبيرة: ${fmt.num(data.outcomes.length)}`}>

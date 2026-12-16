@@ -27,8 +27,8 @@ test('a big goal is created from «جديد» and its page opens', async ({ pair
   const title = `هدف كبير ${projectName} ${stamp()}`;
   await page.goto('/goals');
   await expect(page.getByRole('heading', { level: 1, name: 'الأهداف' })).toBeVisible({ timeout: SYNC_TIMEOUT });
-  await page.getByRole('button', { name: 'جديد' }).click();
-  await page.getByRole('button', { name: 'هدف كبير جديد' }).click();
+  await page.getByRole('button', { name: 'جديد', exact: true }).click();
+  await page.getByRole('button', { name: 'هدف كبير جديد', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'هدف كبير جديد' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('textbox', { name: /العنوان/ }).fill(title);
@@ -69,15 +69,19 @@ test('an existing habit is linked to a goal from «تحت هذا الهدف»', 
   await page.goto(`/goals/${goal.code}`);
   await expect(page.getByRole('heading', { level: 1, name: goal.title })).toBeVisible({ timeout: SYNC_TIMEOUT });
   const under = page.getByRole('region', { name: 'تحت هذا الهدف' });
-  await under.getByRole('button', { name: 'إضافة' }).click();
-  await page.getByRole('button', { name: 'ربط عادة قائمة' }).click();
+  await under.getByRole('button', { name: 'إضافة', exact: true }).click();
+  await page.getByRole('button', { name: 'ربط عادة قائمة', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'ربط عادة قائمة' });
   await dialog.getByRole('radio', { name: habitTitle }).check();
   await dialog.getByRole('button', { name: 'ربط' }).click();
   await expect(dialog).toBeHidden({ timeout: SYNC_TIMEOUT });
 
   await expect.poll(async () => (await api.get<StoredHabit[]>('/v1/habits')).find((h) => h.code === habit.code)?.outcome, { timeout: SYNC_TIMEOUT }).toBe(goal.code);
-  await expect(under.getByRole('region', { name: 'العادات المرتبطة' }).getByText(habitTitle)).toBeVisible({ timeout: SYNC_TIMEOUT });
+  // once linked, the habit is under this goal: it is not offered for linking again
+  await under.getByRole('button', { name: 'إضافة', exact: true }).click();
+  await page.getByRole('button', { name: 'ربط عادة قائمة', exact: true }).click();
+  await expect(dialog.getByRole('radio', { name: habitTitle })).toHaveCount(0, { timeout: SYNC_TIMEOUT });
+  await dialog.getByRole('button', { name: 'إلغاء', exact: true }).click();
   await expectNoSeriousA11y(page);
   await shot(page, `goal-under-${projectName}`);
 });
@@ -99,3 +103,29 @@ test('no view of the goals page, nor the tasks and mission pages, scrolls sidewa
     await expectNoSeriousA11y(page);
   }
 });
+
+test('the tasks, goals and mission pages fill the width at 1440 and 1920: no empty band at the side', async ({ paired: page, projectName }) => {
+  test.skip(projectName !== 'desktop', 'a desktop width');
+  for (const width of [1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [path, name, block] of [
+      ['/tasks', 'المهام', '.tasks-layout'],
+      ['/goals', 'الأهداف', '.goals-body'],
+      ['/mission', 'رسالتي ورؤيتي', '.mpage-card'],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: SYNC_TIMEOUT });
+      await expect(page.locator('main .skeleton')).toHaveCount(0);
+      const { blockWidth, mainWidth } = await page.evaluate((selector) => {
+        // the page's own column (the shell draws the side bar beside it)
+        const main = (document.querySelector('main .page') ?? document.querySelector('main')) as HTMLElement;
+        const style = getComputedStyle(main);
+        const inner = main.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+        return { blockWidth: (document.querySelector(selector) as HTMLElement).getBoundingClientRect().width, mainWidth: inner };
+      }, block);
+      // the content spans the main column (a few pixels of rounding and borders aside)
+      expect(blockWidth, `${path} at ${width}`).toBeGreaterThanOrEqual(mainWidth * 0.97);
+    }
+  }
+});
+

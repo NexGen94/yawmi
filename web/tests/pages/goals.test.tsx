@@ -874,6 +874,13 @@ describe('the pace of the whole cycle (V3-07, A7-10)', () => {
     expect(card.textContent).toContain('أُنجز 38%');
     expect(card.textContent).toContain('مضى 19%');
   });
+
+  it('the pace of the cycle is the same with «الجارية» on', async () => {
+    await open('/goals?active=1');
+    const card = screen.getByRole('region', { name: 'الدورة 1' });
+    expect(card.querySelector('[data-pace="ahead"] .pace-n')?.textContent).toBe('3');
+    expect(card.textContent).toContain('أُنجز 38%');
+  });
 });
 
 describe('«الأقرب استحقاقاً»: done and a new date in the row (V3-07)', () => {
