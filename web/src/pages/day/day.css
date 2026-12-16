@@ -213,26 +213,43 @@
 
 /* ---------- Mood ---------- */
 
-/* Five equal steps with a large numeral: the one tap of the evening. */
-.mood-scale .segmented {
+/* Five line faces, each named in words (V3-05): the one tap of the evening. The face takes the text colour;
+   the chosen one is drawn like a chosen level of the morning. */
+.mood-faces {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  inline-size: 100%;
+  gap: var(--sp-2);
 }
 
-.mood-scale .segment {
-  min-block-size: 56px;
-  padding-inline: var(--sp-2);
-  font-size: var(--fs-num);
-  font-variant-numeric: tabular-nums;
-}
-
-.mood-ends {
-  display: flex;
-  justify-content: space-between;
-  margin: var(--sp-1) var(--sp-3) 0;
-  font-size: var(--fs-note);
+.mood-face {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--sp-1);
+  min-block-size: 72px;
+  padding: var(--sp-2) var(--sp-1);
+  border: 1px solid var(--c-border);
+  border-radius: var(--r-row);
+  background: var(--c-surface);
   color: var(--c-ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+
+.mood-face:hover {
+  background: var(--c-surface-2);
+}
+
+.mood-face.is-on {
+  border-color: var(--c-blue);
+  background: var(--c-blue-pale);
+  box-shadow: inset 0 0 0 1px var(--c-blue);
+  color: var(--c-ink);
+}
+
+.mood-face-word {
+  font-size: var(--fs-note);
+  font-weight: 600;
 }
 
 /* ---------- Sliders and the outcome select ---------- */

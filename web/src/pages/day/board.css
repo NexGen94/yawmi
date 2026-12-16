@@ -94,6 +94,20 @@
   font-size: var(--fs-note);
 }
 
+.board-refused {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--err);
+  border-radius: var(--r-row);
+  background: var(--err-soft);
+  color: var(--err-ink);
+  font-size: var(--fs-note);
+}
+
 /* the two columns */
 .board-grid {
   display: grid;

@@ -175,8 +175,8 @@ describe('free text has the limits of the server (I-1, M-1)', () => {
     const max = (label: string): string | null => screen.getByLabelText(label).getAttribute('maxlength');
     expect(max('إنجاز اليوم')).toBe('300');
     expect(max('تعلّمت')).toBe('300');
-    click('سطر آخر');
-    expect(max('الامتنان 2')).toBe('200');
+    // V3-05: the evening has no gratitude lines any more (they repeated the morning's, plan 3.2); their limit
+    // is checked on the morning above. Was: click('سطر آخر') then max('الامتنان 2') is '200'.
     expect(max('اليومية')).toBe('2000');
   });
 
@@ -218,7 +218,7 @@ describe('free text has the limits of the server (I-1, M-1)', () => {
     click('قلق');
     expect(screen.getByRole('button', { name: 'قلق' }).getAttribute('aria-pressed')).toBe('false');
 
-    click('4', 'radio');
+    click('جيد', 'radio') /* V3-05: a face is named by its word */;
     click('تسجيل المزاج');
     await waitFor(async () => expect(await pendingOf('mood_logged')).toHaveLength(1));
     const [event] = await pendingOf('mood_logged');
@@ -311,7 +311,7 @@ describe('a refused save is not «sent» (I-2)', () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('4', 'radio');
+    click('جيد', 'radio') /* V3-05: a face is named by its word */;
     click('تسجيل المزاج');
     await waitFor(async () => expect(await pendingOf('mood_logged')).toHaveLength(1));
     // aria-disabled, not disabled: the logged mood keeps the button focusable (R-handover C-4).
@@ -525,7 +525,7 @@ describe('only unsaved free text holds the page at midnight (N-2)', () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('4', 'radio');
+    click('جيد', 'radio') /* V3-05: a face is named by its word */;
     click('هدوء');
     if (log) {
       click('تسجيل المزاج');
@@ -590,7 +590,7 @@ describe('offline on a new day still lets the day be logged (I-4)', () => {
     expect(screen.getByRole('button', { name: 'الماء' })).toBeTruthy();
     expect(screen.queryByRole('complementary', { name: 'السياق' })).toBeNull();
 
-    click('4', 'radio');
+    click('جيد', 'radio') /* V3-05: a face is named by its word */;
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
     const [event] = await pendingOf('journal_saved');
@@ -613,7 +613,7 @@ describe('offline on a new day still lets the day be logged (I-4)', () => {
     await openDay('/day/evening');
     await screen.findByText('لا نسخة محفوظة بعد · التسجيل يعمل ويُرسل عند عودة الاتصال');
     expect(screen.getByText('قائمة العادات تظهر عند الاتصال')).toBeTruthy();
-    click('3', 'radio');
+    click('متوسط', 'radio') /* V3-05: a face is named by its word */;
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
     const [mood] = await pendingOf('mood_logged');
@@ -642,7 +642,7 @@ describe('small things (M-3, M-4, M-5, M-6)', () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('5', 'radio');
+    click('رائع', 'radio') /* V3-05: a face is named by its word */;
     const button = screen.getByRole('button', { name: 'إغلاق اليوم' }) as HTMLButtonElement;
     button.click();
     button.click();
@@ -657,12 +657,13 @@ describe('small things (M-3, M-4, M-5, M-6)', () => {
   it('the one-minute hint lists exactly what the switch hides', async () => {
     stubEvening();
     await openDay('/day/evening');
-    await screen.findByText('يُخفي منزلقات الحالة وحقل «تعلّمت»');
+    // V3-05: the sliders are gone from the evening (plan 3.2), so the switch hides «تعلّمت» alone, and says it
+    // keeps what was saved there. Was: «يُخفي منزلقات الحالة وحقل «تعلّمت»», and the gratitude lines stayed.
+    await screen.findByText('يُخفي حقل «تعلّمت»، ولا يمحو ما حُفظ فيه');
     click('دقيقة واحدة', 'switch');
-    expect(screen.queryAllByRole('slider')).toHaveLength(0);
     expect(screen.queryByLabelText('تعلّمت')).toBeNull();
-    // and nothing else goes: gratitude, on-this-day's place and the free text stay
-    expect(screen.getByLabelText('الامتنان 1')).toBeTruthy();
+    // and nothing else goes: the win and the free text stay
+    expect(screen.getByLabelText('إنجاز اليوم')).toBeTruthy();
     expect(screen.getByLabelText('اليومية')).toBeTruthy();
   });
 

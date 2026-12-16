@@ -488,12 +488,14 @@ describe('the evening: moving the open tasks to tomorrow (2أ)', () => {
     expect(await pendingOf('task_saved')).toHaveLength(0);
   });
 
-  it('the evening is one page too: the morning priorities and the gratitude each appear once', async () => {
+  // V3-05: gratitude is written in the morning only (plan 3.2 removes the evening's copy), so the evening has
+  // no «الامتنان» heading at all. Was: «the morning priorities and the gratitude each appear once».
+  it('the evening is one page too: the morning priorities appear once, and gratitude not at all', async () => {
     stubEvening({ tasks: [OPEN] });
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
     expect(screen.getAllByRole('heading', { name: 'أولويات الصباح' })).toHaveLength(1);
-    expect(screen.getAllByRole('heading', { name: 'الامتنان' })).toHaveLength(1);
+    expect(screen.queryAllByRole('heading', { name: 'الامتنان' })).toHaveLength(0);
     expect(screen.queryByText(/الخطوة|خطوات/)).toBeNull();
   });
 });

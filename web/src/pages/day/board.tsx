@@ -23,7 +23,7 @@ import { Button } from '../../ui/Button';
 import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
 import { Icon, type IconShape } from '../../ui/Icon';
-import { book, check, fwd, moon, plus, repeat, sunrise, tasks as tasksIcon, timer, wifioff } from '../../ui/icons';
+import { book, check, fwd, info, moon, plus, repeat, sunrise, tasks as tasksIcon, timer, wifioff } from '../../ui/icons';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -172,8 +172,8 @@ function BoardTasks({ today, items, onTick, onOpen, onMoveLate, onAdd }: BoardTa
           </div>
           <ul class="task-list">{lateShown.map(row)}</ul>
           {late.length > lateShown.length && (
-            <a class="board-more" href="/tasks?scope=overdue">
-              {`${fmt.count(late.length - lateShown.length, 'task')} أخرى في المهام`}
+            <a class="board-more" href="/tasks">
+              {`${fmt.stat(late.length - lateShown.length, 'task')} أخرى في المهام`}
               <Icon icon={fwd} size={16} flip />
             </a>
           )}
@@ -339,8 +339,9 @@ export default function DayBoard() {
   const buckets = bucketTasks(tasks.items, today);
   const tasksToday = buckets.overdue.length + buckets.today.length + buckets.done.filter((t) => doneDayOf(t) === today).length;
   const loading = tasks.state === 'loading' && habits.state === 'loading' && tasks.items.length === 0 && habits.items.length === 0;
-  const settled = tasks.state !== 'loading' && habits.state !== 'loading';
-  const empty = settled && tasks.state !== 'offline' && habits.state !== 'offline' && tasksToday === 0 && habits.items.length === 0;
+  // Empty only on two answers of the server: a refused or lost read is its card's error or offline state.
+  const known = tasks.state === 'ready' && habits.state === 'ready' && habits.loaded;
+  const empty = known && tasksToday === 0 && habits.items.length === 0;
   const firstRun = empty && tasks.items.length === 0 && habits.allItems.length === 0;
   const minute = minuteOfDay(now);
 
@@ -375,6 +376,18 @@ export default function DayBoard() {
   );
 
   const offline = data.offline || tasks.state === 'offline' || habits.state === 'offline';
+
+  // The shell keeps a refused save of the day off `/day*` (the forms say it, with the reason and a retry); the
+  // board is on `/day` too, so it names the side to open.
+  const refusedParts = new Set(
+    data.quarantine.flatMap((e) => {
+      if (e.type === 'journal_saved') {
+        const part = (e.payload as { part?: unknown }).part;
+        return part === 'morning' || part === 'evening' ? [part] : [];
+      }
+      return e.type === 'mood_logged' || e.type === 'day_closed' ? ['evening' as const] : [];
+    }),
+  );
 
   const tasksCard = (
     <section class="card board-card" aria-labelledby="board-tasks-t">
@@ -454,6 +467,15 @@ export default function DayBoard() {
           بلا اتصال. ما يُسجَّل هنا يُحفظ على هذا الجهاز ويُرسل حين يعود الاتصال.
         </p>
       )}
+      {[...refusedParts].map((part) => (
+        <p key={part} class="board-refused" role="alert">
+          <Icon icon={info} size={16} />
+          {`لم يقبل الخادم حفظ ${part === 'morning' ? 'يومية الصباح' : 'يومية المساء'}. السبب وإعادة المحاولة في صفحتها.`}
+          <a class="board-more" href={`/day/${part}`}>
+            {`فتح ${part === 'morning' ? 'يومية الصباح' : 'يومية المساء'}`}
+          </a>
+        </p>
+      ))}
       {loading ? (
         <BoardSkeleton />
       ) : (

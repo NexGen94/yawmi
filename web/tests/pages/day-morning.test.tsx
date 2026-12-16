@@ -8,6 +8,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { writeDraft } from '../../src/pages/day/draft';
 import { focusHref } from '../../src/pages/day/focus-link';
 import { closeDb } from '../../src/sync/outbox';
 import { click, DAY, entry, NOW, openDay, pendingOf, stubApi, type } from './day-helpers';
@@ -95,6 +96,24 @@ describe('the save bar', () => {
     await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: null })] });
     const start = await within(dock()).findByRole('link', { name: 'بدء تركيز' });
     expect(start.getAttribute('href')).toBe('/focus');
+  });
+
+  it('a saved morning with an unsaved edit kept from before a reload offers «حفظ الصباح», not the saved minutes', async () => {
+    writeDraft(DAY, 'morning', {
+      slots: [
+        { title: '', source_id: null, goal_ref: null, mode: 'own' },
+        { title: '', source_id: null, goal_ref: null, mode: 'own' },
+        { title: '', source_id: null, goal_ref: null, mode: 'own' },
+      ],
+      planned: 90,
+      level: null,
+      enthusiasm: '',
+      gratitude: [''],
+      note: '',
+    });
+    await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: 60 })] });
+    expect(within(dock()).queryByRole('link', { name: /بدء تركيز/ })).toBeNull();
+    expect(within(dock()).getByRole('button', { name: 'حفظ الصباح' }).classList.contains('btn-primary')).toBe(true);
   });
 
   it('a saved morning with planned minutes offers them at once', async () => {

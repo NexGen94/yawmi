@@ -21,7 +21,7 @@ import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
 import { timer } from '../../ui/icons';
-import { clearSaved, readDraft, markSaved, writeDraft } from './draft';
+import { clearSaved, readDraft, readSaved, markSaved, writeDraft } from './draft';
 import { EnthusiasmScale } from './EnthusiasmScale';
 import { focusHref } from './focus-link';
 import { type Level, levelOf, wordOf } from './enthusiasm';
@@ -171,8 +171,9 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
     if (touched.current) writeDraft(day, 'morning', state);
   }, [day, state]);
 
-  // Changed since the last save of this visit (or since a saved morning was read): the bar offers «حفظ الصباح».
-  const [dirty, setDirty] = useState(false);
+  // Changed since the last save (the bar then offers «حفظ الصباح»). A draft kept from before a reload with no
+  // record of being queued holds words the queue does not: it starts changed.
+  const [dirty, setDirty] = useState(() => isState(draft) && readSaved(day, 'morning').length === 0);
 
   const update = (patch: Partial<MorningState>): void => {
     touched.current = true;

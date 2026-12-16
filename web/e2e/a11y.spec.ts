@@ -15,6 +15,7 @@ const PAGES: readonly { path: string; heading: string | RegExp }[] = [
   { path: '/habits?library=1', heading: 'مكتبة القوالب' },
   { path: '/goals?view=table', heading: 'الأهداف' },
   { path: '/goals?view=tree', heading: 'الأهداف' },
+  { path: '/day', heading: 'اليوم' },
   { path: '/day/morning', heading: 'يومية الصباح' },
   { path: '/day/evening', heading: 'يومية المساء' },
   { path: `/calendar?view=week&day=${seededDay()}`, heading: 'التقويم' },

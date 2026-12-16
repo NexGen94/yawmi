@@ -99,7 +99,7 @@ export function DayTimeline({ day, minute }: DayTimelineProps) {
         <h2 id={`${titleId}-live`} class="visually-hidden">
           الآن والتالي
         </h2>
-        <div class="tl-live" aria-live="polite">
+        <div class="tl-live">
           <p class="tl-live-row">
             <span class="tl-pip tl-pip-now" aria-hidden="true" />
             <b>{`الآن ${hhmm(minute)}`}</b>

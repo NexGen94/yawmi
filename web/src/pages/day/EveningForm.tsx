@@ -14,19 +14,20 @@ import { fmt } from '../../lib/format';
 import { userToday } from '../../lib/today';
 import { useTasks } from '../../tasks/useTasks';
 import { Button } from '../../ui/Button';
-import { Card } from '../../ui/Card';
 import { CheckRow } from '../../ui/CheckRow';
 import { Field } from '../../ui/Field';
-import { Slider } from '../../ui/Slider';
+import { Disclosure } from '../../ui/Disclosure';
+import { Icon } from '../../ui/Icon';
+import { moon } from '../../ui/icons';
 import { Switch } from '../../ui/Switch';
 import { ActivityChips } from './ActivityChips';
 import { ClosureAi, type Summary } from './ClosureAi';
 import { ClosureCard } from './ClosureCard';
 import { clearSaved, markSaved, readDraft, writeDraft } from './draft';
 import { FeelingChips } from './FeelingChips';
-import { GratitudeFields, gratitudeLines } from './GratitudeFields';
+import { gratitudeLines } from './GratitudeFields';
 import { LIMITS } from './limits';
-import { MoodScale } from './MoodScale';
+import { MoodScale, moodWord } from './MoodScale';
 import { moveTasks, openTasksOf, splitByPriorities, takeBackWith } from './move-tasks';
 import { useRitualPicked } from './ritual';
 import { OnThisDay } from './OnThisDay';
@@ -175,27 +176,11 @@ export interface EveningFormProps {
   saveRef?: { current: (() => Promise<void>) | null };
 }
 
-function Score(props: { label: string; value: number | null; onChange(v: number): void }) {
-  const { label, value, onChange } = props;
-  return (
-    <div class="day-score" data-unset={value === null ? 'true' : undefined}>
-      <Slider
-        label={label}
-        min={1}
-        max={10}
-        value={value ?? 5}
-        unset={value === null}
-        onChange={onChange}
-        valueText={(v) => `${fmt.num(v)} من ${fmt.num(10)}`}
-      />
-      {value === null && <p class="day-note">لم يُحدَّد، ولن يُسجَّل</p>}
-    </div>
-  );
-}
-
-/** The evening card: the mood in a tap or two, the morning's priorities, three sliders, the win,
- *  what was learned, gratitude and the free text. «دقيقة واحدة» keeps only the quick part. Closing
- *  queues one `journal_saved` (and the mood too if it was chosen and not logged yet). */
+/** The evening in two columns (V3-05, plan 3.2): «كيف كان اليوم؟» (five faces, the feelings, the folded
+ *  activities) and «الإنجاز» on one side; «إغلاق المهام والأولويات», «في مثل هذا اليوم», the folded journal and
+ *  «دقيقة واحدة» on the other; a sticky bar closes the day. The sliders and gratitude of a saved evening are
+ *  kept and sent again, never shown. Closing queues one `journal_saved` (and the mood too if it was chosen
+ *  and not logged yet). */
 export function EveningForm(props: EveningFormProps) {
   const { day, morning, evening, entries, mood, habits, habitsKnown, doneCodes, closure, onSaved, saveRef } = props;
   const aiLines = props.aiLines ?? 2;
@@ -352,12 +337,14 @@ export function EveningForm(props: EveningFormProps) {
       const answers: EveningAnswers = {
         one_minute: one,
         priorities: state.priorities,
-        calm: one ? null : state.calm,
-        distraction: one ? null : state.distraction,
-        presence: one ? null : state.presence,
+        // V3-05: the sliders and the gratitude lines are no longer on the page, and «دقيقة واحدة» only hides
+        // «تعلّمت»: what a saved evening holds of them goes out unchanged, since a closing replaces the answers.
+        calm: state.calm,
+        distraction: state.distraction,
+        presence: state.presence,
         win: state.win.trim() || null,
         win_outcome: (state.winOutcome || null) as EveningAnswers['win_outcome'],
-        learned: one ? null : state.learned.trim() || null,
+        learned: state.learned.trim() || null,
         gratitude: state.gratitude.map((g) => g.trim()).filter((g) => g !== ''),
         note: state.note.trim() || null,
       };
@@ -429,8 +416,11 @@ export function EveningForm(props: EveningFormProps) {
     };
   }, [saveRef]);
 
+  const doneOfDay = activities.length;
+  const journalOpen = state.note.trim() !== '';
+
   return (
-    <Card title="يومية المساء" class="day-form">
+    <div class="day-form day-form-evening">
       {closure.waiting ? (
         closedHere ? null : (
         <p class="closure-pending" role="status">
@@ -452,15 +442,15 @@ export function EveningForm(props: EveningFormProps) {
       )}
 
       {folded ? (
-        <section class="day-section day-closed" aria-labelledby="e-closed">
-          <h3 id="e-closed" class="day-h" ref={closedHeading} tabIndex={-1}>
+        <section class="card day-panel day-closed" aria-labelledby="e-closed">
+          <h2 id="e-closed" class="card-title" ref={closedHeading} tabIndex={-1}>
             ما سُجّل اليوم
-          </h3>
+          </h2>
           <dl class="day-closed-list">
             {state.score !== null && (
               <div>
                 <dt>المزاج</dt>
-                <dd>{`${fmt.num(state.score)} من ${fmt.num(5)}`}</dd>
+                <dd>{`${moodWord(state.score)}، ${fmt.num(state.score)} من ${fmt.num(5)}`}</dd>
               </div>
             )}
             {state.win.trim() !== '' && (
@@ -494,163 +484,170 @@ export function EveningForm(props: EveningFormProps) {
         </section>
       ) : (
         <>
-        <section class="day-section">
-          <Switch
-            checked={state.oneMinute}
-            onChange={(oneMinute) => update({ oneMinute })}
-            label="دقيقة واحدة"
-            hint="يُخفي منزلقات الحالة وحقل «تعلّمت»"
-          />
-        </section>
-
-        <section class="day-section" aria-labelledby="e-mood">
-          <h3 id="e-mood" class="day-h">
-            المزاج
-          </h3>
-          <MoodScale value={state.score} onChange={(s) => update({ score: s })} />
-          <div class="day-group">
-            <p class="day-sub">المشاعر</p>
-            <FeelingChips selected={state.feelings} onChange={(feelings) => update({ feelings })} />
-          </div>
-          <div class="day-group">
-            <p class="day-sub">الأنشطة</p>
-            <ActivityChips
-              habits={habits}
-              selected={activities}
-              unavailable={!habitsKnown}
-              onChange={(next) => update({ activities: next })}
-            />
-          </div>
-          <div class="day-actions">
-            {/* aria-disabled, not disabled: once the mood is logged the button stays focusable, so the
-                focus is not dropped to the body (R-handover C-3, C-4). A press then does nothing. */}
-            <Button aria-disabled={!moodDirty || busy ? 'true' : undefined} onClick={() => void saveMood()}>
-              تسجيل المزاج
-            </Button>
-            {!moodDirty && state.score !== null && <span class="day-note">سُجّل المزاج</span>}
-          </div>
-        </section>
-
-        <section class="day-section" aria-labelledby="e-priorities">
-          <h3 id="e-priorities" class="day-h">
-            أولويات الصباح
-          </h3>
-          {state.priorities.length === 0 ? (
-            <div class="state-message">
-              <p class="state-text">لا أولويات من الصباح.</p>
-              <a class="btn btn-quiet" href="/day/morning">
-                كتابة أولويات الصباح
-              </a>
-            </div>
-          ) : (
-            <ul class="day-priorities">
-              {state.priorities.map((p, i) => (
-                <li key={p.title} class="day-priority">
-                  <CheckRow
-                    shape="square"
-                    label={p.title}
-                    note={p.state === 'moved' ? 'نُقلت إلى الغد' : undefined}
-                    checked={p.state === 'done'}
-                    onToggle={(checked) => setPriority(i, checked ? 'done' : 'open')}
+          <div class="day-cols">
+            <div class="day-col">
+              <section class="card day-panel" aria-labelledby="e-mood">
+                <h2 id="e-mood" class="card-title">
+                  كيف كان اليوم؟
+                </h2>
+                <MoodScale value={state.score} onChange={(s) => update({ score: s })} />
+                <div class="day-group">
+                  <p class="day-sub">{`المشاعر · اختيارية حتى ${fmt.num(LIMITS.feelings)}`}</p>
+                  <FeelingChips selected={state.feelings} onChange={(feelings) => update({ feelings })} />
+                </div>
+                <Disclosure summary={`الأنشطة · ${fmt.num(doneOfDay)} من عادات اليوم المنجزة`}>
+                  <ActivityChips
+                    habits={habits}
+                    selected={activities}
+                    unavailable={!habitsKnown}
+                    onChange={(next) => update({ activities: next })}
                   />
-                  <Button
-                    aria-pressed={p.state === 'moved' ? 'true' : 'false'}
-                    onClick={() => setPriority(i, p.state === 'moved' ? 'open' : 'moved')}
-                  >
-                    نقل للغد
+                </Disclosure>
+                <div class="day-actions">
+                  {/* aria-disabled, not disabled: once the mood is logged the button stays focusable, so the
+                      focus is not dropped to the body (R-handover C-3, C-4). A press then does nothing. */}
+                  <Button aria-disabled={!moodDirty || busy ? 'true' : undefined} onClick={() => void saveMood()}>
+                    تسجيل المزاج
                   </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+                  {!moodDirty && state.score !== null && <span class="day-note">سُجّل المزاج</span>}
+                </div>
+              </section>
 
-        <OpenTasks
-          tasks={openTasks}
-          moved={movedTasks}
-          day={day}
-          target={nextDay === userToday() ? 'today' : 'tomorrow'}
-          onToggle={toggleTask}
-        />
+              <section class="card day-panel" aria-labelledby="e-win">
+                <h2 id="e-win" class="card-title">
+                  الإنجاز
+                </h2>
+                <div class="day-win-row">
+                  <Field label="إنجاز اليوم" value={state.win} maxLength={LIMITS.win} onInput={(win) => update({ win })} />
+                  <div class="field">
+                    <label class="field-label" for={outcomeId}>
+                      الهدف الكبير
+                    </label>
+                    <select
+                      id={outcomeId}
+                      class="field-input day-select"
+                      value={state.winOutcome}
+                      onChange={(event) => update({ winOutcome: event.currentTarget.value })}
+                    >
+                      <option value="">بلا هدف</option>
+                      {outcomeChoices(props.outcomes, state.winOutcome).map(({ code, title }) => (
+                        <option key={code} value={code}>
+                          {title === undefined ? code : title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                {!state.oneMinute && (
+                  <Field
+                    label="تعلّمت"
+                    value={state.learned}
+                    maxLength={LIMITS.learned}
+                    onInput={(learned) => update({ learned })}
+                    multiline
+                  />
+                )}
+              </section>
+            </div>
 
-        {!state.oneMinute && (
-          <section class="day-section" aria-labelledby="e-sliders">
-            <h3 id="e-sliders" class="day-h">
-              الحالة اليوم
-            </h3>
-            <div class="day-scores">
-              <Score label="الهدوء" value={state.calm} onChange={(calm) => update({ calm })} />
-              <Score label="التشتت" value={state.distraction} onChange={(distraction) => update({ distraction })} />
-              <Score label="الحضور" value={state.presence} onChange={(presence) => update({ presence })} />
+            <div class="day-col">
+              <section class="card day-panel" aria-labelledby="e-close">
+                <h2 id="e-close" class="card-title">
+                  إغلاق المهام والأولويات
+                </h2>
+                <section class="day-section" aria-labelledby="e-priorities">
+                  <h3 id="e-priorities" class="day-h">
+                    أولويات الصباح
+                  </h3>
+                  {state.priorities.length === 0 ? (
+                    <div class="state-message">
+                      <p class="state-text">لا أولويات من الصباح.</p>
+                      <a class="btn btn-quiet" href="/day/morning">
+                        كتابة أولويات الصباح
+                      </a>
+                    </div>
+                  ) : (
+                    <ul class="day-priorities">
+                      {state.priorities.map((p, i) => (
+                        <li key={p.title} class="day-priority">
+                          <CheckRow
+                            shape="square"
+                            label={p.title}
+                            note={p.state === 'moved' ? 'نُقلت إلى الغد' : undefined}
+                            checked={p.state === 'done'}
+                            onToggle={(checked) => setPriority(i, checked ? 'done' : 'open')}
+                          />
+                          <Button
+                            aria-pressed={p.state === 'moved' ? 'true' : 'false'}
+                            onClick={() => setPriority(i, p.state === 'moved' ? 'open' : 'moved')}
+                          >
+                            نقل للغد
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+                <OpenTasks
+                  tasks={openTasks}
+                  moved={movedTasks}
+                  day={day}
+                  target={nextDay === userToday() ? 'today' : 'tomorrow'}
+                  onToggle={toggleTask}
+                />
+              </section>
+
+              {/* the wrapper goes with «في مثل هذا اليوم» when there is nothing earlier to show (.day-panel:empty) */}
+              <div class="card day-panel">
+                <OnThisDay day={day} entries={entries} />
+              </div>
+
+              {/* not a region: «اليومية» names the field inside it, and one name for two things confuses a reader */}
+              <div class="card day-panel day-journal">
+                <h2 class="card-title">
+                  اليومية
+                </h2>
+                <Disclosure summary="كتابة حرة (اختياري)" defaultOpen={journalOpen}>
+                  <Field
+                    label="اليومية"
+                    hint="نص حر. يبقى مسودة على هذا الجهاز حتى يقبله الخادم"
+                    multiline
+                    value={state.note}
+                    maxLength={LIMITS.note}
+                    onInput={(note) => update({ note })}
+                  />
+                </Disclosure>
+              </div>
+
+              <div class="card day-panel">
+                <Switch
+                  checked={state.oneMinute}
+                  onChange={(oneMinute) => update({ oneMinute })}
+                  label="دقيقة واحدة"
+                  hint="يُخفي حقل «تعلّمت»، ولا يمحو ما حُفظ فيه"
+                />
+              </div>
+            </div>
+          </div>
+
+          <section class="save-dock" aria-labelledby="e-dock">
+            <h2 id="e-dock" class="visually-hidden">
+              إغلاق اليوم
+            </h2>
+            <p class="save-dock-summary">
+              <span class="save-dock-state">{closure.closed ? 'أُغلق اليوم، والتعديل مفتوح' : 'لم يُغلق اليوم بعد'}</span>
+              <span>يحفظ المزاج والمشاعر أيضاً</span>
+            </p>
+            <div class="save-dock-actions">
+              <Button variant="primary" aria-disabled={busy ? 'true' : undefined} onClick={() => void close()}>
+                <Icon icon={moon} size={16} />
+                إغلاق اليوم
+              </Button>
             </div>
           </section>
-        )}
-
-        <section class="day-section" aria-labelledby="e-win">
-          <h3 id="e-win" class="day-h">
-            الإنجاز
-          </h3>
-          <Field label="إنجاز اليوم" value={state.win} maxLength={LIMITS.win} onInput={(win) => update({ win })} />
-          <div class="field">
-            <label class="field-label" for={outcomeId}>
-              المخرج
-            </label>
-            <select
-              id={outcomeId}
-              class="field-input day-select"
-              value={state.winOutcome}
-              onChange={(event) => update({ winOutcome: event.currentTarget.value })}
-            >
-              <option value="">بلا مخرج</option>
-              {outcomeChoices(props.outcomes, state.winOutcome).map(({ code, title }) => (
-                <option key={code} value={code}>
-                  {title === undefined ? code : `${code} · ${title}`}
-                </option>
-              ))}
-            </select>
-          </div>
-        </section>
-
-        {!state.oneMinute && (
-          <section class="day-section">
-            <Field
-              label="تعلّمت"
-              value={state.learned}
-              maxLength={LIMITS.learned}
-              onInput={(learned) => update({ learned })}
-              multiline
-            />
-          </section>
-        )}
-
-        <section class="day-section" aria-labelledby="e-gratitude">
-          <h3 id="e-gratitude" class="day-h">
-            الامتنان
-          </h3>
-          <GratitudeFields values={state.gratitude} onChange={(gratitude) => update({ gratitude })} />
-        </section>
-
-        <OnThisDay day={day} entries={entries} />
-
-        <section class="day-section">
-          <Field
-            label="اليومية"
-            hint="نص حر. يبقى مسودة على هذا الجهاز حتى يقبله الخادم"
-            multiline
-            value={state.note}
-            maxLength={LIMITS.note}
-            onInput={(note) => update({ note })}
-          />
-        </section>
-
-        <div class="day-actions">
-          <Button variant="primary" aria-disabled={busy ? 'true' : undefined} onClick={() => void close()}>
-            إغلاق اليوم
-          </Button>
-        </div>
         </>
       )}
       {ai.dialog}
-    </Card>
+    </div>
   );
 }

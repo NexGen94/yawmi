@@ -17,7 +17,7 @@ vi.mock('../../src/sync/outbox', async (importOriginal) => {
 });
 
 import DayBoard from '../../src/pages/day/board';
-import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
+import { clearOutbox, closeDb, listPending, openDb } from '../../src/sync/outbox';
 import { habit, type HabitLogOut, type HabitOut, type JournalEntryOut, todayOut } from '../helpers/today-fixtures';
 
 type CalendarItem = components['schemas']['CalendarItem'];
@@ -65,6 +65,8 @@ interface Server {
   journal?: JournalEntryOut[];
   calendar?: CalendarItem[];
   fail?: 'network';
+  /** These paths answer 500 (a refusal, not a lost connection). */
+  refuse?: readonly string[];
 }
 
 function serve(data: Server = {}) {
@@ -74,6 +76,7 @@ function serve(data: Server = {}) {
     const url = new URL(request.url, 'http://localhost');
     if (request.method === 'POST') return new Promise<Response>(() => undefined);
     if (data.fail === 'network') throw new TypeError('Failed to fetch');
+    if (data.refuse?.includes(url.pathname)) return json({ detail: 'خطأ' }, 500);
     switch (url.pathname) {
       case '/v1/today':
         return json(todayOut(habits));
@@ -190,6 +193,19 @@ describe('«مهام اليوم»', () => {
     await waitFor(async () => expect((await listPending()).filter((e) => e.type === 'task_saved')).toHaveLength(0));
   });
 
+  it('with seven late tasks five are shown, «نقل الكل إلى اليوم» moves those five only, and the rest is a link', async () => {
+    serve({ tasks: Array.from({ length: 7 }, (_, i) => task(`l${i}`, `متأخرة ${i + 1}`, { due_day: '2026-11-0' + (i + 1), position: i })) });
+    await openBoard();
+    const card = await region(/^مهام اليوم/);
+    await within(card).findByText('متأخرة (7)');
+    expect(within(card).getAllByRole('button', { name: /^إنجاز: متأخرة/ })).toHaveLength(5);
+    expect(within(card).getByRole('link', { name: /2 مهام أخرى في المهام/ }).getAttribute('href')).toBe('/tasks');
+    fireEvent.click(within(card).getByRole('button', { name: /نقل الكل إلى اليوم/ }));
+    await waitFor(async () => expect((await listPending()).filter((e) => e.type === 'task_saved')).toHaveLength(5));
+    const moved = (await listPending()).map((e) => (e.payload as { task_id: string }).task_id).sort();
+    expect(moved).toEqual(['l0', 'l1', 'l2', 'l3', 'l4']);
+  });
+
   it('a tick on the last open task says «أُنجزت كل مهام اليوم» and keeps the done list', async () => {
     serve({ tasks: [task('t1', 'مراجعة الميزانية')] });
     await openBoard();
@@ -293,11 +309,47 @@ describe('the five states', () => {
     expect(document.querySelector('.board-skeleton[aria-busy="true"]')).not.toBeNull();
   });
 
+  it('error: both reads refused with nothing saved shows the retries, never «أول يوم هنا»', async () => {
+    serve({ refuse: ['/v1/tasks', '/v1/habits', '/v1/today', '/v1/habit-logs'] });
+    await openBoard();
+    const tasksCard = await region(/^مهام اليوم/);
+    expect(await within(tasksCard).findByRole('button', { name: /إعادة المحاولة/ })).toBeTruthy();
+    expect(screen.queryByText('أول يوم هنا')).toBeNull();
+    expect(screen.queryByText('يوم هادئ بلا مهام ولا عادات مجدولة')).toBeNull();
+  });
+
+  it('error: one read refused and the other empty keeps the refused card and its retry', async () => {
+    serve({ refuse: ['/v1/tasks'] });
+    await openBoard();
+    const tasksCard = await region(/^مهام اليوم/);
+    expect(await within(tasksCard).findByRole('button', { name: /إعادة المحاولة/ })).toBeTruthy();
+    expect(screen.queryByText('يوم هادئ بلا مهام ولا عادات مجدولة')).toBeNull();
+  });
+
   it('offline with nothing saved: says so, and the board is still drawn', async () => {
     serve({ fail: 'network' });
     await openBoard();
     await screen.findByText(/بلا اتصال/);
     expect(await region('خط اليوم')).toBeTruthy();
+  });
+});
+
+describe('a refused save of the day is said on the board', () => {
+  it('a refused morning save shows one line with a link to the morning, where the reason and the retry are', async () => {
+    const db = await openDb();
+    await db.put('quarantine', {
+      id: '00000000-0000-7000-8000-0000000000aa',
+      type: 'journal_saved',
+      payload: { day: DAY, part: 'morning', answers: {} },
+      occurred_at: NOW,
+      errors: [{ loc: ['body'], type: 'value_error', msg: 'x' }],
+      quarantined_at: NOW,
+    } as never);
+    serve();
+    await openBoard();
+    const line = await screen.findByRole('alert');
+    expect(line.textContent).toContain('لم يقبل الخادم حفظ يومية الصباح');
+    expect(within(line).getByRole('link', { name: 'فتح يومية الصباح' }).getAttribute('href')).toBe('/day/morning');
   });
 });
 
