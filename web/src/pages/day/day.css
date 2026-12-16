@@ -600,6 +600,21 @@
   border-block-start: 0;
 }
 
+/* inside a card the section heading is a label under the card's own title, never larger than it */
+.day-panel .day-h {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+/* «إنجاز اليوم» and «الهدف الكبير» side by side, wrapping to one column in a narrow card */
+.day-win-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: end;
+  gap: var(--sp-3);
+}
+
 .day-panel .day-section + .day-section {
   padding-block-start: var(--sp-4);
   border-block-start: 1px solid var(--hair);

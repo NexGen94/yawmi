@@ -85,7 +85,8 @@ export function DayTimeline({ day, minute }: DayTimelineProps) {
     scrolled.current = true;
     const at = Math.max(from, Math.min(Math.floor(minute / 60) - 1, to - 1));
     const row = box.querySelector<HTMLElement>(`[data-hour="${at}"]`);
-    if (row) box.scrollTop = row.offsetTop;
+    // a little above the row, so its hour label (drawn across the row's top line) is not cut off
+    if (row) box.scrollTop = Math.max(0, row.offsetTop - 16);
   }, [from, to, minute]);
 
   const nowText =

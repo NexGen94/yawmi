@@ -145,3 +145,30 @@ describe('the states of the morning (plan 3.2)', () => {
     expect(screen.queryByText(/أول يوم في يومي/)).toBeNull();
   });
 });
+
+describe('the planned minutes: the five chips and a custom figure (plan 3.2)', () => {
+  it('«مخصص» opens a field; the figure is held to 5..180 by fives, shown in the bar and saved', async () => {
+    await openMorning();
+    fireEvent.click(screen.getByRole('button', { name: 'مخصص' }));
+    expect(screen.getByRole('button', { name: 'مخصص' }).getAttribute('aria-pressed')).toBe('true');
+    type('دقائق مخصصة', '45');
+    expect(within(dock()).getByText(/45 دقيقة/)).toBeTruthy();
+    click('حفظ الصباح');
+    await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
+    expect(((await pendingOf('journal_saved'))[0]?.payload as { answers: { planned_minutes: number } }).answers.planned_minutes).toBe(45);
+  });
+
+  it('a saved figure that is not a chip opens with «مخصص» chosen and the figure in its field', async () => {
+    await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: 45 })] });
+    expect(screen.getByRole('button', { name: 'مخصص' }).getAttribute('aria-pressed')).toBe('true');
+    expect((screen.getByLabelText('دقائق مخصصة') as HTMLInputElement).value).toBe('45');
+  });
+
+  it('a chip after «مخصص» closes the field and takes the chip', async () => {
+    await openMorning();
+    fireEvent.click(screen.getByRole('button', { name: 'مخصص' }));
+    fireEvent.click(screen.getByRole('button', { name: '60' }));
+    expect(screen.queryByLabelText('دقائق مخصصة')).toBeNull();
+    expect(within(dock()).getByText(/60 دقيقة/)).toBeTruthy();
+  });
+});

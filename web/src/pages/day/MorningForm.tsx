@@ -11,6 +11,7 @@ import { scopeTicket, ticketHolds } from '../../data/cache';
 import { saveJournal } from '../../data/events';
 import type { JournalEntryOut } from '../../data/pending';
 import type { Day } from '../../domain/types';
+import { clampCustom } from '../../focus/calc';
 import { fmt } from '../../lib/format';
 import { OFFLINE_NOTE } from '../../lib/notes';
 import { Badge } from '../../ui/Badge';
@@ -37,6 +38,7 @@ type MorningAnswers = components['schemas']['MorningAnswers'];
 
 /** The planned focus minutes of the morning (feature of the morning card). */
 export const PLANNED_MINUTES = [30, 60, 90, 120, 175] as const;
+const CUSTOM = 'custom';
 
 /** At most three priorities: the design gives three fields and no way to add a fourth. */
 const SLOTS = LIMITS.priorities;
@@ -177,6 +179,12 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
 
   // Changed since the last save (the bar then offers «حفظ الصباح»). A draft kept from before a reload with no
   // record of being queued holds words the queue does not: it starts changed.
+  // «مخصص» was chosen (a saved figure that is not a chip shows it too); the field holds what is being typed.
+  const [custom, setCustom] = useState(false);
+  const [customText, setCustomText] = useState(() => {
+    const planned = isState(draft) ? draft.planned : typeof entry?.answers.planned_minutes === 'number' ? entry.answers.planned_minutes : null;
+    return planned === null || (PLANNED_MINUTES as readonly number[]).includes(planned) ? '' : String(planned);
+  });
   const [dirty, setDirty] = useState(() => isState(draft) && readSaved(day, 'morning').length === 0);
 
   const update = (patch: Partial<MorningState>): void => {
@@ -302,6 +310,7 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
     .filter(Boolean)
     .join(' · ');
   const savedNow = entry !== undefined && !dirty;
+  const customShown = custom || (state.planned !== null && !(PLANNED_MINUTES as readonly number[]).includes(state.planned));
 
   return (
     <div class="day-form day-form-morning">
@@ -417,14 +426,39 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
             </h2>
             <Chips
               label="الدقائق المقررة"
-              options={PLANNED_MINUTES.map((m) => ({ value: String(m), label: fmt.num(m) }))}
-              selected={state.planned === null ? [] : [String(state.planned)]}
+              options={[
+                ...PLANNED_MINUTES.map((m) => ({ value: String(m), label: fmt.num(m) })),
+                { value: CUSTOM, label: 'مخصص' },
+              ]}
+              selected={customShown ? [CUSTOM] : state.planned === null ? [] : [String(state.planned)]}
               onChange={(next) => {
                 // One choice: the chip tapped now replaces the one chosen before; tapping it again clears it.
-                const fresh = next.find((v) => v !== String(state.planned));
+                const before = customShown ? CUSTOM : String(state.planned);
+                const fresh = next.find((v) => v !== before);
+                if (fresh === CUSTOM) {
+                  setCustom(true);
+                  setCustomText(state.planned === null ? '' : String(state.planned));
+                  return;
+                }
+                setCustom(false);
                 update({ planned: fresh === undefined ? null : Number(fresh) });
               }}
             />
+            {customShown && (
+              <Field
+                label="دقائق مخصصة"
+                hint={`من ${fmt.num(5)} إلى ${fmt.num(180)}، بخطوات من ${fmt.num(5)}`}
+                type="number"
+                min={5}
+                max={180}
+                value={customText}
+                onInput={(text) => {
+                  setCustomText(text);
+                  const n = Number.parseInt(fmt.latin(text), 10);
+                  if (Number.isFinite(n) && n > 0) update({ planned: clampCustom(n) });
+                }}
+              />
+            )}
           </section>
           <section class="card day-panel" aria-labelledby="m-feel">
             <h2 id="m-feel" class="card-title">
