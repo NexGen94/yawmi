@@ -72,7 +72,7 @@ describe('/settings?section=', () => {
 
   it('every section of the list is a card with its own anchor', async () => {
     const ids: SectionId[] = [
-      'profile', 'notifications', 'day-reminders', 'rest-day', 'weekly-review', 'display', 'calendar', 'targets', 'ai', 'ai-style', 'session', 'privacy', 'shortcuts',
+      'profile', 'notifications', 'day-reminders', 'rest-day', 'weekly-review', 'display', 'calendar', 'targets', 'ai', 'ai-style', 'session', 'privacy',
     ];
     await openAt('');
     for (const id of ids) {
@@ -80,6 +80,13 @@ describe('/settings?section=', () => {
       expect(card, id).not.toBeNull();
       expect(card?.querySelector('h2'), id).not.toBeNull();
     }
+  });
+
+  it('has no shortcuts section any more (D-171): the old address opens at the top without error', async () => {
+    await openAt('?section=shortcuts');
+    await screen.findByRole('region', { name: 'الحساب' });
+    expect(document.getElementById('settings-shortcuts')).toBeNull();
+    expect(scrolled).toEqual([]);
   });
 
   it('unknown section opens at the top without error', async () => {

@@ -1,10 +1,9 @@
-/* App shell and page layout (shell/ and pages). The «Sunny Beach» shell (D-106, W9): solid surfaces, hairline
-   borders. Colors only through tokens.css. Logical properties only: the sidebar sits at the inline
-   start (the right in Arabic).
-   - 1200px and up: the side panel (--sidebar-w), which collapses to the 80px rail with one button.
-   - 640 to 1199px: the icon rail with labels (--rail-w).
-   - Under 640px: no sidebar; the header carries the name and one capsule («سؤال», connection, settings),
-     four tabs and the round «+» are fixed at the bottom. The JS draws one layout at a time (useMedia). */
+/* App shell and page layout (shell/ and pages). The v3 shell (D-171, D-172): role tokens of tokens.css only, logical
+   properties only; the side panel sits at the inline start (the right in Arabic). No key opens anything here.
+   - 1200px and up: the side panel (--sidebar-w), which collapses to the rail with one button.
+   - 640 to 1199px: the icon rail (--rail-w; the prototype's 72px is the token's 80px, a ring and a gap of room).
+   - Under 640px: no sidebar; the header carries the name and one capsule (search, «سؤال», connection, settings), and
+     one floating bar at the bottom holds four tabs and ONE round button. The JS draws one layout at a time (useMedia). */
 
 ::selection {
   background: var(--c-blue-pale);
@@ -26,6 +25,59 @@
   --c-focus: var(--c-side-focus);
 }
 
+/* ---------- The frame ---------- */
+
+.shell {
+  /* The width of the first column: the side panel, or the rail from 640 to 1199px and when collapsed by hand. The
+     session bar and the page read it too. */
+  --sb: var(--sidebar-w);
+  --top: 56px;
+  display: grid;
+  grid-template-columns: var(--sb) minmax(0, 1fr);
+  min-block-size: 100dvh;
+  transition: grid-template-columns var(--dur-mid) var(--ease-v3);
+}
+
+@media (width >= 640px) {
+  .shell:has(> .sidebar[data-rail]) {
+    --sb: var(--rail-w);
+    grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  }
+}
+
+:root {
+  /* The least width of a card in a fluid grid (repeat(auto-fit, minmax(min(100%, var(--card-min)), 1fr))). */
+  --card-min: 320px;
+}
+
+/* Glass: the top bar, the bottom bar and the session bar sit over the page, translucent, and become solid where
+   the person asks for less transparency or more contrast. */
+.topbar,
+.bar-tabs,
+.sess-bar {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .topbar,
+  .bar-tabs,
+  .sess-bar {
+    background: var(--glass-solid);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .topbar,
+  .bar-tabs,
+  .sess-bar {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
 /* Skip link: off screen until focused, then the first thing on the page. */
 .skip-link {
   position: absolute;
@@ -36,10 +88,9 @@
   align-items: center;
   min-block-size: var(--hit);
   padding-inline: var(--sp-5);
-  border-radius: var(--radius-pill);
-  /* It appears over the sidebar: the teal fill shows on it and on the page. */
-  background: var(--c-blue);
-  color: var(--c-on-accent);
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  color: var(--on-primary);
   font-weight: 600;
   text-decoration: none;
   transform: translateY(-200%);
@@ -49,109 +100,50 @@
   transform: none;
 }
 
-/* ---------- The frame ---------- */
-
-.shell {
-  display: grid;
-  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
-  min-block-size: 100dvh;
-  transition: grid-template-columns var(--t-mid) var(--ease);
-}
-
-/* The rail (640 to 1199px, or collapsed by hand): 80px. */
-@media (width >= 640px) {
-  .shell:has(> .sidebar[data-rail]) {
-    grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  }
-}
-
-/* The quick rail (1200px and up, D-158 م1) is the third column, at the inline end, opposite the side
-   panel: the three zones are the panel, the fluid content and the 56px column. */
-:root {
-  --quick-w: 56px;
-  /* The least width of a card in a fluid grid (repeat(auto-fit, minmax(min(100%, var(--card-min)), 1fr))). */
-  --card-min: 320px;
-  /* What the floating «اختصارات» button (under 1200px) keeps clear. It stands at --fab-bottom from the
-     window's bottom: over the corner on a tablet, above the bottom bar on a phone (and above the session
-     bar when one runs). While a toast or the update prompt shows it rises above them by --toast-room (a
-     notice of up to three lines on a 390px phone: 3 x 26px of text and 8px of padding) and a gap. */
-  --toast-room: 88px;
-  --fab-base: var(--sp-5);
-  --fab-lift: 0px;
-  --fab-bottom: calc(var(--fab-base) + var(--fab-lift));
-}
-
-/* The update prompt is the same corner as the button at any width; a toast is centred, and reaches the
-   button only where the window is narrower than the toast and the button side by side. */
-html:has(.update-prompt:not(:empty)) {
-  --fab-lift: calc(var(--toast-room) + var(--sp-3));
-}
-
-@media (width < 800px) {
-  html:has(.toast) {
-    --fab-lift: calc(var(--toast-room) + var(--sp-3));
-  }
-}
-
-.shell:has(> .quick-rail) {
-  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--quick-w);
-}
-
-@media (width >= 640px) {
-  .shell:has(> .sidebar[data-rail]):has(> .quick-rail) {
-    grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--quick-w);
-  }
-}
+/* ---------- The side panel and the rail ---------- */
 
 .sidebar {
   position: sticky;
   inset-block-start: 0;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
   block-size: 100dvh;
-  padding-block: 18px var(--sp-4);
-  padding-inline: 14px;
+  padding: var(--sp-3) var(--sp-3) 10px;
   overflow: hidden;
-  border-inline-end: 1px solid var(--c-side-line);
-  background: var(--c-sidebar-bg);
-  color: var(--c-side-ink);
+  border-inline-end: 1px solid var(--hair);
+  background: var(--side);
+  color: var(--ink-2);
 }
 
 .sidebar-bar {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--sp-3);
+  gap: 10px;
   min-block-size: var(--hit);
-  margin-block-end: var(--sp-2);
-  padding-inline-start: 2px;
+  padding-inline-start: 6px;
+}
+
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .brand-mark {
   flex: none;
-  display: grid;
+  display: inline-grid;
   place-items: center;
-  inline-size: 42px;
-  block-size: 42px;
-  border: 1.5px solid var(--c-blue);
-  border-radius: 12px;
-  color: var(--c-blue);
-}
-
-.brand-mark svg {
-  inline-size: 22px;
-  block-size: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
+  color: var(--accent);
 }
 
 .brand {
-  font-size: 18px;
-  font-weight: 600;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 700;
   line-height: 1.3;
-  color: inherit;
   white-space: nowrap;
 }
 
@@ -162,49 +154,27 @@ html:has(.update-prompt:not(:empty)) {
   inline-size: var(--hit);
   block-size: var(--hit);
   margin-inline-start: auto;
+  padding: 0;
   border: 0;
   border-radius: 12px;
   background: transparent;
-  color: var(--c-side-muted);
+  color: var(--ink-2);
   cursor: pointer;
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+  transition: background-color var(--dur-fast) var(--ease-v3), color var(--dur-fast) var(--ease-v3);
 }
 
 .rail-button:hover {
-  background: var(--c-sidebar-hover);
-  color: var(--c-side-ink);
+  background: var(--surface-2);
+  color: var(--ink);
 }
 
-/* The one button that logs: «تسجيل عادة» with its key. */
-.log-button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--sp-3);
-  min-block-size: var(--hit);
-  padding-inline: var(--sp-3);
-  border: 0;
-  border-radius: var(--radius-row);
-  background: var(--c-blue);
-  color: var(--c-on-accent);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--t-fast) var(--ease);
-}
-
-.log-button:hover {
-  background: var(--c-blue-hover);
-}
-
-/* The nav scrolls inside a 6px gutter, wider than the ring (3px and a 2px gap), so the ring is never
-   cut; the foot stays in place. */
+/* The nav scrolls inside a 6px gutter, wider than the ring (3px and a 2px gap), so the ring is never cut; the foot
+   (the settings and the connection) stays in place whatever the height of the window. */
 .sidebar-nav {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: 6px;
   min-block-size: 0;
   padding: 6px;
   margin: -6px;
@@ -212,300 +182,328 @@ html:has(.update-prompt:not(:empty)) {
   overflow-x: clip;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--c-side-muted) transparent;
+  scrollbar-color: var(--border-control) transparent;
 }
 
 .nav-section {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: none;
 }
 
-.nav-section + .nav-section {
-  margin-block-start: var(--sp-2);
+/* The last group has no heading, only a hairline above it. */
+.nav-section[data-group='more']::before {
+  content: '';
+  block-size: 1px;
+  margin: 3px 10px;
+  background: var(--hair);
 }
 
 .nav-group-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
-  padding-block: var(--sp-2) var(--sp-1);
-  padding-inline: var(--sp-3);
-  color: var(--c-side-muted);
-  font-size: var(--fs-note);
+  padding: 2px 10px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
   font-weight: 600;
+  line-height: 18px;
 }
 
 .nav-list {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: var(--hit);
+  padding-block: 0;
+  padding-inline: 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-v3), color var(--dur-fast) var(--ease-v3);
+}
+
+.nav-item:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.nav-item[aria-current='page'] {
+  background: var(--nav-cur-bg);
+  color: var(--nav-cur-ink);
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+
+.nav-label {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The favorites: ten rows at most, then «عرض الكل (n)». A long title is cut with an ellipsis, its name is the tip. */
+.sb-fav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.fav-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 30px;
+  padding-inline: 0 2px;
+}
+
+.fav-all {
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fav-all:hover {
+  background: var(--accent-soft);
+}
+
+.fav-list {
+  min-block-size: 0;
+}
+
+.fav-item {
+  block-size: var(--hit);
+  font-size: 14px;
+}
+
+.fav-item .ic {
+  color: var(--warm);
+}
+
+.fav-item[aria-current='page'] .ic {
+  color: inherit;
+}
+
+/* The sheet of every favorite. */
+.fav-note {
+  margin: 0 0 var(--sp-3);
+  color: var(--ink-3);
+  font-size: var(--fs-note);
+}
+
+.fav-sheet {
+  display: flex;
+  flex-direction: column;
   gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.nav-link {
+.fav-row {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
   min-block-size: var(--hit);
-  padding-inline: var(--sp-3);
-  border: 0;
-  border-radius: var(--radius-row);
-  background: transparent;
-  color: var(--c-side-ink);
-  font: inherit;
-  font-size: 15px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 
-.nav-link:hover {
-  background: var(--c-sidebar-hover);
-}
-
-.nav-link[aria-current='page'] {
-  background: var(--c-side-pill);
-  color: var(--c-side-pill-ink);
-  font-weight: 600;
-}
-
-.nav-icon {
+.fav-star {
   flex: none;
-  inline-size: 22px;
-  block-size: 22px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--hit);
+  min-block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--warm);
+  cursor: pointer;
 }
 
-.nav-label {
+.fav-star:hover {
+  background: var(--surface-2);
+}
+
+.fav-star .ic {
+  fill: currentColor;
+}
+
+.fav-link {
   flex: 1;
   min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* The glyphs of the header controls (the theme icons, the «سؤال» bubble) are outlines like the nav icons:
-   a path without `fill: none` is drawn as a solid black shape. */
-.ask-icon,
-.theme-icon {
-  flex: none;
-  inline-size: 20px;
-  block-size: 20px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.fav-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-/* The letters of a shortcut: a hint for the eye, never the only way. */
-.nav-kbd {
+.fav-kind {
   flex: none;
-  padding-block: 1px;
-  padding-inline: 6px;
-  border: 1px solid var(--c-side-line);
-  border-radius: 6px;
-  color: var(--c-side-muted);
-  font: inherit;
+  color: var(--ink-3);
   font-size: var(--fs-small);
-  line-height: 1.5;
 }
 
-.log-button .nav-kbd {
-  border-color: currentColor;
-  color: inherit;
-  opacity: 0.85;
-}
-
-.nav-link[aria-current='page'] .nav-kbd {
-  border-color: currentColor;
-  color: inherit;
-}
-
-/* The foot: «سؤال», the shortcuts, the settings, and the connection state on a soft band. */
+/* The foot: the settings pinned at the bottom, then the connection. It never scrolls away. */
 .sidebar-foot {
-  display: grid;
+  display: flex;
   flex: none;
-  gap: var(--sp-2);
-  margin-block-start: var(--sp-2);
+  flex-direction: column;
+  gap: 2px;
   padding-block-start: var(--sp-2);
-  border-block-start: 1px solid var(--c-side-line);
+  border-block-start: 1px solid var(--hair);
 }
 
-.sidebar-foot .connection {
-  padding: var(--sp-3);
-  border-radius: var(--radius-row);
-  background: var(--c-sidebar-hover);
+.foot-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .connection {
-  display: grid;
-  grid-template-columns: auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   column-gap: var(--sp-2);
-  row-gap: var(--sp-1);
   margin: 0;
-  font-size: var(--fs-note);
-  color: inherit;
+  padding: 6px 10px 0;
+  min-block-size: 26px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
 }
 
 .connection-dot {
+  flex: none;
   inline-size: 8px;
   block-size: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--c-calm);
-  box-shadow: 0 0 0 3px var(--c-blue-pale);
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--ok-soft);
 }
 
-/* Offline is a hollow ring: a change of shape, not of colour alone (the rail shows the dot only). */
+/* Offline is a hollow ring: a change of shape, not of colour alone. */
 .connection[data-state='offline'] .connection-dot {
   background: transparent;
-  border: 2px solid var(--c-amber);
-  box-shadow: 0 0 0 3px var(--c-amber-soft);
+  border: 2px solid var(--warm);
+  box-shadow: 0 0 0 3px var(--warm-soft);
+}
+
+.connection-badge {
+  display: none;
 }
 
 .connection-note {
-  grid-column: 2;
+  flex-basis: 100%;
   line-height: var(--lh);
-  opacity: 0.9;
 }
 
-.sidebar .connection-note {
-  color: var(--c-side-muted);
-  opacity: 1;
+/* The rail: icons only, the label of each is its tip and its name for assistive technology; the group headings, the
+   favorites list and the connection words give way, the dot stays. 640 to 1199px always; 1200px and up when the person
+   collapsed it. */
+.sidebar[data-rail] {
+  align-items: center;
+  padding-inline: 10px;
 }
 
-/* The rail: the same items, no headings, a hairline between the groups, each label small under its
-   icon. 640 to 1199px always; 1200px and up when the person collapsed it. */
-@media (width >= 640px) {
-  .sidebar[data-rail] {
-    padding-inline: 8px;
-  }
-
-  .sidebar[data-rail] :is(.brand, .connection-note) {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .sidebar[data-rail] .sidebar-bar {
-    flex-direction: column;
-    gap: 6px;
-    padding: 0;
-  }
-
-  .sidebar[data-rail] .rail-button {
-    margin: 0;
-  }
-
-  .sidebar[data-rail] .log-button {
-    justify-content: center;
-    padding-inline: 0;
-  }
-
-  .sidebar[data-rail] .log-button .nav-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .sidebar[data-rail] .nav-link {
-    flex-direction: column;
-    justify-content: center;
-    gap: 3px;
-    min-block-size: 56px;
-    padding-inline: 2px;
-    font-size: var(--fs-small);
-    line-height: 1.3;
-    text-align: center;
-  }
-
-  .sidebar[data-rail] .nav-label {
-    flex: none;
-  }
-
-  .sidebar[data-rail] .nav-section + .nav-section {
-    margin-block-start: var(--sp-2);
-    padding-block-start: var(--sp-2);
-    border-block-start: 1px solid var(--c-side-line);
-  }
-
-  /* The state is a word under the dot, not a change of shape alone (WCAG 1.4.1); the sentence that says
-     what offline means has no room in 80px: the header carries it while the rail is on (.topbar-offline). */
-  .sidebar[data-rail] .sidebar-foot .connection {
-    display: grid;
-    grid-template-columns: 1fr;
-    justify-items: center;
-    row-gap: var(--sp-1);
-    padding: var(--sp-3) 0;
-    font-size: var(--fs-small);
-    line-height: 1.3;
-    text-align: center;
-  }
+.sidebar[data-rail] .sidebar-bar {
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
 }
 
-/* Short windows (W18, H6): at 800px, the height of most laptops, the full panel of 1200px and up needs about
-   940px, so its list scrolled in a thin strip and three of the nine sections (and the current-page mark on
-   them) were out of sight. Below 960px high the panel is compact: the group headings stay as the lists' names
-   for a screen reader and become a hairline, as on the rail; the gaps tighten; the sentence that says what
-   offline means moves to the header, as beside the rail. Every row keeps its 44px. V2-P4 added «هذا الأسبوع»
-   (one more row): the panel's own padding, the space above each hairline and the connection band tighten to
-   make room, the rows untouched. */
-@media (width >= 1200px) and (height < 960px) {
-  .sidebar:not([data-rail]) {
-    gap: var(--sp-1);
-    padding-block: var(--sp-1);
-  }
+.sidebar[data-rail] .rail-button {
+  margin: 0;
+}
 
-  .sidebar:not([data-rail]) .sidebar-bar {
-    margin-block-end: 0;
-  }
+.sidebar[data-rail] :is(.brand, .nav-label, .connection-label, .connection-count, .connection-note) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
-  .sidebar:not([data-rail]) .nav-group-label,
-  .sidebar:not([data-rail]) .connection-note {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+.sidebar[data-rail] .sidebar-nav,
+.sidebar[data-rail] .nav-section,
+.sidebar[data-rail] .sidebar-foot {
+  align-items: center;
+  inline-size: 100%;
+}
 
-  .sidebar:not([data-rail]) .nav-section + .nav-section {
-    margin-block-start: 0;
-    padding-block-start: var(--sp-1);
-    border-block-start: 1px solid var(--c-side-line);
-  }
+.sidebar[data-rail] .sidebar-nav {
+  margin-inline: 0;
+  padding-inline: 0;
+}
 
-  .sidebar:not([data-rail]) .nav-list {
-    gap: 1px;
-  }
+.sidebar[data-rail] .nav-item {
+  inline-size: 48px;
+  block-size: 44px;
+  padding: 0;
+  justify-content: center;
+}
 
-  .sidebar:not([data-rail]) .sidebar-foot {
-    gap: var(--sp-1);
-    margin-block-start: var(--sp-1);
-    padding-block-start: var(--sp-1);
-  }
+.sidebar[data-rail] .nav-section[data-group='more']::before {
+  inline-size: 32px;
+  margin-inline: auto;
+}
 
-  .sidebar:not([data-rail]) .sidebar-foot .connection {
-    padding-block: var(--sp-1);
-  }
-
-  .shell:has(> .sidebar:not([data-rail])) .topbar-offline {
-    display: block;
-  }
+.sidebar[data-rail] .connection {
+  justify-content: center;
+  padding: 8px 0 0;
 }
 
 /* From 640 to 1199px the rail is not a choice: the collapse button is for 1200px and up. */
 @media (width >= 640px) and (width < 1200px) {
   .sidebar .rail-button {
     display: none;
+  }
+}
+
+/* A short window (a 13-inch laptop is 800px): the groups and the favorites scroll inside the nav; the foot stays. */
+@media (width >= 1200px) and (height < 800px) {
+  .sidebar {
+    gap: 4px;
+    padding-block: 8px 6px;
   }
 }
 
@@ -517,70 +515,791 @@ html:has(.update-prompt:not(:empty)) {
   min-inline-size: 0;
 }
 
-/* Every page fills the column (D-158 م2): no maximum width, only the side padding, --sp-4 under 640px and
-   --sp-5 above. What a page cannot stretch (a line of prose) limits itself inside its card. */
-.topbar,
 .page {
   inline-size: 100%;
-  padding-inline: var(--sp-4);
+  padding-inline: var(--sp-5);
 }
 
-@media (width >= 640px) {
-  .topbar,
-  .page {
-    padding-inline: var(--sp-5);
-  }
-}
-
+/* The top bar (640px and up): the breadcrumbs, the search in the middle, then the save state, «جديد» and «سؤال». */
 .topbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-4);
+  block-size: var(--top);
+  padding-inline: var(--sp-6);
+  border-block-end: 1px solid var(--glass-edge);
+}
+
+.crumbs {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: 13.5px;
+}
+
+.crumbs ol {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.crumbs a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  color: inherit;
+  text-decoration: none;
+}
+
+.crumbs a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.crumbs [aria-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.search {
+  position: relative;
+  inline-size: clamp(240px, 26vw, 380px);
+}
+
+.search form {
+  margin: 0;
+}
+
+.search-field {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
-  min-block-size: calc(var(--hit) + 14px);
-  padding-block-start: 14px;
+  block-size: var(--hit);
+  padding-inline: 14px var(--sp-2);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink-3);
+}
+
+.search-field input {
+  flex: 1;
+  min-inline-size: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+.search-field input::placeholder {
+  color: var(--ink-3);
+}
+
+.search-field:focus-within {
+  border-color: var(--ring);
+}
+
+.tb-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}
+
+.tb-sync {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.new-menu {
+  position: relative;
+}
+
+.btn-new,
+.ask-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  block-size: var(--hit);
+  padding-inline: 12px 16px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-v3), border-color var(--dur-fast) var(--ease-v3);
+}
+
+.btn-new:hover {
+  border-color: var(--border-control);
+  background: var(--surface-2);
+}
+
+.ask-pill {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.ask-pill .ic {
+  color: var(--accent);
+}
+
+.ask-pill:hover {
+  border-color: var(--accent);
+}
+
+/* Popovers: the search results, the «جديد» menu. */
+.pop {
+  position: absolute;
+  inset-block-start: calc(100% + var(--sp-2));
+  inset-inline-start: 0;
+  z-index: 35;
+  min-inline-size: 100%;
+  max-block-size: min(70dvh, 520px);
+  overflow-y: auto;
+  padding: var(--sp-2);
+  border: 1px solid var(--hair);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.pop-end {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  min-inline-size: 260px;
+}
+
+.new-menu-bar {
+  flex: none;
+  pointer-events: auto;
+}
+
+/* Over the button, not under it: the round button is at the foot of the screen. */
+.pop-up {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + var(--sp-2));
+}
+
+.pop-group {
+  padding: var(--sp-2) 10px 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.pop-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14.5px;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pop-item:hover {
+  background: var(--surface-2);
+}
+
+.pop-item > .ic {
+  flex: none;
+  color: var(--ink-2);
+}
+
+.pop-item .pi-t {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pop-item .pi-m {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.pop-item mark {
+  padding-inline: 2px;
+  border-radius: 4px;
+  background: var(--warm-soft);
+  color: inherit;
+}
+
+.pop-foot {
+  margin: 0;
+  padding: var(--sp-2) 10px 2px;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+.pop-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: var(--sp-3) 10px;
+  font-size: var(--fs-note);
+}
+
+.pop-empty b {
+  font-weight: 600;
+}
+
+.pop-empty span {
+  color: var(--ink-3);
+}
+
+/* The search on a phone: the same results, in the sheet, not floating. */
+.search-sheet {
+  inline-size: 100%;
+}
+
+.pop-inline {
+  margin-block-start: var(--sp-3);
+}
+
+/* ---------- A session that runs: one floating bar for focus, breath and meditation ---------- */
+
+.sess-bar {
+  position: fixed;
+  z-index: 45;
+  inset-block-end: var(--sp-6);
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: min(560px, calc(100% - var(--sb) - 32px));
+  margin-inline: calc(var(--sb) + (100% - var(--sb) - min(560px, calc(100% - var(--sb) - 32px))) / 2) auto;
+  padding: var(--sp-2);
+  padding-inline-start: var(--sp-3);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-float);
+}
+
+.sess-ic {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.sess-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-inline-size: 0;
+  line-height: 1.3;
+}
+
+.sess-title {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sess-left {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}
+
+/* The phase of a breath on the bar: the word and a thin track of how far into it (read once a second, no animation). */
+.sess-phase {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.sess-phase-track {
+  flex: 0 1 56px;
+  inline-size: 56px;
+  block-size: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.sess-phase-fill {
+  display: block;
+  inline-size: calc(var(--p, 0) * 100%);
+  block-size: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+
+.sess-pause {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.sess-pause:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.sess-back {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-4);
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sess-back:hover {
+  background: var(--primary-hover);
+}
+
+/* The line on a session's own page while it is paused from the bar. */
+.paused-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+/* While the bar shows, the page ends above it. */
+html.has-sess .page {
+  padding-block-end: 96px;
+}
+
+/* ---------- Under 640px: the header with its capsule, and the floating bar ---------- */
+
+.bottom-bar {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-block: 0 calc(12px + env(safe-area-inset-bottom));
+  padding-inline: max(var(--sp-3), env(safe-area-inset-left), env(safe-area-inset-right));
+  pointer-events: none;
+}
+
+.bar-tabs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  block-size: 60px;
+  padding: 5px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-pill);
+  box-shadow: var(--shadow-float);
+  pointer-events: auto;
+}
+
+.bar-item {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-inline-size: 0;
+  block-size: 50px;
+  padding-inline: 2px;
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  transition: flex-grow var(--dur-mid) var(--ease-v3), background-color var(--dur-mid) var(--ease-v3);
+}
+
+.bar-item[aria-current='page'] {
+  flex-grow: 1.7;
+  flex-direction: row;
+  gap: 6px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+/* The one round button: it logs. Beside the tabs, never over them. */
+.bar-plus {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  padding: 0;
+  border: 1px solid var(--glass-edge);
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.bar-plus:hover {
+  background: var(--primary-hover);
+}
+
+/* The pages of a section: a switch above the page. Each segment is a link of 44px or more. */
+.section-switch ul {
+  display: flex;
+  gap: 2px;
+  max-inline-size: 100%;
+  margin: 0 0 var(--sp-4);
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  list-style: none;
+  scrollbar-width: none;
+}
+
+.section-switch li {
+  flex: 1 0 auto;
+  min-inline-size: 0;
+}
+
+.section-switch a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--hit);
+  padding-inline: 14px;
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+}
+
+.section-switch a:hover {
+  color: var(--ink);
+}
+
+.section-switch a[aria-current='page'] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--hair);
+}
+
+/* The header of a phone: the name, and one capsule with the search, «سؤال», the connection and the settings. */
+.topbar-phone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  block-size: auto;
+  min-block-size: 60px;
+  padding-inline: var(--sp-4) var(--sp-2);
 }
 
 .topbar-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
   min-inline-size: 0;
+  font-size: 17px;
+  font-weight: 700;
 }
 
-.topbar-brand .brand-mark {
-  display: none;
+.topbar-title {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.topbar-brand .brand {
-  font-size: 21px;
-  color: var(--c-ink);
-}
-
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-inline-start: auto;
-}
-
-/* Offline, beside the rail: what it means for the logs (the rail has room for the word only). It is drawn
-   in the header always and shown only while the rail is on; a screen reader already hears the live region. */
+/* Offline, on a phone: a line of its own under the name and the capsule, whatever the width (320px too). */
 .topbar-offline {
-  display: none;
-  min-inline-size: 0;
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-small);
   line-height: var(--lh);
 }
 
-@media (width >= 640px) {
-  .shell:has(> .sidebar[data-rail]) .topbar-offline {
-    display: block;
+/* The sentence under the top bar: only while the side panel is a rail (80px has no room for it; the full panel says it
+   itself, in its foot). */
+.offline-strip {
+  display: none;
+  position: sticky;
+  inset-block-start: var(--top);
+  z-index: 29;
+  padding: var(--sp-2) var(--sp-6);
+  border-block-end: 1px solid var(--glass-edge);
+  background: var(--glass-solid);
+  text-align: center;
+}
+
+.shell:has(> .sidebar[data-rail]) .offline-strip {
+  display: block;
+}
+
+.topbar-phone .topbar-offline {
+  display: block;
+  flex-basis: 100%;
+  padding-block-end: var(--sp-2);
+}
+
+.phone-capsule {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+}
+
+.phone-capsule .icon-btn,
+.phone-capsule .ask-round,
+.capsule-settings {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  min-block-size: var(--hit);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.phone-capsule .ask-round {
+  color: var(--accent);
+}
+
+.phone-capsule .icon-btn:hover,
+.phone-capsule .ask-round:hover,
+.capsule-settings:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+/* The connection in the capsule is the dot; its words stay in the live region for assistive technology. */
+.phone-capsule .connection {
+  padding: 0 4px;
+  min-block-size: 0;
+}
+
+.phone-capsule :is(.connection-label, .connection-count, .connection-note) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Waiting events, in the capsule: a small number beside the dot, only when there are some. */
+.phone-capsule .connection-badge {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 20px;
+  block-size: 20px;
+  padding-inline: 5px;
+  border-radius: var(--r-pill);
+  background: var(--warm-soft);
+  color: var(--ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  line-height: 1;
+}
+
+@media (width < 640px) {
+  /* Rows: the bar (pairing page only) at its own height, then the content. */
+  .shell {
+    --sb: 0px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  /* A control the keyboard reaches is scrolled clear of the floating bar (WCAG 2.2 Focus Not Obscured): its 60px,
+     the gap under it, a margin, and the safe area; and clear of the session bar when one shows. */
+  html {
+    scroll-padding-block-end: calc(84px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  html.has-sess {
+    scroll-padding-block-end: calc(84px + 64px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  /* The pairing page alone keeps the sidebar under 640px: a bar with the name and the connection. */
+  .sidebar {
+    z-index: 30;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--sp-3);
+    block-size: auto;
+    padding-block: var(--sp-2);
+    padding-inline: var(--sp-4);
+    overflow: visible;
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--hair);
+  }
+
+  .sidebar-bar {
+    padding: 0;
+  }
+
+  .sidebar-foot {
+    margin-inline-start: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .sidebar-foot .connection {
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  /* The sentence stays in the live region for screen readers; the bar shows the state only. */
+  .connection-note {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .page {
+    padding-inline: var(--sp-4);
+    padding-block: var(--sp-3) var(--sp-7);
+  }
+
+  .sync-alert {
+    margin-inline: var(--sp-4);
+  }
+
+  /* The page ends above the floating bar (60px of tabs, 12px under it, a gap, the safe area). */
+  .shell[data-layout='narrow'] .page {
+    padding-block-end: calc(84px + var(--sp-6) + env(safe-area-inset-bottom));
+  }
+
+  /* While a notice shows it sits above the bar: the page ends above both. */
+  .shell[data-layout='narrow'] .page:has(.toast) {
+    padding-block-end: calc(84px + 3 * var(--sp-8) + env(safe-area-inset-bottom));
+  }
+
+  /* A running session shows its bar above the floating bar: the page ends above it too. */
+  html.has-sess .shell[data-layout='narrow'] .page {
+    padding-block-end: calc(84px + 64px + var(--sp-6) + env(safe-area-inset-bottom));
+  }
+
+  .sess-bar {
+    inset-block-end: calc(84px + env(safe-area-inset-bottom));
+    inline-size: calc(100% - 24px);
+    margin-inline: 12px;
+  }
+
+  /* The update prompt is a sibling of .shell (main.tsx), so it is found from the page's root. */
+  :is(.shell[data-layout='narrow'] .toast, html:has(.shell[data-layout='narrow']) .update-prompt) {
+    inset-block-end: calc(84px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  html.has-sess :is(.shell[data-layout='narrow'] .toast, html:has(.shell[data-layout='narrow']) .update-prompt) {
+    inset-block-end: calc(84px + 64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 }
 
-/* The theme control: in the header, three round icons on a capsule; in Settings, three words. */
+@media (width < 380px) {
+  .bar-item[aria-current='page'] {
+    font-weight: 500;
+  }
+}
+
+.quick-list {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The glyphs of the theme control are outlines like the other icons: a path without `fill: none` is drawn as a solid
+   black shape. */
+.theme-icon {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The theme control: three words in Settings (the header has none any more, D-172). */
 .theme-toggle {
   display: inline-flex;
   gap: 2px;
@@ -678,49 +1397,6 @@ html:has(.update-prompt:not(:empty)) {
   gap: var(--sp-4);
 }
 
-.ask-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-block-size: var(--hit);
-  padding-inline: 14px;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-pill);
-  background: var(--c-surface);
-  color: var(--c-ink);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color var(--t-fast) var(--ease);
-}
-
-.ask-button .ask-icon {
-  inline-size: 18px;
-  block-size: 18px;
-  color: var(--c-calm);
-}
-
-.ask-button:hover {
-  background: var(--c-surface-2);
-}
-
-.ask-kbd {
-  padding-block: 2px;
-  padding-inline: var(--sp-2);
-  border: 1px solid var(--c-border);
-  border-radius: var(--sp-2);
-  background: var(--c-surface-2);
-  color: var(--c-ink-2);
-  font: inherit;
-  font-size: var(--fs-note);
-  font-weight: 400;
-}
-
-.ask-kbd::before {
-  content: attr(data-keys);
-}
-
 .not-found-text {
   margin: 0;
   font-size: var(--fs-body);
@@ -806,226 +1482,6 @@ html:has(.update-prompt:not(:empty)) {
 .update-button:hover {
   background: var(--c-side-sub);
   color: var(--c-side-ink);
-}
-
-/* ---------- Under 640px: the bottom bar and the section switch ---------- */
-
-.bottom-bar {
-  position: fixed;
-  inset-block-end: 0;
-  inset-inline: 0;
-  z-index: 30;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  padding-block: 4px calc(4px + env(safe-area-inset-bottom));
-  padding-inline: max(var(--sp-3), env(safe-area-inset-left), env(safe-area-inset-right));
-  pointer-events: none;
-}
-
-.bar-tabs {
-  display: grid;
-  flex: 1;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 2px;
-  min-inline-size: 0;
-  padding: 4px;
-  border: 1px solid var(--c-side-line);
-  border-radius: var(--radius-pill);
-  background: var(--c-sidebar-bg);
-  box-shadow: var(--card-shadow);
-  pointer-events: auto;
-}
-
-.bar-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  min-block-size: 48px;
-  min-inline-size: var(--hit);
-  padding-inline: 2px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--c-side-muted);
-  font: inherit;
-  font-size: 12px;
-  line-height: 1.3;
-  text-align: center;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
-}
-
-.bar-item .nav-icon {
-  inline-size: 20px;
-  block-size: 20px;
-}
-
-.bar-item:hover {
-  background: var(--c-sidebar-hover);
-  color: var(--c-side-ink);
-}
-
-.bar-item[aria-current='page'] {
-  background: var(--c-side-pill);
-  color: var(--c-side-pill-ink);
-  font-weight: 600;
-}
-
-/* The round «+»: the one thing that logs, at the end of the bar. */
-.bar-plus {
-  display: grid;
-  flex: none;
-  place-items: center;
-  inline-size: 56px;
-  block-size: 56px;
-  border: 0;
-  border-radius: 50%;
-  background: var(--c-blue);
-  color: var(--c-on-accent);
-  box-shadow: var(--card-shadow);
-  cursor: pointer;
-  pointer-events: auto;
-  transition: background-color var(--t-fast) var(--ease);
-}
-
-.bar-plus:hover {
-  background: var(--c-blue-hover);
-}
-
-.bar-plus .nav-icon {
-  inline-size: 26px;
-  block-size: 26px;
-}
-
-/* A focus session is running: a link back, in the wide header or above the bottom bar of a phone. */
-.session-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-block-size: var(--hit);
-  padding-inline: var(--sp-4);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-pill);
-  background: var(--c-surface);
-  color: var(--c-ink);
-  font-size: var(--fs-note);
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.session-dot {
-  inline-size: 8px;
-  block-size: 8px;
-  border-radius: 50%;
-  background: var(--c-calm);
-}
-
-.session-left {
-  color: var(--c-ink-2);
-  font-weight: 400;
-}
-
-.session-bar-bar {
-  position: fixed;
-  inset-inline: var(--sp-3);
-  inset-block-end: calc(64px + var(--sp-2) + env(safe-area-inset-bottom));
-  z-index: 29;
-  justify-content: center;
-  box-shadow: var(--card-shadow);
-}
-
-/* The pages of «التقدّم» or «الجلسات»: a switch above the page. Each segment is a link of 44px or more. */
-.section-switch ul {
-  display: flex;
-  gap: 2px;
-  margin: 0 0 var(--sp-4);
-  padding: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--c-tray);
-  list-style: none;
-}
-
-.section-switch li {
-  flex: 1;
-  min-inline-size: 0;
-}
-
-.section-switch a {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-block-size: var(--hit);
-  padding-inline: var(--sp-2);
-  border-radius: var(--radius-pill);
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-  font-weight: 600;
-  line-height: 1.3;
-  text-align: center;
-  text-decoration: none;
-}
-
-.section-switch a[aria-current='page'] {
-  background: var(--c-seg-on);
-  color: var(--c-on-accent);
-}
-
-/* The header of a phone: the name, and one capsule with «سؤال», the connection and the settings. */
-.topbar-phone {
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-
-/* Offline, on a phone: a line of its own under the name and the capsule, whatever the width (320px too). */
-.topbar-phone .topbar-offline {
-  display: block;
-  flex-basis: 100%;
-}
-
-.topbar-tools {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  margin-inline-start: auto;
-}
-
-.phone-capsule {
-  display: flex;
-  align-items: center;
-  padding: 2px;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-pill);
-  background: var(--c-surface);
-}
-
-.phone-capsule .connection {
-  padding-inline: var(--sp-2);
-  color: var(--c-ink-2);
-}
-
-.ask-round {
-  justify-content: center;
-  inline-size: var(--hit);
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.capsule-settings {
-  display: inline-grid;
-  place-items: center;
-  inline-size: var(--hit);
-  block-size: var(--hit);
-  border-radius: 50%;
-  color: var(--c-ink);
-}
-
-.capsule-settings:hover {
-  background: var(--c-surface-2);
 }
 
 /* The quick log («تسجيل عادة»): a sheet from the bottom on a phone, a panel under the button elsewhere. */
@@ -1210,180 +1666,10 @@ html:has(.update-prompt:not(:empty)) {
   background: var(--c-surface-2);
 }
 
-/* The shortcuts dialog: groups of rows, what it does at the start and its keys at the end. */
-.sc-note {
-  margin: 0 0 var(--sp-3);
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-}
-
-.sc-group + .sc-group {
-  margin-block-start: var(--sp-4);
-}
-
-.sc-heading {
-  margin: 0 0 var(--sp-2);
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-
-.sc-list {
-  display: grid;
-  gap: var(--sp-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sc-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  min-block-size: var(--hit);
-  padding-block: var(--sp-1);
-  border-block-end: 1px solid var(--c-border);
-}
-
-.sc-does {
-  flex: 1;
-  min-inline-size: 0;
-}
-
-.sc-off {
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-}
-
-.sc-keys {
-  flex: none;
-  white-space: nowrap;
-}
-
-/* Each key is a chip, as the side panel draws the same letters (the settings page draws its own `kbd`). */
-.sc-keys kbd {
-  display: inline-block;
-  min-inline-size: 24px;
-  padding: 2px var(--sp-2);
-  border: 1px solid var(--c-border);
-  border-radius: 6px;
-  background: var(--c-surface-2);
-  color: var(--c-ink);
-  font-family: var(--font-code);
-  font-size: var(--fs-note);
-  line-height: 1.5;
-  text-align: center;
-  unicode-bidi: isolate;
-}
-
 @keyframes sheet-up {
   from {
     opacity: 0;
     transform: translateY(28px);
-  }
-}
-
-@media (width < 640px) {
-  /* Rows: the bar (pairing page only) at its own height, then the content. */
-  .shell {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-  }
-
-  /* A control the keyboard reaches is scrolled clear of the fixed bottom bar (WCAG 2.2 Focus Not
-     Obscured): the bar's 64px, a gap, and the safe area. */
-  html {
-    scroll-padding-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
-  }
-
-  /* The pairing page alone keeps the sidebar under 640px: a bar with the name and the connection. */
-  .sidebar {
-    z-index: 30;
-    flex-direction: row;
-    align-items: center;
-    gap: var(--sp-3);
-    block-size: auto;
-    padding-block: var(--sp-2);
-    padding-inline: var(--sp-4);
-    overflow: visible;
-    border-inline-end: 0;
-    border-block-end: 1px solid var(--c-side-line);
-  }
-
-  .sidebar-bar {
-    margin: 0;
-  }
-
-  .sidebar .brand-mark {
-    inline-size: 36px;
-    block-size: 36px;
-  }
-
-  .sidebar-foot {
-    margin-block-start: 0;
-    margin-inline-start: auto;
-    padding: 0;
-    border: 0;
-  }
-
-  .sidebar-foot .connection {
-    padding: var(--sp-2) var(--sp-3);
-  }
-
-  /* The sentence stays in the live region for screen readers; the bar shows the state only. */
-  .connection-note {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .topbar,
-  .page {
-    padding-inline: var(--sp-4);
-  }
-
-  .page {
-    padding-block: var(--sp-3) var(--sp-7);
-  }
-
-  /* The page ends above the bottom bar (56px of tabs, 8px of padding, the safe area). */
-  .shell[data-layout='narrow'] .page {
-    padding-block-end: calc(64px + var(--sp-6) + env(safe-area-inset-bottom));
-  }
-
-  /* While a notice shows it sits above the bar: the page ends above both. */
-  .shell[data-layout='narrow'] .page:has(.toast) {
-    padding-block-end: calc(64px + 3 * var(--sp-8) + env(safe-area-inset-bottom));
-  }
-
-  /* A running session shows its bar above the bottom bar (44px and a gap): the page ends above it too,
-     and a control the keyboard reaches is scrolled clear of it. */
-  .shell[data-layout='narrow']:has(.session-bar-bar) .page {
-    padding-block-end: calc(64px + 52px + var(--sp-6) + env(safe-area-inset-bottom));
-  }
-
-  html:has(.session-bar-bar) {
-    scroll-padding-block-end: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
-  }
-
-  /* The floating button stands above the bottom bar, and above the session bar when one runs (--fab-bottom). */
-  :root {
-    --fab-base: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
-  }
-
-  html:has(.session-bar-bar) {
-    --fab-base: calc(64px + 52px + var(--sp-3) + env(safe-area-inset-bottom));
-  }
-
-  /* The update prompt is a sibling of .shell (main.tsx), so it is found from the page's root. */
-  :is(.shell[data-layout='narrow'] .toast, html:has(.shell[data-layout='narrow']) .update-prompt) {
-    inset-block-end: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
-  }
-
-  .ask-kbd {
-    display: none;
   }
 }
 
@@ -1394,47 +1680,6 @@ html:has(.update-prompt:not(:empty)) {
   }
 }
 
-/* The phone header holds the theme control and the capsule (3 + 3 targets of 44px): the name gives way
-   under 420px (the page's own <h1> says where the person is), and under 380px the capsule keeps the dot
-   of the connection and the word stays for assistive technology (as the narrow header always did). */
-@media (width < 420px) {
-  .topbar-phone .topbar-brand {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
-@media (width < 380px) {
-  .phone-capsule .connection-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .bar-item[aria-current='page'] {
-    font-weight: 500;
-  }
-
-  .topbar-brand .connection-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .topbar-actions {
-    gap: var(--sp-1);
-  }
-}
 
 /* Reduced motion: nothing slides, fades or turns; state changes are instant. */
 @media (prefers-reduced-motion: reduce) {
@@ -1478,191 +1723,6 @@ html:has(.update-prompt:not(:empty)) {
   font-size: var(--fs-body);
 }
 
-/* ---------- The quick rail (D-158 م1) and the favorites (م6) ---------- */
-
-.quick-rail {
-  position: sticky;
-  inset-block-start: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-2);
-  inline-size: var(--quick-w);
-  block-size: 100dvh;
-  padding-block: var(--sp-4);
-  /* 5px, not a token: the column is 56px wide with a 1px border, and the 44px buttons take 44 of the 55
-     left, so 5px each side is the room the focus ring needs (56 - 1 - 44 = 11, shared by two sides). */
-  padding-inline: 5px;
-  overflow-y: auto;
-  overflow-x: clip;
-  overscroll-behavior: contain;
-  border-inline-start: 1px solid var(--c-border);
-  background: var(--c-surface);
-}
-
-/* One button: an emoji link, the «تخصيص» control, the floating button and the rows of the drawer. */
-.quick-btn,
-.quick-fab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-3);
-  min-block-size: var(--hit);
-  min-inline-size: var(--hit);
-  border: 0;
-  border-radius: var(--radius-row);
-  background: transparent;
-  color: var(--c-ink);
-  font: inherit;
-  font-size: var(--fs-body);
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
-}
-
-.quick-btn:hover {
-  background: var(--c-surface-2);
-}
-
-.quick-emoji {
-  font-size: var(--fs-num);
-  line-height: 1;
-}
-
-.quick-customize {
-  color: var(--c-ink-2);
-}
-
-.quick-rail .quick-customize {
-  margin-block-start: auto;
-}
-
-.quick-fab {
-  position: fixed;
-  inset-inline-end: var(--sp-4);
-  inset-block-end: var(--fab-bottom);
-  z-index: 28;
-  padding-inline: var(--sp-3);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-pill);
-  background: var(--c-surface);
-  box-shadow: var(--card-shadow);
-  font-weight: 600;
-  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), inset-block-end var(--t-fast) var(--ease);
-}
-
-.quick-fab:hover {
-  background: var(--c-surface-2);
-}
-
-.quick-fab-text {
-  display: none;
-}
-
-@media (width >= 640px) {
-  .quick-fab {
-    inset-inline-end: var(--sp-5);
-    padding-inline: var(--sp-4);
-  }
-
-  .quick-fab-text {
-    display: inline;
-  }
-}
-
-/* The page ends above the button (its height and a gap), and a control the keyboard reaches is scrolled
-   clear of it (WCAG 2.2 Focus Not Obscured). The button is there only under 1200px. */
-.shell:has(.quick-fab) .shell-body .page {
-  padding-block-end: calc(var(--fab-bottom) + var(--hit) + var(--sp-3));
-}
-
-html:has(.quick-fab) {
-  scroll-padding-block-end: calc(var(--fab-bottom) + var(--hit) + var(--sp-3));
-}
-
-.quick-list,
-.quick-rows {
-  display: grid;
-  gap: var(--sp-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.quick-link {
-  justify-content: flex-start;
-  inline-size: 100%;
-  padding-inline: var(--sp-3);
-}
-
-.quick-text {
-  flex: 1;
-  min-inline-size: 0;
-  overflow: hidden;
-  text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.quick-customize-wide {
-  justify-content: flex-start;
-  inline-size: 100%;
-  margin-block-start: var(--sp-3);
-  padding-inline: var(--sp-3);
-  border-block-start: 1px solid var(--c-border);
-  border-radius: 0 0 var(--radius-row) var(--radius-row);
-}
-
-.quick-heading {
-  margin: var(--sp-5) 0 var(--sp-2);
-  padding-inline: var(--sp-3);
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-  font-weight: 600;
-}
-
-.quick-note {
-  margin: 0 0 var(--sp-3);
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-}
-
-.quick-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--sp-1);
-}
-
-.quick-move {
-  display: inline-grid;
-  place-items: center;
-  min-block-size: var(--hit);
-  min-inline-size: var(--hit);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--c-ink-2);
-  cursor: pointer;
-}
-
-.quick-move:hover:not(:disabled) {
-  background: var(--c-surface-2);
-  color: var(--c-ink);
-}
-
-.quick-move:disabled {
-  opacity: 0.38;
-  cursor: default;
-}
-
-/* Favorites in the side panel: a long title is cut with an ellipsis, its full name is the tip. */
-.nav-favorites .nav-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* The star of a goal, a habit or a task: outline when off, filled when on (never colour alone). */
 .fav-toggle {
   flex: none;
@@ -1699,6 +1759,23 @@ html:has(.quick-fab) {
 
 .fav-toggle[aria-pressed='true'] svg {
   fill: currentColor;
+}
+
+/* The words of a refused star (the list is full), beside the star. Empty it takes no room but stays in the
+   page, so a screen reader reads what is put in it. */
+.fav-refusal {
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+  line-height: 1.5;
+  max-inline-size: 24ch;
+}
+
+.fav-refusal:empty {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* The end of a habit's header: «تعديل», then the star (the order of the markup, so the first Tab stop of

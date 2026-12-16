@@ -1258,8 +1258,19 @@ input[type='checkbox']:disabled {
   pointer-events: none;
 }
 
+/* The one live region of a toast (Toast.tsx): empty it has no height; it is moved between the dock and a layer's host. */
+.toast-live {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
 .toast {
   position: static;
+  min-inline-size: 0;
   pointer-events: auto;
   display: flex;
   align-items: center;
@@ -1287,6 +1298,9 @@ input[type='checkbox']:disabled {
 .layer-notice {
   flex: none;
   display: flex;
+  /* a column: every mounted Toast puts its (mostly empty) live region here, and in a row each would take its share of the width */
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
   padding-inline: var(--sp-4);
 }
@@ -1297,6 +1311,10 @@ input[type='checkbox']:disabled {
 }
 
 .toast-message {
+  /* a long title with no space in it shrinks and wraps, so «تراجع» stays inside the notice */
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   margin: 0;
   padding-block: var(--sp-2);
   font-size: var(--fs-body);

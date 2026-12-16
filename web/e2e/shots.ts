@@ -76,7 +76,7 @@ export async function expectTargets44(page: Page): Promise<void> {
       const label = el.closest('label');
       const hit = label ? label.getBoundingClientRect() : box;
       // a link inside a sentence is as big as the words around it
-      if (el.tagName === 'A' && !el.classList.contains('btn') && !el.classList.contains('nav-link') && getComputedStyle(el).display === 'inline') {
+      if (el.tagName === 'A' && !el.classList.contains('btn') && !el.classList.contains('nav-item') && getComputedStyle(el).display === 'inline') {
         let own = 0;
         for (const node of el.parentElement?.childNodes ?? []) if (node.nodeType === Node.TEXT_NODE) own += (node.textContent ?? '').trim().length;
         if (own >= 6) continue;

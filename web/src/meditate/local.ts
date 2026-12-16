@@ -22,6 +22,9 @@ export interface Choice {
 export interface StartPlan extends Choice {
   createdMs: number;
   player: Bell | null;
+  /** When the minutes began (the end of the settle, or «بدء الآن»; moved on by a pause that was resumed), once they
+   *  have: a session page opened again after the session was put aside finds its place by it. */
+  beganMs?: number;
 }
 
 export interface SavedNote {

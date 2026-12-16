@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import type { UseHabitsToday } from '../../habits/useHabitsToday';
+import { escapeOnNotice } from '../../lib/notice-key';
 
 export const SENT_NOTE = 'أُرسل التسجيل؛ التصحيح بتخطي اليوم';
 
@@ -61,7 +62,7 @@ export function useLogNote(habits: Pick<UseHabitsToday, 'last' | 'clearLast' | '
     if (returnTo.current?.isConnected) returnTo.current.focus();
   });
 
-  // Escape dismisses the note from anywhere. The listener lives as long as the page, and reads
+  // Escape on the note dismisses it (not from anywhere: D-171). The listener lives as long as the page, and reads
   // through a ref whether a note is showing, so it never misses a note that has just appeared.
   const showing = useRef(false);
   showing.current = Boolean(notice) || last !== null;
@@ -69,7 +70,7 @@ export function useLogNote(habits: Pick<UseHabitsToday, 'last' | 'clearLast' | '
   clearRef.current = clearLast;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || !showing.current) return;
+      if (!escapeOnNotice(event) || !showing.current) return;
       giveBack.current = noteHasFocus();
       clearRef.current();
       setNotice('');

@@ -107,8 +107,13 @@ describe('the quick log over the home page: one habits state, not two', () => {
     // The log is still in the outbox and the note that takes it back is still offered.
     expect(await listPending()).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: 'تراجع' })).toHaveLength(1);
-    // A second Escape then dismisses the note, as it always did.
+    // An Escape from elsewhere leaves the note alone; one pressed on the note dismisses it (D-171: the key belongs to the
+    // thing in focus, not to the document).
     fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.getAllByRole('button', { name: 'تراجع' })).toHaveLength(1);
+    const undo = screen.getByRole('button', { name: 'تراجع' });
+    undo.focus();
+    fireEvent.keyDown(undo, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
   });
 

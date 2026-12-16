@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto';
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { LocationProvider } from 'preact-iso';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { setAccessToken } from '../../src/api/auth';
+import { clearFollowUp } from '../../src/focus/start';
+import { peekBreathRun } from '../../src/breath/run';
+import BreathPage from '../../src/pages/breath';
+import { liveRun, resetSession } from '../../src/shell/session';
+import { SessionBar } from '../../src/shell/SessionBar';
+import { closeDb } from '../../src/sync/outbox';
+import { endScope, setCurrentUser, syncScope, userDbName } from '../../src/sync/scope';
+import { json, settings, stubServer } from '../helpers/ai-fixtures';
+import { keysNamed } from '../helpers/idb-named';
+import { freshDevice } from '../helpers/scope-fixtures';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
+
+// A breath put aside on the bar belongs to the person who began it (D-171 #13, SEC-7): a change of person drops it,
+// and its time coming later records nothing, for anyone. Driven through the real page, the real bar and the real scope.
+
+vi.mock('../../src/sync/outbox', async (original) => ({
+  ...(await original<typeof import('../../src/sync/outbox')>()),
+  scheduleFlush: vi.fn(),
+}));
+
+const NOW = Date.parse('2026-11-10T09:00:00Z');
+const A_DB = userDbName(USER_A);
+const B_DB = userDbName(USER_B);
+const SIGNED_OUT = 'yawmi-signed-out';
+
+let rejections: unknown[];
+const onRejection = (reason: unknown): void => void rejections.push(reason);
+
+beforeEach(() => {
+  resetSession();
+  clearFollowUp();
+  freshDevice();
+  rejections = [];
+  setCurrentUser(USER_A);
+  setAccessToken(tokenFor(USER_A));
+  history.replaceState(null, '', '/breath');
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  stubServer({
+    'GET /v1/settings': () => json(settings()),
+    'GET /v1/breath/sessions': () => json({ items: [] }),
+    'PATCH /v1/settings': (call) => json(settings(call.body as object)),
+  });
+  process.on('unhandledRejection', onRejection);
+});
+
+afterEach(async () => {
+  resetSession();
+  clearFollowUp();
+  process.off('unhandledRejection', onRejection);
+  await act(async () => {
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  });
+  closeDb();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+});
+
+const at = async (ms: number): Promise<void> => {
+  vi.setSystemTime(NOW + ms);
+  await act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+};
+const settle = (ms = 150): Promise<void> => act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
+
+function Shell({ open }: { open: boolean }) {
+  return (
+    <LocationProvider>
+      <SessionBar path={open ? '/breath' : '/tasks'} />
+      {open && <BreathPage />}
+    </LocationProvider>
+  );
+}
+
+/** A one-minute breath begun on the page, then the page left: the shell holds it, 100 ms before its end. */
+async function beginAndLeave(): Promise<void> {
+  const view = render(<Shell open />);
+  await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
+  fireEvent.input(screen.getByRole('slider', { name: 'المدة' }), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'بدء' }));
+  await screen.findByRole('img', { name: /فقاعة التنفّس/ });
+  await at(59_900);
+  view.rerender(<Shell open={false} />);
+  await settle(40);
+  expect(liveRun()?.kind).toBe('breath');
+}
+
+describe('a breath put aside by a person who is no longer in force', () => {
+  it('after this tab signed out, the run is dropped: no bar, no run, and its time coming later queues nothing', async () => {
+    await beginAndLeave();
+    endScope();
+    expect(liveRun()).toBeNull();
+    expect(peekBreathRun()).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'جلسة جارية' })).toBeNull());
+    // the time would have come 100 ms later on the real clock
+    await at(60_100);
+    await settle();
+    expect(await keysNamed(SIGNED_OUT, 'outbox')).toEqual([]);
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('after the tab followed another tab to B, nothing is queued for B or for A', async () => {
+    await beginAndLeave();
+    localStorage.setItem('yawmi.user', USER_B);
+    syncScope();
+    expect(liveRun()).toBeNull();
+    await at(60_100);
+    await settle();
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('control: with the same person in force, the time coming while away queues the session once, for that person', async () => {
+    await beginAndLeave();
+    await at(60_100);
+    await waitFor(async () => expect(await keysNamed(A_DB, 'outbox')).toHaveLength(1));
+    await settle(300);
+    expect(await keysNamed(A_DB, 'outbox')).toHaveLength(1);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(liveRun()).toBeNull();
+  });
+});

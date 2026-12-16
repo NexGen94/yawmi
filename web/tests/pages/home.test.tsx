@@ -473,18 +473,34 @@ describe('home: the note stays until the next action or a dismissal', () => {
     expect(undo.tabIndex).toBeGreaterThanOrEqual(0);
   });
 
-  it('Escape dismisses the notice and focus stays where it was', async () => {
+  it('Escape on the notice dismisses it and the focus goes back to the habit', async () => {
     await renderStory();
     const tick = within(row('إطفاء الشاشات')).getByRole('button', { pressed: false });
     tick.focus();
     fireEvent.keyDown(tick, { key: 'Enter' });
     fireEvent.click(tick);
     await screen.findByText('سُجّل: إطفاء الشاشات');
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const undo = screen.getByRole('button', { name: 'تراجع' });
+    undo.focus(); // Tab to the note
+    fireEvent.keyDown(undo, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByText('سُجّل: إطفاء الشاشات')).toBeNull());
-    expect(row('إطفاء الشاشات').contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(row('إطفاء الشاشات').contains(document.activeElement)).toBe(true));
     // The tick itself stays: only the note went.
     await screen.findByText('4 من 6');
+  });
+
+  it('Escape pressed anywhere else (the page, a field) leaves the notice alone: no key is the page\'s from afar (D-171)', async () => {
+    await renderStory();
+    const tick = within(row('إطفاء الشاشات')).getByRole('button', { pressed: false });
+    tick.focus();
+    fireEvent.click(tick);
+    await screen.findByText('سُجّل: إطفاء الشاشات');
+    const down = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(down);
+    tick.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByText('سُجّل: إطفاء الشاشات')).not.toBeNull();
+    expect(down.defaultPrevented).toBe(false);
   });
 
   it('after «تراجع» used by the keyboard focus returns to the habit, never to the page body', async () => {
