@@ -120,7 +120,16 @@ describe('nav: the breadcrumbs of the top bar', () => {
 
   it('puts a child page under its section, which is a link', () => {
     expect(crumbsOf('/habits/abc')).toEqual([{ label: 'يومي', href: '/' }, { label: 'العادات', href: '/habits' }, { label: 'العادة' }]);
-    expect(crumbsOf('/day/morning').map((c) => c.label)).toEqual(['يومي', 'اليوم', 'الصباح']);
+    expect(crumbsOf('/day/morning')).toEqual([{ label: 'يومي', href: '/' }, { label: 'اليوم', href: '/day' }, { label: 'يومية الصباح' }]);
+  });
+
+  // V3-05 (plan 3.2): the three pages under «اليوم» carry the names the day board's links use, and the log keeps
+  // «اليوم» lit in the side menu
+  it('names the day pages as the board does, and lights «اليوم» on the log', () => {
+    expect(crumbsOf('/day/evening').map((c) => c.label)).toEqual(['يومي', 'اليوم', 'يومية المساء']);
+    expect(crumbsOf('/day/log').map((c) => c.label)).toEqual(['يومي', 'اليوم', 'الحماس والامتنان']);
+    expect(isActive('/day', '/day/log')).toBe(true);
+    expect(tabOf('/day/log')).toBe('day');
   });
 
   it('puts focus, breath and meditation under «الجلسات»', () => {

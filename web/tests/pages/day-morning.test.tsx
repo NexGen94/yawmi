@@ -13,6 +13,13 @@ import { focusHref } from '../../src/pages/day/focus-link';
 import { closeDb } from '../../src/sync/outbox';
 import { click, DAY, entry, NOW, offline, openDay, pendingOf, stubApi, type } from './day-helpers';
 
+// the one-session start of the focus (V3-02): stubbed, so the test sees what the morning asks of it
+const begin = vi.hoisted(() => vi.fn());
+vi.mock('../../src/focus/start', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/focus/start')>();
+  return { ...original, beginFocus: begin };
+});
+
 vi.mock('../../src/sync/outbox', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../src/sync/outbox')>();
   return { ...original, scheduleFlush: vi.fn() };
@@ -22,6 +29,8 @@ beforeEach(() => {
   closeDb();
   Object.assign(globalThis, { indexedDB: new IDBFactory() });
   localStorage.clear();
+  begin.mockReset();
+  begin.mockResolvedValue({ startedAt: NOW, plannedMinutes: 90 });
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOW));
 });
@@ -90,6 +99,23 @@ describe('the save bar', () => {
     type('الأولوية 1', 'سطر جديد');
     await waitFor(() => expect(within(dock()).queryByRole('link', { name: /بدء تركيز/ })).toBeNull());
     expect(within(dock()).getByRole('button', { name: 'حفظ الصباح' }).classList.contains('btn-primary')).toBe(true);
+  });
+
+  it('«بدء تركيز 90 دقيقة» starts the session itself with those minutes (one session at a time) and opens /focus', async () => {
+    await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: 90 })] });
+    fireEvent.click(await within(dock()).findByRole('link', { name: 'بدء تركيز 90 دقيقة' }));
+    await waitFor(() => expect(location.pathname).toBe('/focus'));
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(begin).toHaveBeenCalledWith({ minutes: 90 });
+    expect(location.search).toBe('');
+  });
+
+  it('when a session already runs (or the start is refused) it opens /focus with the minutes, starting nothing', async () => {
+    begin.mockResolvedValue(null);
+    await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: 90 })] });
+    fireEvent.click(await within(dock()).findByRole('link', { name: 'بدء تركيز 90 دقيقة' }));
+    await waitFor(() => expect(location.pathname).toBe('/focus'));
+    expect(location.search).toBe('?minutes=90');
   });
 
   it('a saved morning without planned minutes offers «بدء تركيز» to /focus as it is', async () => {

@@ -1,3 +1,4 @@
+import { useLocation } from 'preact-iso';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { ConsentNotice } from '../../ai/ConsentDialog';
@@ -24,7 +25,7 @@ import { Icon } from '../../ui/Icon';
 import { timer } from '../../ui/icons';
 import { clearSaved, readDraft, readSaved, markSaved, writeDraft } from './draft';
 import { EnthusiasmScale } from './EnthusiasmScale';
-import { focusHref } from './focus-link';
+import { focusHref, startPlannedFocus } from './focus-link';
 import { type Level, levelOf, wordOf } from './enthusiasm';
 import { GratitudeFields, gratitudeLines } from './GratitudeFields';
 import { LIMITS } from './limits';
@@ -160,6 +161,7 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
     return entry ? fromEntry(entry.answers) : fromInsight(stored);
   });
   const [busy, setBusy] = useState(false);
+  const { route } = useLocation();
   // The free text is folded unless it already holds words (V2-P5, 2أ); the person's toggle then stands.
   const [noteOpen] = useState(() => state.note.trim() !== '');
   const ai = useAi();
@@ -517,7 +519,18 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
             حفظ الصباح
           </Button>
           {savedNow && (
-            <a class="btn btn-primary" href={focusHref(state.planned)}>
+            <a
+              class="btn btn-primary"
+              href={focusHref(state.planned)}
+              onClick={(e) => {
+                // With planned minutes the session starts here, through the one-session guard; without, the link
+                // opens the focus page as it is. A modified click (new tab) keeps the plain link.
+                const planned = state.planned;
+                if (planned === null || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                void startPlannedFocus(planned, (href) => route(href));
+              }}
+            >
               <Icon icon={timer} size={16} />
               {state.planned === null ? 'بدء تركيز' : `بدء تركيز ${fmt.stat(state.planned, 'minute')}`}
             </a>
