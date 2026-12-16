@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 
+import { api } from '../../api/client';
+import type { Day } from '../../domain/types';
+
 import { restCandidates } from '../../habits/rest-day';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
@@ -9,6 +12,8 @@ import { RestDayDialog } from '../habits/RestDayDialog';
 import { REST_TODAY } from './words';
 
 export interface RestTodayProps {
+  /** The day the rest is offered for (today on the person's calendar): every log it queues names it. */
+  day: Day;
   /** The rest is queued: the sentence to show, and the way back while its logs are still unsent (false:
    *  one of them was sent already, so it stays). */
   onRested(message: string, undo: () => Promise<boolean>): void;
@@ -24,7 +29,19 @@ const habitsWord = (n: number): string => (n === 1 ? 'عادة واحدة' : fmt
  *  so it never overwrites a log. Today only: the server takes no log for a day ahead. The count is on the
  *  button, the question says what it covers, and the page's notice offers «تراجع». Nothing shows when no
  *  habit qualifies or the habits are not read yet. */
-export function RestToday({ onRested, onSettled }: RestTodayProps) {
+/** The habits with a log on `day` on the server now (another device may have logged since the page read
+ *  it), or null when the server cannot be asked: then the page's own reading stands. */
+async function loggedOn(day: Day): Promise<ReadonlySet<string> | null> {
+  try {
+    const { data, response } = await api.GET('/v1/habit-logs', { params: { query: { from: day, to: day } } });
+    if (!response.ok || data === undefined) return null;
+    return new Set(data.logs.filter((log) => log.day === day).map((log) => log.habit_code));
+  } catch {
+    return null;
+  }
+}
+
+export function RestToday({ day, onRested, onSettled }: RestTodayProps) {
   const habits = useHabitsToday();
   const [asking, setAsking] = useState(false);
   const [waiting, setWaiting] = useState<readonly string[]>([]);
@@ -40,14 +57,22 @@ export function RestToday({ onRested, onSettled }: RestTodayProps) {
 
   // The person is decided at the confirm (before any await), and «تراجع» takes back exactly the events this
   // rest queued, never a log made since, and nothing once the person changed (isolation review of 22dc036f).
+  // The day is read again from the server first, and each log names the day it was offered for (V3-06
+  // review: a vacation would otherwise replace a completion made on another device, the server keeping
+  // the later write; that rule, I-10, is the server's and stays as it is).
   const confirm = async (): Promise<void> => {
     const ticket = scopeTicket();
-    const codes = candidates.map((item) => item.habit.code);
+    const offered = candidates.map((item) => item.habit.code);
     setAsking(false);
     const queued: string[] = [];
+    let codes: string[] = [];
     try {
+      // a habit logged since (on another device) is left as it is: a rest never replaces a log
+      const logged = await loggedOn(day);
+      if (!ticketHolds(ticket)) return;
+      codes = logged === null ? offered : offered.filter((code) => !logged.has(code));
       for (const code of codes) {
-        const id = await habits.vacation(code);
+        const id = await habits.vacation(code, day);
         if (id !== undefined) queued.push(id);
       }
     } finally {

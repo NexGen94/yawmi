@@ -285,7 +285,7 @@ export default function CalendarPage() {
               items={itemsOf(day)}
               headingId={panelId}
               rest={restDays?.has(day) ?? false}
-              action={day === today ? <RestToday onRested={rested} onSettled={read.reload} /> : undefined}
+              action={day === today ? <RestToday day={today} onRested={rested} onSettled={read.reload} /> : undefined}
               onAdd={openNew}
               onOpen={openAppointment}
               onDelete={(item) => setDeleting({ item })}

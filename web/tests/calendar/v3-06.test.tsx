@@ -171,6 +171,20 @@ describe('rest_today', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
   });
 
+  it('reads the day again before it rests: a habit done on another device is left as it is, and each log names its day', async () => {
+    server.habits = [habitOut('water', 'كوب ماء'), habitOut('walk', 'المشي')];
+    server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water'), habit('2026-11-10', 'none', 'المشي', 'walk')];
+    await open('?view=week&day=2026-11-10');
+    fireEvent.click(await panel().findByRole('button', { name: /يوم راحة لهذا اليوم/ }));
+    const ask = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    server.logs = [{ day: '2026-11-10', habit_code: 'walk', status: 'done', value: 1 }];
+    fireEvent.click(within(ask).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    const rests = (await listPending()).filter(isRest);
+    expect(rests.map((e) => (e.payload as { habit_code: string }).habit_code)).toEqual(['water']);
+    expect(rests[0]?.payload).toMatchObject({ day: '2026-11-10' });
+  });
+
   it('is offered on today only', async () => {
     server.habits = [habitOut('water', 'كوب ماء')];
     await open('?view=week&day=2026-11-12');

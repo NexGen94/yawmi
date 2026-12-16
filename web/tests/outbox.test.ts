@@ -867,6 +867,32 @@ describe('listPending and discard', () => {
   });
 });
 
+describe('discard while a batch is out', () => {
+  // V3-06 review (MAJOR 1): a batch is read, sent, and only then deleted. A discard in between used to
+  // delete the row and say «taken back» while the server applied the event. It refuses instead.
+  it('refuses an event of the batch being sent, and the send still deletes it once acknowledged', async () => {
+    const id = await enqueue('app_opened', {});
+    let answer: (r: Response) => void = () => undefined;
+    send.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const sending = flush(100, send);
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+
+    expect(await discard(id)).toBe(false);
+    expect(await pending()).toBe(1);
+
+    answer(ok());
+    await sending;
+    expect(await pending()).toBe(0);
+  });
+
+  it('takes the event back again once a batch that did not go out is over', async () => {
+    const id = await enqueue('app_opened', {});
+    send.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await flush(100, send);
+    expect(await discard(id)).toBe(true);
+  });
+});
+
 describe('scheduleFlush', () => {
   it('schedules a flush after delayMs', async () => {
     await enqueue('app_opened', {});

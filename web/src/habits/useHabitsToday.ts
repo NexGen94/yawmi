@@ -189,7 +189,7 @@ export interface UseHabitsToday {
   release(code: string): Promise<boolean>;
   skip(code: string): Promise<void>;
   /** The id of the event it queued (undefined: none, the habit is not on the page or the person changed). */
-  vacation(code: string): Promise<string | undefined>;
+  vacation(code: string, day?: Day): Promise<string | undefined>;
   /** Takes back a log that is still in the outbox. False: it was already sent. */
   undo(eventId: string): Promise<boolean>;
   /** The day (on the person's calendar) the page shows. */
@@ -375,9 +375,11 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
     [record],
   );
   const vacation = useCallback(
-    async (code: string): Promise<string | undefined> => {
+    async (code: string, day?: Day): Promise<string | undefined> => {
       const item = itemOf(code);
-      return item ? record(item, { status: 'vacation' }) : undefined;
+      // `day` pins the log to the day the rest was offered for, so a confirm after midnight never lands on
+      // the next day (V3-06 review)
+      return item ? record(item, day === undefined ? { status: 'vacation' } : { status: 'vacation', day }) : undefined;
     },
     [record],
   );

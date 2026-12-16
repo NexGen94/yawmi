@@ -554,6 +554,8 @@ export async function discard(id: string): Promise<boolean> {
   // A held page (it followed another tab to another person) takes nothing out of that person's outbox,
   // as it queues nothing into it (`enqueue`): an «تراجع» left on screen is refused (isolation review).
   if (scopeHeld() && currentUser() !== null) return false;
+  // Part of a batch that is out: the server may be applying it now, so it cannot be taken back here.
+  if (sendingIds.has(id)) return false;
   const db = await openDb();
   const tx = db.transaction(STORE, 'readwrite');
   const existing = await tx.store.get(id);
@@ -773,12 +775,25 @@ interface Owner {
 
 /** Send the oldest `size` events once. Every outcome but `empty`, `offline` and `stopped` removes at
  *  least one event. A drain started for one person's queue stops when the scope moves to another. */
+// The ids of the batch this tab has read and not yet settled: a `discard` of one of them refuses, since
+// the server may apply it while the row still sits in the store (V3-06 review, MAJOR 1).
+const sendingIds = new Set<string>();
+
 async function sendBatch(size: number, send: SendFn, owner: Owner): Promise<Step> {
   const db = await openDb();
   if (db.name !== owner.name) return { kind: 'stopped' };
   const events = await db.getAll(STORE, null, size);
   if (events.length === 0) return { kind: 'empty' };
   if (dbName() !== owner.name) return { kind: 'stopped' };
+  for (const event of events) sendingIds.add(event.id);
+  try {
+    return await sendRead(db, events, send, owner);
+  } finally {
+    for (const event of events) sendingIds.delete(event.id);
+  }
+}
+
+async function sendRead(db: Awaited<ReturnType<typeof openDb>>, events: OutboxEvent[], send: SendFn, owner: Owner): Promise<Step> {
 
   const res = await post(events, send, owner.user);
   if (res === 'stopped') return { kind: 'stopped' };

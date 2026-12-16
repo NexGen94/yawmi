@@ -20,7 +20,7 @@ export const REST_WORD = 'يوم راحة';
 export const ALL_DAY = 'طوال اليوم';
 export const REST_TODAY = 'يوم راحة لهذا اليوم';
 export const REST_UNDONE = 'أُلغي يوم الراحة';
-export const REST_SENT = 'أُرسل يوم الراحة قبل التراجع، فبقي كما هو. يمكن تسجيل العادة اليوم فيستبدله.';
+export const REST_SENT = 'تعذّر التراجع: أُرسل يوم الراحة بالفعل، فبقي كما هو. يمكن تسجيل العادة اليوم فيستبدله.';
 
 export const WEEKDAYS: readonly string[] = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export const WEEKDAYS_SHORT: readonly string[] = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
