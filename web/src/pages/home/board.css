@@ -8,34 +8,39 @@
    the order of the cards. The board is a container, and so is each cell: what is inside a card asks the card for its
    own width, not the window. */
 
-/* ---------- The head: the title and the date, the next step and «تخصيص» ---------- */
+/* ---------- The head (V3-04, the prototype): a greeting, the date, one line, and the two actions ---------- */
 
 .home-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--sp-4);
-  row-gap: var(--sp-1);
-  margin-block-end: var(--sp-4);
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-4);
+  margin-block-end: var(--sp-5, 20px);
 }
 
-/* the title never gives its room to the actions: when they do not fit beside it they go under it */
-.page .home-head h1 {
-  flex: 0 0 auto;
-  margin-block-end: 0;
+.home-titles {
+  min-inline-size: 0;
 }
 
-.home-head .home-date,
+.home-eyebrow,
+.home-sub {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.home-head .home-date {
+  margin: 2px 0;
+  color: var(--ink);
+  font-size: var(--fs-title, 28px);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
 .home-head .home-cycle {
-  flex: 1 1 100%;
-}
-
-/* from a tablet up the date and the cycle share one line under the title */
-@media (width >= 640px) {
-  .home-head .home-date,
-  .home-head .home-cycle {
-    flex: 0 1 auto;
-  }
+  color: inherit;
+  font-size: inherit;
 }
 
 .home-actions {
@@ -43,7 +48,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2) var(--sp-3);
-  margin-inline-start: auto;
+}
+
+.home-customize {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
 }
 
 /* the next step is one button here, not a card of its own */
@@ -53,24 +63,19 @@
   font-size: var(--fs-body);
 }
 
-.home-actions .next-step-closed {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-3);
-  padding-block: var(--sp-2);
-  padding-inline: var(--sp-4);
-}
-
-.home-actions .next-step-closed .card-title,
-.home-actions .next-step-closed .next-step-note {
-  margin: 0;
-}
-
-/* on a phone «أُغلق اليوم» and its button are one line; the note only says the title again */
+/* a phone: «تخصيص» is its icon alone (its name stays on the button) */
 @media (width < 640px) {
-  .home-actions .next-step-closed .next-step-note {
-    display: none;
+  .home-customize-word {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .home-head .home-date {
+    font-size: var(--fs-section);
   }
 }
 
@@ -148,104 +153,155 @@
   font-weight: 600;
 }
 
-/* ---------- The strip of indicators ---------- */
+/* ---------- The strip of indicators (V3-04, the prototype) ---------- */
 
-.home-strip {
-  padding-block: var(--sp-3);
-  padding-inline: var(--sp-4);
+/* the tiles are the cards here: the strip itself draws no card around them (the prototype) */
+.card.home-strip {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.strip-tiles {
+/* four tiles and a wide one; each tile is a link of 84px with a ring of 52px */
+.kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
-  gap: var(--sp-3);
+  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.6fr);
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.strip-tile {
+.kpi {
   min-inline-size: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-row);
-  background: var(--c-surface-2);
 }
 
-.tile-label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-  margin: 0 0 var(--sp-1);
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-  font-weight: 600;
-}
-
-.tile-body {
+.kpi-in {
   display: flex;
   align-items: center;
-  gap: var(--sp-3);
-  min-block-size: 44px;
-  color: inherit;
+  gap: 12px;
+  block-size: 84px;
+  padding-inline: 16px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
   text-decoration: none;
+  transition: background var(--dur-fast) var(--ease-v3);
 }
 
-.tile-link:hover .tile-figure {
-  text-decoration: underline;
+.kpi-in:hover {
+  background: var(--surface-2);
 }
 
-.tile-body .ring {
+.kpi-ring {
+  position: relative;
+  display: grid;
   flex: none;
-  inline-size: 44px;
-  block-size: 44px;
+  place-items: center;
+  inline-size: 52px;
+  block-size: 52px;
 }
 
-.tile-figures {
+.kpi-ring .ring {
+  inline-size: 52px;
+  block-size: 52px;
+}
+
+.kpi-ring circle {
+  stroke-width: 4.5;
+}
+
+.kpi-icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+
+.kpi-text {
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
 }
 
-.tile-figure {
-  margin: 0;
-  font-size: var(--fs-section);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.2;
-}
-
-.tile-sub {
-  margin: 0;
-  color: var(--c-ink-2);
+.kpi-label {
+  color: var(--ink-2);
   font-size: var(--fs-note);
-}
-
-.tile-empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.health-slots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1) var(--sp-4);
-  margin: 0;
-}
-
-.health-slots > div {
-  display: flex;
-  flex-direction: column;
-}
-
-.health-slots dt {
-  color: var(--c-ink-2);
-  font-size: var(--fs-small);
-}
-
-.health-slots dd {
-  margin: 0;
   font-weight: 600;
+}
+
+.kpi-u {
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+  font-weight: 500;
+}
+
+.kpi-figure {
+  overflow: hidden;
+  font-size: var(--fs-section);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kpi-sub {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* a phone: the five stay in one row, a small ring over the number and a short word; the line under it goes */
+@media (width < 640px) {
+  .kpis {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .kpi-in {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    block-size: auto;
+    min-block-size: 84px;
+    padding: 6px 2px;
+    text-align: center;
+  }
+
+  .kpi-ring,
+  .kpi-ring .ring {
+    inline-size: 28px;
+    block-size: 28px;
+  }
+
+  .kpi-icon {
+    display: none;
+  }
+
+  .kpi-text {
+    align-items: center;
+  }
+
+  .kpi-sub {
+    display: none;
+  }
+
+  /* the name wraps to a second line rather than being cut («التنفّس والتأمل») */
+  .kpi-label {
+    font-size: var(--fs-small);
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  .kpi-figure {
+    font-size: var(--fs-body);
+  }
 }
 
 /* ---------- Today's tasks ---------- */
@@ -458,49 +514,12 @@
     display: none;
   }
 
-  /* the strip is one row of five: a figure over a word */
-  .home-board[data-compact='true'] .home-strip {
-    padding-block: var(--sp-2);
-    padding-inline: var(--sp-2);
+  /* the strip is one row of five and shorter still */
+  .home-board[data-compact='true'] .kpi-in {
+    min-block-size: 64px;
   }
 
-  .home-board[data-compact='true'] .strip-tiles {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--sp-1);
-  }
-
-  .home-board[data-compact='true'] .strip-tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: var(--sp-1);
-    text-align: center;
-  }
-
-  .home-board[data-compact='true'] .tile-body {
-    min-block-size: 0;
-    justify-content: center;
-  }
-
-  .home-board[data-compact='true'] .tile-label {
-    justify-content: center;
-    margin: 0;
-    font-size: var(--fs-small);
-    line-height: 1.2;
-  }
-
-  .home-board[data-compact='true'] .tile-body .ring,
-  .home-board[data-compact='true'] .tile-sub,
-  .home-board[data-compact='true'] .health-slots {
-    display: none;
-  }
-
-  .home-board[data-compact='true'] .tile-figure {
-    font-size: var(--fs-body);
-  }
-
-  /* the tasks keep three rows, a little tighter */
+  /* the tasks keep two rows, a little tighter */
   .home-board[data-compact='true'] .home-task {
     min-block-size: 44px;
   }
@@ -621,4 +640,93 @@
 
 .sheet-row[data-off] .switch-label {
   color: var(--c-ink-2);
+}
+
+/* ---------- The sheet of v3: locked core rows, a grip, and the row that is lifted ---------- */
+
+.sheet-row-locked {
+  justify-content: flex-start;
+}
+
+.sheet-row-locked .sheet-switch {
+  flex: 1 1 auto;
+}
+
+.sheet-lock {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  color: var(--ink-3, var(--ink-2));
+}
+
+.sheet-row .sheet-switch {
+  flex: 1 1 auto;
+}
+
+.sheet-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: grab;
+  touch-action: none;
+}
+
+.sheet-grip:hover,
+.sheet-grip[aria-pressed='true'] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.sheet-row[data-lifted] {
+  border-radius: var(--r-row);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+
+/* ---------- The foot of the board: the hidden cards ---------- */
+
+.home-foot {
+  display: flex;
+  justify-content: center;
+  margin: var(--sp-4) 0 0;
+}
+
+.home-foot-btn {
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-4);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-note);
+  cursor: pointer;
+}
+
+.home-foot-btn:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+/* ---------- V3-04: a habit row on the home card keeps its «⋯» on the title's line, at every width ---------- */
+
+/* The phone rule of habit-row.css stacks the actions under the title (four areas in one column); on the home card the
+   actions are the main tap and «⋯», which fit beside the title, so a row is one or two lines and the first screen
+   holds the tasks and the first habits (acceptance 1). */
+.home-habits .habit-list > .habit-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'main acts' 'meta acts' 'foot foot';
+}
+
+.home-habits .habit-list > .habit-row > .habit-actions {
+  padding-inline-start: 0;
 }

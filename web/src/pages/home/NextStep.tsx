@@ -1,6 +1,5 @@
 import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
-import { Card } from '../../ui/Card';
 import { LinkButton } from './LinkButton';
 
 export interface NextStepProps {
@@ -16,16 +15,10 @@ export interface NextStepProps {
 
 /** «What now?»: the ONE prominent button of the page, by the part of the day (the hour on the person's clock).
  *  Before 15:00: «بدء يومية الصباح» until the morning is saved, then «بدء تركيز …». From 15:00:
- *  «إغلاق اليوم». Once the day is closed there is no primary button, only the card «أُغلق اليوم». */
+ *  «إغلاق اليوم». Once the day is closed there is no primary button, only the card «أُغلق اليوم» on the board. */
 export function NextStep({ now, morningSaved, closed, focusMinutes }: NextStepProps) {
-  if (closed) {
-    return (
-      <Card title="أُغلق اليوم" class="next-step next-step-closed">
-        <p class="next-step-note">سُجّل إغلاق اليوم.</p>
-        <LinkButton href="/day/evening">تعديل الإغلاق</LinkButton>
-      </Card>
-    );
-  }
+  // A closed day has no primary button: its card «أُغلق اليوم» is on the board (DayPlanCards.tsx).
+  if (closed) return null;
   let link: { href: string; label: string };
   if (userHour(now) >= EVENING_FROM_HOUR) link = { href: '/day/evening', label: 'إغلاق اليوم' };
   else if (!morningSaved) link = { href: '/day/morning', label: 'بدء يومية الصباح' };

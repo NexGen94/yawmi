@@ -169,7 +169,8 @@ describe('home groups: the current one first with «الآن», none collapsed',
   it('draws all three groups expanded: no disclosure button, every row reachable', async () => {
     await renderHome(8, { journal: [] });
     const region = screen.getByRole('region', { name: 'العادات المستحقة' });
-    expect(region.querySelector('[aria-expanded]')).toBeNull();
+    // the «⋯» of a row (V3-04) is a disclosure of that row's actions, not a fold of a group
+    expect(region.querySelector('[aria-expanded]:not(.more-btn)')).toBeNull();
     for (const row of STORY_HABITS) expect(within(region).getByText(row.title_ar)).toBeTruthy();
   });
 
@@ -206,19 +207,22 @@ describe('home: the order of the sections is the order of the DOM (no CSS reorde
   /** The cards of the board, in DOM order, by their name in the layout. */
   const sections = (): string[] =>
     [...document.querySelectorAll<HTMLElement>('.home-grid > [data-card]')].filter((el) => el.childElementCount > 0).map((el) => el.dataset.card ?? '');
-  const ALL = ['indicators', 'tasks', 'habits', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+  const ALL = ['indicators', 'tasks', 'habits', 'review', 'closed', 'plan', 'goals', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
 
-  it('puts the indicators, the tasks and the habits first, then the late list, on a phone in the morning', async () => {
+  // V3-04 (HOME.md §5): under the three core cards come the plan of the day and the goals; the late list follows them
+  // (its milestones are in the tasks card, its habits in the habits card).
+  it('puts the indicators, the tasks and the habits first, then the plan and the goals, on a phone in the morning', async () => {
     setWidth(390);
     await renderHome(9, { journal: [] });
-    expect(sections().slice(0, 4)).toEqual(['indicators', 'tasks', 'habits', 'late']);
+    expect(sections().slice(0, 5)).toEqual(['indicators', 'tasks', 'habits', 'plan', 'goals']);
+    expect(sections().indexOf('late')).toBeGreaterThan(sections().indexOf('goals'));
   });
 
   it('keeps that order on a phone after 15:00 too, and the summary before the domains', async () => {
     setWidth(390);
     await renderHome(16, { journal: [morningEntry()] });
     const order = sections();
-    expect(order.slice(0, 4)).toEqual(['indicators', 'tasks', 'habits', 'late']);
+    expect(order.slice(0, 5)).toEqual(['indicators', 'tasks', 'habits', 'plan', 'goals']);
     expect(order.indexOf('summary')).toBeLessThan(order.indexOf('domains'));
     expect(order.indexOf('quick')).toBeLessThan(order.indexOf('domains'));
   });

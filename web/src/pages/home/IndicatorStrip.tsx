@@ -1,13 +1,16 @@
+import type { ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 
 import { Ring } from '../../charts/Ring';
 import type { Day, WeekStart } from '../../domain/types';
 import { fmt } from '../../lib/format';
-import { Badge } from '../../ui/Badge';
-import { TodayHero } from './TodayHero';
+import { Icon, type IconShape } from '../../ui/Icon';
+import { check, repeat, smile, timer, wind } from '../../ui/icons';
+import type { TaskCounts } from './rates';
 import { useMindfulWeek, useMoodToday } from './useStripData';
 
-/** What the habits read says about the person's health today. Only the sleep is read so far. */
+/** What the habits read says about the person's health today. Only the sleep is read so far (kept for the day the
+ *  strip has a health tile again, after Apple Health). */
 export interface HealthToday {
   data_quality: 'missing' | 'low' | 'ok';
   sleep_minutes: number | null;
@@ -16,14 +19,20 @@ export interface HealthToday {
 export interface IndicatorStripProps {
   day: Day;
   weekStart: WeekStart;
+  /** The tasks of today; undefined while they are not read, or when they cannot be. */
+  tasks: TaskCounts | undefined;
   done: number;
   due: number;
+  /** Habits due today that the ring does not count (abstain habits). */
   others: number;
+  /** «7 أيام: 74%»: the share of the last seven days; null when there is no such day; undefined while unread. */
+  habitsWeek: number | null | undefined;
   /** Today's focus minutes against the target; undefined while they are not read. */
   focus: { minutes: number; target: number | null } | undefined;
-  /** The weekly target of breathing and meditation, in minutes; null: none set. */
-  mindfulTarget: number | null;
-  health: HealthToday | undefined;
+  /** Yesterday's focus score (0 to 100); null: none can be said. */
+  focusYesterday: number | null;
+  /** `breath_weekly_target_min`: the weekly target of the six breathing styles, as the breathing page counts it. */
+  breathTarget: number | null;
 }
 
 const DASH = '—';
@@ -36,84 +45,163 @@ export function sleepWords(minutes: number): string {
   return parts.filter(Boolean).join(' ');
 }
 
-function Tile(props: { name: string; label: string; href: string; ring?: number | null; figure: string; sub: string }) {
-  const { name, label, href, ring, figure, sub } = props;
+/** The ring of the mood: five parts, as many filled as the score. Decoration: the link says the score. */
+function MoodRing({ score }: { score: number | null }) {
+  const parts = 5;
+  const r = 21;
+  const c = 26;
+  const length = (2 * Math.PI * r) / parts;
+  const gap = 3;
   return (
-    <div class="strip-tile" role="group" aria-label={name}>
-      <p class="tile-label" aria-hidden="true">
-        {label}
-      </p>
-      <a class="tile-body tile-link" href={href}>
-        {ring !== undefined && ring !== null && <Ring value={ring} label={name} size={44} figure={false} />}
-        <span class="tile-figures">
-          <span class="tile-figure">{figure}</span>
-          <span class="tile-sub">{sub}</span>
-        </span>
-      </a>
-    </div>
+    <svg class="chart ring mood-ring" width="52" height="52" viewBox="0 0 52 52" aria-hidden="true" focusable="false">
+      {Array.from({ length: parts }, (_, i) => (
+        <circle
+          key={i}
+          class={score !== null && i < score ? 'ring-arc ring-arc-on' : 'ring-track'}
+          cx={c}
+          cy={c}
+          r={r}
+          fill="none"
+          stroke-width="4.5"
+          stroke-dasharray={`${length - gap} ${2 * Math.PI * r}`}
+          transform={`rotate(${-90 + (i * 360) / parts} ${c} ${c})`}
+        />
+      ))}
+    </svg>
   );
 }
 
-/** The strip at the head of the board (the first core card): five indicators in a row, from the start:
- *  habits, focus, breathing and meditation, mood, health. Each tile that cannot be read says a dash, not a
- *  number it does not have. Health is a place kept for what the app will read later, so it says «قريباً». */
-export function IndicatorStrip({ day, weekStart, done, due, others, focus, mindfulTarget, health }: IndicatorStripProps) {
+interface KpiProps {
+  /** The visible name («المهام»), and the start of the link's name. */
+  label: string;
+  href: string;
+  icon: IconShape;
+  /** The ring, or nothing (the tile draws an empty track). */
+  ring: ComponentChildren;
+  /** The big number («3 من 6»). */
+  figure: string;
+  /** The unit beside the figure («د»). */
+  unit?: string;
+  sub: string;
+  /** Words for the ear only, read after what the tile shows («بالدقائق هذا الأسبوع»). */
+  tail?: string;
+  wide?: boolean;
+}
+
+/** One tile: a link named with what it shows, in the order it shows it («المهام: 0 من 2، 2 متبقية · 1 متأخرة»), so the
+ *  name a voice user speaks is the one on the screen (the visible words are separated by spaces, which is how a check
+ *  of the name against the screen reads them). Words for the ear only come last. */
+function Kpi({ label, href, icon, ring, figure, unit, sub, tail, wide = false }: KpiProps) {
+  const name = `${label}: ${figure}${unit ? ` ${unit}` : ''}، ${sub}${tail ? `، ${tail}` : ''}`;
+  return (
+    <li class={wide ? 'kpi kpi-wide' : 'kpi'}>
+      <a class="kpi-in" href={href} aria-label={name}>
+        <span class="kpi-ring">
+          {ring ?? (
+            <svg class="chart ring" width="52" height="52" viewBox="0 0 52 52" aria-hidden="true" focusable="false">
+              <circle class="ring-track" cx="26" cy="26" r="21" fill="none" stroke-width="4.5" />
+            </svg>
+          )}
+          <span class="kpi-icon">
+            <Icon icon={icon} size={20} />
+          </span>
+        </span>
+        <span class="kpi-text">
+          <span class="kpi-label">{label}</span>{' '}
+          <span class="kpi-figure">
+            <bdi>{figure}</bdi>
+            {unit && <span class="kpi-u">{` ${unit}`}</span>}
+          </span>{' '}
+          <span class="kpi-sub">{sub}</span>
+        </span>
+      </a>
+    </li>
+  );
+}
+
+/** «3 من 6» with the part after «من» kept apart, so a phone can hide it and show the unit instead. */
+const ofWords = (value: number, total: number | null): string => (total === null ? fmt.num(value) : `${fmt.num(value)} من ${fmt.num(total)}`);
+
+/** The strip at the head of the board (the first core card, the prototype): five indicators, each a link to its page
+ *  with a ring and one number. A read that fails leaves a dash on its tile, never a number it does not have. Health
+ *  waits for Apple Health in a later plan: the tasks hold its place (§8). */
+export function IndicatorStrip(props: IndicatorStripProps) {
+  const { day, weekStart, tasks, done, due, others, habitsWeek, focus, focusYesterday, breathTarget } = props;
   const titleId = useId();
   const mindful = useMindfulWeek(day, weekStart);
   const mood = useMoodToday(day);
-  const sleep = health && health.data_quality !== 'missing' && health.sleep_minutes !== null ? sleepWords(health.sleep_minutes) : DASH;
   const minutes = mindful.data;
   const score = mood.data;
+
+  const tasksFigure = tasks === undefined ? DASH : `${fmt.num(tasks.done)} من ${fmt.num(tasks.total)}`;
+  const tasksSub =
+    tasks === undefined ? 'تعذّرت قراءة المهام' : tasks.total === 0 ? 'لا مهام لليوم' : `${fmt.num(tasks.left)} متبقية · ${fmt.num(tasks.late)} متأخرة`;
+
+  const habitsFigure = due > 0 ? `${fmt.num(done)} من ${fmt.num(due)}` : DASH;
+  const habitsSub =
+    due === 0 && others > 0
+      ? 'عادات اليوم كلها امتناع'
+      : due === 0
+        ? 'لا عادات اليوم'
+        : `7 أيام: ${habitsWeek === undefined || habitsWeek === null ? DASH : fmt.pct(habitsWeek)}`;
+
+  const focusFigure = focus === undefined ? DASH : focus.target ? ofWords(Math.round(focus.minutes), focus.target) : fmt.num(Math.round(focus.minutes));
+  const focusSub = focusYesterday === null ? 'دقائق اليوم' : `درجة أمس ${fmt.num(focusYesterday)}`;
+
+  const breath = minutes === undefined ? undefined : Math.round(minutes.breath);
+  const breathFigure = breath === undefined ? DASH : ofWords(breath, breathTarget);
+  const meditationSub = minutes === undefined ? 'هذا الأسبوع' : `تأمل ${fmt.num(Math.round(minutes.meditation))} د`;
   return (
     <section class="card home-strip" aria-labelledby={titleId}>
       <h2 id={titleId} class="visually-hidden">
         المؤشرات
       </h2>
-      <div class="strip-tiles">
-        <TodayHero done={done} due={due} others={others} />
-        <Tile
-          name="التركيز"
+      <ul class="kpis" aria-label="المؤشرات">
+        <Kpi
+          label="المهام"
+          href="/tasks"
+          icon={check}
+          ring={tasks && tasks.total > 0 ? <Ring value={tasks.done / tasks.total} label="مهام اليوم" size={52} figure={false} /> : null}
+          figure={tasksFigure}
+          sub={tasksSub}
+        />
+        <Kpi
+          label="العادات"
+          href="/habits"
+          icon={repeat}
+          ring={due > 0 ? <Ring value={done / due} label="إنجاز اليوم" size={52} figure={false} /> : null}
+          figure={habitsFigure}
+          sub={habitsSub}
+        />
+        <Kpi
           label="التركيز"
           href="/focus"
-          ring={focus && focus.target ? focus.minutes / focus.target : null}
-          figure={focus ? `${fmt.num(Math.round(focus.minutes))} د` : DASH}
-          sub={focus && focus.target ? `من ${fmt.num(focus.target)} د` : 'دقائق اليوم'}
+          icon={timer}
+          ring={focus && focus.target ? <Ring value={focus.minutes / focus.target} label="تركيز اليوم" size={52} figure={false} /> : null}
+          figure={focusFigure}
+          unit="د"
+          sub={focusSub}
         />
-        <Tile
-          name="التنفس والتأمل"
-          label="التنفس والتأمل"
-          href="/breath"
-          ring={minutes !== undefined && mindfulTarget ? minutes / mindfulTarget : null}
-          figure={minutes === undefined ? DASH : `${fmt.num(minutes)} د`}
-          sub={mindfulTarget ? `من ${fmt.num(mindfulTarget)} د هذا الأسبوع` : 'هذا الأسبوع'}
-        />
-        <Tile
-          name="المزاج"
+        <Kpi
           label="المزاج"
-          href="/review"
-          figure={score === undefined || score === null ? DASH : `${fmt.num(score)} من 5`}
-          sub={score === null ? 'لم يُسجَّل اليوم' : 'مزاج اليوم'}
+          href="/review?tab=mood"
+          icon={smile}
+          ring={<MoodRing score={typeof score === 'number' ? score : null} />}
+          figure={typeof score === 'number' ? `${fmt.num(score)} من 5` : DASH}
+          sub={score === null ? 'لم يُسجَّل اليوم' : score === undefined ? 'مزاج اليوم' : 'سُجّل اليوم'}
         />
-        <div class="strip-tile strip-health" role="group" aria-label="الصحة">
-          <p class="tile-label">
-            <span aria-hidden="true">الصحة</span> <Badge>قريباً</Badge>
-          </p>
-          <dl class="health-slots">
-            <div>
-              <dt>النوم</dt>
-              <dd>{sleep}</dd>
-            </div>
-            <div>
-              <dt>نبض الراحة</dt>
-              <dd>{DASH}</dd>
-            </div>
-            <div>
-              <dt>الخطوات</dt>
-              <dd>{DASH}</dd>
-            </div>
-          </dl>
-        </div>
-      </div>
+        <Kpi
+          wide
+          label="التنفّس والتأمل"
+          href="/breath"
+          icon={wind}
+          ring={breath !== undefined && breathTarget ? <Ring value={breath / breathTarget} label="التنفّس هذا الأسبوع" size={52} figure={false} /> : null}
+          figure={breathFigure}
+          unit="د"
+          sub={meditationSub}
+          tail={breathTarget === null ? 'بالدقائق هذا الأسبوع' : 'بالدقائق هذا الأسبوع، مقابل هدف التنفّس'}
+        />
+      </ul>
     </section>
   );
 }

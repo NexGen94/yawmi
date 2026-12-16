@@ -89,6 +89,16 @@ def test_a_good_value_of_each_key_is_taken_as_it_is(key: str) -> None:
     assert synced_value({"key": key, "value": GOOD[key]}) == (key, GOOD[key])
 
 
+def test_the_v3_home_cards_are_taken_and_the_old_late_card_still_is() -> None:
+    # V3-04: the home board of v3 adds the weekly review, the closed day, the plan of the day and the
+    # goals; «late» stays accepted, so a layout saved by an older page is still taken.
+    layout = {
+        "order": ["indicators", "tasks", "habits", "review", "closed", "plan", "goals", "late"],
+        "hidden": ["plan", "late"],
+    }
+    assert synced_value({"key": "home_layout", "value": layout}) == ("home_layout", layout)
+
+
 BAD: list[tuple[str, dict[str, Any]]] = [
     ("unknown key", {"key": "theme", "value": "dark"}),
     ("no key", {"value": RAIL}),

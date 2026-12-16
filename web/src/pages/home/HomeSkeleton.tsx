@@ -3,7 +3,16 @@ import { Skeleton } from '../../ui/Skeleton';
 
 /** Placeholders with the size of the board: the strip, today's tasks and the habits, so nothing moves when the
  *  data arrives. The same grid as the page, so the width is the page's. */
-export function HomeSkeleton() {
+export function HomeSkeleton({ part }: { part?: 'habits' } = {}) {
+  if (part === 'habits') {
+    return (
+      <>
+        <Skeleton blockSize="var(--hit)" />
+        <Skeleton blockSize="var(--hit)" />
+        <Skeleton blockSize="var(--hit)" />
+      </>
+    );
+  }
   return (
     <div class="home-board home-skeleton" data-compact="false">
       <div class="home-grid">

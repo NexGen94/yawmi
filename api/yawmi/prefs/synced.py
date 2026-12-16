@@ -41,9 +41,22 @@ QuickActionId = Literal[
 ]
 MAX_RAIL = 8  # MAX_VISIBLE of the web rail
 
-# the cards of HOME_CARDS in web/src/home/layout.ts; the first three are the core cards
+# the cards of HOME_CARDS in web/src/home/layout.ts; the first three are the core cards. «late» is no
+# longer drawn (V3-04 folds it into the tasks card) and stays accepted, so an older page's layout is taken.
 HomeCardId = Literal[
-    "indicators", "tasks", "habits", "late", "mission", "quick", "entries", "summary", "domains"
+    "indicators",
+    "tasks",
+    "habits",
+    "late",
+    "mission",
+    "quick",
+    "entries",
+    "summary",
+    "domains",
+    "review",
+    "closed",
+    "plan",
+    "goals",
 ]
 CORE_CARDS: frozenset[str] = frozenset({"indicators", "tasks", "habits"})
 

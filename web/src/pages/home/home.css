@@ -1,12 +1,6 @@
 /* The cards of the home page (task 7). Colors only through the tokens; logical properties only. How the cards
    are laid out (the board, the strip, the sheet) is in board.css. */
 
-.home-date,
-.home-cycle {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-}
 
 /* Links that look like buttons keep the button's look, not the link's underline. */
 .btn[href] {
@@ -296,4 +290,168 @@ p.summary-note {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-2);
+}
+
+/* ---------- V3-04: the rows of today's tasks, the done fold, the foot of a card ---------- */
+
+.card-count {
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-card-head .home-more {
+  margin-inline-start: auto;
+}
+
+.t-body {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.t-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.t-meta .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.t-meta .late-chip {
+  padding-inline: 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--late);
+}
+
+.t-meta .goal-chip {
+  color: var(--primary);
+}
+
+.t-impact {
+  color: var(--ink-2);
+}
+
+.home-task-mark {
+  display: grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  color: var(--late);
+}
+
+.home-done {
+  margin-block-start: var(--sp-2);
+}
+
+.home-done-btn {
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-2);
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-note);
+  cursor: pointer;
+}
+
+.home-done-btn:hover {
+  background: var(--surface-2);
+}
+
+.home-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-3);
+  padding-block-start: var(--sp-2);
+  border-block-start: 1px solid var(--hair);
+}
+
+.home-new-task {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* ---------- V3-04: the plan of the day and the goals ---------- */
+
+.plan-next {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-3);
+  border-radius: var(--r-row);
+  background: var(--surface-2);
+}
+
+.plan-when {
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-title {
+  font-weight: 600;
+}
+
+.plan-list,
+.goal-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-row {
+  display: flex;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  align-items: center;
+  border-block-end: 1px solid var(--hair);
+}
+
+.plan-time,
+.goal-row-share {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.goal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: var(--hit);
+  border-block-end: 1px solid var(--hair);
+}
+
+.goal-row-title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.goal-row-title:hover {
+  text-decoration: underline;
+}
+
+.group-count {
+  margin-inline-start: auto;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
 }
