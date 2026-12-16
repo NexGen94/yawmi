@@ -79,7 +79,7 @@ async def test_migrate_to_round_trip(baseline_db: str, tmp_path: Path) -> None:
     during = await snap(baseline_db)
     assert "probe" in [r[0] for r in during["relations"]]
     assert PROBE in [r[0] for r in during["ledger"]]
-    down = await run(baseline_db, tmp_path, to=BASELINE_UPTO, migrations_dir=migrations)
+    down = await run(baseline_db, tmp_path, to=LATEST, migrations_dir=migrations)
     assert "reverted 9001_probe.sql" in down
     assert differences(start, await snap(baseline_db)) == []
 

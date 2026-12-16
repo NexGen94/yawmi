@@ -84,15 +84,14 @@ class Settings(BaseSettings):
 
     # W16: requests a minute per client address and per verified user, process-wide, in front of
     # Traefik's own limit (which stays the first line); the alert hook (a file that holds the
-    # webhook URL, because a URL carries a token); and an error-tracker DSN file that no sender
-    # exists for yet, so a set value refuses the start instead of being ignored.
+    # webhook URL, because a URL carries a token); and the error tracker's DSN file (C-48,
+    # `yawmi.error_tracking`: unset, nothing is sent).
     rate_ip_per_min: int = Field(default=limits.RATE_IP_PER_MIN, ge=1)
     rate_user_per_min: int = Field(default=limits.RATE_USER_PER_MIN, ge=1)
     alert_webhook_file: Path | None = None
     alert_errors_per_5min: int = Field(default=limits.ALERT_ERRORS_PER_5MIN, ge=1)
     error_dsn_file: Path | None = None
 
-    log_bodies: bool = False
     cookie_secure: bool = True
 
     push_enabled: bool = False
@@ -152,15 +151,6 @@ class Settings(BaseSettings):
             "alert_errors_per_5min": limits.ALERT_ERRORS_PER_5MIN,
         }
         return defaults[info.field_name or ""] if value == "" else value
-
-    @model_validator(mode="after")
-    def _no_error_sender_yet(self) -> Self:
-        if self.error_dsn_file is not None:
-            raise ValueError(
-                "YAWMI_ERROR_DSN_FILE is set but no error sender is implemented: unset it "
-                "(errors go to the structured log) or build the sender first"
-            )
-        return self
 
     @field_validator("ai_global_daily_requests", mode="before")
     @classmethod

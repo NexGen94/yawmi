@@ -7,7 +7,7 @@ gets empty lists.
 
 import math
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -18,9 +18,11 @@ from pydantic import (
     Field,
     StrictBool,
     StrictInt,
+    model_validator,
 )
 from pydantic_core import PydanticCustomError
 
+from yawmi.appointments.alerts import AlertMinutes, DueTime, time_without_day
 from yawmi.habits.models import FIRST_DAY, LAST_DAY, Day, Ref, Title
 from yawmi.paging import PagedList
 from yawmi.text import NoteText, StorableText
@@ -227,6 +229,10 @@ class GoalTaskOut(BaseModel):
     archived: bool
     note: str | None = None
     overdue_days: int | None = None
+    due_time: str | None = Field(default=None, description="HH:mm محلياً في يوم الاستحقاق")
+    alert_minutes: list[int] = Field(
+        default_factory=list, description="تنبيهان على الأكثر، بالدقائق قبل الوقت (V2-P10)"
+    )
 
 
 class GoalTaskList(PagedList):
@@ -242,6 +248,14 @@ class TaskIn(BaseModel):
     due_day: Day | None = None
     goal_ref: Ref | None = None
     note: NoteText | None = None
+    due_time: DueTime | None = None
+    alert_minutes: AlertMinutes = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _time_needs_a_day(self) -> Self:
+        if self.due_day is None and (self.due_time is not None or self.alert_minutes):
+            raise time_without_day()
+        return self
 
 
 class TaskPatch(BaseModel):
@@ -256,6 +270,8 @@ class TaskPatch(BaseModel):
     done: StrictBool = None  # type: ignore[assignment]
     archived: StrictBool = None  # type: ignore[assignment]
     position: StrictInt = Field(default=None, ge=0, le=100_000)  # type: ignore[assignment]
+    due_time: DueTime | None = None
+    alert_minutes: AlertMinutes = None  # type: ignore[assignment]
 
 
 # ---------------------------------------------------------------------------

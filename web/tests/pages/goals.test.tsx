@@ -462,7 +462,7 @@ describe('the horizons', () => {
       'الأسبوع: محطتان مستحقتان، أقربها فحص الدم السنوي',
       'الشهر: 4 محطات مستحقة',
       'الدورة 1: اليوم 11 من 57 · التأسيس',
-      `الخطة: 3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035 (${fmt.hijri('2035-12-31')})`,
+      `الخطة: 3 من 122 محطة · 3338 يوماً حتى الاثنين، 31 ديسمبر 2035`,
     ]);
   });
 
@@ -477,10 +477,18 @@ describe('the horizons', () => {
 });
 
 describe('the timeline view', () => {
-  it('draws the chart with its Arabic label', async () => {
+  // «الخارطة» replaced charts/Timeline here (V2-P6, lead ruling): one time view, named with what it holds.
+  it('draws the roadmap with its Arabic name, which says the milestones done of all', async () => {
     await open('/goals?view=timeline');
-    const svg = screen.getByRole('img', { name: /الخط الزمني/ });
-    expect(svg.getAttribute('aria-label')).toContain('3 من 122');
+    const board = await screen.findByRole('region', { name: /^الخارطة: / });
+    expect(board.getAttribute('aria-label')).toContain('3 من 122');
+  });
+
+  it('draws no second time chart beside it', async () => {
+    await open('/goals?view=timeline');
+    await screen.findByRole('region', { name: /^الخارطة: / });
+    expect(screen.queryByRole('img', { name: /الخط الزمني/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /الخطة كاملة|السنة الحالية/ })).toBeNull();
   });
 });
 

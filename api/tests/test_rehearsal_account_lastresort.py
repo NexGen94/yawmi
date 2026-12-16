@@ -129,6 +129,8 @@ def test_lastresort_commands_are_the_runbooks() -> None:
         "DROP SCHEMA",
         "DO $drop$",
         "DROP ROLE",
+        "DO $drop$",
+        "DROP ROLE",
         "DROP OWNED",
         "DROP ROLE",
         "DROP ROLE",
@@ -264,8 +266,13 @@ def test_lastresort_runs_all_four_steps_in_order(tmp_path: Path) -> None:
     assert [line.split(" ", 1)[0] for line in lines] == ["psql-drop", "pg_restore"]
     assert "-1" in lines[0].split() and "ON_ERROR_STOP=1" in lines[0]
     stdin = (tmp_path / "calls.log.stdin").read_text(encoding="utf-8")
-    assert stdin.splitlines()[:4] == [
+    assert stdin.splitlines()[:6] == [
         "DROP SCHEMA yawmi CASCADE;",
+        (
+            "DO $drop$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'yawmi_backup')"
+            " THEN DROP OWNED BY yawmi_backup; END IF; END $drop$;"
+        ),
+        "DROP ROLE IF EXISTS yawmi_backup;",
         (
             "DO $drop$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'yawmi_account_delete')"
             " THEN DROP OWNED BY yawmi_account_delete; END IF; END $drop$;"

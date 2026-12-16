@@ -218,11 +218,11 @@ describe('Button', () => {
       const btn = screen.getByRole('button', { name, hidden: true });
       const style = getComputedStyle(btn);
       // Values of the beach palette (#71): --c-surface-2, --c-ink-2, --c-line.
-      expect(style.getPropertyValue('background'), name).toBe('#ECEEE9');
-      expect(style.getPropertyValue('color'), name).toBe('#44606B');
+      expect(style.getPropertyValue('background'), name).toBe('#EEF1F5');
+      expect(style.getPropertyValue('color'), name).toBe('#2E3B46');
       // A hairline in --c-line and a lighter fade than before (R-handover M-4: 0.65 and no border read
       // as murky on the dark surfaces, about 3.9 to 1).
-      expect(style.getPropertyValue('border-color'), name).toBe('#6C838C');
+      expect(style.getPropertyValue('border-color'), name).toBe('#6E7983');
       expect(style.getPropertyValue('opacity'), name).toBe('0.8');
       expect(style.getPropertyValue('cursor'), name).toBe('not-allowed');
     }
@@ -230,10 +230,10 @@ describe('Button', () => {
     // The primary deep sea of the beach palette (#71).
     expect(
       getComputedStyle(screen.getByRole('button', { name: 'بارز مفعّل في الحوار', hidden: true })).getPropertyValue('background'),
-    ).toBe('#197469');
+    ).toBe('#266595');
     expect(
       getComputedStyle(screen.getByRole('button', { name: 'بارز مفعّل في البطاقة', hidden: true })).getPropertyValue('background'),
-    ).toBe('#197469');
+    ).toBe('#266595');
   });
 });
 
@@ -717,13 +717,15 @@ describe('Field', () => {
   });
 
   // R-handover m-1: a teal border on every resting field (5 to 9 on a form) competed with the one
-  // primary button. At rest the border is the neutral --c-line (3 to 1, the field is still found, WCAG
-  // 1.4.11); teal marks the field being typed in. This assertion used to require --c-blue at rest.
-  it('the input border is the neutral --c-line at rest and --c-blue on focus, and disabled fields have a distinct surface', () => {
-    expect(css('components.css')).toMatch(/\.field-input\s*\{[^}]*border:\s*1px solid var\(--c-line\)/);
-    expect(css('components.css')).toMatch(/\.field-input:focus\s*\{[^}]*border-color:\s*var\(--c-blue\)/);
-    expect(css('components.css')).not.toMatch(/\.field-input\s*\{[^}]*border:\s*1px solid var\(--c-blue\)/);
-    expect(css('components.css')).toMatch(/\.field-input:disabled\s*\{[^}]*background:\s*var\(--c-blue-pale\)/);
+  // primary button. At rest the border is the neutral control border (3 to 1, the field is still found,
+  // WCAG 1.4.11); the ring colour marks the field being typed in. This assertion used to require --c-blue at rest.
+  // V3-03 (D-172): the same three rules on the v3 role tokens. --border-control is the value --c-line had (the two
+  // are paired in tests/styles), --ring is the ring of the prototype, --surface-2 is the disabled ground.
+  it('the input border is the neutral --border-control at rest and --ring on focus, and disabled fields have a distinct surface', () => {
+    expect(css('components.css')).toMatch(/\.field-input\s*\{[^}]*border:\s*1px solid var\(--border-control\)/);
+    expect(css('components.css')).toMatch(/\.field-input:focus\s*\{[^}]*border-color:\s*var\(--ring\)/);
+    expect(css('components.css')).not.toMatch(/\.field-input\s*\{[^}]*border:\s*1px solid var\(--ring\)/);
+    expect(css('components.css')).toMatch(/\.field-input:disabled\s*\{[^}]*background:\s*var\(--surface-2\)/);
   });
 });
 
@@ -1162,8 +1164,8 @@ describe('components.css', () => {
       expect(inHero.getPropertyValue(property), property).toBe(onPage.getPropertyValue(property));
     }
     // The beach palette (#71): --c-blue-pale and --c-blue.
-    expect(inHero.getPropertyValue('background')).toBe('#DCF1EE');
-    expect(inHero.getPropertyValue('border-color')).toBe('#197469');
+    expect(inHero.getPropertyValue('background')).toBe('#DFEFFE');
+    expect(inHero.getPropertyValue('border-color')).toBe('#266595');
     expect(inHero.getPropertyValue('background')).not.toBe(
       getComputedStyle(screen.getByRole('button', { name: 'زر بارز' })).getPropertyValue('background'),
     );

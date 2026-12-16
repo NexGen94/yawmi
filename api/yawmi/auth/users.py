@@ -80,6 +80,10 @@ OWNED_TABLES = (
     "goal_ref_map",
     "goal_child_weights",
     "ai_usage",
+    "item_notes",
+    "rest_days",
+    "achievements",
+    "appointments",
 )
 
 
@@ -239,7 +243,7 @@ _COUNT_CODES = "SELECT count(*) FROM yawmi.pairing_codes WHERE user_id = $1 AND 
 # over, so its row can go. Account deletion is the one exception, through yawmi.delete_my_account().
 _HAND_OVER_DEVICES = """
 UPDATE yawmi.devices
-SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL, user_id = $2
+SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL, prev_refresh_hash = NULL, user_id = $2
 WHERE user_id = $1
 """
 _HAND_OVER_CODES = """

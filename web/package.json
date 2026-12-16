@@ -19,6 +19,7 @@
     "icons": "pwa-assets-generator && node scripts/move-icons.mjs"
   },
   "dependencies": {
+    "@sentry/browser": "11.27.0",
     "@supabase/auth-js": "2.119.0",
     "idb": "8.0.4",
     "openapi-fetch": "0.17.0",

@@ -1,6 +1,5 @@
 import { ratioPct } from '../../charts/scale';
 import { fmt } from '../../lib/format';
-import { hijriMonthsOf } from '../../lib/hijri-months';
 import type { Commitment } from '../../review/commitment';
 import { type MonthGroup, monthSentence } from '../../review/mood-stats';
 
@@ -17,7 +16,6 @@ export function MonthCard({ group, commitment }: MonthCardProps) {
   return (
     <div class="card review-month">
       <p class="review-month-text">{monthSentence(group)}</p>
-      <p class="review-month-hijri review-hijri" dir="auto">{`هجرياً: ${hijriMonthsOf(group.month).join(' – ')}`}</p>
       {commitment != null && (
         <p class="review-month-commitment">{`الالتزام بالعادات اليومية: ${fmt.ltr(ratioPct(commitment.reached / commitment.total))} (${fmt.num(commitment.reached)} من ${fmt.num(commitment.total)})`}</p>
       )}

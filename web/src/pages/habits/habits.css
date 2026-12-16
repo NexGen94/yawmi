@@ -90,7 +90,7 @@
     padding-inline-start: calc(var(--sp-5) + 3 * var(--sp-3));
   }
 
-  /* «تبدأ في <date> (<Hijri>)» is longer than a tile: the pill wraps instead of overflowing. */
+  /* «تبدأ في <date>» can be longer than a tile: the pill wraps instead of overflowing. */
   .habits-card .habit-row .badge {
     max-inline-size: 100%;
     white-space: normal;

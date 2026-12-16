@@ -19,8 +19,8 @@ const H = 200;
 const PAD_START = 36;
 const PAD_END = 36;
 const PAD_TOP = 30;
-// Room under the baseline for the two lines of an end date: the Gregorian day, then its Hijri date.
-const PAD_BOTTOM = 48;
+// Room under the baseline for the line of an end date: the Gregorian day.
+const PAD_BOTTOM = 30;
 // A date label is wider than the plot margin: it is centred under its end, held inside the drawing.
 const LABEL_HALF = 76;
 const PLOT_W = W - PAD_START - PAD_END;
@@ -29,15 +29,12 @@ const PLOT_H = H - PAD_TOP - PAD_BOTTOM;
 export { paceNum, shownEnd };
 const num = paceNum;
 
-/** An axis end: the Gregorian day and, under it, the Hijri date (m15), as one `<text>` of two lines. */
+/** An axis end: the Gregorian day, as one `<text>` under the baseline. */
 function DayLabel({ day, at }: { day: Day; at: number }) {
   const centre = Math.min(W - LABEL_HALF, Math.max(LABEL_HALF, at));
   return (
-    <text class="pace-end" x={centre} y={H - 28} text-anchor="middle" direction="rtl">
-      <tspan x={centre}>{fmt.dayShort(day)}</tspan>
-      <tspan x={centre} dy="18">
-        {fmt.hijri(day)}
-      </tspan>
+    <text class="pace-end" x={centre} y={H - 10} text-anchor="middle" direction="rtl">
+      {fmt.dayShort(day)}
     </text>
   );
 }

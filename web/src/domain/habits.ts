@@ -50,17 +50,17 @@ const ROLLING_WINDOW_DAYS: Partial<Record<Period, number>> = { week: 7, month: 3
 const STATUSES: ReadonlySet<string> = new Set(['done', 'skip', 'vacation', 'missed']);
 
 /** One day's logs, summed. `neutral`: it has a `skip` or `vacation` log. */
-interface DayTotal {
+export interface DayTotal {
   done: number;
   neutral: boolean;
 }
 
-type Days = Map<number, DayTotal>;
+export type Days = Map<number, DayTotal>;
 
-const isSkipped = (total: DayTotal | undefined): boolean =>
+export const isSkipped = (total: DayTotal | undefined): boolean =>
   total !== undefined && total.neutral && total.done <= 0;
 
-const geq = (value: number, bound: number): boolean => value >= bound - EPS;
+export const geq = (value: number, bound: number): boolean => value >= bound - EPS;
 
 function doneValue(spec: HabitSpec, log: HabitLog): number {
   if (spec.kind === 'boolean') return 1;
@@ -77,7 +77,7 @@ function compareLogs(a: HabitLog, b: HabitLog): number {
 }
 
 /** The logs of the window [startDay, min(today, endDay)], summed by day, in a fixed order. */
-function aggregate(spec: HabitSpec, s: Schedule, logs: readonly HabitLog[], today: number): Days {
+export function aggregate(spec: HabitSpec, s: Schedule, logs: readonly HabitLog[], today: number): Days {
   const days: Days = new Map();
   for (const log of [...logs].sort(compareLogs)) {
     if (!STATUSES.has(log.status)) throw new RangeError(`unknown log status: ${JSON.stringify(log.status)}`);

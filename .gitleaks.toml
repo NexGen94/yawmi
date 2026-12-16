@@ -16,3 +16,16 @@ targetRules = ["generic-api-key"]
 paths = ['''^api/tests/fixtures/vectors_v1_expect\.json$''']
 regexTarget = "secret"
 regexes = ['''^[0-9a-f]{64}$''']
+
+# api/tests/fixtures/vectors_v2_expect.json is the same fingerprint map for the rulesVersion 2
+# vectors, frozen by V2-P9 (commit 56e031d1, branch port/v2-p9-rest) so the v3 tests can prove the
+# v2 expectations did not move. Same shape as v1: "day_key-NNN" names flagged by generic-api-key,
+# values are SHA-256 hashes of public test data. The full-history scan reaches it from any PR,
+# because CI fetches every branch.
+[[allowlists]]
+description = "SHA-256 fingerprints of public rulesVersion 2 domain vectors, not secrets"
+condition = "AND"
+targetRules = ["generic-api-key"]
+paths = ['''^api/tests/fixtures/vectors_v2_expect\.json$''']
+regexTarget = "secret"
+regexes = ['''^[0-9a-f]{64}$''']

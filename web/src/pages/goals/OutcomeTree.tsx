@@ -1,6 +1,5 @@
 import type { Day } from '../../domain/types';
 import { toOrdinal } from '../../domain/days';
-import { dayWithHijri } from '../../habits/dates';
 import { ProgressBar } from '../../charts/ProgressBar';
 import { relativeDays } from '../../goals/due';
 import { DASH, pctOrDash } from '../../goals/format';
@@ -25,7 +24,7 @@ function MilestoneRow({ m, today }: { m: MilestoneFull; today: Day }) {
       <a href={`/goals/${encodeURIComponent(m.page_id)}`}>{m.title}</a>
       <span class="tree-meta">
         <span>{m.done ? 'منجزة' : 'مفتوحة'}</span>
-        <span>{m.due_date === null ? DASH : dayWithHijri(m.due_date)}</span>
+        <span>{m.due_date === null ? DASH : fmt.day(m.due_date)}</span>
         {late && m.due_date !== null && <Badge tone="late">{relativeDays(toOrdinal(m.due_date) - toOrdinal(today))}</Badge>}
       </span>
     </li>
@@ -101,7 +100,7 @@ function Outcome({ outcome, goals, today }: { outcome: GoalOutcome; goals: Goals
                 <a href={`/goals/${encodeURIComponent(c.page_id)}`}>{c.title}</a>
                 <span class="tree-meta">
                   <span>{c.status ?? DASH}</span>
-                  <span>{c.target_date === null ? DASH : dayWithHijri(c.target_date)}</span>
+                  <span>{c.target_date === null ? DASH : fmt.day(c.target_date)}</span>
                 </span>
               </li>
             ))}

@@ -61,7 +61,7 @@ describe('the contrast helper', () => {
 
   it('reads the dark block, and falls back to the light one for a token the dark block leaves alone', () => {
     // Updated for #71: the card of the beach palette.
-    expect(token('--c-surface', 'dark')).toBe('#1F3944');
+    expect(token('--c-surface', 'dark')).toBe('#1C2536');
     expect(token('--c-surface', 'light')).toBe('#FFFFFF');
   });
 });
@@ -158,6 +158,32 @@ describe.each(SCHEMES)('%s: text has 4.5 to 1 on every surface it sits on', (sch
     expect(contrast(token('--c-signal-ink', scheme), token('--c-signal-bg', scheme))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('--c-on-accent', scheme), token('--c-blue', scheme))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token('--c-on-accent', scheme), token('--c-blue-hover', scheme))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+// V3-01: palette D under the role names of the v3 prototype. The pairs that carry text or a control,
+// in both schemes: the quietest ink on the card, the page and the quiet grounds (4.5 to 1), the text
+// of the primary button (4.5 to 1), the border of a field and the focus ring (3 to 1, WCAG 1.4.11).
+describe.each(SCHEMES)('%s: the v3 role pairs', (scheme) => {
+  const ratio = (a: string, b: string): number => contrast(token(a, scheme), token(b, scheme));
+
+  it.each([
+    ['--ink-3', '--surface'],
+    ['--ink-3', '--bg'],
+    ['--ink-3', '--surface-2'],
+    ['--ink-3', '--tray'],
+    ['--on-primary', '--primary'],
+    ['--on-primary', '--primary-hover'],
+  ])('%s on %s is 4.5 to 1', (ink, ground) => {
+    expect(ratio(ink, ground)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['--border-control', '--surface'],
+    ['--ring', '--bg'],
+    ['--ring', '--surface'],
+  ])('mark %s on %s is 3 to 1', (mark, ground) => {
+    expect(ratio(mark, ground)).toBeGreaterThanOrEqual(3);
   });
 });
 

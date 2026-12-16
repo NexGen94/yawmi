@@ -7,7 +7,7 @@ name: yawmi-api
 
 services:
   yawmi-api:
-    image: ghcr.io/nexgen94/yawmi-api:0.4.0
+    image: ghcr.io/nexgen94/yawmi-api:0.4.3
     container_name: yawmi-api
     # the JWT secret is read from the secrets volume at every start; it is never a project variable
     entrypoint:
@@ -20,7 +20,6 @@ services:
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:-yawmi}
       # the proxy's Docker network (CIDR): X-Forwarded-For is trusted from it only; no host port
       YAWMI_FORWARDED_ALLOW_IPS: ${YAWMI_FORWARDED_ALLOW_IPS:?YAWMI_FORWARDED_ALLOW_IPS is required}
-      YAWMI_LOG_BODIES: "false"
       YAWMI_SEND_RAW_HEALTH: "false"
       # Web Push (RUNBOOK 11e): off until the key exists and both variables are set by hand.
       YAWMI_PUSH_ENABLED: ${YAWMI_PUSH_ENABLED:-false}
@@ -33,6 +32,7 @@ services:
       YAWMI_AI_GLOBAL_DAILY_REQUESTS: ${YAWMI_AI_GLOBAL_DAILY_REQUESTS:-}
       YAWMI_AI_PROVIDER: ${YAWMI_AI_PROVIDER:-}
       YAWMI_AI_OWNER_PROVIDER: ${YAWMI_AI_OWNER_PROVIDER:-}
+      YAWMI_ANTHROPIC_API_KEY: ${YAWMI_ANTHROPIC_API_KEY:-}
       # Sign-in (RUNBOOK 9b): sign-up closed unless set; the service key is added by hand, as the AI key is
       YAWMI_SUPABASE_URL: ${YAWMI_SUPABASE_URL:-}
       YAWMI_SIGNUP_OPEN: ${YAWMI_SIGNUP_OPEN:-false}
@@ -40,6 +40,7 @@ services:
       YAWMI_RATE_IP_PER_MIN: ${YAWMI_RATE_IP_PER_MIN:-}
       YAWMI_RATE_USER_PER_MIN: ${YAWMI_RATE_USER_PER_MIN:-}
       YAWMI_ALERT_WEBHOOK_FILE: ${YAWMI_ALERT_WEBHOOK_FILE:-}
+      YAWMI_ERROR_DSN_FILE: ${YAWMI_ERROR_DSN_FILE:-}
     networks:
       - n8n
       - raqib
@@ -99,7 +100,7 @@ services:
   # The PWA: everything on the API host that is not /v1 (priority 1; the API routers are 100/200).
   yawmi-web:
     # the same image as yawmi-web, from the public yawmi-api package (web-image.yml pushes both)
-    image: ghcr.io/nexgen94/yawmi-api:web-0.4.1
+    image: ghcr.io/nexgen94/yawmi-api:web-0.4.7
     container_name: yawmi-web
     restart: unless-stopped
     environment:

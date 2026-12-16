@@ -1210,7 +1210,7 @@ async def test_lifespan_starts_and_stops_the_scheduler_only_when_push_is_enabled
     ticks: list[datetime] = []
 
     async def fake_tick(
-        store, sender, now, *, tz, week_start, prefs, journal, goal_sources, focus
+        store, sender, now, *, tz, week_start, prefs, journal, goal_sources, focus, appointments
     ) -> int:
         ticks.append(now)
         assert (tz, week_start) == ("Asia/Riyadh", "sun")
@@ -1220,6 +1220,8 @@ async def test_lifespan_starts_and_stops_the_scheduler_only_when_push_is_enabled
         assert goal_sources is not None
         # so does the focus store of the focus plan notices (task 22)
         assert focus is not None
+        # and the appointment store of the appointment alerts (V2-P10)
+        assert appointments is not None
         assert all(
             getattr(goal_sources, name) is not None
             for name in ("goals", "today", "tasks", "indicators")
