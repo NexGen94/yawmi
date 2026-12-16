@@ -551,6 +551,9 @@ export async function listPending(): Promise<OutboxEvent[]> {
  * Resolves true if it was found and deleted, false if it had already been sent (or does not exist).
  */
 export async function discard(id: string): Promise<boolean> {
+  // A held page (it followed another tab to another person) takes nothing out of that person's outbox,
+  // as it queues nothing into it (`enqueue`): an «تراجع» left on screen is refused (isolation review).
+  if (scopeHeld() && currentUser() !== null) return false;
   const db = await openDb();
   const tx = db.transaction(STORE, 'readwrite');
   const existing = await tx.store.get(id);

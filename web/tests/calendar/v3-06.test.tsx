@@ -7,7 +7,10 @@ import CalendarPage from '../../src/pages/calendar';
 import { CUSTOM_WORDS } from '../../src/pages/calendar/AlertSelect';
 import { alertOptions, alertWords } from '../../src/pages/calendar/alerts';
 import { NEW_WORDS } from '../../src/pages/calendar/NewSheet';
+import { logHabit } from '../../src/data/events';
+import { emitHabitsLogged } from '../../src/habits/logged';
 import { flush, listPending } from '../../src/sync/outbox';
+import { setCurrentUser } from '../../src/sync/scope';
 import { habit, item, useCalendarHarness } from '../helpers/calendar-fixtures';
 import { habit as habitOut } from '../helpers/today-fixtures';
 
@@ -138,6 +141,34 @@ describe('rest_today', () => {
     const undo = await screen.findByRole('button', { name: 'تراجع' });
     fireEvent.click(undo);
     await waitFor(async () => expect((await listPending()).filter(isRest)).toHaveLength(0));
+  });
+
+  it('«تراجع» takes back the rest\'s own logs only: a log made inside the window stays', async () => {
+    server.habits = [habitOut('water', 'كوب ماء')];
+    server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water')];
+    await open('?view=week&day=2026-11-10');
+    fireEvent.click(await panel().findByRole('button', { name: /يوم راحة لهذا اليوم/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect((await listPending()).filter(isRest)).toHaveLength(1));
+    // a log from elsewhere on the screen (the quick log), told to the page as the app does
+    await logHabit('water', { status: 'done', value: 1 });
+    emitHabitsLogged({});
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect((await listPending()).filter(isRest)).toHaveLength(0));
+    const left = await listPending();
+    expect(left.filter((e) => e.type === 'habit_logged' && (e.payload as { status?: string }).status === 'done')).toHaveLength(1);
+  });
+
+  it('a change of person takes the «تراجع» of a rest day away', async () => {
+    server.habits = [habitOut('water', 'كوب ماء')];
+    server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water')];
+    await open('?view=week&day=2026-11-10');
+    fireEvent.click(await panel().findByRole('button', { name: /يوم راحة لهذا اليوم/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    setCurrentUser('00000000-0000-7000-8000-00000000000b');
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
   });
 
   it('is offered on today only', async () => {

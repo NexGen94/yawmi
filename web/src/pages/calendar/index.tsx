@@ -24,6 +24,7 @@ import { RestToday } from './RestToday';
 import { Grid } from './Grid';
 import { isTime } from './alerts';
 import { flush } from '../../sync/outbox';
+import { onPersonChange } from '../../sync/scope';
 import type { components } from '../../api/schema';
 import { uuidv7 } from '../../domain/uuidv7';
 import { DELETE_WORDS, DeleteAppointment } from './DeleteAppointment';
@@ -104,6 +105,16 @@ export default function CalendarPage() {
   const [deleting, setDeleting] = useState<Held | null>(null);
   /** The way back from «يوم راحة لهذا اليوم» while its logs are unsent (V3-06), offered as «تراجع». */
   const [restUndo, setRestUndo] = useState<(() => Promise<boolean>) | null>(null);
+  // A change of person takes the notice and its «تراجع» away: they were the last person's.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        setNote('');
+        setUndo(null);
+        setRestUndo(null);
+      }),
+    [],
+  );
   /** The appointment open in the sheet («تعديل الموعد»). */
   const [editing, setEditing] = useState<Required<Held> | null>(null);
   // a second press while the first appointment is being read does nothing

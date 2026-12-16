@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { restCandidates } from '../../habits/rest-day';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
+import { scopeTicket, ticketHolds } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { RestDayDialog } from '../habits/RestDayDialog';
 import { REST_TODAY } from './words';
@@ -37,17 +38,30 @@ export function RestToday({ onRested, onSettled }: RestTodayProps) {
   const candidates = habits.loaded ? restCandidates(habits.items) : [];
   if (candidates.length === 0 && !asking) return null;
 
+  // The person is decided at the confirm (before any await), and «تراجع» takes back exactly the events this
+  // rest queued, never a log made since, and nothing once the person changed (isolation review of 22dc036f).
   const confirm = async (): Promise<void> => {
+    const ticket = scopeTicket();
     const codes = candidates.map((item) => item.habit.code);
     setAsking(false);
-    for (const code of codes) await habits.vacation(code);
-    habits.clearLast();
-    setWaiting(codes);
-    onRested(`يوم راحة اليوم: ${habitsWord(codes.length)}`, async () => {
-      let all = true;
-      for (const code of codes) all = (await habits.release(code)) && all;
-      return all;
-    });
+    const queued: string[] = [];
+    try {
+      for (const code of codes) {
+        const id = await habits.vacation(code);
+        if (id !== undefined) queued.push(id);
+      }
+    } finally {
+      habits.clearLast();
+      if (queued.length > 0 && ticketHolds(ticket)) {
+        setWaiting(codes);
+        onRested(`يوم راحة اليوم: ${habitsWord(queued.length)}`, async () => {
+          if (!ticketHolds(ticket)) return false;
+          let all = true;
+          for (const id of queued) all = (await habits.undo(id)) && all;
+          return all;
+        });
+      }
+    }
   };
 
   return (
@@ -55,7 +69,7 @@ export function RestToday({ onRested, onSettled }: RestTodayProps) {
       <Button class="cal-rest" aria-haspopup="dialog" onClick={() => setAsking(true)}>
         {`${REST_TODAY} (${fmt.num(candidates.length)})`}
       </Button>
-      <RestDayDialog open={asking} count={candidates.length} onConfirm={() => void confirm()} onClose={() => setAsking(false)} />
+      <RestDayDialog open={asking} count={candidates.length} onConfirm={() => void confirm().catch(() => undefined)} onClose={() => setAsking(false)} />
     </>
   );
 }

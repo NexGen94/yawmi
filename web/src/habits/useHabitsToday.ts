@@ -188,7 +188,8 @@ export interface UseHabitsToday {
   /** Takes back the newest unsent log of the habit. False: none is unsent (it was already sent). */
   release(code: string): Promise<boolean>;
   skip(code: string): Promise<void>;
-  vacation(code: string): Promise<void>;
+  /** The id of the event it queued (undefined: none, the habit is not on the page or the person changed). */
+  vacation(code: string): Promise<string | undefined>;
   /** Takes back a log that is still in the outbox. False: it was already sent. */
   undo(eventId: string): Promise<boolean>;
   /** The day (on the person's calendar) the page shows. */
@@ -310,7 +311,7 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
   const inflight = useRef(new Map<string, { count: number; value: number | null }>());
 
   const record = useCallback(
-    (item: HabitTodayItem, input: LogHabitInput): Promise<void> => {
+    (item: HabitTodayItem, input: LogHabitInput): Promise<string | undefined> => {
       const code = item.habit.code;
       const entry = inflight.current.get(code) ?? { count: 0, value: null };
       entry.count += 1;
@@ -321,11 +322,12 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
       const ticket = scopeTicket();
       const run = chain.current
         .then(async () => {
-          if (!ticketHolds(ticket)) return;
+          if (!ticketHolds(ticket)) return undefined;
           const eventId = await logHabit(code, input);
           setLast({ eventId, code, title: item.habit.title_ar, status: input.status });
           await refreshPending();
           emitHabitsLogged(self.current);
+          return eventId;
         })
         .finally(() => {
           entry.count -= 1;
@@ -373,9 +375,9 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
     [record],
   );
   const vacation = useCallback(
-    async (code: string) => {
+    async (code: string): Promise<string | undefined> => {
       const item = itemOf(code);
-      if (item) await record(item, { status: 'vacation' });
+      return item ? record(item, { status: 'vacation' }) : undefined;
     },
     [record],
   );
