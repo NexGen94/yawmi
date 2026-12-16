@@ -368,8 +368,9 @@ export function EveningForm(props: EveningFormProps) {
       setClosedHere(true);
       // «إغلاق اليوم» goes with the form as it folds (when the page learns of the queued closing, in
       // onSaved): the focus moves to what was recorded, not to the body (the cause of C-3, here
-      // too). A closing made from «تعديل الإغلاق» does not fold, and the button keeps the focus.
-      focusClosed.current = !reopened;
+      // too). A closing made from «تعديل الإغلاق» folds back into the summary too (GPT review r1).
+      focusClosed.current = true;
+      setReopened(false);
       await onSaved({
         ids,
         day,

@@ -40,7 +40,9 @@ export function EnthusiasmLine({ values, days }: EnthusiasmLineProps) {
       ? 'الحماس في آخر ثلاثين يوماً: لا نقاط بعد'
       : `الحماس في آخر ثلاثين يوماً: ${fmt.num(chosen.length)} من ${fmt.num(n)} يوماً، آخرها ${wordOf(last?.v ?? 3)}`;
   return (
-    <svg class="chart log-line" role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} focusable="false">
+    // Stretched to its box (log.css gives it a height), so on a phone it keeps its height and its axis figures
+    // keep their room (GPT review r1). The points are zero-length round-capped lines: a stretch leaves them round.
+    <svg class="chart log-line" role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" focusable="false">
       {[1, 2, 3, 4, 5].map((v) => (
         <line key={v} class="log-grid" x1="0" x2={W} y1={yOf(v as Level)} y2={yOf(v as Level)} />
       ))}
@@ -48,9 +50,9 @@ export function EnthusiasmLine({ values, days }: EnthusiasmLineProps) {
         <polyline key={r} class="spark-line" fill="none" points={r} />
       ))}
       {chosen.map((p) => (
-        <circle key={p.i} class="spark-dot" cx={p.px} cy={p.py} r="4">
+        <line key={p.i} class="log-dot" x1={p.px} x2={p.px} y1={p.py} y2={p.py}>
           <title>{`${fmt.day(days[p.i] ?? '')}: ${wordOf(p.v)}`}</title>
-        </circle>
+        </line>
       ))}
     </svg>
   );

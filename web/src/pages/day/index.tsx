@@ -132,11 +132,17 @@ export default function DayPage() {
   const noCopy = data.state === 'offline' && !data.stale;
 
   const skeleton = (
-    <div class="day-skeleton">
-      <Skeleton blockSize="var(--fs-num)" inlineSize="40%" />
-      <Skeleton blockSize="120px" />
-      <Skeleton blockSize="120px" />
-      <Skeleton blockSize="200px" />
+    // the two columns of the form, so the page does not jump when it arrives (GPT review r1)
+    <div class="day-skeleton day-cols">
+      <div class="day-col">
+        <Skeleton blockSize="var(--fs-num)" inlineSize="40%" />
+        <Skeleton blockSize="200px" />
+        <Skeleton blockSize="120px" />
+      </div>
+      <div class="day-col">
+        <Skeleton blockSize="120px" />
+        <Skeleton blockSize="200px" />
+      </div>
     </div>
   );
 
@@ -213,6 +219,7 @@ export default function DayPage() {
         </a>
       </div>
       <div class="day-main">
+        {status.refused && status.node}
         {held !== null && (
           <section class="day-notice" aria-label="نص يوم أمس">
             <p class="day-notice-text">نص يوم أمس لم يُحفظ بعد</p>
@@ -250,7 +257,7 @@ export default function DayPage() {
           </section>
         ))}
         {body}
-        {status.node}
+        {!status.refused && status.node}
       </div>
       {/* V3-05 (acceptance 3): the words of yesterday go only after a yes; nothing else asks for them back */}
       <ConfirmDialog

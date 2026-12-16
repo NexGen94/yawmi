@@ -225,3 +225,13 @@ describe('the planned minutes: the five chips and a custom figure (plan 3.2)', (
     expect(within(dock()).getByText(/60 دقيقة/)).toBeTruthy();
   });
 });
+
+// GPT review r1 (minor): while the day is read, the placeholder has the two columns of the form
+describe('the loading placeholder', () => {
+  it('draws the two columns of the form', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
+    await openDay('/day/morning');
+    const columns = document.querySelectorAll('.day-skeleton .day-col');
+    expect(columns).toHaveLength(2);
+  });
+});

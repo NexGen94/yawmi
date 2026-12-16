@@ -23,18 +23,19 @@ export const MOOD_FACES = [
 /** The word of a score, for the summary of a closed day. */
 export const moodWord = (score: number): string => MOOD_FACES.find((f) => f.score === score)?.word ?? '';
 
-const clamp = (n: number): number => Math.max(1, Math.min(5, n));
+/** One to five, wrapping at the ends: past «رائع» is «صعب» and before «صعب» is «رائع» (a radio group's arrows). */
+const wrap = (n: number): number => ((((n - 1) % 5) + 5) % 5) + 1;
 
 /** Five faces in one tap: a radio group, one tab stop. The score rises toward the inline end (the left in
- *  this page), so ArrowLeft and ArrowDown go to the next face, ArrowRight and ArrowUp to the one before; Home
- *  is the first and End the last. The face is a line drawing in the text colour; the word names it. */
+ *  this page), so ArrowLeft and ArrowDown go to the next face, ArrowRight and ArrowUp to the one before, wrapping
+ *  at the ends; Home is the first and End the last. The face is a line drawing in the text colour; the word names it. */
 export function MoodScale({ value, onChange }: MoodScaleProps) {
   const name = useId();
   const go = (next: number): void => {
     onChange(next);
     requestAnimationFrame(() => document.getElementById(`${name}-${next}`)?.focus());
   };
-  const move = (step: number): void => go(value === null ? (step > 0 ? 1 : 5) : clamp(value + step));
+  const move = (step: number): void => go(value === null ? (step > 0 ? 1 : 5) : wrap(value + step));
   const keys: Record<string, () => void> = {
     ArrowLeft: () => move(1),
     ArrowDown: () => move(1),

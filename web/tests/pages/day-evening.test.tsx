@@ -78,6 +78,27 @@ describe('the evening in two columns', () => {
     expect((await pendingOf('mood_logged'))[0]?.payload).toMatchObject({ day: DAY, score: 4 });
   });
 
+  // GPT review r1 (minor): the arrows of a radio group wrap at its ends (WAI-ARIA radio group pattern)
+  it('the arrows move between the faces and wrap at the ends; Home and End go to the first and the last', async () => {
+    await openEvening();
+    const group = screen.getByRole('radiogroup', { name: 'المزاج' });
+    const face = (word: string) => within(group).getByRole('radio', { name: word });
+    const checked = () => within(group).getAllByRole('radio').find((f) => f.getAttribute('aria-checked') === 'true')?.textContent?.trim();
+    fireEvent.click(face('رائع'));
+    fireEvent.keyDown(face('رائع'), { key: 'ArrowLeft' });
+    expect(checked()).toBe('صعب');
+    fireEvent.keyDown(face('صعب'), { key: 'ArrowRight' });
+    expect(checked()).toBe('رائع');
+    fireEvent.keyDown(face('رائع'), { key: 'ArrowUp' });
+    expect(checked()).toBe('جيد');
+    fireEvent.keyDown(face('جيد'), { key: 'Home' });
+    expect(checked()).toBe('صعب');
+    fireEvent.keyDown(face('صعب'), { key: 'ArrowUp' });
+    expect(checked()).toBe('رائع');
+    fireEvent.keyDown(face('رائع'), { key: 'ArrowDown' });
+    expect(checked()).toBe('صعب');
+  });
+
   it('the activities are folded under «N من عادات اليوم المنجزة», and open to the chips', async () => {
     await openEvening();
     const mood = card('كيف كان اليوم؟');
@@ -145,6 +166,18 @@ describe('what a saved evening holds of the removed parts is kept', () => {
     expect((await pendingOf('journal_saved'))[0]?.payload).toMatchObject({
       answers: { calm: 7, distraction: 3, presence: 8, gratitude: ['الصحة', 'الأهل'], learned: 'الصبر', one_minute: true },
     });
+  });
+
+  // GPT review r1 (minor): an edit of a closed day saved goes back to the closed summary, with the focus on it
+  it('closing again from «تعديل الإغلاق» folds back into the summary of the closed day', async () => {
+    await openDay_saved(saved());
+    click('تعديل الإغلاق');
+    await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    click('إغلاق اليوم');
+    await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
+    await screen.findByRole('heading', { name: 'ما سُجّل اليوم' });
+    expect(screen.queryByRole('button', { name: 'إغلاق اليوم' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'تعديل الإغلاق' })).toBeTruthy();
   });
 
   it('the folded summary still lists the saved gratitude', async () => {

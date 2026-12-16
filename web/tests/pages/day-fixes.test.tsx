@@ -272,6 +272,9 @@ describe('a refused save is not «sent» (I-2)', () => {
     expect(screen.queryByText(/لم يُرسل بعد/)).toBeNull();
     expect((screen.getByLabelText('اليومية') as HTMLTextAreaElement).value).toBe('نص طويل');
     expect(localStorage.getItem(`yawmi.draft.day.${DAY}.morning`)).not.toBeNull();
+    // GPT review r1 (minor): the refusal is said above the form, where it is seen before the fields
+    const form = screen.getByRole('heading', { name: 'الأولويات' });
+    expect(screen.getByRole('alert').compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('restores the text from the kept draft when the form is opened again', async () => {

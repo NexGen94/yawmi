@@ -106,10 +106,19 @@
   margin-block-end: var(--sp-4);
 }
 
+/* a fixed height whatever the width: the line is stretched to it (preserveAspectRatio none) */
 .log-line {
   display: block;
   inline-size: 100%;
-  block-size: auto;
+  block-size: 160px;
+}
+
+/* a point: a zero-length line with a round cap, the same size at every stretch */
+.log-dot {
+  stroke: var(--c-ink);
+  stroke-width: 10;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .log-grid {

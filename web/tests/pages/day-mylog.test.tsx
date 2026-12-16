@@ -108,7 +108,15 @@ describe('«سجلي» (/day/log)', () => {
     serve();
     open();
     const line = await screen.findByRole('img', { name: 'الحماس في آخر ثلاثين يوماً: 1 من 30 يوماً، آخرها عالٍ' });
-    expect(line.querySelectorAll('circle')).toHaveLength(1);
+    // GPT review r1 (minor): the line keeps its height on a phone (it shrank to about 48px at 390, and the five
+    // figures of its axis were cramped): it stretches to the box, and its points are round caps that a stretch
+    // does not distort (was a circle)
+    expect(line.getAttribute('preserveAspectRatio')).toBe('none');
+    const dots = line.querySelectorAll('line.log-dot');
+    expect(dots).toHaveLength(1);
+    expect(dots[0]?.getAttribute('x1')).toBe(dots[0]?.getAttribute('x2'));
+    expect(dots[0]?.getAttribute('y1')).toBe(dots[0]?.getAttribute('y2'));
+    expect(line.querySelectorAll('circle')).toHaveLength(0);
     // one point alone draws no segment: there is nothing to join it to
     expect(line.querySelectorAll('polyline')).toHaveLength(0);
   });
