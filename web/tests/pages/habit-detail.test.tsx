@@ -348,10 +348,12 @@ describe('habit detail: the total', () => {
 });
 
 describe('habit detail: the rest of the page', () => {
-  it('shows the title, the identity sentence, the outcome and the anchor', async () => {
+  it('shows the title, the identity sentence and the anchor, and never the raw outcome code', async () => {
     await open();
     expect(screen.getByText('أنا شخص يتقن الإنجليزية')).toBeTruthy();
-    expect(screen.getByText('G-00000007')).toBeTruthy();
+    // V3-08 (plan §3.6): the goal is said by its title (tests/pages/habit-detail-v3.test.tsx); with the plan
+    // not served here, nothing stands in its place, and never «G-00000007».
+    expect(screen.queryByText('G-00000007')).toBeNull();
     expect(screen.getByText('خلال اليوم')).toBeTruthy();
   });
 

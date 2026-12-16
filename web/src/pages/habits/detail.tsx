@@ -24,6 +24,7 @@ import { habitIndicator } from '../../progress/indicator';
 import type { HabitState } from '../../progress/state';
 import { LinkButton } from '../home/LinkButton';
 import { Badge } from '../../ui/Badge';
+import { goalOf, MissedDayCard, PlanCard, TodayCard } from './detail-parts';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { FavoriteToggle } from '../../ui/FavoriteToggle';
@@ -218,6 +219,13 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   // A rest day covers a habit that holds nothing today, as on the board: the server keeps one log per habit and
   // day, so a rest made over a done, partly logged or skipped day would replace it.
   const canRest = item !== undefined && restCandidates([item]).length === 1;
+  const goalTitle = habit ? goalOf(habit, goals.data) : null;
+  const inForce = item !== undefined && item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
+  const reread = (): void => {
+    habits.reload();
+    progress.reload();
+    kept.reload();
+  };
 
   return (
     <>
@@ -253,7 +261,8 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
             <div class="detail-meta">
               {habit.identity_text && <p class="detail-identity">{habit.identity_text}</p>}
               <p class="detail-badges">
-                {habit.outcome && <Badge>{habit.outcome}</Badge>}
+                {/* the goal by its title, never its raw code (V3-08) */}
+                {goalTitle && <Badge>{goalTitle}</Badge>}
                 {badge && <Badge tone={badge.late ? 'late' : 'neutral'}>{badge.text}</Badge>}
               </p>
             </div>
@@ -361,18 +370,21 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     </ul>
                   )}
                 </Card>
-                <Card title="اليوم">
-                  <div class="detail-actions">
-                    <Button disabled={!live} onClick={() => void habits.skip(habit.code)}>
-                      تخطي اليوم
-                    </Button>
-                    <Button disabled={!canRest} onClick={() => void habits.vacation(habit.code)}>
-                      يوم راحة
-                    </Button>
-                  </div>
-                  {restLine && <p class="detail-note">{restLine}</p>}
-                  {live && !canRest && !restLine && <p class="detail-note">يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.</p>}
-                </Card>
+                <TodayCard
+                  item={item}
+                  live={live}
+                  canRest={canRest}
+                  restLine={restLine}
+                  onTick={() => void habits.tick(habit.code)}
+                  onAdd={(step) => void habits.add(habit.code, step)}
+                  onUntick={() => note.untick(habit.code)}
+                  onSkip={() => void habits.skip(habit.code)}
+                  onRest={() => void habits.vacation(habit.code)}
+                />
+                {habit.polarity !== 'abstain' && (
+                  <MissedDayCard key={habit.code} habit={habit} today={habits.day} inForce={inForce} onLogged={reread} />
+                )}
+                <PlanCard habit={habit} goals={goals.data} online={online} onSaved={reread} />
                 <NotesThreadMount
                   kind="habit"
                   item={habit.code}

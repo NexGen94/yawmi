@@ -1,0 +1,218 @@
+// @vitest-environment happy-dom
+// V3-08 on /habits/:code (plan §3.6): logging, «+n», undo, a missed day and a change of goal work from the
+// page itself, and the goal the habit serves is said by its title, never by a raw `G-…` code.
+import 'fake-indexeddb/auto';
+
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { IDBFactory } from 'fake-indexeddb';
+import { LocationProvider, Route, Router } from 'preact-iso';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { components } from '../../src/api/schema';
+import { setDigits } from '../../src/lib/format';
+import HabitDetailPage from '../../src/pages/habits/detail';
+import { closeDb, listPending } from '../../src/sync/outbox';
+import { goals } from '../helpers/goals-fixtures';
+import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, type ProgressOut, routeFetch, todayOut } from '../helpers/today-fixtures';
+
+vi.mock('../../src/sync/outbox', async (original) => ({
+  ...(await original<typeof import('../../src/sync/outbox')>()),
+  scheduleFlush: vi.fn(),
+}));
+
+type Overview = components['schemas']['OverviewOut'];
+
+const ENGLISH = habit('english', 'الإنجليزية', {
+  kind: 'duration',
+  unit: 'min',
+  target_per_period: 45,
+  start_day: '2026-11-01',
+  outcome: 'G-00000007',
+  goal_ref: 'G-00000007',
+});
+const WALK = habit('walk', 'المشي', { start_day: '2026-11-01' });
+
+const PROGRESS: ProgressOut = {
+  adherence: 0.8,
+  challenge: null,
+  last_8_periods: [0.2, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.5],
+  period_progress: { completion: 0.5, done: 1, expected: 2, need_per_day: 1, on_track: true, reached: false, target: 1 },
+  streak: 3,
+  strength: 0.6,
+  total_done: 9,
+};
+
+const OVERVIEW: Overview = {
+  outcomes: [
+    {
+      code: 'G-00000007',
+      title: 'إتقان الإنجليزية',
+      track: 'مهني',
+      target_date: '2027-12-31',
+      status: 'جارٍ',
+      milestones_total: 4,
+      milestones_done: 1,
+      completion: 0.25,
+      habits: [],
+      next_milestone: { page_id: 'ms-7', title: 'اختبار المستوى', due_date: '2026-12-20', cycle_no: 2 },
+    },
+  ],
+  cards: [{ page_id: 'card-1', title: 'قراءة كتاب', status: null, outcome_codes: [], habits: [], habits_adherence_avg: null }],
+};
+
+let fetchMock: ReturnType<typeof vi.fn>;
+let patches: { path: string; body: Record<string, unknown> }[];
+
+beforeEach(() => {
+  closeDb();
+  Object.assign(globalThis, { indexedDB: new IDBFactory() });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(NOON_RIYADH));
+  fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  patches = [];
+});
+
+afterEach(() => {
+  setDigits('latn');
+  closeDb();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  history.replaceState(null, '', '/');
+});
+
+function serve(habits: HabitOut[], logs: HabitLogOut[] = [], withGoals = true): void {
+  routeFetch(fetchMock, {
+    habits,
+    today: todayOut(habits),
+    logs,
+    progress: Object.fromEntries(habits.map((h) => [h.code, PROGRESS])),
+    ...(withGoals ? { goals: goals() } : {}),
+  });
+  const base = fetchMock.getMockImplementation() as (input: RequestInfo | URL) => Promise<Response>;
+  fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+    const request = input as Request;
+    const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname === '/v1/overview') return Response.json(OVERVIEW);
+    if (request.method === 'PATCH') {
+      const body = (await request.json()) as Record<string, unknown>;
+      patches.push({ path: url.pathname, body });
+      const code = decodeURIComponent(url.pathname.split('/').pop() ?? '');
+      const original = habits.find((h) => h.code === code) as HabitOut;
+      return Response.json({ ...original, ...body });
+    }
+    return base(input);
+  });
+}
+
+async function open(habits: HabitOut[], code: string, logs: HabitLogOut[] = [], withGoals = true): Promise<void> {
+  serve(habits, logs, withGoals);
+  history.replaceState(null, '', `/habits/${code}`);
+  render(
+    <LocationProvider>
+      <Router>
+        <Route path="/habits/:code" component={HabitDetailPage} />
+      </Router>
+    </LocationProvider>,
+  );
+  const title = habits.find((h) => h.code === code)?.title_ar ?? '';
+  await screen.findByRole('heading', { level: 1, name: title });
+  await screen.findByRole('img', { name: /درجة القوة/ });
+}
+
+describe('habit detail v3: the goal is said by its title', () => {
+  it('shows the outcome by its title and never its raw code', async () => {
+    await open([ENGLISH], 'english');
+    const plan = screen.getByRole('region', { name: 'الخطة' });
+    await waitFor(() => expect(plan.textContent).toContain('تعلّم لغة'));
+    // and in the badges at the head of the page
+    expect(document.querySelector('.detail-badges')?.textContent).toContain('تعلّم لغة');
+    expect(document.body.textContent).not.toMatch(/G-[0-9a-f]{8}/);
+  });
+
+  it('with the plan not readable, shows no code in its place', async () => {
+    await open([ENGLISH], 'english', [], false);
+    expect(document.body.textContent).not.toMatch(/G-[0-9a-f]{8}/);
+  });
+});
+
+describe('habit detail v3: logging from the page', () => {
+  it('«تسجيل اليوم» logs a yes/no habit done, and «إلغاء تسجيل اليوم» takes it back before the send', async () => {
+    await open([WALK], 'walk');
+    const today = screen.getByRole('region', { name: 'اليوم' });
+    fireEvent.click(within(today).getByRole('button', { name: 'تسجيل اليوم' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ habit_code: 'walk', status: 'done' });
+    fireEvent.click(await within(today).findByRole('button', { name: 'إلغاء تسجيل اليوم' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+
+  it('«+5 دقائق» adds to the day’s value of a duration habit', async () => {
+    await open([ENGLISH], 'english', [{ habit_code: 'english', day: DAY, status: 'done', value: 10 }]);
+    const today = screen.getByRole('region', { name: 'اليوم' });
+    fireEvent.click(within(today).getByRole('button', { name: '+5 دقائق' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'done', value: 15 });
+  });
+
+  it('logs a missed day of the last week, with that day on the event', async () => {
+    await open([WALK], 'walk');
+    const missed = screen.getByRole('region', { name: 'تسجيل يوم فائت' });
+    const select = within(missed).getByRole('combobox', { name: 'اليوم الفائت' }) as HTMLSelectElement;
+    // yesterday back to seven days ago; today and the future are not offered
+    const values = Array.from(select.options).map((o) => o.value);
+    expect(values[0]).toBe('2026-11-09');
+    expect(values).toHaveLength(7);
+    expect(values).not.toContain(DAY);
+    fireEvent.change(select, { target: { value: '2026-11-07' } });
+    fireEvent.click(within(missed).getByRole('button', { name: 'تسجيل اليوم الفائت' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ habit_code: 'walk', status: 'done', day: '2026-11-07' });
+  });
+
+  it('a missed day of a duration habit asks for its amount', async () => {
+    await open([ENGLISH], 'english');
+    const missed = screen.getByRole('region', { name: 'تسجيل يوم فائت' });
+    const amount = within(missed).getByRole('spinbutton', { name: 'المقدار (دقيقة)' });
+    fireEvent.input(amount, { target: { value: '30' } });
+    fireEvent.click(within(missed).getByRole('button', { name: 'تسجيل اليوم الفائت' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'done', value: 30, day: '2026-11-09' });
+  });
+});
+
+describe('habit detail v3: changing the goal', () => {
+  it('«تغيير الهدف» picks another goal and saves it on the habit', async () => {
+    await open([WALK], 'walk');
+    const plan = screen.getByRole('region', { name: 'الخطة' });
+    expect(plan.textContent).toContain('لا هدف مرتبط');
+    fireEvent.click(within(plan).getByRole('button', { name: 'ربط بهدف' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط العادة بهدف' });
+    // the outcomes are listed by their titles, without codes
+    expect(dialog.textContent).not.toMatch(/G-[0-9a-f]{8}/);
+    fireEvent.click(await within(dialog).findByRole('button', { name: /قراءة كتاب/ }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toEqual({ path: '/v1/habits/walk', body: { goal_ref: 'card-1' } });
+  });
+
+  it('«فك الربط» clears the goal', async () => {
+    await open([ENGLISH], 'english');
+    const plan = screen.getByRole('region', { name: 'الخطة' });
+    fireEvent.click(within(plan).getByRole('button', { name: 'فك الربط' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]?.body).toMatchObject({ goal_ref: null });
+  });
+
+  it('offline the goal cannot be changed, and the card says why', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await open([ENGLISH], 'english');
+    const plan = screen.getByRole('region', { name: 'الخطة' });
+    expect((within(plan).getByRole('button', { name: 'تغيير الهدف' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(plan.textContent).toContain('يحتاج تغيير الهدف إلى اتصال');
+    online.mockRestore();
+  });
+});

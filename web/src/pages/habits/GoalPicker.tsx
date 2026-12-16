@@ -17,6 +17,9 @@ export interface GoalPickerProps {
   busy: string | null;
   /** The person picked a milestone or a card: the page asks for its draft. */
   onPick(ref: string): void;
+  /** Show each outcome's code beside its title (the editor). Off on a habit's own page, which names goals by title
+   *  only (V3-08: no raw `G-…` code). */
+  showCodes?: boolean;
 }
 
 function PickerSkeleton() {
@@ -31,7 +34,7 @@ function PickerSkeleton() {
 
 /** The goals a habit can serve: each outcome by its next open milestone, and the cards, from
  *  `GET /v1/overview`. A pick is a milestone or a card page, the `ref` of `to-habit`. */
-export function GoalPicker({ selected, busy, onPick }: GoalPickerProps) {
+export function GoalPicker({ selected, busy, onPick, showCodes = true }: GoalPickerProps) {
   const overview = useQuery<Overview>(OVERVIEW_KEY, async () => unwrap(await api.GET('/v1/overview')));
   const data = overview.data;
   const empty = data !== undefined && data.outcomes.length === 0 && data.cards.length === 0;
@@ -47,7 +50,7 @@ export function GoalPicker({ selected, busy, onPick }: GoalPickerProps) {
         onClick={() => onPick(ref)}
       >
         <span class="goal-title">
-          {code && <Badge>{code}</Badge>}
+          {code && showCodes && <Badge>{code}</Badge>}
           <span>{title}</span>
         </span>
         {note && <span class="goal-note">{note}</span>}
@@ -71,7 +74,7 @@ export function GoalPicker({ selected, busy, onPick }: GoalPickerProps) {
           ) : (
             <li key={outcome.code} class="goal-item goal-off">
               <span class="goal-title">
-                <Badge>{outcome.code}</Badge>
+                {showCodes && <Badge>{outcome.code}</Badge>}
                 <span>{outcome.title}</span>
               </span>
               <span class="goal-note">لا محطة مفتوحة</span>
