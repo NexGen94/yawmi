@@ -25,7 +25,6 @@ import { ProfileSection } from './ProfileSection';
 import { type AccountInfo, SessionSection } from './SessionSection';
 import { sectionAnchor, sectionFromQuery } from './sections';
 import { TargetsSection } from './TargetsSection';
-import { ShortcutsSection } from './ShortcutsSection';
 import './settings.css';
 
 export interface SettingsPageProps {
@@ -200,7 +199,6 @@ export default function SettingsPage(props: SettingsPageProps) {
         )}
         <SessionSection deviceName={deviceName} paired={paired} disabled={isOffline} account={account} />
         <PrivacySection online={!isOffline} aiCard={settings.data !== undefined} />
-        <ShortcutsSection />
       </StateFrame>
     </div>
   );

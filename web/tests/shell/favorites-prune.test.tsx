@@ -55,10 +55,10 @@ const line = (f: { kind: string; ref: string; title: string }): string => `${f.k
 describe('the goals page and the favorites', () => {
   it('drops a goal that is not in the plan, keeps one that is, renames it, and leaves tasks and habits alone', async () => {
     await restoreFavorites();
-    toggleFavorite({ kind: 'goal', ref: 'G-99999999', title: 'هدف حُذف' });
-    toggleFavorite({ kind: 'goal', ref: 'G-00000001', title: 'اسم قديم' });
-    toggleFavorite({ kind: 'task', ref: 'task-1', title: 'مهمة' });
-    toggleFavorite({ kind: 'habit', ref: 'H-1', title: 'عادة' });
+    await toggleFavorite({ kind: 'goal', ref: 'G-99999999', title: 'هدف حُذف' });
+    await toggleFavorite({ kind: 'goal', ref: 'G-00000001', title: 'اسم قديم' });
+    await toggleFavorite({ kind: 'task', ref: 'task-1', title: 'مهمة' });
+    await toggleFavorite({ kind: 'habit', ref: 'H-1', title: 'عادة' });
 
     history.replaceState(null, '', '/goals');
     routeFetch(fetchMock, { goals: plan() });
@@ -75,7 +75,7 @@ describe('the goals page and the favorites', () => {
 
   it('prunes nothing when the plan could not be read', async () => {
     await restoreFavorites();
-    toggleFavorite({ kind: 'goal', ref: 'G-99999999', title: 'هدف' });
+    await toggleFavorite({ kind: 'goal', ref: 'G-99999999', title: 'هدف' });
     history.replaceState(null, '', '/goals');
     routeFetch(fetchMock, { goals: plan() }, { fail: 'network' });
     render(
@@ -95,11 +95,11 @@ describe('the habits page and the favorites', () => {
 
   it('drops a habit that is gone or archived, renames one that changed, leaves goals and tasks alone', async () => {
     await restoreFavorites();
-    toggleFavorite({ kind: 'habit', ref: 'gone', title: 'عادة حُذفت' });
-    toggleFavorite({ kind: 'habit', ref: 'old', title: 'عادة قديمة' });
-    toggleFavorite({ kind: 'habit', ref: 'wake_water', title: 'اسم قديم' });
-    toggleFavorite({ kind: 'goal', ref: 'G-00000001', title: 'هدف' });
-    toggleFavorite({ kind: 'task', ref: 'task-1', title: 'مهمة' });
+    await toggleFavorite({ kind: 'habit', ref: 'gone', title: 'عادة حُذفت' });
+    await toggleFavorite({ kind: 'habit', ref: 'old', title: 'عادة قديمة' });
+    await toggleFavorite({ kind: 'habit', ref: 'wake_water', title: 'اسم قديم' });
+    await toggleFavorite({ kind: 'goal', ref: 'G-00000001', title: 'هدف' });
+    await toggleFavorite({ kind: 'task', ref: 'task-1', title: 'مهمة' });
 
     history.replaceState(null, '', '/habits');
     routeFetch(fetchMock, { habits: [WATER, OLD], today: todayOut([WATER]), logs: [], goals: plan() });
@@ -116,7 +116,7 @@ describe('the habits page and the favorites', () => {
 
   it('prunes nothing when the habits could not be read', async () => {
     await restoreFavorites();
-    toggleFavorite({ kind: 'habit', ref: 'gone', title: 'عادة' });
+    await toggleFavorite({ kind: 'habit', ref: 'gone', title: 'عادة' });
     history.replaceState(null, '', '/habits');
     routeFetch(fetchMock, { habits: [WATER], today: todayOut([WATER]), logs: [] }, { fail: 'network' });
     render(

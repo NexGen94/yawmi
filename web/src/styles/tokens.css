@@ -129,6 +129,90 @@
      sidebar too (the skip link is drawn there). Inside the navigation surfaces it is rebound
      to --c-side-focus, stronger there (layout.css). */
   --c-focus: #266595;
+
+  /* v3 roles: begin (written by design/palette/genprod.py, do not edit by hand) */
+
+  /* Surfaces and ink: --ink-3 is the quietest text, still 4.5 to 1 on the card and the page */
+  --bg: #F2F5F8;
+  --tray: #E8EBEF;
+  --surface: #FFFFFF;
+  --surface-2: #EEF1F5;
+  --surface-3: #DDE0E4;
+  --hair: #D6D9DD;
+  --border-control: #6E7983;
+  --ink: #0E1C28;
+  --ink-2: #2E3B46;
+  --ink-3: #46535E;
+
+  /* Dawn blue: the action, and the pale tints of it */
+  --primary: #266595;
+  --primary-hover: #0B517F;
+  --on-primary: #FFFFFF;
+  --accent: #266595;
+  --accent-soft: #DFEFFE;
+  --accent-line: #B6D5F0;
+
+  /* Done and progress (calm blue), the one thing to do now (warm), lateness (neutral, never red), errors (red) */
+  --ok: #437AA6;
+  --ok-soft: #DFEFFE;
+  --on-ok: #FFFFFF;
+  --warm: #984B16;
+  --warm-soft: #FEEADF;
+  --warm-ink: #984B16;
+  --warm-fill: #F7B28C;
+  --on-warm: #341A09;
+  --late: #2E3B46;
+  --late-soft: #E8EBEF;
+  --err: #B63A3F;
+  --err-ink: #A12F35;
+  --err-soft: #FFEBE9;
+  --amber: #735601;
+  --amber-soft: #FEE5B3;
+
+  /* Focus ring, the five-step scale, floating glass (with its solid fallback), the navigation, the scrim */
+  --ring: #266595;
+  --s1: #DFEFFE;
+  --s2: #92BDE2;
+  --s3: #437AA6;
+  --s4: #266595;
+  --s5: #0E1C28;
+  --glass: #FFFFFFBD;
+  --glass-solid: #FFFFFF;
+  --glass-edge: #0E1C2817;
+  --side: #FFFFFF;
+  --nav-cur-bg: #266595;
+  --nav-cur-ink: #FFFFFF;
+  --scrim: #0E1C286B;
+
+  /* The shadow of a floating layer, and the immersive grounds of a session */
+  --shadow-float: 0 1px 2px #0E1C2814, 0 18px 40px -18px #0E1C2860;
+  --immersive: #0E1C28;
+  --immersive-2: #16293A;
+  --on-immersive: #F7F8FC;
+  --on-immersive-2: #B9C8D8;
+
+  /* Spacing: the live scale holds 1 to 8 (the prototype's 32px step is --sp-7 here); this adds the step past it */
+  --sp-10: 40px;
+
+  /* Corners of v3: panels and sheets, cards, rows and fields, chips and small items, pills */
+  --r-panel: 24px;
+  --r-card: 20px;
+  --r-row: 14px;
+  --r-chip: 10px;
+  --r-pill: 9999px;
+
+  /* Motion of v3: three durations, and its own curve (the live --ease is another one) */
+  --dur-fast: 120ms;
+  --dur-mid: 200ms;
+  --dur-slow: 320ms;
+  --ease-v3: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* The shadow of a card: the live one, so there is one source */
+  --shadow: var(--card-shadow);
+
+  /* Type of v3: the opt-in Plex family (400, 500, 600 and 700) declared in index.css; --font stays 400 and 600 */
+  --font-v3: "IBM Plex Sans Arabic v3", system-ui, sans-serif;
+  /* v3 roles: end */
 }
 
 :root[data-theme="light"] {
@@ -199,6 +283,68 @@
 
     /* Focus ring: warm peach on the night blue */
     --c-focus: #F2AB83;
+
+    /* v3 roles: begin (written by design/palette/genprod.py, do not edit by hand) */
+
+    /* Surfaces and ink: --ink-3 is the quietest text, still 4.5 to 1 on the card and the page */
+    --bg: #0E1727;
+    --tray: #151E2F;
+    --surface: #1C2536;
+    --surface-2: #242E40;
+    --surface-3: #384355;
+    --hair: #333D50;
+    --border-control: #909FB9;
+    --ink: #F7F8FC;
+    --ink-2: #DAE3F4;
+    --ink-3: #C3CEE0;
+
+    /* Dawn blue: the action, and the pale tints of it */
+    --primary: #95CAF8;
+    --primary-hover: #B6DCFB;
+    --on-primary: #091C2C;
+    --accent: #95CAF8;
+    --accent-soft: #21384B;
+    --accent-line: #486D8C;
+
+    /* Done and progress (calm blue), the one thing to do now (warm), lateness (neutral, never red), errors (red) */
+    --ok: #77A4CA;
+    --ok-soft: #1C3041;
+    --on-ok: #0E1727;
+    --warm: #F2AB83;
+    --warm-soft: #462F23;
+    --warm-ink: #F2AB83;
+    --warm-fill: #F2AB83;
+    --on-warm: #341A09;
+    --late: #DAE3F4;
+    --late-soft: #242E40;
+    --err: #FB817F;
+    --err-ink: #FB817F;
+    --err-soft: #472020;
+    --amber: #F5C761;
+    --amber-soft: #453513;
+
+    /* Focus ring, the five-step scale, floating glass (with its solid fallback), the navigation, the scrim */
+    --ring: #F2AB83;
+    --s1: #1C3041;
+    --s2: #486D8C;
+    --s3: #77A4CA;
+    --s4: #95CAF8;
+    --s5: #F7F8FC;
+    --glass: #1C2536B8;
+    --glass-solid: #1C2536;
+    --glass-edge: #FFFFFF14;
+    --side: #091121;
+    --nav-cur-bg: #486D8C;
+    --nav-cur-ink: #FFFFFF;
+    --scrim: #01030EB8;
+
+    /* The shadow of a floating layer, and the immersive grounds of a session */
+    --shadow-float: 0 20px 48px -16px #000000B3;
+    --immersive: #070D18;
+    --immersive-2: #111B2C;
+    --on-immersive: #F7F8FC;
+    --on-immersive-2: #A9B8CC;
+    /* v3 roles: end */
   }
 }
 
@@ -260,4 +406,66 @@
   --card-shadow: none;
 
   --c-focus: #F2AB83;
+
+  /* v3 roles: begin (written by design/palette/genprod.py, do not edit by hand) */
+
+  /* Surfaces and ink: --ink-3 is the quietest text, still 4.5 to 1 on the card and the page */
+  --bg: #0E1727;
+  --tray: #151E2F;
+  --surface: #1C2536;
+  --surface-2: #242E40;
+  --surface-3: #384355;
+  --hair: #333D50;
+  --border-control: #909FB9;
+  --ink: #F7F8FC;
+  --ink-2: #DAE3F4;
+  --ink-3: #C3CEE0;
+
+  /* Dawn blue: the action, and the pale tints of it */
+  --primary: #95CAF8;
+  --primary-hover: #B6DCFB;
+  --on-primary: #091C2C;
+  --accent: #95CAF8;
+  --accent-soft: #21384B;
+  --accent-line: #486D8C;
+
+  /* Done and progress (calm blue), the one thing to do now (warm), lateness (neutral, never red), errors (red) */
+  --ok: #77A4CA;
+  --ok-soft: #1C3041;
+  --on-ok: #0E1727;
+  --warm: #F2AB83;
+  --warm-soft: #462F23;
+  --warm-ink: #F2AB83;
+  --warm-fill: #F2AB83;
+  --on-warm: #341A09;
+  --late: #DAE3F4;
+  --late-soft: #242E40;
+  --err: #FB817F;
+  --err-ink: #FB817F;
+  --err-soft: #472020;
+  --amber: #F5C761;
+  --amber-soft: #453513;
+
+  /* Focus ring, the five-step scale, floating glass (with its solid fallback), the navigation, the scrim */
+  --ring: #F2AB83;
+  --s1: #1C3041;
+  --s2: #486D8C;
+  --s3: #77A4CA;
+  --s4: #95CAF8;
+  --s5: #F7F8FC;
+  --glass: #1C2536B8;
+  --glass-solid: #1C2536;
+  --glass-edge: #FFFFFF14;
+  --side: #091121;
+  --nav-cur-bg: #486D8C;
+  --nav-cur-ink: #FFFFFF;
+  --scrim: #01030EB8;
+
+  /* The shadow of a floating layer, and the immersive grounds of a session */
+  --shadow-float: 0 20px 48px -16px #000000B3;
+  --immersive: #070D18;
+  --immersive-2: #111B2C;
+  --on-immersive: #F7F8FC;
+  --on-immersive-2: #A9B8CC;
+  /* v3 roles: end */
 }

@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 describe('FavoriteToggle', () => {
-  it('is a star button: pressed or not, and named for what a press does', () => {
+  it('is a star button: pressed or not, and named for what a press does', async () => {
     render(<FavoriteToggle kind="habit" itemRef="H-1" title="القراءة" />);
     const star = screen.getByRole('button', { name: 'إضافة إلى المفضلة' });
     expect(star.getAttribute('aria-pressed')).toBe('false');
@@ -41,20 +41,20 @@ describe('FavoriteToggle', () => {
     expect(star.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 
     fireEvent.click(star);
-    expect(isFavorite('habit', 'H-1')).toBe(true);
+    await waitFor(() => expect(isFavorite('habit', 'H-1')).toBe(true));
     expect(getFavorites()).toEqual([{ kind: 'habit', ref: 'H-1', title: 'القراءة' }]);
     const on = screen.getByRole('button', { name: 'إزالة من المفضلة' });
     expect(on.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(on);
-    expect(isFavorite('habit', 'H-1')).toBe(false);
+    await waitFor(() => expect(isFavorite('habit', 'H-1')).toBe(false));
     expect(screen.getByRole('button', { name: 'إضافة إلى المفضلة' }).getAttribute('aria-pressed')).toBe('false');
   });
 
   it('follows a rename: a starred item shown under a new title is stored under it', async () => {
     const view = render(<FavoriteToggle kind="goal" itemRef="G-1" title="اسم قديم" />);
     fireEvent.click(screen.getByRole('button', { name: 'إضافة إلى المفضلة' }));
-    expect(getFavorites()).toEqual([{ kind: 'goal', ref: 'G-1', title: 'اسم قديم' }]);
+    await waitFor(() => expect(getFavorites()).toEqual([{ kind: 'goal', ref: 'G-1', title: 'اسم قديم' }]));
 
     view.rerender(<FavoriteToggle kind="goal" itemRef="G-1" title="اسم جديد" />);
     await waitFor(() => expect(getFavorites()).toEqual([{ kind: 'goal', ref: 'G-1', title: 'اسم جديد' }]));
@@ -74,7 +74,7 @@ describe('FavoriteToggle', () => {
   it('draws again when the person changes: the next person starts with none', async () => {
     render(<FavoriteToggle kind="goal" itemRef="G-1" title="هدف" />);
     fireEvent.click(screen.getByRole('button', { name: 'إضافة إلى المفضلة' }));
-    expect(screen.getByRole('button', { name: 'إزالة من المفضلة' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'إزالة من المفضلة' })).toBeTruthy();
     act(() => setCurrentUser(USER_B));
     const next = await screen.findByRole('button', { name: 'إضافة إلى المفضلة' });
     expect(next.getAttribute('aria-pressed')).toBe('false');

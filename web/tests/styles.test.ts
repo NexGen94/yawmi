@@ -54,9 +54,15 @@ const PALETTE = [
   '#341A09',
   '#437AA6',
   '#92BDE2',
+  '#46535E',
+  '#FFFFFFBD',
+  '#0E1C2817',
+  '#0E1C2860',
+  '#16293A',
+  '#F7F8FC',
+  '#B9C8D8',
   '#0E1727',
   '#1C2536',
-  '#F7F8FC',
   '#DAE3F4',
   '#95CAF8',
   '#486D8C',
@@ -82,6 +88,14 @@ const PALETTE = [
   '#77A4CA',
   '#091121',
   '#1C3041',
+  '#C3CEE0',
+  '#B6DCFB',
+  '#1C2536B8',
+  '#FFFFFF14',
+  '#000000B3',
+  '#070D18',
+  '#111B2C',
+  '#A9B8CC',
 ];
 
 // #rgb, #rgba, #rrggbb, #rrggbbaa that are not part of a longer word or an HTML entity.
@@ -395,6 +409,67 @@ describe('tokens.css values (the beach palette, #71)', () => {
     '--rail-w': '80px',
     '--content-max': '1120px',
     '--c-focus': '#266595',
+    '--bg': '#F2F5F8',
+    '--tray': '#E8EBEF',
+    '--surface': '#FFFFFF',
+    '--surface-2': '#EEF1F5',
+    '--surface-3': '#DDE0E4',
+    '--hair': '#D6D9DD',
+    '--border-control': '#6E7983',
+    '--ink': '#0E1C28',
+    '--ink-2': '#2E3B46',
+    '--ink-3': '#46535E',
+    '--primary': '#266595',
+    '--primary-hover': '#0B517F',
+    '--on-primary': '#FFFFFF',
+    '--accent': '#266595',
+    '--accent-soft': '#DFEFFE',
+    '--accent-line': '#B6D5F0',
+    '--ok': '#437AA6',
+    '--ok-soft': '#DFEFFE',
+    '--on-ok': '#FFFFFF',
+    '--warm': '#984B16',
+    '--warm-soft': '#FEEADF',
+    '--warm-ink': '#984B16',
+    '--warm-fill': '#F7B28C',
+    '--on-warm': '#341A09',
+    '--late': '#2E3B46',
+    '--late-soft': '#E8EBEF',
+    '--err': '#B63A3F',
+    '--err-ink': '#A12F35',
+    '--err-soft': '#FFEBE9',
+    '--amber': '#735601',
+    '--amber-soft': '#FEE5B3',
+    '--ring': '#266595',
+    '--s1': '#DFEFFE',
+    '--s2': '#92BDE2',
+    '--s3': '#437AA6',
+    '--s4': '#266595',
+    '--s5': '#0E1C28',
+    '--glass': '#FFFFFFBD',
+    '--glass-solid': '#FFFFFF',
+    '--glass-edge': '#0E1C2817',
+    '--side': '#FFFFFF',
+    '--nav-cur-bg': '#266595',
+    '--nav-cur-ink': '#FFFFFF',
+    '--scrim': '#0E1C286B',
+    '--shadow-float': '0 1px 2px #0E1C2814, 0 18px 40px -18px #0E1C2860',
+    '--immersive': '#0E1C28',
+    '--immersive-2': '#16293A',
+    '--on-immersive': '#F7F8FC',
+    '--on-immersive-2': '#B9C8D8',
+    '--sp-10': '40px',
+    '--r-panel': '24px',
+    '--r-card': '20px',
+    '--r-row': '14px',
+    '--r-chip': '10px',
+    '--r-pill': '9999px',
+    '--dur-fast': '120ms',
+    '--dur-mid': '200ms',
+    '--dur-slow': '320ms',
+    '--ease-v3': 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    '--shadow': 'var(--card-shadow)',
+    '--font-v3': '"IBM Plex Sans Arabic v3", system-ui, sans-serif',
   };
 
   // The dark block (@media (prefers-color-scheme: dark)): only color tokens and the focus rings change.
@@ -446,6 +521,55 @@ describe('tokens.css values (the beach palette, #71)', () => {
     '--c-scale-5': '#F7F8FC',
     '--card-shadow': 'none',
     '--c-focus': '#F2AB83',
+    '--bg': '#0E1727',
+    '--tray': '#151E2F',
+    '--surface': '#1C2536',
+    '--surface-2': '#242E40',
+    '--surface-3': '#384355',
+    '--hair': '#333D50',
+    '--border-control': '#909FB9',
+    '--ink': '#F7F8FC',
+    '--ink-2': '#DAE3F4',
+    '--ink-3': '#C3CEE0',
+    '--primary': '#95CAF8',
+    '--primary-hover': '#B6DCFB',
+    '--on-primary': '#091C2C',
+    '--accent': '#95CAF8',
+    '--accent-soft': '#21384B',
+    '--accent-line': '#486D8C',
+    '--ok': '#77A4CA',
+    '--ok-soft': '#1C3041',
+    '--on-ok': '#0E1727',
+    '--warm': '#F2AB83',
+    '--warm-soft': '#462F23',
+    '--warm-ink': '#F2AB83',
+    '--warm-fill': '#F2AB83',
+    '--on-warm': '#341A09',
+    '--late': '#DAE3F4',
+    '--late-soft': '#242E40',
+    '--err': '#FB817F',
+    '--err-ink': '#FB817F',
+    '--err-soft': '#472020',
+    '--amber': '#F5C761',
+    '--amber-soft': '#453513',
+    '--ring': '#F2AB83',
+    '--s1': '#1C3041',
+    '--s2': '#486D8C',
+    '--s3': '#77A4CA',
+    '--s4': '#95CAF8',
+    '--s5': '#F7F8FC',
+    '--glass': '#1C2536B8',
+    '--glass-solid': '#1C2536',
+    '--glass-edge': '#FFFFFF14',
+    '--side': '#091121',
+    '--nav-cur-bg': '#486D8C',
+    '--nav-cur-ink': '#FFFFFF',
+    '--scrim': '#01030EB8',
+    '--shadow-float': '0 20px 48px -16px #000000B3',
+    '--immersive': '#070D18',
+    '--immersive-2': '#111B2C',
+    '--on-immersive': '#F7F8FC',
+    '--on-immersive-2': '#A9B8CC',
   };
 
   it('the dark block is a prefers-color-scheme media query', () => {
@@ -488,6 +612,87 @@ describe('tokens.css values (the beach palette, #71)', () => {
   });
 });
 
+describe('the v3 roles of tokens.css (V3-01, palette D under the names of the approved prototype)', () => {
+  // Every v3 colour role, in the order tokens.css writes them: present in the light block and in the dark one.
+  const COLOUR_ROLES = [
+    '--bg', '--tray', '--surface', '--surface-2', '--surface-3', '--hair', '--border-control', '--ink', '--ink-2', '--ink-3',
+    '--primary', '--primary-hover', '--on-primary', '--accent', '--accent-soft', '--accent-line',
+    '--ok', '--ok-soft', '--on-ok', '--warm', '--warm-soft', '--warm-ink', '--warm-fill', '--on-warm',
+    '--late', '--late-soft', '--err', '--err-ink', '--err-soft', '--amber', '--amber-soft',
+    '--ring', '--s1', '--s2', '--s3', '--s4', '--s5', '--glass', '--glass-solid', '--glass-edge',
+    '--side', '--nav-cur-bg', '--nav-cur-ink', '--scrim', '--shadow-float',
+    '--immersive', '--immersive-2', '--on-immersive', '--on-immersive-2',
+  ];
+  // A role and the live token that holds the same value in both schemes: palette D stays (D-156, D-170).
+  const SAME: [string, string][] = [
+    ['--bg', '--c-bg'], ['--tray', '--c-tray'], ['--surface', '--c-surface'], ['--surface-2', '--c-surface-2'],
+    ['--surface-3', '--c-surface-3'], ['--hair', '--c-border'], ['--border-control', '--c-line'], ['--ink', '--c-ink'],
+    ['--ink-2', '--c-ink-2'], ['--primary', '--c-blue'], ['--on-primary', '--c-on-accent'], ['--accent', '--c-blue'],
+    ['--accent-soft', '--c-blue-pale'], ['--accent-line', '--c-blue-light'], ['--ok', '--c-calm'], ['--ok-soft', '--c-scale-1'],
+    ['--warm', '--c-warm-ink'], ['--warm-soft', '--c-sand-soft'], ['--warm-ink', '--c-warm-ink'], ['--warm-fill', '--c-warm'],
+    ['--on-warm', '--c-on-warm'], ['--late', '--c-ink-2'], ['--err', '--c-signal'], ['--err-soft', '--c-signal-bg'],
+    ['--amber', '--c-amber'], ['--amber-soft', '--c-amber-soft'], ['--ring', '--c-focus'],
+    ['--s1', '--c-scale-1'], ['--s2', '--c-scale-2'], ['--s3', '--c-scale-3'], ['--s4', '--c-scale-4'], ['--s5', '--c-scale-5'],
+    ['--glass-solid', '--c-surface'], ['--side', '--c-sidebar-bg'], ['--nav-cur-bg', '--c-side-pill'],
+    ['--nav-cur-ink', '--c-side-pill-ink'], ['--scrim', '--c-scrim'],
+  ];
+  // Where the prototype's own value is not the live token's: the light one is the same, the dark one is not.
+  const SAME_IN_LIGHT: [string, string][] = [['--primary-hover', '--c-blue-hover'], ['--err-ink', '--c-signal-ink']];
+
+  it.each(['light', 'dark'] as const)('%s: every v3 colour role is declared', (scope) => {
+    const map = tokenMap(scope);
+    for (const name of COLOUR_ROLES) expect(map.has(name), `${scope} ${name}`).toBe(true);
+  });
+
+  it.each(['light', 'dark'] as const)('%s: each role is the value of its palette D source', (scope) => {
+    const map = tokenMap(scope);
+    for (const [role, source] of SAME) expect(map.get(role), `${scope} ${role} is ${source}`).toBe(map.get(source));
+  });
+
+  it('light: the two roles the prototype hands out with its own dark value are still D in light', () => {
+    const map = tokenMap('light');
+    for (const [role, source] of SAME_IN_LIGHT) expect(map.get(role), `${role} is ${source}`).toBe(map.get(source));
+  });
+
+  it('lateness is neutral and never red: --late is the second ink, and is not the error', () => {
+    for (const scope of ['light', 'dark'] as const) {
+      const map = tokenMap(scope);
+      expect(map.get('--late')).toBe(map.get('--ink-2'));
+      expect(map.get('--late')).not.toBe(map.get('--err'));
+      expect(map.get('--late-soft')).not.toBe(map.get('--err-soft'));
+    }
+  });
+
+  it('tokens.css writes every colour as hex (8 digits when it has an alpha) and no colour function', () => {
+    expect(read(tokens)).not.toMatch(colorFunction);
+    for (const scope of ['light', 'dark'] as const) {
+      const map = tokenMap(scope);
+      for (const name of COLOUR_ROLES.filter((n) => n !== '--shadow-float')) {
+        expect(map.get(name), `${scope} ${name}`).toMatch(/^#(?:[0-9A-F]{6}|[0-9A-F]{8})$/);
+      }
+    }
+  });
+
+  it('floating glass has a see-through fill and a solid fallback, in both schemes (D-171 #1)', () => {
+    for (const scope of ['light', 'dark'] as const) {
+      const map = tokenMap(scope);
+      expect(map.get('--glass'), scope).toMatch(/^#[0-9A-F]{8}$/);
+      expect(map.get('--glass-edge'), scope).toMatch(/^#[0-9A-F]{8}$/);
+      expect(map.get('--glass-solid'), scope).toMatch(/^#[0-9A-F]{6}$/);
+      expect(map.get('--glass')?.slice(0, 7), scope).toBe(map.get('--glass-solid'));
+    }
+  });
+
+  it('adds spacing, corners and motion beside the live ones and does not redefine a live name', () => {
+    const map = tokenMap('light');
+    expect(['--sp-10', '--r-panel', '--r-card', '--r-row', '--r-chip', '--r-pill', '--dur-fast', '--dur-mid', '--dur-slow', '--ease-v3'].map((n) => map.get(n))).toEqual([
+      '40px', '24px', '20px', '14px', '10px', '9999px', '120ms', '200ms', '320ms', 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    ]);
+    // the prototype's --sp-8 (32px), --ease, --font and --fs-title name other things in the live app
+    expect([map.get('--sp-7'), map.get('--sp-8'), map.get('--ease'), map.get('--fs-title')]).toEqual(['32px', '40px', 'cubic-bezier(.22, 1, .36, 1)', '30px']);
+  });
+});
+
 describe('index.css', () => {
   const index = read(join(styles, 'index.css'));
   const imports = [...index.matchAll(/@import\s+(?:url\()?['"]([^'"]+)['"]/g)].map((m) => m[1] ?? '');
@@ -502,24 +707,62 @@ describe('index.css', () => {
     );
   });
 
-  it('self-hosts the Arabic and Latin subsets of weights 400 and 600, no other weight or subset', () => {
+  const LIVE = "'IBM Plex Sans Arabic'";
+  const V3 = "'IBM Plex Sans Arabic v3'";
+  const liveFaces = faces.filter((b) => field(b, 'font-family') === LIVE);
+  const v3Faces = faces.filter((b) => field(b, 'font-family') === V3);
+  const tag = (block: string): string =>
+    `${/-(arabic|latin)-\d+-normal\.woff2/.exec(block)?.[1]}-${field(block, 'font-weight')}`;
+
+  it('self-hosts the Arabic and Latin subsets, no other family, weight or subset', () => {
     // The package's per-subset stylesheets carry no unicode-range, so they are not imported.
     expect(imports.filter((name) => name.startsWith('@fontsource/'))).toEqual([]);
-    const seen = faces.map(
-      (block) => `${/-(arabic|latin)-\d+-normal\.woff2/.exec(block)?.[1]}-${field(block, 'font-weight')}`,
-    );
-    expect(seen.sort()).toEqual(['arabic-400', 'arabic-600', 'latin-400', 'latin-600']);
+    expect(liveFaces.length + v3Faces.length).toBe(faces.length);
+  });
+
+  it('the live family declares exactly 400 and 600, as on main: a new weight there would restyle every page', () => {
+    expect(liveFaces.map(tag).sort()).toEqual(['arabic-400', 'arabic-600', 'latin-400', 'latin-600']);
+    expect(liveFaces.map((b) => field(b, 'font-weight')).sort()).toEqual(['400', '400', '600', '600']);
+  });
+
+  it('the opt-in v3 family declares 400, 500, 600 and 700, both subsets', () => {
+    expect(v3Faces.map(tag).sort()).toEqual([
+      'arabic-400',
+      'arabic-500',
+      'arabic-600',
+      'arabic-700',
+      'latin-400',
+      'latin-500',
+      'latin-600',
+      'latin-700',
+    ]);
+  });
+
+  it('--font stays the live family, --font-v3 names the opt-in one, and nothing but a v3 token uses it yet', () => {
+    const tokenText = read(tokens);
+    expect(tokenText).toMatch(/--font:\s*"IBM Plex Sans Arabic",\s*system-ui,\s*sans-serif;/);
+    expect(tokenText).toMatch(/--font-v3:\s*"IBM Plex Sans Arabic v3",\s*system-ui,\s*sans-serif;/);
+    expect(index).not.toMatch(/font-family:\s*var\(--font-v3\)/);
   });
 
   it.each([
-    ['arabic', '400'],
-    ['arabic', '600'],
-    ['latin', '400'],
-    ['latin', '600'],
-  ])('the %s %s face has swap, its own unicode-range and files that exist', (subset, weight) => {
-    const block = faces.find((b) => b.includes(`-${subset}-${weight}-normal.woff2`)) ?? '';
+    [LIVE, 'arabic', '400'],
+    [LIVE, 'arabic', '600'],
+    [LIVE, 'latin', '400'],
+    [LIVE, 'latin', '600'],
+    [V3, 'arabic', '400'],
+    [V3, 'arabic', '500'],
+    [V3, 'arabic', '600'],
+    [V3, 'arabic', '700'],
+    [V3, 'latin', '400'],
+    [V3, 'latin', '500'],
+    [V3, 'latin', '600'],
+    [V3, 'latin', '700'],
+  ])('%s: the %s %s face has swap, its own unicode-range and files that exist', (family, subset, weight) => {
+    const block =
+      faces.find((b) => field(b, 'font-family') === family && b.includes(`-${subset}-${weight}-normal.woff2`)) ?? '';
     expect(block, 'face is declared').not.toBe('');
-    expect(field(block, 'font-family')).toBe("'IBM Plex Sans Arabic'");
+    expect(field(block, 'font-family')).toBe(family);
     expect(field(block, 'font-display')).toBe('swap');
     expect(field(block, 'font-weight')).toBe(weight);
     expect(field(block, 'font-style')).toBe('normal');
@@ -547,7 +790,7 @@ describe('index.css', () => {
 });
 
 describe('the built CSS (vite build)', () => {
-  it('declares both subsets at 400 and 600 with unicode-range and swap, and no font in the precache', () => {
+  it('declares the live family at 400 and 600 and the v3 family at 400 to 700, with unicode-range and swap, and no font in the precache', () => {
     const out = mkdtempSync(join(tmpdir(), 'yawmi-font-build-'));
     try {
       const viteBin = join(webRoot, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -563,21 +806,34 @@ describe('the built CSS (vite build)', () => {
         .map((file) => read(join(assets, file)))
         .join('\n');
       const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1] ?? '');
-      expect(faces).toHaveLength(4);
-      const seen = new Set<string>();
+      expect(faces).toHaveLength(12);
+      const seen = { live: new Set<string>(), v3: new Set<string>() };
       for (const block of faces) {
         const subset = /-(arabic|latin)-\d+-normal-[\w-]+\.woff2/.exec(block)?.[1] ?? '';
         const weight = /font-weight:\s*(\d+)/.exec(block)?.[1] ?? '';
+        const family = /font-family:\s*["']?([^;"'}]+)["']?\s*[;}]/.exec(block)?.[1]?.trim() ?? '';
+        expect(['IBM Plex Sans Arabic', 'IBM Plex Sans Arabic v3'], block).toContain(family);
         expect(subset, block).not.toBe('');
         expect(block).toMatch(/font-display:\s*swap/);
         const range = /unicode-range:([^;}]+)/.exec(block)?.[1] ?? '';
         expect(range, block).not.toBe('');
         expect(codePointRanges(range), subset + ' ' + weight).toBe(codePointRanges(packageRange(subset, weight)));
-        seen.add(subset + '-' + weight);
+        seen[family.endsWith('v3') ? 'v3' : 'live'].add(subset + '-' + weight);
       }
-      expect([...seen].sort()).toEqual(['arabic-400', 'arabic-600', 'latin-400', 'latin-600']);
+      expect([...seen.live].sort()).toEqual(['arabic-400', 'arabic-600', 'latin-400', 'latin-600']);
+      expect([...seen.v3].sort()).toEqual([
+        'arabic-400',
+        'arabic-500',
+        'arabic-600',
+        'arabic-700',
+        'latin-400',
+        'latin-500',
+        'latin-600',
+        'latin-700',
+      ]);
 
-      expect(readdirSync(assets).filter((file) => file.endsWith('.woff2'))).toHaveLength(4);
+      // 12 faces, 8 files: the v3 family reuses the 400 and 600 files of the live one.
+      expect(readdirSync(assets).filter((file) => file.endsWith('.woff2'))).toHaveLength(8);
       expect(read(join(out, 'sw.js'))).not.toMatch(/woff/);
     } finally {
       rmSync(out, { recursive: true, force: true });
@@ -645,11 +901,12 @@ describe('the browser chrome follows the page colour (R-handover m-9)', () => {
   });
 });
 
-describe('the keyboard shortcuts are not shown where there is no keyboard (R-handover m-3)', () => {
-  it('settings.css hides the card on a narrow or a touch screen', () => {
-    const css = read(join(src, 'pages', 'settings', 'settings.css'));
-    expect(css).toMatch(/@media \(max-width: 899px\), \(hover: none\) \{\s*\.settings-page \.settings-shortcuts \{\s*display: none;/);
-    expect(read(join(src, 'pages', 'settings', 'ShortcutsSection.tsx'))).toContain('settings-shortcuts');
+describe('there are no keyboard shortcuts in the app (D-171)', () => {
+  it('settings.css has no card for them, and no component of the shell or the settings is named after them', () => {
+    expect(read(join(src, 'pages', 'settings', 'settings.css'))).not.toMatch(/settings-shortcuts/);
+    for (const gone of ['pages/settings/ShortcutsSection.tsx', 'shell/ShortcutsDialog.tsx', 'shell/ShortcutsView.tsx', 'shell/ShortKeys.tsx', 'shell/ShortcutKeys.tsx', 'shell/QuickRail.tsx', 'shell/QuickCustomize.tsx', 'shell/quick-actions.ts', 'lib/shortcuts.ts', 'lib/keys.ts']) {
+      expect(existsSync(join(src, gone)), gone).toBe(false);
+    }
   });
 });
 
@@ -676,22 +933,19 @@ describe('the line icons of the shell are drawn as outlines', () => {
     return '';
   };
 
-  it.each(['.theme-icon', '.ask-icon', '.nav-icon'])('%s has fill none and a currentColor stroke', (selector) => {
-    const body = ruleOf(selector);
-    expect(body, `${selector} rule`).toMatch(/fill:\s*none/);
+  it('.theme-icon has fill none and a currentColor stroke', () => {
+    const body = ruleOf('.theme-icon');
+    expect(body, '.theme-icon rule').toMatch(/fill:\s*none/);
     expect(body).toMatch(/stroke:\s*currentColor/);
     expect(body).toMatch(/stroke-linecap:\s*round/);
     expect(body).toMatch(/stroke-linejoin:\s*round/);
   });
-});
 
-describe('the keys of the shortcuts dialog are chips, as in the side panel', () => {
-  const layout = read(join(styles, 'layout.css')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const body = /\.sc-keys kbd\s*\{([^}]*)\}/.exec(layout)?.[1] ?? '';
-  it('draws each kbd with a border, the surface-2 background, a radius and a minimum width', () => {
-    expect(body).toMatch(/border:\s*1px solid/);
-    expect(body).toMatch(/background:\s*var\(--c-surface-2\)/);
-    expect(body).toMatch(/border-radius:/);
-    expect(body).toMatch(/min-inline-size:\s*24px/);
+  // The rest of the shell draws its icons with the Icon component (ui/Icon.tsx: fill none, currentColor, round caps),
+  // never with a hand-drawn <svg> of its own.
+  it('the components of shell/ draw no <svg> of their own (the theme control included: it uses the shapes of ui/icons)', () => {
+    for (const file of walk(join(src, 'shell')).filter((f) => f.endsWith('.tsx'))) {
+      expect(read(file), rel(file)).not.toMatch(/<svg\b/);
+    }
   });
 });

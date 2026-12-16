@@ -13,12 +13,17 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  padding-block-end: var(--sp-3);
-  border-block-end: 1px solid var(--c-border);
+  max-inline-size: 65ch;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-radius: var(--r-row);
+  background: var(--surface-2);
 }
 
-.notes-item:last-child {
-  border-block-end: none;
+/* A note the device has not sent yet: outlined, not filled, so it reads as «on its way». */
+.notes-pending {
+  border: 1px dashed var(--border-control);
+  background: transparent;
 }
 
 .notes-meta,

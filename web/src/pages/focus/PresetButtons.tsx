@@ -13,6 +13,8 @@ export interface PresetButtonsProps {
   /** The favourite plans (`favorite` and active): each one starts a session with one tap. */
   favorites: FocusPlanOut[];
   onStartPlan(plan: FocusPlanOut): void;
+  /** Another session runs: the favourites offer no start. */
+  disabled?: boolean;
 }
 
 const minutesLabel = (n: number): string => fmt.count(n, 'minute');
@@ -23,7 +25,7 @@ const isPreset = (n: number): boolean => (PRESET_MINUTES as readonly number[]).i
 /** The three durations (a preference, not a rule), a fourth of the person's own from 5 to 180
  *  minutes, and the favourite combinations (design 4). A plan keeps its own minutes: they are shown
  *  in the field as they are, not cut. */
-export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan }: PresetButtonsProps) {
+export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan, disabled = false }: PresetButtonsProps) {
   // «مخصص» was pressed while the minutes were still one of the three: the segment is the person's choice.
   const [armed, setArmed] = useState(false);
   // The minutes this component handed up last. A change that is not from here (a plan, the saved
@@ -96,7 +98,7 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan }: Pr
       {favorites.length > 0 && (
         <fieldset class="focus-favorites" aria-label="التركيبات المفضلة">
           {favorites.map((plan) => (
-            <button key={plan.id} type="button" class="chip" onClick={() => onStartPlan(plan)}>
+            <button key={plan.id} type="button" class="chip" disabled={disabled} onClick={() => onStartPlan(plan)}>
               <bdi>{plan.title_ar}</bdi>
               {` · ${minutesLabel(plan.minutes)}`}
             </button>

@@ -22,7 +22,7 @@ test('the indicator dialog, with a reminder added, keeps «حفظ» in sight', a
 
 test('the ask drawer and the consent dialog fit the window', async ({ paired: page, api }) => {
   await api.send('DELETE', '/v1/ai/consent');
-  await page.keyboard.press('Control+KeyK');
+  await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
   const drawer = page.getByRole('dialog', { name: 'سؤال' });
   await expect(drawer).toBeVisible();
   await expectLayerFits(page);
