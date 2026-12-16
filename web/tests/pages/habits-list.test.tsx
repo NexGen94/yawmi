@@ -857,7 +857,8 @@ describe('habits list: V3-08 a rest from a past day, with a reason', () => {
     // from today only one day can be kept: the server keeps no day ahead of today
     expect((within(dialog).getByRole('radio', { name: 'يوم واحد' }) as HTMLInputElement).disabled).toBe(false);
     expect((within(dialog).getByRole('radio', { name: '3 أيام' }) as HTMLInputElement).disabled).toBe(true);
-    expect((within(dialog).getByRole('radio', { name: 'أسبوعان' }) as HTMLInputElement).disabled).toBe(true);
+    // «أسبوعان» is not offered: no start the server accepts leaves 14 days it keeps
+    expect(within(dialog).queryByRole('radio', { name: 'أسبوعان' })).toBeNull();
     expect(dialog.textContent).toContain('الأيام القادمة لا تُحفظ مسبقاً');
     fireEvent.change(start, { target: { value: '2026-11-08' } });
     expect((within(dialog).getByRole('radio', { name: '3 أيام' }) as HTMLInputElement).disabled).toBe(false);

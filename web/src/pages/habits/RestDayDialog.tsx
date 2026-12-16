@@ -28,7 +28,7 @@ const LENGTHS: readonly { days: number; label: string }[] = [
   { days: 1, label: 'يوم واحد' },
   { days: 3, label: '3 أيام' },
   { days: 7, label: 'أسبوع' },
-  { days: 14, label: 'أسبوعان' },
+  // «أسبوعان» (§3.6) waits for the server: a start at most 7 days back leaves 8 days it keeps, never 14.
 ];
 
 const isToday = (choice: RestChoice, today: string): boolean => choice.start === today && choice.days === 1 && choice.reason === null;
