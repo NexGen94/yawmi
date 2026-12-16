@@ -92,7 +92,8 @@ interface KpiProps {
  *  name a voice user speaks is the one on the screen (the visible words are separated by spaces, which is how a check
  *  of the name against the screen reads them). Words for the ear only come last. */
 function Kpi({ label, href, icon, ring, figure, unit, sub, tail, wide = false }: KpiProps) {
-  const name = `${label}: ${figure}${unit ? ` ${unit}` : ''}، ${sub}${tail ? `، ${tail}` : ''}`;
+  const shown = unit ? `${figure} ${unit}` : figure;
+  const name = [`${label}: ${shown}`, sub, tail].filter(Boolean).join('، ');
   return (
     <li class={wide ? 'kpi kpi-wide' : 'kpi'}>
       <a class="kpi-in" href={href} aria-label={name}>
@@ -108,9 +109,10 @@ function Kpi({ label, href, icon, ring, figure, unit, sub, tail, wide = false }:
         </span>
         <span class="kpi-text">
           <span class="kpi-label">{label}</span>{' '}
+          {/* the unit in the same text as the number: a one-letter text of its own («د») is read as an icon by the check
+              of the name against the screen, which then finds the screen and the name apart */}
           <span class="kpi-figure">
-            <bdi>{figure}</bdi>
-            {unit && <span class="kpi-u">{` ${unit}`}</span>}
+            <bdi>{shown}</bdi>
           </span>{' '}
           <span class="kpi-sub">{sub}</span>
         </span>

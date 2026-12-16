@@ -145,7 +145,7 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
     if (current() !== held.before) setSaid(`تحرّكت ${CARD_TITLE[held.id]} إلى الموضع ${where(current(), held.id)}`);
   };
 
-  const onKeyDown = (event: TargetedKeyboardEvent<HTMLLIElement>, id: HomeCardId): void => {
+  const onKeyDown = (event: KeyboardEvent, id: HomeCardId): void => {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target as HTMLElement;
@@ -154,6 +154,21 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
     event.preventDefault();
     move(id, event.key === 'ArrowUp' ? -1 : 1, part);
   };
+
+  // The arrows on a row's switch or arrow buttons move that row: one listener on the list (the rows are not controls),
+  // reading the row from the key's target.
+  const rowKey = useRef(onKeyDown);
+  rowKey.current = onKeyDown;
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const onKey = (event: KeyboardEvent): void => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>('li.sheet-row[data-card]');
+      if (row && el.contains(row)) rowKey.current(event, row.dataset.card as HomeCardId);
+    };
+    el.addEventListener('keydown', onKey);
+    return () => el.removeEventListener('keydown', onKey);
+  }, [open]);
 
   const toggle = (id: HomeCardId, shown: boolean): void => {
     change(hideCard(current(), id, !shown));
@@ -227,7 +242,6 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
               data-card={id}
               data-off={shown ? undefined : ''}
               data-lifted={lifted?.id === id ? '' : undefined}
-              onKeyDown={(event) => onKeyDown(event, id)}
             >
               <button
                 type="button"
@@ -277,9 +291,7 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
           );
         })}
       </ul>
-      <p class="visually-hidden" role="status">
-        {said}
-      </p>
+      <output class="visually-hidden">{said}</output>
     </Drawer>
   );
 }

@@ -30,17 +30,31 @@ export function MoreMenu({ label, children }: MoreMenuProps) {
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
 
+  // Esc inside closes and gives the focus back to «⋯»; a choice in the panel closes it. Native listeners on the
+  // wrapper and the panel: neither is a control of its own.
+  useEffect(() => {
+    const wrap = box.current;
+    const panel = wrap?.querySelector<HTMLElement>('.more-panel');
+    if (!wrap || !panel) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || panel.hidden) return;
+      event.stopPropagation();
+      setOpen(false);
+      button.current?.focus();
+    };
+    const onPick = (event: MouseEvent): void => {
+      if ((event.target as HTMLElement).closest('button, a')) setOpen(false);
+    };
+    wrap.addEventListener('keydown', onKey);
+    panel.addEventListener('click', onPick);
+    return () => {
+      wrap.removeEventListener('keydown', onKey);
+      panel.removeEventListener('click', onPick);
+    };
+  }, []);
+
   return (
-    <div
-      class="more-menu"
-      ref={box}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !open) return;
-        event.stopPropagation();
-        setOpen(false);
-        button.current?.focus();
-      }}
-    >
+    <div class="more-menu" ref={box}>
       <button
         ref={button}
         type="button"
@@ -52,14 +66,7 @@ export function MoreMenu({ label, children }: MoreMenuProps) {
       >
         <Icon icon={more} />
       </button>
-      <div
-        id={id}
-        class="more-panel"
-        hidden={!open}
-        onClick={(event) => {
-          if ((event.target as HTMLElement).closest('button, a')) setOpen(false);
-        }}
-      >
+      <div id={id} class="more-panel" hidden={!open}>
         {children}
       </div>
     </div>

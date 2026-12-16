@@ -233,12 +233,6 @@
   font-weight: 600;
 }
 
-.kpi-u {
-  color: var(--ink-2);
-  font-size: var(--fs-note);
-  font-weight: 500;
-}
-
 .kpi-figure {
   overflow: hidden;
   font-size: var(--fs-section);
@@ -517,6 +511,22 @@
   /* the strip is one row of five and shorter still */
   .home-board[data-compact='true'] .kpi-in {
     min-block-size: 64px;
+  }
+
+  /* the greeting and the line under the date give their room up (the date stays), so the tasks and three habit rows
+     end above 748px on 390x844 (V3-04, acceptance 1) */
+  .page:has(.home-board[data-compact='true']) :is(.home-eyebrow, .home-sub) {
+    display: none;
+  }
+
+  .home-board[data-compact='true'] .home-card-foot {
+    margin-block-start: var(--sp-1);
+    padding-block-start: var(--sp-1);
+  }
+
+  /* a habit row is its 44px target, no more */
+  .home-board[data-compact='true'] .due-habits .habit-row > .check-row {
+    padding-block: 0;
   }
 
   /* the tasks keep two rows, a little tighter */

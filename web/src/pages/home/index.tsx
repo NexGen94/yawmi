@@ -2,7 +2,7 @@
 import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
-import { getWeekStart } from '../../lib/calendar';
+import { getTimeZone, getWeekStart } from '../../lib/calendar';
 import { acceptInsight, type GroundedInsight } from '../../ai/guard';
 import { toDomainLogs } from '../../data/pending';
 import { strength } from '../../domain/habits';
@@ -13,7 +13,6 @@ import { currentGroup } from '../../habits/groups';
 import type { HomeCardId } from '../../home/layout';
 import { habitSpecOf } from '../../habits/spec';
 import { countsInRing, type HabitGroup, useHabitsToday } from '../../habits/useHabitsToday';
-import { getTimeZone } from '../../lib/calendar';
 import { fmt } from '../../lib/format';
 import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { lateItems, type LateItem } from '../../progress/impact';
