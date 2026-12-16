@@ -17,7 +17,7 @@
 .tasks-meta {
   min-block-size: 1.5em;
   margin: 0 0 var(--sp-5);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -25,8 +25,8 @@
   margin: 0 0 var(--sp-4);
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-item);
-  background: var(--c-surface-2);
-  color: var(--c-ink);
+  background: var(--surface-2);
+  color: var(--ink);
   font-size: var(--fs-note);
 }
 
@@ -83,7 +83,7 @@
   margin-block-end: var(--sp-5);
   padding: var(--sp-3);
   border-radius: var(--radius-field);
-  background: var(--c-surface-2);
+  background: var(--surface-2);
 }
 
 .task-quick-row {
@@ -121,9 +121,9 @@
 .task-section {
   min-inline-size: 0;
   padding: var(--sp-4);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -137,7 +137,7 @@
 
 .task-section-head h2 {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
   font-weight: 600;
 }
@@ -148,7 +148,7 @@
 
 .task-count {
   margin-inline-start: auto;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -165,7 +165,7 @@
   padding-block: var(--sp-1);
   padding-inline: var(--sp-3) var(--sp-1);
   border-radius: var(--radius-item);
-  background: var(--c-surface-2);
+  background: var(--surface-2);
   font-size: var(--fs-note);
 }
 
@@ -182,7 +182,7 @@
   align-items: flex-start;
   gap: var(--sp-2);
   padding-block: var(--sp-4);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-body);
 }
 
@@ -213,7 +213,7 @@
 }
 
 .task-row:hover {
-  background: var(--c-surface-2);
+  background: var(--surface-2);
 }
 
 .task-check {
@@ -228,8 +228,8 @@
 }
 
 .task-check[aria-pressed='true'] .check-mark {
-  border-color: var(--c-blue);
-  background: var(--c-blue);
+  border-color: var(--primary);
+  background: var(--primary);
 }
 
 .task-text {
@@ -243,7 +243,7 @@
   padding: var(--sp-2) 0;
   border: 0;
   background: transparent;
-  color: var(--c-ink);
+  color: var(--ink);
   font: inherit;
   font-size: var(--fs-body);
   font-weight: 600;
@@ -258,7 +258,7 @@
 }
 
 .task-row[data-state='done'] .task-title {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   text-decoration: line-through;
   text-decoration-thickness: 1px;
 }
@@ -271,7 +271,7 @@
   gap: 0 var(--sp-3);
   margin: 0;
   padding-block-end: var(--sp-2);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -291,7 +291,7 @@
 }
 
 .task-wait {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
 }
 
 .task-late .task-when {
@@ -310,7 +310,7 @@
   position: relative;
   min-block-size: var(--hit);
   margin-block: calc((var(--fs-note) * var(--lh) - var(--hit)) / 2);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -329,7 +329,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
   background: transparent;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font: inherit;
   font-size: var(--fs-note);
   font-weight: 600;
@@ -410,4 +410,123 @@
   .task-check .check-mark {
     transition: none;
   }
+}
+
+/* V3-07: the list and a side column of 320px that fill the width (3.5); one column on a phone, the side cards under
+   the list. The side column stays in sight while the list scrolls. */
+.tasks-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+.tasks-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+.tasks-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+@media (width >= 1024px) {
+  .tasks-layout {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+
+  .tasks-aside {
+    position: sticky;
+    inset-block-start: var(--sp-4);
+  }
+}
+
+.tasks-side-card .card-title {
+  margin-block-end: var(--sp-3);
+}
+
+.tasks-kv {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+}
+
+.tasks-kv-item {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border-radius: var(--r-row);
+  background: var(--surface-2);
+}
+
+.tasks-kv dt {
+  color: var(--ink-3);
+  font-size: var(--fs-note);
+}
+
+.tasks-kv dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-section);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks-facet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.tasks-facet-option {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border-radius: var(--r-row);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tasks-facet-option:hover {
+  background: var(--surface-2);
+}
+
+.tasks-facet-option:has(input:checked) {
+  background: var(--surface-2);
+  font-weight: 600;
+}
+
+.tasks-facet-option input {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.tasks-facet-name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.tasks-facet-count {
+  flex: none;
+  color: var(--ink-3);
+  font-size: var(--fs-note);
+  font-variant-numeric: tabular-nums;
 }

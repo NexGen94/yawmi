@@ -73,7 +73,7 @@
 
 .cycle-day,
 .cycle-dates {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-body);
 }
 
@@ -90,9 +90,9 @@
 
 .tree-outcome {
   padding-inline: var(--sp-5);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -135,7 +135,7 @@
 }
 
 .tree-acceptance {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
   font-weight: 400;
   line-height: 1.5;
@@ -143,7 +143,7 @@
 
 .tree-sub {
   margin: var(--sp-4) 0 var(--sp-2);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
   font-weight: 600;
 }
@@ -162,7 +162,7 @@
 
 .tree-none {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-body);
 }
 
@@ -182,7 +182,7 @@
   justify-content: space-between;
   gap: var(--sp-1) var(--sp-4);
   padding-block: var(--sp-2);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--hair);
   font-size: var(--fs-body);
 }
 
@@ -205,12 +205,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-1) var(--sp-3);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
 .due-main {
-  color: var(--c-ink);
+  color: var(--ink);
   font-size: var(--fs-body);
 }
 
@@ -241,18 +241,18 @@
 }
 
 .chip:disabled {
-  border-color: var(--c-border);
-  color: var(--c-ink-2);
+  border-color: var(--hair);
+  color: var(--ink-2);
   cursor: not-allowed;
 }
 
 .chip:disabled[aria-pressed='true'] {
-  background: var(--c-surface-2);
+  background: var(--surface-2);
 }
 
 .column-note {
   margin: var(--sp-2) 0 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -262,16 +262,16 @@
 
 .goals-table-none {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
 }
 
 .table-scroll {
   max-inline-size: 100%;
   max-block-size: 70dvh;
   overflow: auto;
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -284,7 +284,7 @@
 .data-table th,
 .data-table td {
   padding: var(--sp-3) var(--sp-4);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--hair);
   text-align: start;
   vertical-align: top;
 }
@@ -292,8 +292,8 @@
 .data-table th {
   position: sticky;
   inset-block-start: 0;
-  background: var(--c-surface);
-  color: var(--c-ink-2);
+  background: var(--surface);
+  color: var(--ink-2);
   font-size: var(--fs-note);
   font-weight: 600;
   white-space: nowrap;
@@ -327,9 +327,9 @@
 
 .due section {
   padding: var(--sp-4) var(--sp-5);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -350,7 +350,7 @@
 .due-more,
 .due-none {
   margin: var(--sp-3) 0 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -367,15 +367,15 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
 .horizon {
   padding: var(--sp-4) var(--sp-5);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--hair);
   font-size: var(--fs-body);
   line-height: 1.6;
 }
@@ -385,7 +385,7 @@
 }
 
 .horizon-label {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
 }
 
 /* The local plan (Phase A): the two creation buttons beside the title. */
@@ -400,9 +400,9 @@
 
 .goals-strip {
   padding-inline: var(--sp-5);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -412,7 +412,7 @@
 
 .goals-empty-note {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh);
 }

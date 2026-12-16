@@ -39,7 +39,7 @@
 
 .gd-none {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-body);
 }
 
@@ -57,7 +57,7 @@
 }
 
 .gd-facts dt {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -86,14 +86,14 @@
 
 /* The links of the page are in the ink, underlined: the browser's own blue is no colour of the plan. */
 .page-cols a:not(.btn) {
-  color: var(--c-ink);
+  color: var(--ink);
   text-decoration: underline;
-  text-decoration-color: var(--c-blue);
+  text-decoration-color: var(--primary);
   text-underline-offset: 3px;
 }
 
 .page-cols a:not(.btn):hover {
-  text-decoration-color: var(--c-ink);
+  text-decoration-color: var(--ink);
 }
 
 /* ---------- One editable value ---------- */
@@ -107,7 +107,7 @@
 }
 
 .edit-label {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -122,7 +122,7 @@
   padding-inline: var(--sp-3);
   border: 0;
   background: transparent;
-  color: var(--c-ink);
+  color: var(--ink);
   font: inherit;
   font-size: var(--fs-note);
   font-weight: 600;
@@ -132,14 +132,14 @@
 }
 
 .edit-open:disabled {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   text-decoration: none;
   cursor: not-allowed;
 }
 
 .edit-offline {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -177,7 +177,7 @@
   inline-size: 24px;
   block-size: 24px;
   margin: 0;
-  accent-color: var(--c-blue);
+  accent-color: var(--primary);
 }
 
 .edit-select {
@@ -202,7 +202,7 @@
 .ms-row,
 .log-row {
   padding-block: var(--sp-4);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--hair);
 }
 
 .ms-row:first-child,
@@ -238,7 +238,7 @@
 
 .ms-criterion {
   margin: var(--sp-1) 0 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -266,7 +266,7 @@
   justify-content: space-between;
   gap: var(--sp-3);
   padding-block: var(--sp-3);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--hair);
 }
 
 .lh-row:last-child {
@@ -292,7 +292,7 @@
 
 .lh-meta,
 .lh-done {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -301,10 +301,10 @@
   min-inline-size: var(--hit);
   min-block-size: var(--hit);
   padding-inline: var(--sp-3);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-pill);
-  background: var(--c-surface-2);
-  color: var(--c-ink);
+  background: var(--surface-2);
+  color: var(--ink);
   font: inherit;
   font-size: var(--fs-body);
   font-weight: 600;
@@ -323,7 +323,7 @@
 
 .task-count {
   margin: 0 0 var(--sp-2);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
   font-weight: 600;
 }
@@ -358,7 +358,7 @@
 
 .log-meta {
   margin: var(--sp-1) 0 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -394,7 +394,7 @@
 }
 
 .gd-hero-note {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -413,7 +413,7 @@
   justify-content: space-between;
   gap: var(--sp-1) var(--sp-4);
   padding-block: var(--sp-2);
-  border-block-start: 1px solid var(--c-border);
+  border-block-start: 1px solid var(--hair);
   font-size: var(--fs-body);
 }
 
@@ -428,11 +428,11 @@
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
 }
 
 .gd-child-pct {
-  color: var(--c-ink);
+  color: var(--ink);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

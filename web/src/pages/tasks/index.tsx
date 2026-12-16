@@ -40,6 +40,7 @@ import { type Handoff, neighbourOf, partOf, settle, todayHeading } from './hando
 import { QuickAdd } from './QuickAdd';
 import { TaskForm, type TaskFormValues } from './TaskForm';
 import { TaskRow } from './TaskRow';
+import { goalFacet, summarise, TasksAside } from './TasksAside';
 import './tasks.css';
 
 interface Note {
@@ -58,14 +59,28 @@ interface Undo {
 
 function ListSkeleton() {
   return (
-    <div class="tasks-skeleton">
-      <Skeleton blockSize="var(--hit)" inlineSize="min(100%, 320px)" />
-      <Skeleton blockSize="calc(var(--hit) * 2)" />
-      <div class="card">
-        <Skeleton blockSize="var(--fs-section)" inlineSize="30%" />
-        <Skeleton blockSize="var(--hit)" />
-        <Skeleton blockSize="var(--hit)" />
-        <Skeleton blockSize="var(--hit)" />
+    <div class="tasks-layout">
+      <div class="tasks-skeleton">
+        <Skeleton blockSize="var(--hit)" inlineSize="min(100%, 320px)" />
+        <Skeleton blockSize="calc(var(--hit) * 2)" />
+        <div class="card">
+          <Skeleton blockSize="var(--fs-section)" inlineSize="30%" />
+          <Skeleton blockSize="var(--hit)" />
+          <Skeleton blockSize="var(--hit)" />
+          <Skeleton blockSize="var(--hit)" />
+        </div>
+      </div>
+      {/* the two side cards, «ملخص» and «الأهداف» */}
+      <div class="tasks-aside" aria-hidden="true">
+        <div class="card">
+          <Skeleton blockSize="var(--fs-section)" inlineSize="40%" />
+          <Skeleton blockSize="calc(var(--hit) * 2)" />
+        </div>
+        <div class="card">
+          <Skeleton blockSize="var(--fs-section)" inlineSize="40%" />
+          <Skeleton blockSize="var(--hit)" />
+          <Skeleton blockSize="var(--hit)" />
+        </div>
       </div>
     </div>
   );
@@ -445,8 +460,23 @@ export default function TasksPage() {
             )}
           </div>
         </div>
-        {quick}
-        {list}
+        <div class="tasks-layout">
+          <div class="tasks-main">
+            {quick}
+            {list}
+          </div>
+          <TasksAside
+            summary={summarise(tasks.items, today)}
+            facet={goalFacet(
+              tasks.items,
+              choices.map((c) => c.ref),
+              (ref) => goalName(ref),
+              goalFilter,
+            )}
+            chosen={goalFilter}
+            onChoose={(goal) => choose({ goal })}
+          />
+        </div>
       </StateFrame>
       {formOpen && (
         <TaskForm
