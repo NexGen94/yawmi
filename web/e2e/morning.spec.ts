@@ -69,6 +69,19 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
     )
     .toEqual({ title: marker, minutes: plannedMinutes, enthusiasm: 'عالٍ', thanks });
 
+  // V3-05 (acceptance 4): the saved morning offers «بدء تركيز N دقيقة», which starts the session itself with the
+  // minutes chosen (through the one-session guard) and opens /focus on it, not on the setup.
+  await page
+    .getByRole('region', { name: 'حفظ الصباح' })
+    .getByRole('link', { name: /^بدء تركيز / })
+    .click();
+  await expect(page).toHaveURL(/\/focus$/);
+  await expect(page.getByRole('timer')).toHaveText(new RegExp(`^(${plannedMinutes - 1}|${plannedMinutes}):\\d\\d$`));
+  await expect(page.getByRole('button', { name: 'بدء' })).toHaveCount(0);
+  // Not kept: the session this test started is let go, so it leaves nothing running for the other tests.
+  await page.getByRole('button', { name: 'إنهاء' }).click();
+  await page.getByRole('button', { name: 'تجاهل الجلسة' }).click();
+
   // And the home page says so.
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();

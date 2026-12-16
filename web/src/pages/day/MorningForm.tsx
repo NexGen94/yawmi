@@ -162,6 +162,8 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
   });
   const [busy, setBusy] = useState(false);
   const { route } = useLocation();
+  // a start under way: a second press of «بدء تركيز» starts nothing more
+  const starting = useRef(false);
   // The free text is folded unless it already holds words (V2-P5, 2أ); the person's toggle then stands.
   const [noteOpen] = useState(() => state.note.trim() !== '');
   const ai = useAi();
@@ -524,11 +526,17 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, off
               href={focusHref(state.planned)}
               onClick={(e) => {
                 // With planned minutes the session starts here, through the one-session guard; without, the link
-                // opens the focus page as it is. A modified click (new tab) keeps the plain link.
+                // opens the focus page as it is. A modified click (new tab) keeps the plain link. The router's
+                // click listener sits on `window` and does not honour preventDefault, so the click stops here.
                 const planned = state.planned;
                 if (planned === null || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
                 e.preventDefault();
-                void startPlannedFocus(planned, (href) => route(href));
+                e.stopPropagation();
+                if (starting.current) return;
+                starting.current = true;
+                void startPlannedFocus(planned, (href) => route(href)).finally(() => {
+                  starting.current = false;
+                });
               }}
             >
               <Icon icon={timer} size={16} />

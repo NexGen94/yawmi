@@ -103,11 +103,18 @@ describe('the save bar', () => {
 
   it('«بدء تركيز 90 دقيقة» starts the session itself with those minutes (one session at a time) and opens /focus', async () => {
     await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: 90 })] });
-    fireEvent.click(await within(dock()).findByRole('link', { name: 'بدء تركيز 90 دقيقة' }));
+    const pushes = vi.spyOn(history, 'pushState');
+    const start = await within(dock()).findByRole('link', { name: 'بدء تركيز 90 دقيقة' });
+    // a second press while the start runs starts nothing more
+    fireEvent.click(start);
+    fireEvent.click(start);
     await waitFor(() => expect(location.pathname).toBe('/focus'));
     expect(begin).toHaveBeenCalledTimes(1);
     expect(begin).toHaveBeenCalledWith({ minutes: 90 });
     expect(location.search).toBe('');
+    // the router never followed the link itself first (its window listener ignores preventDefault)
+    expect(pushes.mock.calls.map((c) => String(c[2]))).toEqual(['/focus']);
+    pushes.mockRestore();
   });
 
   it('when a session already runs (or the start is refused) it opens /focus with the minutes, starting nothing', async () => {
