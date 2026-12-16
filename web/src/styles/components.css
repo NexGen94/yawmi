@@ -129,11 +129,20 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 
 .card {
   min-inline-size: 0;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-card);
-  padding: var(--sp-5);
-  box-shadow: var(--card-shadow);
+  background: var(--surface);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  padding-block: 18px 16px;
+  padding-inline: var(--sp-5);
+  box-shadow: var(--shadow);
+}
+
+@media (width < 640px) {
+  .card {
+    padding-block: 16px 12px;
+    padding-inline: 16px;
+    border-radius: 18px;
+  }
 }
 
 .card-title {
@@ -218,7 +227,7 @@ a:where(:not(.btn, .nav-link, .skip-link)):hover {
 }
 
 :is(.dialog, .drawer) .field-error {
-  color: var(--c-signal-ink);
+  color: var(--err-ink);
 }
 
 :is(.dialog, .drawer) .disclosure {
@@ -636,7 +645,7 @@ input[type='checkbox']:disabled {
 .field-label {
   font-size: var(--fs-note);
   font-weight: 600;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
 }
 
 .field-input {
@@ -644,15 +653,16 @@ input[type='checkbox']:disabled {
   min-block-size: var(--hit);
   padding-block: var(--sp-3);
   padding-inline: var(--sp-4);
-  /* Neutral at rest, 3 to 1 on the field and the card in both schemes; teal while typed in (R-handover
-     m-1: a teal border on every resting field competed with the one primary button). */
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-field);
-  background: var(--c-surface-2);
-  color: var(--c-ink);
+  /* The control border at rest (3 to 1 on its ground in both schemes, contrast.test.ts); the ring colour
+     and a soft halo while typed in (R-handover m-1: a coloured border on every resting field competed with
+     the one primary button). */
+  border: 1px solid var(--border-control);
+  border-radius: var(--r-row);
+  background: var(--surface);
+  color: var(--ink);
   font: inherit;
   font-size: var(--fs-body);
-  transition: border-color var(--t-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease-v3);
 }
 
 @media (width < 900px) {
@@ -662,11 +672,12 @@ input[type='checkbox']:disabled {
 }
 
 .field-input:hover:not(:disabled, :focus, [aria-invalid='true']) {
-  border-color: var(--c-ink-2);
+  border-color: var(--ink-2);
 }
 
 .field-input:focus {
-  border-color: var(--c-blue);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 /* A date or a time reads left to right, but its text and placeholder sit at the start of the Arabic
@@ -676,21 +687,21 @@ input[type='checkbox']:disabled {
 }
 
 .field-input::placeholder {
-  color: var(--c-ink-2);
+  color: var(--ink-3);
   opacity: 1;
 }
 
 .field-input:disabled {
-  border-color: var(--c-border);
-  background: var(--c-blue-pale);
-  color: var(--c-ink-2);
+  border-color: var(--hair);
+  background: var(--surface-2);
+  color: var(--ink-2);
   opacity: 0.7;
   cursor: not-allowed;
 }
 
 .field-input[aria-invalid='true'] {
-  border-color: var(--c-signal);
-  box-shadow: inset 0 0 0 1px var(--c-signal);
+  border-color: var(--err-ink);
+  box-shadow: inset 0 0 0 1px var(--err-ink);
 }
 
 .field-textarea {
@@ -708,7 +719,7 @@ input[type='checkbox']:disabled {
 
 .field-hint,
 .field-count {
-  color: var(--c-ink-2);
+  color: var(--ink-3);
 }
 
 /* «n / max» under a field near its limit: at the end of the line, in digits that do not jump. */
@@ -718,7 +729,7 @@ input[type='checkbox']:disabled {
 }
 
 .field-error {
-  color: var(--c-signal-ink);
+  color: var(--err-ink);
   font-weight: 600;
 }
 
@@ -871,8 +882,8 @@ input[type='checkbox']:disabled {
   display: block;
   inline-size: 100%;
   block-size: calc(var(--fs-body) * var(--lh));
-  border-radius: 12px;
-  background: var(--c-surface-2);
+  border-radius: var(--r-chip);
+  background: var(--surface-2);
   animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 
@@ -903,25 +914,91 @@ input[type='checkbox']:disabled {
   padding-block: var(--sp-5);
 }
 
+/* The four states are the prototype's: loading is the skeleton, empty is an icon tile, a title, one line and
+   one action, an error with no copy is a card with a retry, and an error with a copy keeps it under a banner. */
+.state-empty {
+  align-items: center;
+  gap: var(--sp-2);
+  padding-block: 36px;
+  padding-inline: var(--sp-5);
+  text-align: center;
+}
+
+.state-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 64px;
+  block-size: 64px;
+  margin-block-end: var(--sp-1);
+  border-radius: var(--r-panel);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.state-empty .state-text {
+  max-inline-size: 42ch;
+}
+
+.state-action {
+  margin-block-start: var(--sp-2);
+}
+
 .state-error {
   max-inline-size: 28rem;
   padding: var(--sp-6);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-card);
-  background: var(--c-surface);
-  box-shadow: var(--card-shadow);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.state-error .state-icon {
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  background: transparent;
 }
 
 .state-title {
   margin: 0;
   font-size: var(--fs-section);
   font-weight: 600;
+  color: var(--ink);
 }
 
 .state-text {
   margin: 0;
   font-size: var(--fs-body);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
+}
+
+/* A refresh that failed while a saved copy is on screen: neutral and warm, never red, and it takes its own
+   line above the copy with its retry beside the words. */
+.state-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-4);
+  padding-block: var(--sp-3);
+  padding-inline: var(--sp-4);
+  border-radius: var(--r-row);
+  background: var(--amber-soft);
+  color: var(--ink);
+  font-size: var(--fs-note);
+}
+
+.state-banner > svg {
+  flex: none;
+  color: var(--amber);
+}
+
+.state-banner-text {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .state-stale {
@@ -932,6 +1009,14 @@ input[type='checkbox']:disabled {
 
 :root {
   scrollbar-gutter: stable;
+
+  /* The least height of the footer of a dialog or a sheet: a 44px button between two 12px paddings and the
+     hairline above. It sizes the footer; it is never fed back from a measurement. */
+  --layer-foot-min: calc(var(--hit) + 2 * var(--sp-3) + 1px);
+
+  /* Where the toast dock stands, from the bottom of the window: 24px on a wide window, above the bottom bar on
+     a phone, above the footer of a layer while one is open (the last two are set below). */
+  --dock-offset: var(--sp-6);
 }
 
 .layer {
@@ -947,65 +1032,99 @@ input[type='checkbox']:disabled {
 .layer-backdrop {
   position: absolute;
   inset: 0;
-  background: var(--c-scrim);
+  background: var(--scrim);
   overscroll-behavior: contain;
-  animation: layer-fade 160ms ease-out;
+  animation: layer-fade var(--dur-mid) var(--ease-v3);
 }
 
-.dialog {
+/* The floating layers are the only glass of the app (D-171): the panel starts on the solid colour; where the browser
+   can blur, a layer of its own behind the content takes the glass and a 12px blur, and a person who asked for less
+   transparency, more contrast or forced colours gets the solid colour back. The blur sits on a pseudo-element, not
+   on the panel: backdrop-filter on the panel would make it the containing block of everything position: fixed
+   inside it, and a dialog opened from a drawer would be drawn (and clipped) inside the drawer. */
+.dialog,
+.drawer {
   position: relative;
+  z-index: 0;
   display: flex;
   flex-direction: column;
-  inline-size: min(100%, 480px);
-  max-block-size: calc(100dvh - 2 * var(--sp-4));
   overflow: hidden;
   overscroll-behavior: contain;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-hero);
-  background: var(--c-surface);
-  color: var(--c-ink);
-  box-shadow: var(--card-shadow);
-  animation: dialog-in var(--t-mid) var(--ease);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-panel);
+  background: var(--glass-solid);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+}
+
+.dialog {
+  inline-size: min(100%, 480px);
+  max-block-size: calc(100dvh - 2 * var(--sp-4));
+  overscroll-behavior: contain;
+  animation: panel-in var(--dur-mid) var(--ease-v3);
 }
 
 .layer-drawer {
   place-items: stretch end;
-  padding: 0;
+  padding: 12px;
 }
 
 .drawer {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  inline-size: min(100%, 420px);
+  inline-size: min(100%, 440px);
   block-size: 100%;
   max-block-size: 100%;
-  overflow: hidden;
   overscroll-behavior: contain;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-inline-start: 1px solid var(--c-border);
-  border-start-start-radius: var(--radius-hero);
-  border-end-start-radius: var(--radius-hero);
-  background: var(--c-surface);
-  color: var(--c-ink);
-  box-shadow: var(--card-shadow);
-  animation: layer-fade 200ms ease-out;
+  animation: slide-in var(--dur-mid) var(--ease-v3);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .dialog,
+  .drawer {
+    background: none;
+  }
+
+  .dialog::before,
+  .drawer::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .dialog,
+  .drawer {
+    background: var(--glass-solid);
+  }
+
+  .dialog::before,
+  .drawer::before {
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* Three parts, so that no action is ever below the fold: the head and the actions keep their place,
-   and only the body scrolls. Under 600 px a dialog is a sheet at the bottom of the window. */
+   and only the body scrolls. Under 640px a dialog and a drawer are sheets at the bottom of the window. */
 .layer-head {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
-  padding-block: var(--sp-5) var(--sp-3);
-  padding-inline: var(--sp-6);
+  min-block-size: 60px;
+  padding-block: var(--sp-2);
+  padding-inline: var(--sp-5) var(--sp-3);
+  border-block-end: 1px solid var(--hair);
 }
 
 .layer-body {
@@ -1013,14 +1132,14 @@ input[type='checkbox']:disabled {
   min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding-block: var(--sp-2) var(--sp-5);
-  padding-inline: var(--sp-6);
+  padding-block: var(--sp-4) var(--sp-5);
+  padding-inline: var(--sp-5);
 }
 
 .layer-title {
   margin: 0;
   font-size: var(--fs-section);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.3;
 }
 
@@ -1028,24 +1147,12 @@ input[type='checkbox']:disabled {
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-3);
-  padding: var(--sp-4) var(--sp-6);
-  border-block-start: 1px solid var(--c-border);
-  background: var(--c-surface);
-}
-
-@media (width <= 600px) {
-  .layer:not(.layer-drawer) {
-    place-items: end stretch;
-    padding: 0;
-  }
-
-  .layer:not(.layer-drawer) .dialog {
-    inline-size: 100%;
-    max-block-size: calc(100dvh - var(--sp-6));
-    border-end-start-radius: 0;
-    border-end-end-radius: 0;
-  }
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: var(--layer-foot-min);
+  padding-block: var(--sp-3);
+  padding-inline: var(--sp-4);
+  border-block-start: 1px solid var(--hair);
 }
 
 .icon-btn {
@@ -1056,15 +1163,15 @@ input[type='checkbox']:disabled {
   min-inline-size: var(--hit);
   margin-inline-end: calc(-1 * var(--sp-2));
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--r-pill);
   background: transparent;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   cursor: pointer;
 }
 
 .icon-btn:hover {
-  background: var(--c-surface-2);
-  color: var(--c-ink);
+  background: var(--surface-2);
+  color: var(--ink);
 }
 
 .icon-btn svg {
@@ -1087,27 +1194,106 @@ input[type='checkbox']:disabled {
   }
 }
 
-/* ---------- Toast ---------- */
+/* A panel enters by opacity and by its own offset (it is position: relative), never by transform: a transform that
+   runs makes the panel the containing block of everything position: fixed inside it, so a dialog opened from a
+   drawer in the middle of its entrance would be drawn (and clipped) inside the drawer. The drawer stands at the
+   inline end (the left in right-to-left); an offset from the inline start moves it toward that end in both
+   directions. */
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    inset-block-start: 8px;
+  }
+}
 
-.toast {
-  position: fixed;
-  z-index: 60;
-  inset-block-end: var(--sp-5);
-  inset-inline: var(--sp-4);
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    inset-inline-start: 16px;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    inset-block-start: 24px;
+  }
+}
+
+/* The body of a confirm dialog (ConfirmDialog): what will happen, then the word to type and the box to tick. */
+.confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.confirm-body > p {
+  margin: 0;
+}
+
+.confirm-check {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  inline-size: fit-content;
-  max-inline-size: min(calc(100% - 2 * var(--sp-4)), 520px);
-  margin-inline: auto;
-  padding-block: var(--sp-1);
-  padding-inline: var(--sp-5) var(--sp-2);
+  min-block-size: var(--hit);
+  cursor: pointer;
+}
+
+/* ---------- Toast ---------- */
+
+/* The page's dock is a fixed strip at --dock-offset from the bottom of the window (above the bottom bar of a phone); it
+   lets clicks through, and the notice in it takes them. While a dialog or a sheet is open the notice is not here: Toast
+   draws it inside that layer, in `.layer-notice` between the body and the footer (below), so it is part of the layer's
+   focus and reading order and it takes its own room in the column: the body shrinks, the notice never covers anything. */
+.toast-dock {
+  position: fixed;
+  z-index: 60;
+  inset-block-end: var(--dock-offset);
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-inline: var(--sp-3);
+  pointer-events: none;
+}
+
+.toast {
+  position: static;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  max-inline-size: min(100%, 520px);
+  padding-block: 6px;
+  padding-inline: var(--sp-4) 6px;
   border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--c-sidebar-bg);
-  color: var(--c-side-ink);
-  box-shadow: 0 12px 30px -10px var(--c-shadow-deep);
-  animation: dialog-in var(--t-mid) var(--ease);
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: var(--surface);
+  box-shadow: var(--shadow-float);
+  animation: dialog-in var(--dur-mid) var(--ease-v3);
+}
+
+/* The ring of a notice is the colour of its words: it must show on the ink, which the navigation ring does not. */
+.toast-dock .toast,
+.layer-notice .toast {
+  --c-focus: var(--surface);
+}
+
+/* The host of the notice inside a layer: always there (a live region is mounted before its text arrives), and with no
+   notice it has no height. The notice is a row of the column, so the body of the layer scrolls above it. */
+.layer-notice {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding-inline: var(--sp-4);
+}
+
+.layer-notice .toast {
+  margin-block: var(--sp-2);
+  max-inline-size: 100%;
 }
 
 .toast-message {
@@ -1116,32 +1302,88 @@ input[type='checkbox']:disabled {
   font-size: var(--fs-body);
 }
 
+/* «تراجع» is a button: a filled pill the size of a finger with its own edge, not a word with a line under it.
+   The fill is a step lighter than the notice itself (ink-2 on ink), the words keep the notice's colour. */
 .toast-action {
   flex: none;
   min-block-size: var(--hit);
+  min-inline-size: var(--hit);
   padding-inline: var(--sp-3);
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--c-side-ink);
+  border: 1px solid var(--surface);
+  border-radius: var(--r-pill);
+  background: var(--ink-2);
+  color: inherit;
   font: inherit;
-  font-weight: 700;
-  text-decoration: underline;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .toast-action:hover {
-  background: var(--c-sidebar-hover);
+  background: var(--ink-3);
 }
 
 .toast .icon-btn {
   margin-inline-end: 0;
-  color: var(--c-side-muted);
+  color: inherit;
 }
 
 .toast .icon-btn:hover {
-  background: var(--c-sidebar-hover);
-  color: var(--c-side-ink);
+  background: var(--ink-2);
+  color: inherit;
+}
+
+/* Under 640px: the dialog and the drawer are sheets at the bottom (the drawer is the same component, in
+   another place), and the dock stands above the bottom bar (64px) and its gap. Declared after the layer rules
+   above, so they win at the same specificity. */
+@media (width < 640px) {
+  :root {
+    --layer-foot-min: calc(var(--hit) + 2 * var(--sp-3) + 1px + env(safe-area-inset-bottom));
+    --dock-offset: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  .layer-drawer {
+    place-items: end stretch;
+    padding: 0;
+  }
+
+  .layer:not(.layer-drawer) {
+    place-items: end stretch;
+    padding: 0;
+  }
+
+  .layer:not(.layer-drawer) .dialog {
+    inline-size: 100%;
+    max-block-size: 88dvh;
+    border-block-end: 0;
+    border-radius: var(--r-panel) var(--r-panel) 0 0;
+    animation-name: sheet-in;
+  }
+
+  .drawer {
+    inline-size: 100%;
+    block-size: auto;
+    max-block-size: 88dvh;
+    border-block-end: 0;
+    border-radius: var(--r-panel) var(--r-panel) 0 0;
+    animation-name: sheet-in;
+  }
+
+  .drawer::after {
+    content: '';
+    position: absolute;
+    inset-block-start: 6px;
+    inset-inline: 0;
+    z-index: 2;
+    margin-inline: auto;
+    inline-size: 36px;
+    block-size: 4px;
+    border-radius: 4px;
+    background: var(--hair);
+  }
+
+  :is(.dialog, .drawer) .layer-actions {
+    padding-block-end: calc(var(--sp-3) + env(safe-area-inset-bottom));
+  }
 }
 
 /* ---------- Charts ---------- */
@@ -1322,6 +1564,7 @@ input[type='checkbox']:disabled {
   .dialog,
   .drawer,
   .toast,
+  .toast-dock,
   .ring-arc {
     animation: none;
     transition: none;

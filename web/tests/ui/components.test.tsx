@@ -717,13 +717,15 @@ describe('Field', () => {
   });
 
   // R-handover m-1: a teal border on every resting field (5 to 9 on a form) competed with the one
-  // primary button. At rest the border is the neutral --c-line (3 to 1, the field is still found, WCAG
-  // 1.4.11); teal marks the field being typed in. This assertion used to require --c-blue at rest.
-  it('the input border is the neutral --c-line at rest and --c-blue on focus, and disabled fields have a distinct surface', () => {
-    expect(css('components.css')).toMatch(/\.field-input\s*\{[^}]*border:\s*1px solid var\(--c-line\)/);
-    expect(css('components.css')).toMatch(/\.field-input:focus\s*\{[^}]*border-color:\s*var\(--c-blue\)/);
-    expect(css('components.css')).not.toMatch(/\.field-input\s*\{[^}]*border:\s*1px solid var\(--c-blue\)/);
-    expect(css('components.css')).toMatch(/\.field-input:disabled\s*\{[^}]*background:\s*var\(--c-blue-pale\)/);
+  // primary button. At rest the border is the neutral control border (3 to 1, the field is still found,
+  // WCAG 1.4.11); the ring colour marks the field being typed in. This assertion used to require --c-blue at rest.
+  // V3-03 (D-172): the same three rules on the v3 role tokens. --border-control is the value --c-line had (the two
+  // are paired in tests/styles), --ring is the ring of the prototype, --surface-2 is the disabled ground.
+  it('the input border is the neutral --border-control at rest and --ring on focus, and disabled fields have a distinct surface', () => {
+    expect(css('components.css')).toMatch(/\.field-input\s*\{[^}]*border:\s*1px solid var\(--border-control\)/);
+    expect(css('components.css')).toMatch(/\.field-input:focus\s*\{[^}]*border-color:\s*var\(--ring\)/);
+    expect(css('components.css')).not.toMatch(/\.field-input\s*\{[^}]*border:\s*1px solid var\(--ring\)/);
+    expect(css('components.css')).toMatch(/\.field-input:disabled\s*\{[^}]*background:\s*var\(--surface-2\)/);
   });
 });
 

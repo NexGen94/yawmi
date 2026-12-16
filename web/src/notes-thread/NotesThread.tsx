@@ -86,8 +86,12 @@ function PinnedNotes({ notes }: { notes: readonly PinnedNote[] }) {
     <ol class="notes-list notes-pinned" aria-label="ملاحظات الإكمال">
       {shown.map((note) => (
         <li key={note.day} class="notes-item">
-          <p class="notes-meta">ملاحظة الإكمال · {dayLabel(note.day)}</p>
-          <p class="notes-body">{note.text}</p>
+          <p class="notes-meta">
+            ملاحظة الإكمال · <bdi>{dayLabel(note.day)}</bdi>
+          </p>
+          <p class="notes-body" dir="auto">
+            {note.text}
+          </p>
         </li>
       ))}
     </ol>
@@ -143,7 +147,9 @@ function NoteRow({ note, onChanged, onDeleted }: { note: Note; onChanged(): void
   return (
     <li class="notes-item" ref={row} data-note={note.id}>
       <p class="notes-meta">
-        <time dateTime={note.created_at}>{when}</time>
+        <bdi>
+          <time dateTime={note.created_at}>{when}</time>
+        </bdi>
         {note.edited_at && <span> · عُدّلت</span>}
       </p>
       {editing ? (
@@ -159,7 +165,9 @@ function NoteRow({ note, onChanged, onDeleted }: { note: Note; onChanged(): void
           </div>
         </div>
       ) : (
-        <p class="notes-body">{note.body}</p>
+        <p class="notes-body" dir="auto">
+          {note.body}
+        </p>
       )}
       {!editing && (
         <div class="notes-actions">
@@ -216,7 +224,9 @@ function PendingRow({ note }: { note: ShownNote }) {
   return (
     <li class="notes-item notes-pending" data-note={note.id}>
       <p class="notes-meta">
-        <time dateTime={note.at}>{when}</time>
+        <bdi>
+          <time dateTime={note.at}>{when}</time>
+        </bdi>
         <span>
           {' · '}
           {note.unsaved
@@ -226,7 +236,9 @@ function PendingRow({ note }: { note: ShownNote }) {
               : 'تُرسل عند الاتصال'}
         </span>
       </p>
-      <p class="notes-body">{note.body}</p>
+      <p class="notes-body" dir="auto">
+        {note.body}
+      </p>
       {(note.refused || note.unsaved) && (
         <div class="notes-actions">
           <Button onClick={() => forgetNote(note.id)} aria-label={`إزالة من الجهاز: ملاحظة ${when}`}>
