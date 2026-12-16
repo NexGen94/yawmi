@@ -231,11 +231,16 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         if (session === null || endedAt !== null) return;
         const ticket = scopeTicket();
         if (!mayAct()) return;
+        // the stored session as it is now (a pause from another tab is in it), frozen at this moment; gone from the
+        // store, another tab saved or discarded it, and no wrap-up opens for it
+        const current = await loadSession();
+        if (current === null) {
+          setSession(null);
+          return;
+        }
         const at = new Date();
         if (!(await saveEnding(at.toISOString(), ticket))) return;
-        // the stored session as it is now (a pause from another tab is in it), frozen at this moment
-        const current = await loadSession();
-        if (current !== null) setSession(current);
+        setSession(current);
         setEndedAt(at);
         signalFocus();
       }),
@@ -280,8 +285,11 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         // page never heard of it, so the time it stood is not counted as active (D-175). Gone from the store: another
         // tab saved or discarded it, and nothing is saved twice.
         const stored = await loadSession();
-        if (stored === null) {
-          setSession(null);
+        if (stored === null || stored.startedAt !== session.startedAt) {
+          // nothing of this one is left but its frozen end: that goes too (no session, no wrap-up); a session another
+          // tab started since is shown instead, untouched
+          if (stored === null) await clearSession();
+          setSession(stored);
           setEndedAt(null);
           return;
         }
@@ -333,7 +341,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
   const resume = useCallback(
     () =>
       once('resume', async () => {
-        await resumeStored();
+        if (await resumeStored()) signalFocus();
       }),
     [once],
   );

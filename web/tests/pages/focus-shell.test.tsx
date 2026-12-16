@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearFollowUp, peekFollowUp } from '../../src/focus/start';
 import { scopeTicket } from '../../src/data/cache';
-import { loadSession, saveSession } from '../../src/focus/timer';
+import { clearSession, loadEnding, loadSession, saveSession } from '../../src/focus/timer';
 import FocusPage from '../../src/pages/focus/index';
 import { pauseSession, resetSession } from '../../src/shell/session';
 import { FOCUS_KEY } from '../../src/shell/tabs';
@@ -200,6 +200,30 @@ describe('a pause from another tab', () => {
     const [event] = await ended();
     // ten minutes ran, twenty stood still in the other tab's pause
     expect(event).toMatchObject({ started_at: new Date(start0).toISOString(), actual_minutes: 10 });
+  });
+
+  it('a session another tab already saved is not saved again from the open wrap-up, and its frozen end goes', async () => {
+    await startSession();
+    await at(10);
+    press('إنهاء');
+    const saveButton = await screen.findByRole('button', { name: 'حفظ الجلسة' });
+    // the other tab saved it: the session and its end are gone from the store, no signal reached this tab
+    await clearSession();
+    fireEvent.click(saveButton);
+    await waitFor(async () => expect(await loadEnding()).toBeNull());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(await ended()).toHaveLength(0);
+  });
+
+  it('«إنهاء» on a session another tab already ended opens no wrap-up and leaves no frozen end', async () => {
+    await startSession();
+    await at(10);
+    await clearSession();
+    press('إنهاء');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(screen.queryByRole('button', { name: 'حفظ الجلسة' })).toBeNull();
+    expect(await loadEnding()).toBeNull();
+    expect(await ended()).toHaveLength(0);
   });
 
   it('a pause from this tab\'s bar tells the other tabs (a storage write they hear)', async () => {

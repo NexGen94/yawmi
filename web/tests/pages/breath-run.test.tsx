@@ -283,4 +283,28 @@ describe('a pause across midnight', () => {
       completed: false,
     });
   });
+
+  it('a breath paused across midnight that runs out away from its page keeps its real start too', async () => {
+    const begun = Date.parse('2026-11-10T23:58:00+03:00');
+    vi.setSystemTime(begun);
+    const view = await openAndStart(1);
+    vi.setSystemTime(begun + 59_800);
+    view.rerender(<Shell open={false} />);
+    await pause();
+    press('إيقاف الجلسة مؤقتاً');
+    // three minutes stand still, across midnight; then it runs its last 200 ms with nobody on its page (the shell
+    // holds the end on the real clock, so it is armed at the resume with what is left)
+    vi.setSystemTime(begun + 239_800);
+    press('استئناف الجلسة');
+    await pause();
+    vi.setSystemTime(begun + 240_100);
+    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
+    const [event] = await breathEvents();
+    expect(event).toMatchObject({
+      started_at: new Date(begun).toISOString(),
+      ended_at: new Date(begun + 240_000).toISOString(),
+      duration_seconds: 60,
+      completed: true,
+    });
+  });
 });

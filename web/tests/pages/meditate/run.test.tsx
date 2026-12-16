@@ -240,4 +240,40 @@ describe('a pause across midnight', () => {
       completed: false,
     });
   });
+
+  it('a session paused across midnight that runs out away from its page keeps its real start too', async () => {
+    const begun = Date.parse('2026-11-10T23:58:00+03:00');
+    const clock = async (ms: number): Promise<void> => {
+      vi.setSystemTime(begun + ms);
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    };
+    vi.setSystemTime(begun - SETTLE_MS);
+    const view = render(<Shell open />);
+    await screen.findByRole('heading', { level: 1, name: 'التأمل' });
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المدة بالدقائق' })).getByRole('radio', { name: fmt.num(5) }));
+    press('بدء التأمل');
+    await screen.findByText(/تبدأ الجلسة بعد/);
+    await clock(0);
+    await screen.findByRole('timer');
+    await clock(299_800);
+    view.rerender(<Shell open={false} />);
+    await pause();
+    press('إيقاف الجلسة مؤقتاً');
+    await clock(479_800);
+    press('استئناف الجلسة');
+    await pause();
+    // its last 200 ms run with nobody on its page: the shell records it at its planned end (armed at the resume on
+    // the real clock with what is left)
+    vi.setSystemTime(begun + 480_100);
+    await waitFor(async () => expect(await meditationEvents()).toHaveLength(1));
+    const [event] = await meditationEvents();
+    expect(event).toMatchObject({
+      started_at: new Date(begun).toISOString(),
+      ended_at: new Date(begun + 480_000).toISOString(),
+      duration_seconds: 300,
+      completed: true,
+    });
+  });
 });
