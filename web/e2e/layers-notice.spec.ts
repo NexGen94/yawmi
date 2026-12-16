@@ -308,3 +308,24 @@ test('a notice that moves into the Ask drawer and back is one live region and on
   expect(await page.locator('.toast').evaluate((el) => el.closest('.toast-dock') !== null)).toBe(true);
   expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
 });
+
+// D-175 (V3-02 review): at 390 the notice sat over the quick-add menu of the floating bar and took the click meant for
+// «تسجيل عادة». While the menu is open the dock goes under the bars (components.css), so the menu takes the click.
+test('at 390 the quick-add menu opened over a notice takes its own click: «تسجيل عادة» opens its dialog', async ({ paired: page, api }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tickedWithNotice(page, api, 'menu');
+  await expect(page.locator('.toast')).toBeVisible();
+  await page.locator('.bar-plus').click();
+  const item = page.getByRole('menuitem', { name: 'تسجيل عادة' });
+  await expect(item).toBeVisible();
+  // the point at the middle of the item belongs to the item, not to the notice
+  const hit = await item.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return top !== null && (top === el || el.contains(top));
+  });
+  expect(hit, 'nothing is drawn over «تسجيل عادة»').toBe(true);
+  await item.click();
+  await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeVisible();
+});
