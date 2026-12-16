@@ -1,0 +1,313 @@
+// @vitest-environment happy-dom
+// V3-05: the full «اليوم» board on `/day` (D-171 #11, plan section 3.2): the tasks and habits of the day in one
+// column, «خط اليوم» in the other, and the links to the morning, the evening and the log. `/day` is the board:
+// it never sends the person on to the morning form.
+import 'fake-indexeddb/auto';
+
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { IDBFactory } from 'fake-indexeddb';
+import { LocationProvider, Route, Router } from 'preact-iso';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { components } from '../../src/api/schema';
+
+vi.mock('../../src/sync/outbox', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/sync/outbox')>();
+  return { ...original, scheduleFlush: vi.fn() };
+});
+
+import DayBoard from '../../src/pages/day/board';
+import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
+import { habit, type HabitLogOut, type HabitOut, type JournalEntryOut, todayOut } from '../helpers/today-fixtures';
+
+type CalendarItem = components['schemas']['CalendarItem'];
+type GoalTaskOut = components['schemas']['GoalTaskOut'];
+
+// 10:40 in Riyadh on Tuesday 2026-11-10.
+const NOW = '2026-11-10T07:40:00Z';
+const DAY = '2026-11-10';
+
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const task = (id: string, title: string, over: Partial<GoalTaskOut> = {}): GoalTaskOut => ({
+  archived: false,
+  done_at: null,
+  due_day: DAY,
+  goal_ref: null,
+  id,
+  note: null,
+  position: 1,
+  title,
+  ...over,
+});
+
+const cal = (over: Partial<CalendarItem>): CalendarItem => ({
+  category: null,
+  day: DAY,
+  end: null,
+  goal_ref: null,
+  id: `c:${over.title ?? 'x'}`,
+  kind: 'appointment',
+  minutes: null,
+  part: null,
+  source_ref: 'a1',
+  start: null,
+  status: 'open',
+  title: 'موعد',
+  ...over,
+});
+
+interface Server {
+  tasks?: GoalTaskOut[];
+  habits?: HabitOut[];
+  logs?: HabitLogOut[];
+  journal?: JournalEntryOut[];
+  calendar?: CalendarItem[];
+  fail?: 'network';
+}
+
+function serve(data: Server = {}) {
+  const habits = data.habits ?? [];
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const request = input instanceof Request ? input : new Request(String(input));
+    const url = new URL(request.url, 'http://localhost');
+    if (request.method === 'POST') return new Promise<Response>(() => undefined);
+    if (data.fail === 'network') throw new TypeError('Failed to fetch');
+    switch (url.pathname) {
+      case '/v1/today':
+        return json(todayOut(habits));
+      case '/v1/habits':
+        return json(habits);
+      case '/v1/habit-logs':
+        return json({ logs: data.logs ?? [] });
+      case '/v1/journal':
+        return json({ entries: data.journal ?? [] });
+      case '/v1/mood':
+        return json({ logs: [] });
+      case '/v1/tasks':
+        return json({ items: data.tasks ?? [] });
+      case '/v1/calendar':
+        return json({ from: DAY, to: DAY, days: 1, items: data.calendar ?? [] });
+      default:
+        return json({ detail: 'not found' }, 404);
+    }
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function Routed() {
+  return (
+    <LocationProvider>
+      <Router>
+        <Route path="/day" component={DayBoard} />
+        <Route path="/day/morning" component={() => <h1>يومية الصباح</h1>} />
+      </Router>
+    </LocationProvider>
+  );
+}
+
+async function openBoard() {
+  history.replaceState(null, '', '/day');
+  const view = render(<Routed />);
+  await screen.findByRole('heading', { level: 1, name: 'اليوم' });
+  return view;
+}
+
+const region = (name: string | RegExp): Promise<HTMLElement> => screen.findByRole('region', { name });
+
+beforeEach(async () => {
+  closeDb();
+  Object.assign(globalThis, { indexedDB: new IDBFactory() });
+  localStorage.clear();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(NOW));
+  await clearOutbox();
+});
+
+afterEach(() => {
+  closeDb();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('/day is the board (acceptance 1)', () => {
+  it('stays on /day and shows the tasks, the habits and the line of the day', async () => {
+    serve({ tasks: [task('t1', 'مراجعة الميزانية')], habits: [habit('walk', 'المشي')] });
+    await openBoard();
+    await screen.findByText('مراجعة الميزانية');
+    expect(location.pathname).toBe('/day');
+    expect(await region(/^مهام اليوم/)).toBeTruthy();
+    expect(await region(/^عادات اليوم/)).toBeTruthy();
+    expect(await region('خط اليوم')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'يومية الصباح' })).toBeNull();
+  });
+
+  it('names the day in Gregorian, and links to the morning, the evening and the log with their state', async () => {
+    serve({ journal: [{ day: DAY, part: 'morning', logged_at: `${DAY}T04:00:00Z`, answers: { priorities: [] } }] });
+    await openBoard();
+    expect(screen.getByText(/الثلاثاء، 10 نوفمبر 2026/)).toBeTruthy();
+    const morning = await screen.findByRole('link', { name: /يومية الصباح/ });
+    expect(morning.getAttribute('href')).toBe('/day/morning');
+    await waitFor(() => expect(morning.textContent).toContain('محفوظة'));
+    const evening = screen.getByRole('link', { name: /يومية المساء/ });
+    expect(evening.getAttribute('href')).toBe('/day/evening');
+    expect(evening.textContent).toContain('مفتوحة');
+    expect(screen.getByRole('link', { name: /الحماس والامتنان/ }).getAttribute('href')).toBe('/day/log');
+  });
+});
+
+describe('«مهام اليوم»', () => {
+  it('splits the late from the due, with counts, and «كل المهام»', async () => {
+    serve({
+      tasks: [
+        task('t1', 'إرسال العرض', { due_day: '2026-11-09' }),
+        task('t2', 'مراجعة الميزانية'),
+        task('t3', 'حجز الموعد', { position: 2 }),
+      ],
+    });
+    await openBoard();
+    const card = await region(/^مهام اليوم/);
+    await within(card).findByText('إرسال العرض');
+    expect(within(card).getByText('متأخرة (1)')).toBeTruthy();
+    expect(within(card).getByText('مستحقة اليوم (2)')).toBeTruthy();
+    expect(within(card).getByRole('link', { name: /كل المهام/ }).getAttribute('href')).toBe('/tasks');
+  });
+
+  it('«نقل إلى اليوم» moves the late rows shown to today, and «تراجع» takes the move back', async () => {
+    serve({ tasks: [task('t1', 'إرسال العرض', { due_day: '2026-11-09' }), task('t2', 'مراجعة الميزانية')] });
+    await openBoard();
+    const card = await region(/^مهام اليوم/);
+    await within(card).findByText('إرسال العرض');
+    fireEvent.click(within(card).getByRole('button', { name: /نقل إلى اليوم/ }));
+    await waitFor(async () => expect((await listPending()).filter((e) => e.type === 'task_saved')).toHaveLength(1));
+    const saved = (await listPending()).find((e) => e.type === 'task_saved');
+    expect((saved?.payload as { task_id: string }).task_id).toBe('t1');
+    expect((saved?.payload as { due_day: string }).due_day).toBe(DAY);
+    await screen.findByText(/نُقلت إلى اليوم/);
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect((await listPending()).filter((e) => e.type === 'task_saved')).toHaveLength(0));
+  });
+
+  it('a tick on the last open task says «أُنجزت كل مهام اليوم» and keeps the done list', async () => {
+    serve({ tasks: [task('t1', 'مراجعة الميزانية')] });
+    await openBoard();
+    const card = await region(/^مهام اليوم/);
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: مراجعة الميزانية' }));
+    await within(card).findByText('أُنجزت كل مهام اليوم');
+    expect(within(card).getByText(/منجزة اليوم \(1\)/)).toBeTruthy();
+  });
+
+  it('adds a task to today from the inline field', async () => {
+    serve({ tasks: [task('t1', 'مراجعة الميزانية')] });
+    await openBoard();
+    const card = await region(/^مهام اليوم/);
+    await within(card).findByText('مراجعة الميزانية');
+    fireEvent.input(within(card).getByLabelText('إضافة مهمة إلى اليوم'), { target: { value: 'شراء المستلزمات' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'إضافة' }));
+    await waitFor(async () => {
+      const added = (await listPending()).find((e) => e.type === 'task_saved');
+      expect((added?.payload as { title: string; due_day: string } | undefined)?.title).toBe('شراء المستلزمات');
+      expect((added?.payload as { due_day: string }).due_day).toBe(DAY);
+    });
+  });
+});
+
+describe('«عادات اليوم»', () => {
+  it('lists the habits due today, the current group first, and «كل العادات»', async () => {
+    serve({ habits: [habit('read', 'القراءة', { anchor: 'before_sleep' }), habit('walk', 'المشي')] });
+    await openBoard();
+    const card = await region(/^عادات اليوم/);
+    await within(card).findByText('المشي');
+    expect(within(card).getByText('القراءة')).toBeTruthy();
+    expect(within(card).getByRole('link', { name: /كل العادات/ }).getAttribute('href')).toBe('/habits');
+  });
+});
+
+describe('«خط اليوم»', () => {
+  it('puts an all-day appointment in «طوال اليوم» and timed items on the hours, each a link to itself', async () => {
+    serve({
+      calendar: [
+        cal({ title: 'يوم وطني', start: null }),
+        cal({ title: 'اجتماع الربع', start: '13:30', end: '14:30', id: 'c2' }),
+        cal({ kind: 'task', title: 'إرسال العرض', start: '16:00', source_ref: 't9', id: 'c3' }),
+      ],
+    });
+    await openBoard();
+    const line = await region('خط اليوم');
+    const allDay = await within(line).findByRole('group', { name: 'طوال اليوم' });
+    expect(within(allDay).getByText('يوم وطني')).toBeTruthy();
+    const meeting = within(line).getByRole('link', { name: /اجتماع الربع/ });
+    expect(meeting.getAttribute('href')).toBe(`/calendar?view=week&day=${DAY}`);
+    expect(within(line).getByRole('link', { name: /إرسال العرض/ }).getAttribute('href')).toBe('/tasks?task=t9');
+    // nothing all-day is drawn at 00:00
+    expect(within(line).queryByRole('link', { name: /يوم وطني/ })).toBeNull();
+  });
+
+  it('says what is now and what is next', async () => {
+    serve({ calendar: [cal({ title: 'اجتماع الربع', start: '13:30', end: '14:30' })] });
+    await openBoard();
+    const live = await region('الآن والتالي');
+    await within(live).findByText(/وقت متاح حتى 13:30/);
+    expect(within(live).getByText(/التالي 13:30/)).toBeTruthy();
+    expect(within(live).getByRole('link', { name: 'اجتماع الربع' })).toBeTruthy();
+  });
+
+  it('an empty hour opens «جديد» with that hour filled in', async () => {
+    serve();
+    await openBoard();
+    const line = await region('خط اليوم');
+    const nine = await within(line).findByRole('link', { name: 'موعد جديد عند 09:00' });
+    expect(nine.getAttribute('href')).toBe('/calendar?new=event&time=09:00');
+    expect(within(line).getByRole('link', { name: /التقويم/ }).getAttribute('href')).toBe('/calendar');
+  });
+});
+
+describe('the five states', () => {
+  it('empty: a quiet day without tasks or habits, with the two ways to fill it', async () => {
+    // a task for another day: the person has used the app, today is just quiet
+    serve({ tasks: [task('t1', 'حجز الطيران', { due_day: '2026-11-20' })] });
+    await openBoard();
+    const card = await region('مهام اليوم وعاداته');
+    await within(card).findByText('يوم هادئ بلا مهام ولا عادات مجدولة');
+    expect(within(card).getByRole('link', { name: 'مهمة جديدة' }).getAttribute('href')).toBe('/tasks?new=1&due=today');
+    expect(within(card).getByRole('link', { name: 'عادة جديدة' }).getAttribute('href')).toBe('/habits/new');
+  });
+
+  it('first run: nothing at all yet, says how to start', async () => {
+    serve();
+    await openBoard();
+    const card = await region('مهام اليوم وعاداته');
+    await within(card).findByText('أول يوم هنا');
+    expect(within(card).getByRole('link', { name: 'مهمة جديدة' })).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'عادة جديدة' })).toBeTruthy();
+  });
+
+  it('loading: two columns of skeletons, busy', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => undefined)),
+    );
+    await openBoard();
+    expect(document.querySelector('.board-skeleton[aria-busy="true"]')).not.toBeNull();
+  });
+
+  it('offline with nothing saved: says so, and the board is still drawn', async () => {
+    serve({ fail: 'network' });
+    await openBoard();
+    await screen.findByText(/بلا اتصال/);
+    expect(await region('خط اليوم')).toBeTruthy();
+  });
+});
+
+describe('habit rows are the shared ones', () => {
+  it('a tick queues one habit_logged', async () => {
+    serve({ habits: [habit('walk', 'المشي')] });
+    await openBoard();
+    const card = await region(/^عادات اليوم/);
+    await within(card).findByText('المشي');
+    fireEvent.click(within(card).getByRole('button', { name: /^المشي/ }));
+    await waitFor(async () => expect((await listPending()).filter((e) => e.type === 'habit_logged')).toHaveLength(1));
+  });
+});

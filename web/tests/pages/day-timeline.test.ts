@@ -1,0 +1,135 @@
+// V3-05: the pure part of «خط اليوم» on the day board: which items go on the hour grid, which go in the
+// «طوال اليوم» group, the hours drawn, and the «الآن · التالي» line.
+import { describe, expect, it } from 'vitest';
+
+import type { components } from '../../src/api/schema';
+import { hourRange, layoutDay, liveLine, newAtHour, toMinutes } from '../../src/pages/day/timeline';
+
+type CalendarItem = components['schemas']['CalendarItem'];
+
+const DAY = '2026-12-15';
+
+const item = (over: Partial<CalendarItem>): CalendarItem => ({
+  category: null,
+  day: DAY,
+  end: null,
+  goal_ref: null,
+  id: `x:${Math.random()}`,
+  kind: 'task',
+  minutes: null,
+  part: null,
+  source_ref: 'r1',
+  start: null,
+  status: 'open',
+  title: 'عنصر',
+  ...over,
+});
+
+describe('toMinutes', () => {
+  it('reads HH:MM as minutes of the day, and refuses anything else', () => {
+    expect(toMinutes('09:30')).toBe(570);
+    expect(toMinutes('00:00')).toBe(0);
+    expect(toMinutes('23:59')).toBe(1439);
+    expect(toMinutes('24:00')).toBeNull();
+    expect(toMinutes('9:5')).toBeNull();
+    expect(toMinutes(null)).toBeNull();
+  });
+});
+
+describe('layoutDay', () => {
+  it('puts an appointment without a start in «طوال اليوم», never on the hour 00:00', () => {
+    const allDay = item({ kind: 'appointment', title: 'إجازة رسمية', start: null, source_ref: 'a1' });
+    const out = layoutDay([allDay], DAY);
+    expect(out.allDay.map((i) => i.title)).toEqual(['إجازة رسمية']);
+    expect(out.blocks).toEqual([]);
+  });
+
+  it('leaves untimed tasks and habits off the grid (they are in the tasks and habits cards) and drops journals', () => {
+    const out = layoutDay(
+      [
+        item({ kind: 'task', start: null }),
+        item({ kind: 'habit', start: null, status: 'none' }),
+        item({ kind: 'journal', start: null, status: 'written', part: 'morning' }),
+        item({ kind: 'journal', start: '08:00', status: 'written', part: 'morning' }),
+      ],
+      DAY,
+    );
+    expect(out.blocks).toEqual([]);
+    expect(out.allDay).toEqual([]);
+  });
+
+  it('draws timed items in order of their start, with their shape, their end and their link', () => {
+    const out = layoutDay(
+      [
+        item({ kind: 'appointment', title: 'اجتماع', start: '14:00', end: '15:00', source_ref: 'a2' }),
+        item({ kind: 'task', title: 'إرسال العرض', start: '10:00', source_ref: 't9' }),
+        item({ kind: 'focus', title: 'تركيز', start: '09:00', minutes: 50, status: 'done', source_ref: 's1' }),
+        item({ kind: 'habit', title: 'المشي', start: '07:30', source_ref: 'walk', status: 'done' }),
+      ],
+      DAY,
+    );
+    expect(out.blocks.map((b) => [b.title, b.start, b.end, b.shape, b.done])).toEqual([
+      ['المشي', 450, 465, 'circle', true],
+      ['تركيز', 540, 590, 'timer', true],
+      ['إرسال العرض', 600, 630, 'square', false],
+      ['اجتماع', 840, 900, 'cal', false],
+    ]);
+    expect(out.blocks.map((b) => b.href)).toEqual(['/habits/walk', '/focus', `/tasks?task=t9`, `/calendar?view=week&day=${DAY}`]);
+  });
+
+  it('keeps only the items of the day asked for', () => {
+    const out = layoutDay([item({ kind: 'appointment', start: '10:00', day: '2026-12-16' })], DAY);
+    expect(out.blocks).toEqual([]);
+  });
+
+  it('an end before the start (or missing) falls back to a short block, never a negative one', () => {
+    const out = layoutDay([item({ kind: 'appointment', start: '10:00', end: '09:00' })], DAY);
+    expect(out.blocks[0]?.end).toBe(630);
+  });
+});
+
+describe('hourRange', () => {
+  it('draws 06:00 to 24:00 by default', () => {
+    expect(hourRange([])).toEqual({ from: 6, to: 24 });
+  });
+
+  it('starts earlier when an item starts before 06:00, so nothing is out of reach', () => {
+    const { blocks } = layoutDay([item({ kind: 'appointment', start: '04:30', end: '05:00' })], DAY);
+    expect(hourRange(blocks)).toEqual({ from: 4, to: 24 });
+  });
+});
+
+describe('liveLine', () => {
+  const { blocks } = layoutDay(
+    [
+      item({ kind: 'focus', title: 'تركيز', start: '09:00', minutes: 50, status: 'done' }),
+      item({ kind: 'appointment', title: 'اجتماع الربع', start: '13:30', end: '14:30' }),
+      item({ kind: 'task', title: 'إرسال العرض', start: '16:00' }),
+    ],
+    DAY,
+  );
+
+  it('between items: free time until the next one, and the next one named', () => {
+    expect(liveLine(blocks, 640)).toEqual({ now: null, next: blocks[1], freeUntil: 810 });
+  });
+
+  it('inside an item: that item is «الآن», and the one after is next', () => {
+    expect(liveLine(blocks, 830)).toEqual({ now: blocks[1], next: blocks[2], freeUntil: null });
+  });
+
+  it('after the last item: nothing next, the rest of the day free', () => {
+    expect(liveLine(blocks, 1200)).toEqual({ now: null, next: null, freeUntil: null });
+  });
+
+  it('a done item is not «التالي»', () => {
+    const done = layoutDay([item({ kind: 'task', title: 'منجزة', start: '18:00', status: 'done' })], DAY).blocks;
+    expect(liveLine(done, 600).next).toBeNull();
+  });
+});
+
+describe('newAtHour', () => {
+  it('opens «جديد» of the calendar on today with the hour filled in', () => {
+    expect(newAtHour(9)).toBe('/calendar?new=event&time=09:00');
+    expect(newAtHour(14)).toBe('/calendar?new=event&time=14:00');
+  });
+});

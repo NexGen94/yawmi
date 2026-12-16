@@ -1,0 +1,215 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+
+import type { Day } from '../../domain/types';
+import { Icon } from '../../ui/Icon';
+import { cal, circle, fwd, leaf, square, timer } from '../../ui/icons';
+import type { IconShape } from '../../ui/Icon';
+import { useCalendarItems } from '../calendar/data';
+import { type Block, hhmm, hourRange, layoutDay, liveLine, newAtHour, type Shape } from './timeline';
+
+const SHAPES: Readonly<Record<Shape, IconShape>> = { circle, square, cal, timer, leaf };
+
+const LEGEND: readonly { shape: Shape; label: string }[] = [
+  { shape: 'circle', label: 'عادة' },
+  { shape: 'square', label: 'مهمة' },
+  { shape: 'cal', label: 'موعد' },
+  { shape: 'timer', label: 'جلسة' },
+  { shape: 'leaf', label: 'راحة' },
+];
+
+const KIND_WORD: Partial<Record<Block['kind'], string>> = {
+  habit: 'عادة',
+  task: 'مهمة',
+  milestone: 'محطة',
+  appointment: 'موعد',
+  focus: 'جلسة تركيز',
+  breath: 'جلسة تنفّس',
+  meditation: 'جلسة تأمل',
+};
+
+/** Lanes for blocks that overlap: each block gets the first lane free at its start, and a run of overlapping
+ *  blocks shares the width between its lanes. */
+function lanes(blocks: readonly Block[]): Map<string, { lane: number; of: number }> {
+  const out = new Map<string, { lane: number; of: number }>();
+  let run: { block: Block; lane: number }[] = [];
+  let runEnd = -1;
+  const close = (): void => {
+    const of = run.reduce((max, r) => Math.max(max, r.lane + 1), 1);
+    for (const r of run) out.set(r.block.id, { lane: r.lane, of });
+    run = [];
+  };
+  for (const block of blocks) {
+    if (block.start >= runEnd) {
+      close();
+      runEnd = -1;
+    }
+    const busy = new Set(run.filter((r) => r.block.end > block.start).map((r) => r.lane));
+    let lane = 0;
+    while (busy.has(lane)) lane += 1;
+    run.push({ block, lane });
+    runEnd = Math.max(runEnd, block.end);
+  }
+  close();
+  return out;
+}
+
+export interface DayTimelineProps {
+  day: Day;
+  /** The current minute of the day on the person's clock. */
+  minute: number;
+}
+
+/** «خط اليوم»: the legend of shapes, «الآن · التالي», the «طوال اليوم» group, and the hours of the day with the
+ *  timed items on them (each a link to itself) and «الآن» drawn in the warm colour. An hour with nothing on it is
+ *  a link to «جديد» of the calendar with that hour filled in. Read from `GET /v1/calendar` for today (the
+ *  calendar's own saved copy, so the line is there offline too). */
+export function DayTimeline({ day, minute }: DayTimelineProps) {
+  const titleId = useId();
+  const span = useMemo(() => ({ from: day, to: day, days: 1 }), [day]);
+  const read = useCalendarItems(span);
+  const items = read.items;
+  const { allDay, blocks } = useMemo(() => layoutDay(items, day), [items, day]);
+  const { from, to } = hourRange(blocks);
+  const live = liveLine(blocks, minute);
+  const placed = useMemo(() => lanes(blocks), [blocks]);
+  const hours = Array.from({ length: to - from }, (_, i) => from + i);
+  const taken = (hour: number): boolean => blocks.some((b) => b.start < (hour + 1) * 60 && b.end > hour * 60);
+  const nowShown = minute >= from * 60 && minute < to * 60;
+
+  // The hours open an hour before «الآن» (or at 08:00 before the day starts), so the next things are in sight.
+  const scroller = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(false);
+  useEffect(() => {
+    const box = scroller.current;
+    if (box === null || scrolled.current) return;
+    scrolled.current = true;
+    const at = Math.max(from, Math.min(Math.floor(minute / 60) - 1, to - 1));
+    const row = box.querySelector<HTMLElement>(`[data-hour="${at}"]`);
+    if (row) box.scrollTop = row.offsetTop;
+  }, [from, to, minute]);
+
+  const nowText =
+    live.now !== null ? live.now.title : live.freeUntil !== null ? `وقت متاح حتى ${hhmm(live.freeUntil)}` : 'وقت متاح';
+
+  const [hoursOpen, setHoursOpen] = useState(false);
+
+  return (
+    <>
+      <section class="card tl-live-card" aria-labelledby={`${titleId}-live`}>
+        <h2 id={`${titleId}-live`} class="visually-hidden">
+          الآن والتالي
+        </h2>
+        <div class="tl-live" aria-live="polite">
+          <p class="tl-live-row">
+            <span class="tl-pip tl-pip-now" aria-hidden="true" />
+            <b>{`الآن ${hhmm(minute)}`}</b>
+            <span class="tl-live-t" dir="auto">
+              {nowText}
+            </span>
+          </p>
+          {live.next !== null && (
+            <p class="tl-live-row">
+              <span class="tl-pip tl-pip-next" aria-hidden="true" />
+              <b>{`التالي ${hhmm(live.next.start)}`}</b>
+              <a class="tl-live-t" dir="auto" href={live.next.href}>
+                {live.next.title}
+              </a>
+            </p>
+          )}
+        </div>
+      </section>
+      <section class={hoursOpen ? 'card tl-card' : 'card tl-card tl-closed'} aria-labelledby={titleId}>
+        <div class="board-card-head">
+          <h2 id={titleId} class="card-title">
+            خط اليوم
+          </h2>
+          <a class="board-more" href="/calendar">
+            التقويم
+            <Icon icon={fwd} size={16} flip />
+          </a>
+        </div>
+        <button type="button" class="btn btn-quiet tl-toggle" aria-expanded={hoursOpen ? 'true' : 'false'} onClick={() => setHoursOpen(!hoursOpen)}>
+          {hoursOpen ? 'إخفاء الساعات' : 'عرض الساعات'}
+        </button>
+        <ul class="tl-legend" aria-label="مفتاح الأشكال">
+          {LEGEND.map((l) => (
+            <li key={l.shape}>
+              <Icon icon={SHAPES[l.shape]} size={16} />
+              {l.label}
+            </li>
+          ))}
+        </ul>
+        {allDay.length > 0 && (
+          <div class="tl-allday" role="group" aria-label="طوال اليوم">
+            <Icon icon={cal} size={16} />
+            <span class="tl-allday-k">طوال اليوم</span>
+            <ul class="tl-allday-list">
+              {allDay.map((item) => (
+                <li key={item.id} dir="auto">
+                  {item.title}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div class="tl-scroll" ref={scroller} tabIndex={0} role="group" aria-label={`ساعات اليوم من ${hhmm(from * 60)} إلى ${hhmm((to % 24) * 60)}`}>
+          <div class="tl" style={{ '--tl-hours': to - from } as Record<string, number>}>
+            <ol class="tl-hours">
+              {hours.map((hour) => (
+                <li key={hour} class="tl-hour" data-hour={hour}>
+                  <span class="tl-hour-t">{hhmm(hour * 60)}</span>
+                  {!taken(hour) && (
+                    <a class="tl-slot" href={newAtHour(hour)} aria-label={`موعد جديد عند ${hhmm(hour * 60)}`}>
+                      <span class="tl-slot-plus" aria-hidden="true">
+                        +
+                      </span>
+                    </a>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <ul class="tl-blocks">
+              {blocks.map((b) => {
+                const lane = placed.get(b.id) ?? { lane: 0, of: 1 };
+                const short = b.end - b.start < 40;
+                const cls = ['tl-ev', `tl-ev-${b.shape}`, short ? 'tl-ev-short' : '', b.done ? 'tl-ev-done' : '', live.next === b ? 'tl-ev-next' : '', live.now === b ? 'tl-ev-now' : '']
+                  .filter(Boolean)
+                  .join(' ');
+                return (
+                  <li
+                    key={b.id}
+                    class="tl-ev-slot"
+                    style={{ '--s': b.start - from * 60, '--d': b.end - b.start, '--lane': lane.lane, '--lanes': lane.of } as Record<string, number>}
+                  >
+                    <a class={cls} href={b.href} aria-label={`${b.title} · ${KIND_WORD[b.kind] ?? ''} · ${hhmm(b.start)}–${hhmm(b.end)}${b.done ? ' · أُنجز' : ''}`}>
+                      <Icon icon={SHAPES[b.shape]} size={16} />
+                      <span class="tl-ev-body">
+                        <span class="tl-ev-t" dir="auto">
+                          {b.title}
+                        </span>
+                        {!short && <span class="tl-ev-m">{`${hhmm(b.start)} – ${hhmm(b.end)}`}</span>}
+                      </span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+            {nowShown && (
+              <div class="tl-now" style={{ '--s': minute - from * 60 } as Record<string, number>} aria-hidden="true">
+                <span class="tl-now-t">{hhmm(minute)}</span>
+              </div>
+            )}
+          </div>
+        </div>
+        {read.state === 'error' && (
+          <div class="state-message">
+            <p class="state-text">تعذّرت قراءة مواعيد اليوم الآن.</p>
+            <button type="button" class="btn btn-quiet" onClick={read.reload}>
+              إعادة المحاولة
+            </button>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}

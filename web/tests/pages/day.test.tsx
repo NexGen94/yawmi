@@ -67,20 +67,26 @@ describe('which side of the day opens (design section 3)', () => {
     expect(defaultPart(new Date('2026-11-10T21:00:00Z'))).toBe('morning');
   });
 
-  it('/day goes to /day/morning at 14:59 Riyadh', async () => {
+  // V3-05 acceptance 1: `/day` is the board (tests/pages/day-board.test.tsx); the morning and evening page
+  // never sends it on, at either hour. These two replaced «/day goes to /day/morning|evening».
+  it('/day stays on /day at 14:59 Riyadh: no send-on to the morning', async () => {
     vi.setSystemTime(new Date('2026-11-10T11:59:00Z'));
     stubApi();
     go('/day');
     render(<RoutedDay />);
-    await waitFor(() => expect(location.pathname).toBe('/day/morning'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(location.pathname).toBe('/day');
+    expect(screen.queryByRole('button', { name: 'حفظ الصباح' })).toBeNull();
   });
 
-  it('/day goes to /day/evening at 15:00 Riyadh', async () => {
+  it('/day stays on /day at 15:00 Riyadh: no send-on to the evening', async () => {
     vi.setSystemTime(new Date('2026-11-10T12:00:00Z'));
     stubApi();
     go('/day');
     render(<RoutedDay />);
-    await waitFor(() => expect(location.pathname).toBe('/day/evening'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(location.pathname).toBe('/day');
+    expect(screen.queryByRole('button', { name: 'إغلاق اليوم' })).toBeNull();
   });
 
   it('the switcher moves between the sides and keeps itself (and the focus) mounted', async () => {

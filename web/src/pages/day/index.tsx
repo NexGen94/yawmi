@@ -19,7 +19,7 @@ import './day.css';
 import { discardDraft, hasUnsavedDraft, pruneOldDrafts, reconcileDrafts } from './draft';
 import { EveningForm } from './EveningForm';
 import { MorningForm } from './MorningForm';
-import { addDays, type DayPart, defaultPart } from './part';
+import { addDays, type DayPart } from './part';
 import { type SaveRecord, useSaveStatus } from './SaveStatus';
 import { type DayHabit, useDayData } from './useDayData';
 
@@ -49,15 +49,10 @@ function partOf(path: string): DayPart | null {
 }
 
 /** `/day/morning` and `/day/evening` are one page: the switch, the form of the side, and the
- *  context column. `/day` itself goes to the side the hour asks for (design section 3). */
+ *  context column. `/day` itself is the board (`board.tsx`, V3-05): this page never sends it on. */
 export default function DayPage() {
   const { path, route } = useLocation();
   const part = partOf(path);
-
-  useEffect(() => {
-    // only `/day` itself: while a page reached from here still loads, this page stays mounted on the new path
-    if (part === null && /^\/day\/?$/.test(path)) route(`/day/${defaultPart()}`, true);
-  }, [part, path, route]);
 
   const data = useDayData();
   // The AI parts follow the settings of the person; until they are read the defaults of the server stand.
@@ -114,7 +109,8 @@ export default function DayPage() {
     setTick((n) => n + 1);
   }, [data.queueEpoch, data.pending, data.quarantine, data.day, held]);
 
-  if (part === null) return <h1>اليوم</h1>;
+  // another path (the router keeps this page while the next one loads): nothing of its own to draw
+  if (part === null) return null;
 
   const { entries } = data;
   const morning = entries.find((e) => e.day === viewDay && e.part === 'morning');
