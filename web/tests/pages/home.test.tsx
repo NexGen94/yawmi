@@ -195,9 +195,9 @@ describe('home: the habit groups', () => {
     expect(within(item).getByText(/المطلوب يومياً: 45 دقيقة/)).toBeTruthy();
   });
 
-  it('shows the outcome code as a badge', async () => {
+  it('shows no raw outcome code on a habit row (V3-08)', async () => {
     await renderStory();
-    expect(within(row('شرب الماء')).getByText('G-00000001')).toBeTruthy();
+    expect(within(row('شرب الماء')).queryByText('G-00000001')).toBeNull();
   });
 });
 

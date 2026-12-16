@@ -203,9 +203,10 @@ describe('HabitRow: a habit that is not live today', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('keeps the outcome badge', () => {
+  it('never shows the raw outcome code (V3-08: the goal is named by its title, through `why`)', () => {
     renderRow(staticItem('ended', { outcome: 'G-00000004' }));
-    expect(screen.getByText('G-00000004')).toBeTruthy();
+    expect(screen.queryByText('G-00000004')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/G-[0-9a-f]{8}/);
   });
 });
 

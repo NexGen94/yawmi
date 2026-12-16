@@ -101,7 +101,8 @@ function withIdentity(item: HabitTodayItem, text: string | undefined): Component
 }
 
 function badgesOf(item: HabitTodayItem, showState: boolean): ComponentChildren | undefined {
-  const outcome = item.habit.outcome ? <Badge>{item.habit.outcome}</Badge> : null;
+  // V3-08: no raw outcome code (`G-…`) on a row; the goal is named by its title in the «لأجل …» line (`why`).
+  const outcome = null;
   // A weekly habit is «late» against its pace, not against a day: «دون وتيرة الأسبوع».
   const late = showState && item.state === 'late' ? <Badge tone="late">{lateWord(item.habit.period)}</Badge> : null;
   const word = stateBadge(item);

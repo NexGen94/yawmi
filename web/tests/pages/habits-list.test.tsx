@@ -182,9 +182,10 @@ describe('habits list: what each row says', () => {
     expect(within(row('شرب الماء')).queryByText('أنا شخص لا يحتاج السكر')).toBeNull();
   });
 
-  it('shows the outcome badge and the progress of a weekly habit', async () => {
+  it('shows no raw outcome code (V3-08), and the progress of a weekly habit', async () => {
     await open();
-    expect(within(row('شرب الماء')).getByText('G-00000001')).toBeTruthy();
+    expect(within(row('شرب الماء')).queryByText('G-00000001')).toBeNull();
+    expect(row('شرب الماء').textContent).not.toMatch(/G-[0-9a-f]{8}/);
     expect(within(row('مشي أسبوعي')).getByText(/2 من 5 مرات هذا الأسبوع/)).toBeTruthy();
   });
 });
