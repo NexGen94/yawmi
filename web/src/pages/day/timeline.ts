@@ -83,7 +83,8 @@ function hrefOf(item: CalendarItem): string {
     case 'milestone':
       return item.goal_ref ? `/goals/${encodeURIComponent(item.goal_ref)}` : '/goals';
     default:
-      return `/calendar?view=week&day=${item.day}`;
+      // the appointment itself: the calendar opens it in its sheet (`?appointment=<id>`)
+      return item.source_ref ? `/calendar?view=week&day=${item.day}&appointment=${ref}` : `/calendar?view=week&day=${item.day}`;
   }
 }
 
@@ -149,4 +150,39 @@ export function liveLine(blocks: readonly Block[], at: number): Live {
  *  V3-02 brings the shell's «جديد» menu; once it is on main this is the one place to point at it. */
 export function newAtHour(hour: number): string {
   return `/calendar?new=event&time=${hhmm(hour * 60)}`;
+}
+
+/** The least a block is drawn on the 60px hour, in minutes: the 44px target, its 1px top offset and a 1px gap
+ *  (board.css, `.tl-ev-slot`). */
+export const DRAWN_MINUTES = 46;
+
+/** Where a block ends on screen: its real end, or lower when it is drawn taller than it lasts. */
+export function drawnEnd(block: Pick<Block, 'start' | 'end'>): number {
+  return Math.max(block.end, block.start + DRAWN_MINUTES);
+}
+
+/** Lanes for blocks that overlap on screen (by their drawn extent): each block gets the first lane free at its
+ *  start, and a run of overlapping blocks shares the width between its lanes. `blocks` come by start. */
+export function lanesOf(blocks: readonly Block[]): Map<string, { lane: number; of: number }> {
+  const out = new Map<string, { lane: number; of: number }>();
+  let run: { block: Block; lane: number }[] = [];
+  let runEnd = -1;
+  const close = (): void => {
+    const of = run.reduce((max, r) => Math.max(max, r.lane + 1), 1);
+    for (const r of run) out.set(r.block.id, { lane: r.lane, of });
+    run = [];
+  };
+  for (const block of blocks) {
+    if (block.start >= runEnd) {
+      close();
+      runEnd = -1;
+    }
+    const busy = new Set(run.filter((r) => drawnEnd(r.block) > block.start).map((r) => r.lane));
+    let lane = 0;
+    while (busy.has(lane)) lane += 1;
+    run.push({ block, lane });
+    runEnd = Math.max(runEnd, drawnEnd(block));
+  }
+  close();
+  return out;
 }

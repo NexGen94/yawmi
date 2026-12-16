@@ -5,7 +5,7 @@ import { Icon } from '../../ui/Icon';
 import { cal, circle, fwd, leaf, square, timer } from '../../ui/icons';
 import type { IconShape } from '../../ui/Icon';
 import { useCalendarItems } from '../calendar/data';
-import { type Block, hhmm, hourRange, layoutDay, liveLine, newAtHour, type Shape } from './timeline';
+import { type Block, drawnEnd, hhmm, hourRange, lanesOf, layoutDay, liveLine, newAtHour, type Shape } from './timeline';
 
 const SHAPES: Readonly<Record<Shape, IconShape>> = { circle, square, cal, timer, leaf };
 
@@ -27,32 +27,6 @@ const KIND_WORD: Partial<Record<Block['kind'], string>> = {
   meditation: 'جلسة تأمل',
 };
 
-/** Lanes for blocks that overlap: each block gets the first lane free at its start, and a run of overlapping
- *  blocks shares the width between its lanes. */
-function lanes(blocks: readonly Block[]): Map<string, { lane: number; of: number }> {
-  const out = new Map<string, { lane: number; of: number }>();
-  let run: { block: Block; lane: number }[] = [];
-  let runEnd = -1;
-  const close = (): void => {
-    const of = run.reduce((max, r) => Math.max(max, r.lane + 1), 1);
-    for (const r of run) out.set(r.block.id, { lane: r.lane, of });
-    run = [];
-  };
-  for (const block of blocks) {
-    if (block.start >= runEnd) {
-      close();
-      runEnd = -1;
-    }
-    const busy = new Set(run.filter((r) => r.block.end > block.start).map((r) => r.lane));
-    let lane = 0;
-    while (busy.has(lane)) lane += 1;
-    run.push({ block, lane });
-    runEnd = Math.max(runEnd, block.end);
-  }
-  close();
-  return out;
-}
-
 export interface DayTimelineProps {
   day: Day;
   /** The current minute of the day on the person's clock. */
@@ -71,9 +45,10 @@ export function DayTimeline({ day, minute }: DayTimelineProps) {
   const { allDay, blocks } = useMemo(() => layoutDay(items, day), [items, day]);
   const { from, to } = hourRange(blocks);
   const live = liveLine(blocks, minute);
-  const placed = useMemo(() => lanes(blocks), [blocks]);
+  const placed = useMemo(() => lanesOf(blocks), [blocks]);
   const hours = Array.from({ length: to - from }, (_, i) => from + i);
-  const taken = (hour: number): boolean => blocks.some((b) => b.start < (hour + 1) * 60 && b.end > hour * 60);
+  // an hour a block is drawn over (a short block is drawn taller than it lasts) has no «+» under it
+  const taken = (hour: number): boolean => blocks.some((b) => b.start < (hour + 1) * 60 && drawnEnd(b) > hour * 60);
   const nowShown = minute >= from * 60 && minute < to * 60;
 
   // The hours open an hour before «الآن» (or at 08:00 before the day starts), so the next things are in sight.

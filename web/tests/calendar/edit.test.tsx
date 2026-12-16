@@ -109,6 +109,15 @@ describe('calendar_edit', () => {
     expect(within(box).queryByRole('radio', { name: 'مهمة' })).toBeNull();
   });
 
+  // V3-05 (GPT review r1 #3): a block of the day board links to its appointment, which opens in the sheet
+  it('`?appointment=<id>` opens that appointment in the sheet once its day is read, and only once', async () => {
+    const calls = withServer();
+    await open(`?view=week&day=2026-11-10&appointment=${ID}`);
+    const box = await sheet();
+    expect(value(box, 'العنوان')).toBe('طبيب');
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1);
+  });
+
   it('a new title alone is sent alone, and the toast says it was changed', async () => {
     const calls = withServer();
     const box = await openFromPanel();

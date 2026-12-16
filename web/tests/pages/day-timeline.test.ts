@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { components } from '../../src/api/schema';
-import { hourRange, layoutDay, liveLine, newAtHour, toMinutes } from '../../src/pages/day/timeline';
+import { drawnEnd, hourRange, lanesOf, layoutDay, liveLine, newAtHour, toMinutes } from '../../src/pages/day/timeline';
 
 type CalendarItem = components['schemas']['CalendarItem'];
 
@@ -74,7 +74,7 @@ describe('layoutDay', () => {
       ['إرسال العرض', 600, 630, 'square', false],
       ['اجتماع', 840, 900, 'cal', false],
     ]);
-    expect(out.blocks.map((b) => b.href)).toEqual(['/habits/walk', '/focus', `/tasks?task=t9`, `/calendar?view=week&day=${DAY}`]);
+    expect(out.blocks.map((b) => b.href)).toEqual(['/habits/walk', '/focus', `/tasks?task=t9`, `/calendar?view=week&day=${DAY}&appointment=a2`]);
   });
 
   it('keeps only the items of the day asked for', () => {
@@ -144,5 +144,33 @@ describe('the now label of the line', () => {
     const rule = /\.tl-now-t\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(rule).toMatch(/background:\s*var\(--warm-fill\)/);
     expect(rule).toMatch(/color:\s*var\(--on-warm\)/);
+  });
+});
+
+// GPT review r1 #3: a block is drawn at least the height of a target (44px of a 60px hour), so the lanes are
+// shared by the drawn extent, not the real end: two short blocks 5 minutes apart must not overlap on screen.
+describe('the lanes of the line', () => {
+  const block = (id: string, start: string, end: string) =>
+    layoutDay([item({ kind: 'appointment', title: id, start, end, source_ref: id })], DAY).blocks[0]!;
+
+  it('draws a block at least 46 minutes tall (44px target, the 1px top offset and a 1px gap)', () => {
+    expect(drawnEnd(block('a', '10:15', '10:25'))).toBe(toMinutes('11:01'));
+    expect(drawnEnd(block('b', '10:00', '11:30'))).toBe(toMinutes('11:30'));
+  });
+
+  it('puts 10:15–10:25 and 10:30–10:35 side by side, and blocks an hour apart in one lane', () => {
+    const a = block('a', '10:15', '10:25');
+    const b = { ...block('b', '10:30', '10:35'), id: 'b' };
+    const near = lanesOf([{ ...a, id: 'a' }, b]);
+    expect(near.get('a')).toEqual({ lane: 0, of: 2 });
+    expect(near.get('b')).toEqual({ lane: 1, of: 2 });
+    const apart = lanesOf([
+      { ...block('c', '10:00', '10:30'), id: 'c' },
+      { ...block('d', '11:00', '11:30'), id: 'd' },
+    ]);
+    expect([...apart.values()]).toEqual([
+      { lane: 0, of: 1 },
+      { lane: 0, of: 1 },
+    ]);
   });
 });

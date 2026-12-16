@@ -167,6 +167,17 @@ export default function CalendarPage() {
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
     });
   };
+  // `?appointment=<id>`: a block of the day board («خط اليوم», V3-05) links to its appointment, which opens in
+  // the sheet once its day is read, once per id
+  const askedAppointment = location.query?.appointment;
+  const openedAsked = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof askedAppointment !== 'string' || openedAsked.current === askedAppointment) return;
+    const item = read.items.find((i) => i.kind === 'appointment' && i.source_ref === askedAppointment);
+    if (item === undefined) return;
+    openedAsked.current = askedAppointment;
+    openAppointment(item);
+  });
   const putBack = (back: Undo): void => {
     if (restoring.current) return;
     restoring.current = true;

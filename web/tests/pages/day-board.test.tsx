@@ -295,7 +295,8 @@ describe('«خط اليوم»', () => {
     const allDay = await within(line).findByRole('group', { name: 'طوال اليوم' });
     expect(within(allDay).getByText('يوم وطني')).toBeTruthy();
     const meeting = within(line).getByRole('link', { name: /اجتماع الربع/ });
-    expect(meeting.getAttribute('href')).toBe(`/calendar?view=week&day=${DAY}`);
+    // GPT review r1 #3: the block links to its appointment, which the calendar opens
+    expect(meeting.getAttribute('href')).toBe(`/calendar?view=week&day=${DAY}&appointment=a1`);
     expect(within(line).getByRole('link', { name: /إرسال العرض/ }).getAttribute('href')).toBe('/tasks?task=t9');
     // nothing all-day is drawn at 00:00
     expect(within(line).queryByRole('link', { name: /يوم وطني/ })).toBeNull();
