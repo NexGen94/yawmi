@@ -1,0 +1,75 @@
+/* «عادتك الأولى» (V3-08): one card of three steps, v3 role tokens, 44px targets. */
+
+.first-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  max-inline-size: 720px;
+}
+
+.first-count {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-note);
+}
+
+.first-step-title:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.first-note {
+  margin: 0 0 var(--sp-3);
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.first-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: var(--sp-2);
+  margin-block-end: var(--sp-3);
+}
+
+.first-option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  min-block-size: var(--hit);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--r-row);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.first-option:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+
+.first-option input {
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.first-option-note {
+  flex-basis: 100%;
+  padding-inline-start: calc(20px + var(--sp-2));
+  color: var(--ink-3);
+  font-size: var(--fs-note);
+}
+
+.first-time {
+  max-inline-size: 12rem;
+}
+
+.first-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-3);
+}
