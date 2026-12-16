@@ -748,7 +748,8 @@ describe('a habit from a goal', () => {
     expect(screen.getByRole('radio', { name: 'مدة' }).getAttribute('aria-checked')).toBe('true');
     expect((screen.getByLabelText('الهدف في الفترة') as HTMLInputElement).value).toBe('120');
     expect(screen.getByRole('radio', { name: 'أسبوعية' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByText(/يخدم/).textContent).toContain('G-00000007');
+    // V3-08: the goal by its title (the linked milestone ms-7 of G-00000007), never its raw code
+    expect(screen.getByText(/يخدم/).textContent).toBe('يخدم «اختبار المستوى»');
   });
 
   it('saves the habit linked to the goal', async () => {
@@ -879,7 +880,9 @@ describe('a draft from a link (the goal page): the owner rulings of D-067 item 5
     // The fields the person did not touch come from the draft; the typed one stays.
     expect((screen.getByLabelText('العنوان') as HTMLInputElement).value).toBe('كتبتها بنفسي');
     expect(screen.getByRole('radio', { name: 'مدة' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).toContain('يخدم المخرج G-00000007');
+    // V3-08: the goal by its title (the linked milestone ms-7 of G-00000007), never its raw code
+    await waitFor(() => expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).toContain('يخدم «اختبار المستوى»'));
+    expect(screen.getByRole('region', { name: 'ملخص العادة' }).textContent).not.toMatch(/G-[0-9a-f]{8}/);
   });
 
   it('another indicator keeps the draft as the server made it', async () => {

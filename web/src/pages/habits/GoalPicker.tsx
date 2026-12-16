@@ -22,6 +22,25 @@ export interface GoalPickerProps {
   showCodes?: boolean;
 }
 
+/** The overview the picker reads, shared by its key (one request for the editor's picker and its goal title). */
+export function useOverview() {
+  return useQuery<Overview>(OVERVIEW_KEY, async () => unwrap(await api.GET('/v1/overview')));
+}
+
+/** The title of the goal a habit serves (its link, else its outcome), from the overview: an outcome by its code, a
+ *  milestone or a card by its page. `null` when it is not there, so no raw `G-…` code is ever shown (V3-08). */
+export function goalTitleOf(overview: Overview | undefined, goalRef: string | null, outcome: string | null): string | null {
+  if (overview === undefined) return null;
+  for (const ref of [goalRef, outcome]) {
+    if (ref === null) continue;
+    const o = overview.outcomes.find((x) => x.code === ref || x.next_milestone?.page_id === ref);
+    if (o) return o.next_milestone?.page_id === ref ? o.next_milestone.title : o.title;
+    const c = overview.cards.find((x) => x.page_id === ref);
+    if (c) return c.title;
+  }
+  return null;
+}
+
 function PickerSkeleton() {
   return (
     <div class="goal-skeleton">
@@ -35,7 +54,7 @@ function PickerSkeleton() {
 /** The goals a habit can serve: each outcome by its next open milestone, and the cards, from
  *  `GET /v1/overview`. A pick is a milestone or a card page, the `ref` of `to-habit`. */
 export function GoalPicker({ selected, busy, onPick, showCodes = true }: GoalPickerProps) {
-  const overview = useQuery<Overview>(OVERVIEW_KEY, async () => unwrap(await api.GET('/v1/overview')));
+  const overview = useOverview();
   const data = overview.data;
   const empty = data !== undefined && data.outcomes.length === 0 && data.cards.length === 0;
 
