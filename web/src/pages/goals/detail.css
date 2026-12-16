@@ -436,3 +436,68 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+/* V3-07: the goal page in two columns of 1.3 to 1 (3.7); one column under the shell's own breakpoint (900px). */
+@media (width >= 900px) {
+  .page-cols.gd-cols {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+}
+
+.under-goal {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+.under-goal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.under-goal-title {
+  margin: 0;
+  margin-inline-end: auto;
+  color: var(--ink);
+  font-size: var(--fs-section);
+  font-weight: 700;
+}
+
+.under-goal-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.under-goal-option {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.under-goal-option:hover,
+.under-goal-option:has(input:checked) {
+  background: var(--surface-2);
+}
+
+.under-goal-option input {
+  inline-size: 18px;
+  block-size: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.under-goal-none {
+  margin: 0;
+  color: var(--ink-2);
+}

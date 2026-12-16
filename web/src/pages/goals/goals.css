@@ -419,53 +419,10 @@
 
 /* ---------- V3-07: «جديد», «الجارية», the pace of the cycle, and the actions of «الأقرب استحقاقاً» ---------- */
 
-.goals-create .btn {
+.goals-create > .btn {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-}
-
-/* The list of «جديد» floats under its button: a floating layer, so it takes the glass (D-171), solid by default. */
-.goals-new {
-  position: relative;
-}
-
-.goals-new-list {
-  position: absolute;
-  z-index: 20;
-  inset-block-start: calc(100% + var(--sp-2));
-  inset-inline-end: 0;
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 220px;
-  margin: 0;
-  padding: var(--sp-2);
-  list-style: none;
-  border: 1px solid var(--glass-edge);
-  border-radius: var(--r-card);
-  background: var(--glass-solid);
-  box-shadow: var(--shadow-float);
-}
-
-.goals-new-list[hidden] {
-  display: none;
-}
-
-.goals-new-item {
-  inline-size: 100%;
-  min-block-size: var(--hit);
-  padding-inline: var(--sp-3);
-  border: 0;
-  border-radius: var(--r-row);
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.goals-new-item:hover {
-  background: var(--surface-2);
 }
 
 .goals-switch {

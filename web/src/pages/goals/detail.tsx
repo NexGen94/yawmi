@@ -26,11 +26,11 @@ import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { EditField } from './EditField';
 import { ChangeLog } from './ChangeLog';
-import { type LinkedHabit, LinkedHabits } from './LinkedHabits';
+import type { LinkedHabit } from './LinkedHabits';
 import { MilestoneList, type MilestoneEditInput } from './MilestoneList';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
 import { RollupHero } from './RollupHero';
-import { TaskList } from './TaskList';
+import { UnderGoal } from './UnderGoal';
 import './detail.css';
 
 function DetailSkeleton() {
@@ -206,6 +206,8 @@ function GoalDetail({ params }: GoalDetailProps) {
   const { pace, refresh: refreshPace } = usePace(ref);
   const known = goals.data !== undefined;
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
+  // the name of a habit just linked from «تحت هذا الهدف», said in the page's note
+  const [linkedNote, setLinkedNote] = useState<string | null>(null);
   const tasks = useGoalTasks(ref);
   const habits = useHabitsToday('all');
   const note = useLogNote(habits);
@@ -305,9 +307,45 @@ function GoalDetail({ params }: GoalDetailProps) {
               {/* the last of the header's actions, so the primary action keeps the first Tab stop */}
               <FavoriteToggle kind="goal" itemRef={ref} title={title} />
             </div>
-            <div class="page-cols">
+            {/* V3-07: two columns of 1.3 to 1 (3.7): the goal, what is under it and its milestones; then its pace,
+                indicator and log */}
+            <div class="page-cols gd-cols">
               <div class="gd-col">
                 {target.kind === 'outcome' && <RollupHero outcome={target.outcome} cards={data?.cards ?? []} />}
+                <Summary
+                  target={target}
+                  online={online}
+                  statuses={statuses}
+                  onCard={editCardField}
+                  onOutcome={editOutcomeField}
+                />
+                <UnderGoal
+                  target={target}
+                  linked={linkedOf(target, habits.items)}
+                  items={habits.items}
+                  tasks={tasks}
+                  online={online}
+                  newHabitHref={href}
+                  onTick={(code) => void habits.tick(code)}
+                  onAdd={(code, step) => void habits.add(code, step)}
+                  onLinked={async (habitTitle) => {
+                    await Promise.allSettled([goals.refetch()]);
+                    habits.reload();
+                    setLinkedNote(habitTitle);
+                  }}
+                />
+                <Card title="المحطات">
+                  <MilestoneList
+                    milestones={milestonesOf(target)}
+                    today={today}
+                    online={online}
+                    linked={target.kind !== 'milestone'}
+                    onEdit={editMilestoneOf}
+                  />
+                </Card>
+              </div>
+              <div class="gd-col">
+                {pace != null && <PaceCard pace={pace} />}
                 {indicatorOf !== undefined && (
                   <IndicatorPanel
                     subject={{ kind: 'goal', ref: target.ref, title }}
@@ -322,37 +360,6 @@ function GoalDetail({ params }: GoalDetailProps) {
                     }}
                   />
                 )}
-                <Summary
-                  target={target}
-                  online={online}
-                  statuses={statuses}
-                  onCard={editCardField}
-                  onOutcome={editOutcomeField}
-                />
-                {pace != null && <PaceCard pace={pace} />}
-                <Card title="المحطات">
-                  <MilestoneList
-                    milestones={milestonesOf(target)}
-                    today={today}
-                    online={online}
-                    linked={target.kind !== 'milestone'}
-                    onEdit={editMilestoneOf}
-                  />
-                </Card>
-              </div>
-              <div class="gd-col">
-                <Card title="العادات المرتبطة">
-                  <LinkedHabits
-                    habits={linkedOf(target, habits.items)}
-                    items={habits.items}
-                    newHabitHref={href}
-                    onTick={(code) => void habits.tick(code)}
-                    onAdd={(code, step) => void habits.add(code, step)}
-                  />
-                </Card>
-                <Card title="المهام">
-                  <TaskList tasks={tasks} online={online} />
-                </Card>
                 <Card title="سجل التعديلات">
                   <ChangeLog items={changes.items === undefined ? undefined : myChanges} state={changes.state} titles={changeTitles} online={online} onUndo={undo} />
                 </Card>
@@ -372,7 +379,13 @@ function GoalDetail({ params }: GoalDetailProps) {
           onCreated={() => reread().then(() => undefined)}
         />
       )}
-      <Toast message={note.message} action={note.action} onDismiss={note.message ? note.dismiss : undefined} />
+      {/* one toast (one live region): the note of a log, else the note of a habit just linked */}
+      <Toast
+        message={note.message || (linkedNote === null ? '' : 'رُبطت العادة بالهدف:')}
+        subject={note.message || linkedNote === null ? undefined : linkedNote}
+        action={note.message ? note.action : undefined}
+        onDismiss={note.message ? note.dismiss : linkedNote === null ? undefined : () => setLinkedNote(null)}
+      />
     </>
   );
 }

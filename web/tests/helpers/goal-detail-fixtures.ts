@@ -199,6 +199,11 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
     if (options.fail === 500 && method === 'GET') return json({ detail: 'خطأ' }, 500);
 
     if (path === '/v1/goals' && method === 'GET') return json(state.goals);
+    const habitPatch = /^\/v1\/habits\/([^/]+)$/.exec(path);
+    if (habitPatch && method === 'PATCH') {
+      const base = (options.habits ?? HABITS).find((h) => h.code === habitPatch[1]);
+      return base === undefined ? json({ detail: 'لا عادة' }, 404) : json({ ...base, ...(body as object) });
+    }
     if (/^\/v1\/goals\/[^/]+\/pace$/.test(path)) {
       return state.pace === 404 ? json({ detail: 'لا مخرج' }, 404) : json(state.pace);
     }

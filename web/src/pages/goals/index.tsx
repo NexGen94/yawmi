@@ -1,5 +1,5 @@
 import { useLocation } from 'preact-iso';
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 
 import { useSyncFavorites } from '../../data/favorites';
 import { type GoalTable, TABLES } from '../../goals/columns';
@@ -21,6 +21,7 @@ import { DomainCards } from '../../goals/DomainCards';
 import { DueReport } from './DueReport';
 import { GoalsEmpty } from './GoalsEmpty';
 import { GoalsTable } from './GoalsTable';
+import { MenuButton } from './MenuButton';
 import { Horizons } from './Horizons';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
 import { OutcomeTree } from './OutcomeTree';
@@ -68,71 +69,6 @@ const NEW_ITEMS: readonly { kind: NewGoalKind; label: string }[] = [
   { kind: 'milestone', label: 'محطة جديدة' },
 ];
 
-/** «جديد»: a button that shows a short list of what can be made (a disclosure, not a menu: Tab moves through the
- *  three, Enter or Space picks one, Escape closes the list and gives the focus back to the button). */
-function NewMenu({ onPick }: { onPick(kind: NewGoalKind): void }) {
-  const [open, setOpen] = useState(false);
-  const listId = useId();
-  const toggle = useRef<HTMLButtonElement>(null);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent): void => {
-      if (box.current !== null && !box.current.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', away);
-    return () => document.removeEventListener('pointerdown', away);
-  }, [open]);
-  const close = (): void => {
-    setOpen(false);
-    toggle.current?.focus();
-  };
-  return (
-    <div
-      class="goals-new"
-      ref={box}
-      onKeyDown={(event) => {
-        if (open && event.key === 'Escape') {
-          event.stopPropagation();
-          close();
-        }
-      }}
-    >
-      <button
-        ref={toggle}
-        type="button"
-        class="btn btn-primary"
-        aria-expanded={open ? 'true' : 'false'}
-        aria-controls={listId}
-        onClick={() => setOpen((v) => !v)}
-      >
-        <Icon icon={plus} size={16} />
-        جديد
-      </button>
-      <ul id={listId} class="goals-new-list" hidden={!open}>
-        {open &&
-          NEW_ITEMS.map((item) => (
-            <li key={item.kind}>
-              <button
-                type="button"
-                class="goals-new-item"
-                aria-haspopup="dialog"
-                onClick={() => {
-                  // the item leaves with the list: the dialog gives the focus back to «جديد» when it closes
-                  toggle.current?.focus();
-                  setOpen(false);
-                  onPick(item.kind);
-                }}
-              >
-                {item.label}
-              </button>
-            </li>
-          ))}
-      </ul>
-    </div>
-  );
-}
-
 export default function GoalsPage() {
   const goals = useEditableGoals();
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
@@ -174,7 +110,14 @@ export default function GoalsPage() {
             <Icon icon={compass} size={16} />
             رسالتي ورؤيتي
           </a>
-          {plan !== undefined && <NewMenu onPick={setCreating} />}
+          {plan !== undefined && (
+            <MenuButton
+              label="جديد"
+              icon={plus}
+              primary
+              items={NEW_ITEMS.map((item) => ({ key: item.kind, label: item.label, dialog: true, onPick: () => setCreating(item.kind) }))}
+            />
+          )}
         </div>
       </div>
       <StateFrame
