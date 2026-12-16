@@ -3,10 +3,10 @@ import { useMemo } from 'preact/hooks';
 import { api } from '../api/client';
 import { unwrap } from '../api/unwrap';
 import { useQuery } from '../data/query';
-import { fromOrdinal, toOrdinal } from '../domain/days';
+import { dayAtMs, fromOrdinal, toOrdinal } from '../domain/days';
 import { useGoals, useToday } from '../goals/data';
 import { useHabitsToday } from '../habits/useHabitsToday';
-import { eventDayAt } from '../lib/calendar';
+import { eventDayAt, getTimeZone } from '../lib/calendar';
 import { fmt } from '../lib/format';
 import { useTasks } from '../tasks/useTasks';
 import { Icon, type IconName } from '../ui/Icon';
@@ -51,6 +51,13 @@ function Marked({ title, query }: { title: string; query: string }) {
 }
 
 /** The groups that hold something for `query`. Pure over what the readers gave, so it is easy to test. */
+/** The day the calendar draws an appointment on: a timed one on the person's own clock, an all-day one on its first day
+ *  in the zone it was made in (the same rules as the appointment sheet's fields). */
+export function appointmentDay(a: { starts_at: string; tz?: string | null; all_day?: boolean }): string {
+  const ms = Date.parse(a.starts_at);
+  return a.all_day === true ? eventDayAt(ms, { tz: a.tz }) : dayAtMs(ms, getTimeZone());
+}
+
 export function searchGroups(
   query: string,
   data: {
@@ -117,7 +124,7 @@ export function SearchResults({ query, onPick }: { query: string; onPick(): void
       .then(unwrap),
   );
   const appointmentItems = useMemo(
-    () => (appointments.data?.items ?? []).map((a) => ({ id: a.id, title: a.title, day: eventDayAt(Date.parse(a.starts_at), { tz: a.tz }) })),
+    () => (appointments.data?.items ?? []).map((a) => ({ id: a.id, title: a.title, day: appointmentDay(a) })),
     [appointments.data],
   );
   const goalItems = useMemo(

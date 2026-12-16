@@ -206,6 +206,27 @@ describe('«تنفّس أولاً»: the focus after the breath', () => {
     expect(peekFollowUp()).toBeNull();
   });
 
+  it('a breath that ended on its page starts the focus whether the question is answered or the page is left: one session each way', async () => {
+    setFollowUp({ minutes: 25 });
+    const view = render(<Shell open />);
+    await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
+    chooseMinutes(1);
+    press('بدء');
+    await bubble();
+    at(60_000);
+    await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
+    // the person follows a link from the question without answering it
+    view.rerender(<Shell open={false} />);
+    await waitFor(async () => expect((await loadSession())?.plannedMinutes).toBe(25));
+    await waitFor(() => expect(barOf()?.getAttribute('data-kind')).toBe('focus'));
+    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
+    await pause(200);
+    expect(await breathEvents()).toHaveLength(1);
+    expect((await breathEvents())[0]).toMatchObject({ feeling: null });
+    expect(peekFollowUp()).toBeNull();
+    expect((await listPending()).filter((e) => e.type === 'focus_started')).toHaveLength(1);
+  });
+
   it('a breath that ends while the page is away still starts the focus, and the bar follows the new kind, still aside', async () => {
     setFollowUp({ minutes: 25 });
     const view = render(<Shell open />);

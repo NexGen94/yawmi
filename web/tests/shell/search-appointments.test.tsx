@@ -7,7 +7,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { setAccessToken } from '../../src/api/auth';
 import { fmt } from '../../src/lib/format';
-import { SearchResults } from '../../src/shell/SearchResults';
+import { setCalendar } from '../../src/lib/calendar';
+import { appointmentDay, SearchResults } from '../../src/shell/SearchResults';
 import { closeDb } from '../../src/sync/outbox';
 import { json, stubServer } from '../helpers/ai-fixtures';
 import { tokenFor, USER_A } from '../helpers/tokens';
@@ -67,4 +68,13 @@ it('lists an appointment whose title holds the query, with its day, and its link
   await waitFor(() => expect(ranges.length).toBeGreaterThanOrEqual(1));
   const query = new URLSearchParams(ranges[0]);
   expect(query.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+});
+
+it('files a timed appointment on the day of the person\'s own clock, and an all-day one on its first day in its own zone', () => {
+  setCalendar({ timeZone: 'Asia/Riyadh' });
+  // 21:30 UTC on the 20th is 00:30 on the 21st in Riyadh, and 13:30 on the 20th in Los Angeles where it was made
+  expect(appointmentDay({ starts_at: '2026-12-20T21:30:00Z', tz: 'America/Los_Angeles', all_day: false })).toBe('2026-12-21');
+  // an all-day one is on its first day in the zone it was made in: 00:00 on the 21st in Los Angeles is 08:00 UTC, and 00:00 on the 21st in Riyadh is 21:00 UTC on the 20th
+  expect(appointmentDay({ starts_at: '2026-12-21T08:00:00Z', tz: 'America/Los_Angeles', all_day: true })).toBe('2026-12-21');
+  expect(appointmentDay({ starts_at: '2026-12-20T21:00:00Z', tz: 'Asia/Riyadh', all_day: true })).toBe('2026-12-21');
 });

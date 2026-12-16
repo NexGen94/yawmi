@@ -8,6 +8,7 @@ import type { components } from '../api/schema';
 import { mayAct, scopeTicket, ticketHolds } from '../data/cache';
 import { startFocus } from '../data/events';
 import { hasRun } from '../shell/session';
+import { claimRun, remoteRun } from '../shell/tabs';
 import { onPersonChange } from '../sync/scope';
 import { type FocusSessionState, loadSession, saveSession } from './timer';
 
@@ -31,7 +32,10 @@ export async function beginFocus(input: StartInput): Promise<FocusSessionState |
   if (!mayAct()) return null;
   // one session at a time: the one on the device is never replaced, and a breath or a meditation that runs is not
   // started over
-  if (hasRun() || (await loadSession()) !== null) return null;
+  // (the stored session is read again here, at the moment of the start, not taken from what the page showed; and a breath
+  // or a meditation that another tab runs is marked in `localStorage`)
+  const remote = remoteRun();
+  if (hasRun() || (remote !== null && remote.kind !== 'focus') || (await loadSession()) !== null) return null;
   const goalRef = fit(input.goalRef);
   const habitCode = fit(input.habitCode);
   const state: FocusSessionState = {
@@ -43,6 +47,7 @@ export async function beginFocus(input: StartInput): Promise<FocusSessionState |
   };
   // The local state first: the running session is never lost to a failed send.
   if (!(await saveSession(state, ticket))) return null;
+  claimRun('focus');
   // The generated type lists the fields with a server default as required (nulls); the server
   // takes them absent, and an absent one is simply not said.
   const payload = {

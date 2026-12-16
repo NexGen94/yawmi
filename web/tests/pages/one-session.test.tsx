@@ -233,3 +233,54 @@ describe('the end of a meditation put aside belongs to that meditation', () => {
     expect(liveRun()).toBeNull();
   });
 });
+
+describe('a session another tab of the same person runs', () => {
+  const mark = (kind: 'breath' | 'meditate' | 'focus'): void => {
+    localStorage.setItem('yawmi.run', JSON.stringify({ tab: 'another-tab', user: localStorage.getItem('yawmi.user'), kind, at: Date.now() }));
+  };
+
+  it('is heard from the storage event: the three start pages turn their start off while it runs, and on again when it ends', async () => {
+    const view = render(<Shell page="breath" />);
+    await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
+    const startOf = (): HTMLButtonElement => screen.getByRole('button', { name: 'بدء' }) as HTMLButtonElement;
+    expect(startOf().disabled).toBe(false);
+    mark('meditate');
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.run' }));
+    });
+    expect(startOf().disabled).toBe(true);
+    expect(screen.getByText(OTHER_RUNNING)).toBeTruthy();
+
+    view.rerender(<Shell page="focus" />);
+    await screen.findByRole('heading', { level: 1, name: 'التركيز' });
+    await waitFor(() => expect((screen.getByRole('button', { name: 'بدء' }) as HTMLButtonElement).disabled).toBe(true));
+
+    history.replaceState(null, '', '/meditate');
+    view.unmount();
+    render(<Shell page="meditate" />);
+    await screen.findByRole('heading', { level: 1, name: 'التأمل' });
+    expect((screen.getByRole('button', { name: 'بدء التأمل' }) as HTMLButtonElement).disabled).toBe(true);
+
+    localStorage.removeItem('yawmi.run');
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.run' }));
+    });
+    expect((screen.getByRole('button', { name: 'بدء التأمل' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('a focus session another tab started is on this tab\'s bar at once, from the same event', async () => {
+    const view = render(<Shell page={null} />);
+    await pause();
+    expect(barOf()).toBeNull();
+    // the other tab wrote the stored session and then its marker
+    const { saveSession } = await import('../../src/focus/timer');
+    const { scopeTicket } = await import('../../src/data/cache');
+    await saveSession({ startedAt: new Date().toISOString(), plannedMinutes: 25 }, scopeTicket());
+    localStorage.setItem('yawmi.run', JSON.stringify({ tab: 'another-tab', user: localStorage.getItem('yawmi.user'), kind: 'focus', at: Date.now() }));
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'yawmi.run' }));
+    });
+    await waitFor(() => expect(barOf()?.getAttribute('data-kind')).toBe('focus'));
+    view.unmount();
+  });
+});

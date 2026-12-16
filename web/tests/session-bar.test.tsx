@@ -18,6 +18,8 @@ beforeEach(() => {
   resetSession();
   closeDb();
   Object.assign(globalThis, { indexedDB: new IDBFactory() });
+  // a new device each time: the markers the tabs leave for one another (shell/tabs.ts) are in localStorage
+  localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-11-10T09:10:00.000Z'));
 });

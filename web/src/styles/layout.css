@@ -847,6 +847,32 @@
   font-size: var(--fs-small);
 }
 
+/* The phase of a breath on the bar: the word and a thin track of how far into it (read once a second, no animation). */
+.sess-phase {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+.sess-phase-track {
+  flex: 0 1 56px;
+  inline-size: 56px;
+  block-size: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.sess-phase-fill {
+  display: block;
+  inline-size: calc(var(--p, 0) * 100%);
+  block-size: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+}
+
 .sess-pause {
   flex: none;
   display: inline-grid;

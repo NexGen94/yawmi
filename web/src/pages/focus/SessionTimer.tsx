@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Plant } from '../../charts/Plant';
 import { Ring } from '../../charts/Ring';
 import { type FocusPlanOut, plantStage } from '../../focus/calc';
-import { clockText, elapsedMinutes, elapsedSeconds, phase } from '../../focus/timer';
+import { activeStartMs, clockText, elapsedMinutes, elapsedSeconds, phase } from '../../focus/timer';
 import { fmt } from '../../lib/format';
 import { PausedLine } from '../../shell/PausedLine';
 import { OTHER_RUNNING, useOtherRunning } from '../../shell/session';
@@ -159,7 +159,7 @@ function Wrapup({ focus, refocus }: Pick<SessionTimerProps, 'focus'> & { refocus
   const [step, setStep] = useState('');
   const { session, endedAt } = focus;
   if (session === null || endedAt === null) return null;
-  const end = new Date(Math.max(endedAt.getTime(), Date.parse(session.startedAt)));
+  const end = new Date(Math.max(endedAt.getTime(), activeStartMs(session)));
   const elapsed = elapsedMinutes(session, end);
   const recorded = Math.round(elapsed);
   const stage = plantStage(elapsed, session.plannedMinutes);

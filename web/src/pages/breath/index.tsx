@@ -7,19 +7,19 @@ import { getWeekStart } from '../../lib/calendar';
 import type { BreathSessionOut } from '../../breath/calc';
 import { mergeSessions, useBreathSessions } from '../../breath/data';
 import { PATTERNS, type PatternCode, SAFETY_TEXT } from '../../breath/patterns';
-import { clearBreathRun, peekBreathRun, startBreathRun, useBreathRun } from '../../breath/run';
+import { clearBreathRun, handOverToFocus, peekBreathRun, startBreathRun, useBreathRun } from '../../breath/run';
 import { type Choice, choiceFromPrefs, defaultChoice, prefsOf, sameChoice } from '../../breath/prefs';
 import { type Cue, createCue } from '../../breath/sound';
 import { type BreathEndedPayload, breathPayload, type Feeling } from '../../breath/timing';
 import { endBreath } from '../../data/events';
-import { beginFocus, clearFollowUp, takeFollowUp, useFollowUp } from '../../focus/start';
+import { clearFollowUp, takeFollowUp, useFollowUp } from '../../focus/start';
 import { useOnline, useToday } from '../../goals/data';
 import { navigate } from '../../lib/navigate';
 import { userToday } from '../../lib/today';
 import { fmt } from '../../lib/format';
 import { useSettings } from '../../settings/data';
 import { useDigits } from '../../settings/digits';
-import { holdRun, OTHER_RUNNING, refreshFocus, useOtherRunning, useRun } from '../../shell/session';
+import { holdRun, OTHER_RUNNING, useOtherRunning, useRun } from '../../shell/session';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { HeroCard } from '../../ui/HeroCard';
@@ -114,6 +114,8 @@ export default function BreathPage() {
   // The session waiting for its question: it is queued when the question is answered or passed over,
   // and, if the page is left first, with no answer. One event, once.
   const waiting = useRef<CheckinStage | null>(null);
+  // the start of the focus that followed this breath, while the question after it is open
+  const focusStart = useRef<Promise<boolean> | null>(null);
   const record = useCallback(
     (session: CheckinStage, feeling: Feeling | null): void => {
       const payload = breathPayload({ ...session, feeling });
@@ -190,19 +192,20 @@ export default function BreathPage() {
     };
     waiting.current = session;
     setCheckin(session);
-    clearBreathRun();
+    // the focus that was waiting for this breath begins now, with the breath: the question after it may be answered or left
+    const after = takeFollowUp();
+    clearBreathRun({ keepAside: after !== null });
+    if (after !== null) focusStart.current = handOverToFocus(after);
   };
 
   const answer = (feeling: Feeling | null): void => {
     settle(feeling);
     setCheckin(null);
-    // the focus that was waiting for this breath begins now, and the person is taken to it
-    const next = takeFollowUp();
-    if (next === null) return;
-    void beginFocus(next).then((state) => {
-      if (state === null || !mounted.current) return;
-      refreshFocus();
-      navigate('/focus');
+    // the focus began with the breath; the person who answers is taken to it
+    const started = focusStart.current;
+    focusStart.current = null;
+    void started?.then((ok) => {
+      if (ok && mounted.current) navigate('/focus');
     });
   };
 
@@ -269,7 +272,6 @@ export default function BreathPage() {
                     rate={stage.rate}
                     minutes={stage.minutes}
                     startedMs={stage.startedMs}
-                    cue={stage.cue}
                     pausedAt={paused}
                     onEnd={endRun}
                   />

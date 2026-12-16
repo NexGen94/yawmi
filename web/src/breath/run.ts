@@ -7,11 +7,11 @@ import { useEffect, useState } from 'preact/hooks';
 
 import { mayAct, scopeTicket, ticketHolds } from '../data/cache';
 import { endBreath } from '../data/events';
-import { beginFocus, takeFollowUp } from '../focus/start';
+import { beginFocus, type StartInput, takeFollowUp } from '../focus/start';
 import { endRun, refreshFocus, startRun } from '../shell/session';
 import type { PatternCode } from './patterns';
 import type { Cue } from './sound';
-import { type BreathEndedPayload, breathPayload, type Feeling } from './timing';
+import { type BreathEndedPayload, breathPayload, cycle, type Feeling, phaseAt } from './timing';
 
 export interface BreathRun {
   startedMs: number;
@@ -55,6 +55,48 @@ export function endedPayload(run: BreathRun, elapsedMs: number, feeling: Feeling
   });
 }
 
+// The pacing: a tone at every change of phase, kept here so it goes on when the page is not open (a person who
+// breathes with the eyes closed, on another page). Every phase is read from the start and the clock, so a late timer
+// plays the phase it is in, once. The sound is the person's choice at the start (`cue` is null when it is off).
+let paceTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPhase = '';
+
+function stopPace(): void {
+  if (paceTimer !== null) clearTimeout(paceTimer);
+  paceTimer = null;
+}
+
+function pace(): void {
+  stopPace();
+  const run = current;
+  if (run === null) return;
+  const phases = cycle(run.pattern, run.rate);
+  const tick = (): void => {
+    paceTimer = null;
+    const now = current;
+    if (now === null) return;
+    const elapsed = Date.now() - now.startedMs;
+    // past the plan the end belongs to the page or the shell, and no tone is played for it
+    if (elapsed >= now.minutes * 60_000) return;
+    const position = phaseAt(phases, elapsed / 1000);
+    const key = `${position.breaths}:${position.phase}`;
+    if (key !== lastPhase) {
+      lastPhase = key;
+      now.cue?.play(position.phase);
+    }
+    paceTimer = setTimeout(tick, Math.max(50, position.secondsLeft * 1000 + 20));
+  };
+  tick();
+}
+
+/** The phase in words and how far into it, for the bar. */
+function phaseDetail(now: number): { text: string; progress: number } | null {
+  const run = current;
+  if (run === null) return null;
+  const position = phaseAt(cycle(run.pattern, run.rate), Math.max(0, now - run.startedMs) / 1000);
+  return { text: position.phase === 'inhale' ? 'شهيق' : 'زفير', progress: position.progress };
+}
+
 /** Begins the run. Null when another session runs (two never run at once). */
 export function startBreathRun(input: Omit<BreathRun, 'startedMs'>): BreathRun | null {
   const run: BreathRun = { ...input, startedMs: Date.now() };
@@ -62,8 +104,11 @@ export function startBreathRun(input: Omit<BreathRun, 'startedMs'>): BreathRun |
     { kind: 'breath', startedAt: new Date(run.startedMs).toISOString(), plannedMinutes: run.minutes },
     {
       finish: () => void finishAway(),
+      detail: phaseDetail,
+      pause: stopPace,
       drop: () => {
         // another person: the sound is let go of and nothing is recorded
+        stopPace();
         current?.cue?.close();
         current = null;
         notify();
@@ -71,12 +116,17 @@ export function startBreathRun(input: Omit<BreathRun, 'startedMs'>): BreathRun |
       resume: (startedMs) => {
         if (current !== null) current = { ...current, startedMs };
         notify();
+        // the tone of the phase it stands at, and on from there
+        lastPhase = '';
+        pace();
       },
     },
   );
   if (!started) return null;
   current = run;
   notify();
+  lastPhase = '';
+  pace();
   return run;
 }
 
@@ -84,6 +134,7 @@ export function startBreathRun(input: Omit<BreathRun, 'startedMs'>): BreathRun |
 export function clearBreathRun(options: { keepAside?: boolean } = {}): BreathRun | null {
   const run = current;
   if (run === null) return null;
+  stopPace();
   run.cue?.close();
   current = null;
   endRun({ ...options, kind: 'breath' });
@@ -91,12 +142,23 @@ export function clearBreathRun(options: { keepAside?: boolean } = {}): BreathRun
   return run;
 }
 
+/** The focus that waited for this breath begins. It is the end of the breath that starts it, not the answer to the
+ *  question after it: a person who follows a link from the question has still breathed, and the focus is on the bar.
+ *  True when a session was started. */
+export async function handOverToFocus(after: StartInput): Promise<boolean> {
+  const ticket = scopeTicket();
+  if (!mayAct()) return false;
+  const state = await beginFocus(after);
+  if (state === null || !ticketHolds(ticket)) return false;
+  refreshFocus();
+  return true;
+}
+
 /** The planned time came while no page held the run: it is recorded as it ran, complete and with no answer, for the
  *  person who started it (decided now, SEC-7), and the focus that was waiting for it begins. */
 async function finishAway(): Promise<void> {
   const run = current;
   if (run === null) return;
-  const ticket = scopeTicket();
   const after = takeFollowUp();
   clearBreathRun({ keepAside: after !== null });
   if (!mayAct()) return;
@@ -105,8 +167,5 @@ async function finishAway(): Promise<void> {
   } catch {
     // a refused enqueue says nothing was saved; there is no page to say it on
   }
-  if (after !== null && ticketHolds(ticket)) {
-    await beginFocus(after);
-    refreshFocus();
-  }
+  if (after !== null) await handOverToFocus(after);
 }

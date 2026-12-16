@@ -14,6 +14,7 @@ import type { UseHabitsToday } from '../../habits/useHabitsToday';
 import { plantStage } from '../../focus/calc';
 import { beginFocus, type StartInput } from '../../focus/start';
 import {
+  activeStartMs,
   clearSession,
   elapsedMinutes,
   type FocusSessionState,
@@ -263,11 +264,14 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         if (session === null) return;
         const ticket = scopeTicket();
         if (!mayAct()) return;
+        // The start the server is told is the real one (and the habit day is its day); the end by the plan and the
+        // minutes are read from the active start, which is the real one moved on by the pauses.
         const started = Date.parse(session.startedAt);
+        const active = activeStartMs(session);
         // A clock set back before the start must not make an end before the start.
         const end = options?.atPlanned
-          ? new Date(started + session.plannedMinutes * 60_000)
-          : new Date(Math.max((endedAt ?? new Date()).getTime(), started));
+          ? new Date(active + session.plannedMinutes * 60_000)
+          : new Date(Math.max((endedAt ?? new Date()).getTime(), active));
         const elapsed = elapsedMinutes(session, end);
         const minutes = recordedMinutes(elapsed);
         const step = wrapup.nextStep.trim();

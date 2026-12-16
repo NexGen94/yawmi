@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 
 import { clockText } from '../focus/timer';
 import { Icon, type IconName } from '../ui/Icon';
-import { onOwnPage, pauseSession, resumeRun, resumeSession, SESSION_HREF, SESSION_TITLE, secondsLeft, type SessionKind, useActiveSession } from './session';
+import { liveDetail, onOwnPage, pauseSession, resumeRun, resumeSession, SESSION_HREF, SESSION_TITLE, secondsLeft, type SessionKind, useActiveSession } from './session';
 
 const KIND_ICON: Record<SessionKind, IconName> = { focus: 'timer', breath: 'wind', meditate: 'leaf' };
 
@@ -30,6 +30,8 @@ export function SessionBar({ path }: { path: string }) {
 
   if (!visible || session === null) return null;
   const left = secondsLeft(session, now);
+  // a breath says which phase it is in and how far, from the controller that paces it (no page needs to be open)
+  const detail = liveDetail(now);
   // Past the planned time there is no time to say (never a negative, never a blame).
   const timeText = left !== null && left > 0 ? `متبقٍ ${clockText(left)}` : null;
   return (
@@ -40,6 +42,14 @@ export function SessionBar({ path }: { path: string }) {
       <span class="sess-text">
         <span class="sess-title">{SESSION_TITLE[session.kind]}</span>
         {paused ? <span class="sess-left">متوقفة مؤقتاً</span> : timeText !== null && <span class="sess-left">{timeText}</span>}
+        {detail !== null && (
+          <span class="sess-phase">
+            <span class="sess-phase-word">{detail.text}</span>
+            <span class="sess-phase-track" aria-hidden="true">
+              <span class="sess-phase-fill" style={{ '--p': detail.progress.toFixed(2) }} />
+            </span>
+          </span>
+        )}
       </span>
       <button
         type="button"

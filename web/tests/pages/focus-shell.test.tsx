@@ -11,7 +11,7 @@ import { loadSession } from '../../src/focus/timer';
 import FocusPage from '../../src/pages/focus/index';
 import { resetSession } from '../../src/shell/session';
 import { SessionBar } from '../../src/shell/SessionBar';
-import { closeDb } from '../../src/sync/outbox';
+import { closeDb, listPending } from '../../src/sync/outbox';
 import { routeFocus } from '../helpers/focus-fixtures';
 import { NOON_RIYADH } from '../helpers/today-fixtures';
 
@@ -93,7 +93,7 @@ describe('the focus session and the bar', () => {
     await waitFor(() => expect(barOf()).toBeNull());
   });
 
-  it('pauses from the bar: the page opened again shows the clock where it stood and «استئناف»; resuming moves the start forward', async () => {
+  it('pauses from the bar: the page opened again shows the clock where it stood and «استئناف»; resuming counts the time it stood and leaves the start where it began', async () => {
     const view = await startSession();
     await at(10);
     view.rerender(<Shell open={false} />);
@@ -107,10 +107,47 @@ describe('the focus session and the bar', () => {
     expect(screen.getByText('الجلسة متوقفة مؤقتاً')).toBeTruthy();
     press('استئناف');
     await waitFor(async () => expect((await loadSession())?.pausedAt).toBeUndefined());
-    // twenty minutes stood still: the start moves from 12:00 to 12:20
-    expect((await loadSession())?.startedAt).toBe(new Date(start0 + 20 * 60_000).toISOString());
+    // twenty minutes stood still: they are counted, and the start the server is told stays at 12:00
+    expect((await loadSession())?.startedAt).toBe(new Date(start0).toISOString());
+    expect((await loadSession())?.pausedMs).toBe(20 * 60_000);
     await waitFor(() => expect(screen.getByRole('timer').textContent).toBe('15:00'));
     expect(screen.queryByText('الجلسة متوقفة مؤقتاً')).toBeNull();
+  });
+});
+
+describe('a pause across midnight', () => {
+  it('keeps the real start (the day it began on) and records the active minutes only', async () => {
+    // Riyadh: it begins 23:58 on the 10th, stands still for three minutes from 00:00, and is saved at 00:10 on the 11th
+    const begun = Date.parse('2026-11-10T23:58:00+03:00');
+    const clock = async (minutes: number): Promise<void> => {
+      vi.setSystemTime(new Date(begun + minutes * 60_000));
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+    };
+    vi.setSystemTime(new Date(begun));
+    const view = await startSession();
+    await clock(2);
+    view.rerender(<Shell open={false} />);
+    await waitFor(() => expect(barOf()).not.toBeNull());
+    press('إيقاف الجلسة مؤقتاً');
+    await waitFor(async () => expect((await loadSession())?.pausedAt).toBeDefined());
+    await clock(5);
+    press('استئناف الجلسة');
+    await waitFor(async () => expect((await loadSession())?.pausedAt).toBeUndefined());
+    // the start the session began at has not moved
+    expect((await loadSession())?.startedAt).toBe(new Date(begun).toISOString());
+    await clock(12);
+    view.rerender(<Shell open />);
+    await screen.findByRole('timer');
+    press('إنهاء');
+    fireEvent.click(await screen.findByRole('button', { name: 'حفظ الجلسة' }));
+    const ended = async () => (await listPending()).filter((e) => e.type === 'focus_ended').map((e) => e.payload as Record<string, unknown>);
+    await waitFor(async () => expect(await ended()).toHaveLength(1));
+    const [event] = await ended();
+    // three minutes stood still (00:00 to 00:03): twelve minutes on the clock, nine of them active
+    expect(event).toMatchObject({ started_at: new Date(begun).toISOString(), actual_minutes: 9, planned_minutes: 25 });
+    expect(String(event?.started_at)).toBe('2026-11-10T20:58:00.000Z');
   });
 });
 

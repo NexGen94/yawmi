@@ -13,8 +13,9 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import { loadEnding, loadSession, notifyStoredSessionChange, onStoredSessionChange, pauseStored, resumeStored } from '../focus/timer';
+import { activeStartMs, loadEnding, loadSession, notifyStoredSessionChange, onStoredSessionChange, pauseStored, resumeStored } from '../focus/timer';
 import { onPersonChange } from '../sync/scope';
+import { claimRun, HEARTBEAT_MS, releaseRun, remoteRun, RUN_KEY, useRemoteRun } from './tabs';
 
 export type SessionKind = 'focus' | 'breath' | 'meditate';
 
@@ -36,6 +37,8 @@ export interface RunHooks {
   drop(): void;
   /** Paused from the bar: silence what plays. */
   pause?(): void;
+  /** What the bar says besides the time (a breath: the phase and how far into it): null for nothing. */
+  detail?(now: number): { text: string; progress: number } | null;
   /** Resumed from the bar: the start moved forward to `startedMs`; place again what was placed ahead. */
   resume?(startedMs: number): void;
 }
@@ -85,14 +88,30 @@ function arm(): void {
   );
 }
 
+// This tab's run, told to the other tabs and kept alive while it runs (see tabs.ts).
+let heartbeat: ReturnType<typeof setInterval> | null = null;
+function claim(kind: SessionKind): void {
+  claimRun(kind);
+  if (heartbeat !== null) clearInterval(heartbeat);
+  heartbeat = setInterval(() => claimRun(kind), HEARTBEAT_MS);
+}
+function unclaim(kind: SessionKind | undefined): void {
+  if (heartbeat !== null) clearInterval(heartbeat);
+  heartbeat = null;
+  if (kind !== undefined) releaseRun(kind);
+}
+// A tab that closes takes its marker with it.
+if (typeof window !== 'undefined') window.addEventListener('pagehide', () => unclaim(live?.kind));
+
 /** A page begins a breath or a meditation. False when another one runs: two never run at once (the page does
  *  not offer to start while one does, and this is the same rule where it cannot see). Begins unminimised: the
  *  person is looking at it. */
 export function startRun(session: Omit<ShellSession, 'pausedAt' | 'kind'> & { kind: 'breath' | 'meditate' }, run: RunHooks): boolean {
-  if (live !== null) return false;
+  if (live !== null || remoteRun() !== null) return false;
   live = { ...session, pausedAt: null };
   hooks = run;
   minimised = false;
+  claim(session.kind);
   arm();
   publish();
   return true;
@@ -104,6 +123,7 @@ export function endRun(options: { keepAside?: boolean; kind?: SessionKind } = {}
   if (live === null && hooks === null) return;
   // a page ends its own kind of run, never another's
   if (options.kind !== undefined && live?.kind !== options.kind) return;
+  unclaim(live?.kind);
   live = null;
   hooks = null;
   if (timer !== null) clearTimeout(timer);
@@ -115,6 +135,9 @@ export function endRun(options: { keepAside?: boolean; kind?: SessionKind } = {}
 /** Whether a breath or a meditation runs. */
 export const hasRun = (): boolean => live !== null;
 export const liveRun = (): ShellSession | null => live;
+/** What the run says besides the time, at `now`; null while paused or when the kind has nothing to say. */
+export const liveDetail = (now: number): { text: string; progress: number } | null =>
+  live !== null && live.pausedAt === null ? (hooks?.detail?.(now) ?? null) : null;
 
 /** A page of the run's kind is on screen holding it: the run is its to end, and the bar steps aside while the person is
  *  on that page. Returns the release, which the page calls when it unmounts: the run is then minimised. */
@@ -152,6 +175,7 @@ export function resumeSession(): void {
 /** Back to nothing (tests). */
 export function resetSession(): void {
   const gone = hooks;
+  unclaim(live?.kind);
   live = null;
   hooks = null;
   minimised = false;
@@ -206,10 +230,13 @@ function useStoredFocus(path: string): ShellSession | null {
       void Promise.all([loadSession(), loadEnding()])
         .then(([stored, ending]) => {
           if (!alive) return;
+          // the tabs are told what this one found: a stored session is a running one, a cleared one is not
+          if (stored !== null && ending === null) claimRun('focus');
+          else if (stored === null) releaseRun('focus');
           setSession(
             stored === null || ending !== null
               ? null
-              : { kind: 'focus', startedAt: stored.startedAt, plannedMinutes: stored.plannedMinutes, pausedAt: stored.pausedAt ?? null },
+              : { kind: 'focus', startedAt: new Date(activeStartMs(stored)).toISOString(), plannedMinutes: stored.plannedMinutes, pausedAt: stored.pausedAt ?? null },
           );
         })
         .catch(() => undefined);
@@ -217,10 +244,16 @@ function useStoredFocus(path: string): ShellSession | null {
     read();
     const timer = setInterval(read, 30_000);
     const off = onStoredSessionChange(read);
+    // another tab started, paused or ended it: read it now, not at the next poll
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === null || event.key === RUN_KEY) read();
+    };
+    window.addEventListener('storage', onStorage);
     return () => {
       alive = false;
       clearInterval(timer);
       off();
+      window.removeEventListener('storage', onStorage);
     };
   }, [path]);
   return session;
@@ -257,7 +290,9 @@ export const OTHER_RUNNING = 'جلسة أخرى جارية الآن، وتُست
  *  of `kind` offers no start then. */
 export function useOtherRunning(kind: SessionKind, path: string): boolean {
   const { session } = useActiveSession(path);
-  return session !== null && session.kind !== kind;
+  const remote = useRemoteRun();
+  // a focus session of another tab is the stored one, which the focus page shows itself
+  return (session !== null && session.kind !== kind) || (remote !== null && !(kind === 'focus' && remote.kind === 'focus'));
 }
 
 /** The run a page of `kind` shows (its start moves on a resume, its pause is the person's): null when another kind

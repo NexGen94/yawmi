@@ -5,16 +5,20 @@
 
 import { kvDelete, kvGet, kvSetFor, mayAct, scopeTicket, type ScopeTicket } from '../data/cache';
 import { fmt } from '../lib/format';
+import { releaseRun } from '../shell/tabs';
 
 export interface FocusSessionState {
-  /** ISO instant the session began. */
+  /** ISO instant the session began. It never moves: it is the start the server is told, and the day of the session. */
   startedAt: string;
+  /** The milliseconds the session stood still in pauses that are over. The active time is the time since the start
+   *  less this; the start itself is not touched, so a pause across midnight leaves the day of the session where it began. */
+  pausedMs?: number;
   plannedMinutes: number;
   goalRef?: string;
   habitCode?: string;
   planId?: string;
   /** The ISO instant the person paused it from the session bar; absent while it runs. The clock stands at this
-   *  moment until «استئناف» moves the start forward by the time that passed. */
+   *  moment until «استئناف» adds the time that passed to `pausedMs`. */
   pausedAt?: string;
 }
 
@@ -27,6 +31,10 @@ const MS_PER_MINUTE = 60_000;
 
 const startMs = (s: FocusSessionState): number => Date.parse(s.startedAt);
 
+/** The start as the clock reads it: the real start moved on by the pauses that are over. Every reading of the time
+ *  (left, elapsed, the end by the plan) is from this; only the start the server is told is `startedAt`. */
+export const activeStartMs = (s: FocusSessionState): number => startMs(s) + (s.pausedMs ?? 0);
+
 /** The moment the clock reads: the clock itself, or the pause while the session is paused. */
 const clockMs = (s: FocusSessionState, now: Date): number => {
   const paused = s.pausedAt === undefined ? Number.NaN : Date.parse(s.pausedAt);
@@ -35,13 +43,13 @@ const clockMs = (s: FocusSessionState, now: Date): number => {
 
 /** Seconds since the start, never negative (a clock set back reads as 0). */
 export function elapsedSeconds(s: FocusSessionState, now: Date): number {
-  const ms = clockMs(s, now) - startMs(s);
+  const ms = clockMs(s, now) - activeStartMs(s);
   return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 1000)) : 0;
 }
 
 /** Minutes since the start, with the seconds as a fraction, never negative. */
 export function elapsedMinutes(s: FocusSessionState, now: Date): number {
-  const ms = clockMs(s, now) - startMs(s);
+  const ms = clockMs(s, now) - activeStartMs(s);
   return Number.isFinite(ms) ? Math.max(0, ms / MS_PER_MINUTE) : 0;
 }
 
@@ -74,7 +82,8 @@ function isState(value: unknown): value is FocusSessionState {
     optional('goalRef') &&
     optional('habitCode') &&
     optional('planId') &&
-    optional('pausedAt')
+    optional('pausedAt') &&
+    (v.pausedMs === undefined || (typeof v.pausedMs === 'number' && Number.isFinite(v.pausedMs) && v.pausedMs >= 0))
   );
 }
 
@@ -90,8 +99,10 @@ export function saveSession(s: FocusSessionState, ticket: ScopeTicket): Promise<
 }
 
 /** Ends the stored session together with its frozen end moment. */
-export function clearSession(): Promise<void> {
-  return kvDelete(SESSION_KEY, ENDING_KEY);
+export async function clearSession(): Promise<void> {
+  await kvDelete(SESSION_KEY, ENDING_KEY);
+  // the other tabs may start a session again
+  releaseRun('focus');
 }
 
 /** The ISO moment «إنهاء» was pressed, while the wrap-up is open. */
@@ -132,7 +143,8 @@ export async function pauseStored(now: Date = new Date()): Promise<boolean> {
   return done;
 }
 
-/** Resumes it: the start moves forward by the time it stood, so every reading is as if it had not stopped. */
+/** Resumes it: the time it stood is added to `pausedMs`, so every reading is as if it had not stopped, and the start
+ *  (and with it the day) stays where it began. */
 export async function resumeStored(now: Date = new Date()): Promise<boolean> {
   const ticket = scopeTicket();
   if (!mayAct()) return false;
@@ -140,7 +152,7 @@ export async function resumeStored(now: Date = new Date()): Promise<boolean> {
   if (stored === null || stored.pausedAt === undefined) return false;
   const stood = Math.max(0, now.getTime() - Date.parse(stored.pausedAt));
   const { pausedAt: _gone, ...rest } = stored;
-  const done = await saveSession({ ...rest, startedAt: new Date(Date.parse(stored.startedAt) + stood).toISOString() }, ticket);
+  const done = await saveSession({ ...rest, pausedMs: (stored.pausedMs ?? 0) + stood }, ticket);
   if (done) notifyStoredSessionChange();
   return done;
 }

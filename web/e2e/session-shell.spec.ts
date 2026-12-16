@@ -143,4 +143,50 @@ test.describe('the session bar over the pages', () => {
     await expect(bar(page)).toHaveCount(0);
     await page.getByRole('button', { name: 'إنهاء' }).click();
   });
+
+  test('«تنفّس أولاً»: the breath ends on its page and the question is left by a link: the focus is on the bar, the breath is recorded once', async ({ paired: page, api }) => {
+    const before = (await sessionsOf(api, 'breath')).length;
+    await open(page, '/focus', 'التركيز');
+    await page.getByRole('link', { name: 'تنفّس أولاً' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'التنفّس' })).toBeVisible();
+    await page.getByRole('slider', { name: 'المدة' }).fill('1');
+    await page.getByRole('button', { name: 'بدء', exact: true }).click();
+    await expect(page.getByRole('img', { name: /فقاعة التنفّس/ })).toBeVisible();
+    await page.clock.fastForward(61_000);
+    const question = page.getByRole('group', { name: 'الشعور بعد الجلسة' });
+    await expect(question).toBeVisible();
+
+    // the question is not answered: the person follows a link of the side panel
+    await side(page, 'المهام').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+    await expect(bar(page)).toBeVisible();
+    await expect(bar(page).locator('.sess-title')).toHaveText('التركيز');
+    await page.clock.fastForward(6_000);
+    await expect.poll(async () => (await sessionsOf(api, 'breath')).length, { timeout: SYNC_TIMEOUT }).toBe(before + 1);
+    await bar(page).getByRole('link', { name: 'العودة إلى الجلسة' }).click();
+    await expect(page.getByRole('timer')).toBeVisible();
+    await page.getByRole('button', { name: 'إنهاء' }).click();
+  });
+
+  test('a breath put aside keeps its phase on the bar, while the page of the breath is not open', async ({ paired: page }) => {
+    await open(page, '/breath', 'التنفّس');
+    await page.getByRole('slider', { name: 'المدة' }).fill('5');
+    await page.getByRole('button', { name: 'بدء', exact: true }).click();
+    await expect(page.getByRole('img', { name: /فقاعة التنفّس/ })).toBeVisible();
+    await side(page, 'المهام').click();
+    await expect(bar(page)).toBeVisible();
+    await expect(bar(page).locator('.sess-phase-word')).toHaveText(/شهيق|زفير/);
+    const first = await bar(page).locator('.sess-phase-word').textContent();
+    // a second at a time, until the phase changes (a breath of ten seconds turns within them)
+    await expect
+      .poll(async () => {
+        await page.clock.fastForward(1_000);
+        return bar(page).locator('.sess-phase-word').textContent();
+      })
+      .not.toBe(first);
+    await bar(page).getByRole('link', { name: 'العودة إلى الجلسة' }).click();
+    await page.clock.fastForward(5_000);
+    await page.getByRole('button', { name: 'إنهاء' }).click();
+    await page.getByRole('button', { name: 'تجاوز' }).click();
+  });
 });
