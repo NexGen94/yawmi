@@ -8,13 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as appModule from '../src/app';
 import { App } from '../src/app';
 import { onAskOpen, openAsk } from '../src/ask/controller';
-import { installShortcuts } from '../src/lib/keys';
 import { navigate } from '../src/lib/navigate';
 import HomePage from '../src/pages/home';
 import { AppShell, focusPageHeading } from '../src/shell/AppShell';
 import { ConnectionStatus, OfflineNote } from '../src/shell/ConnectionStatus';
 import { TopBar } from '../src/shell/TopBar';
 import { UpdatePrompt } from '../src/shell/UpdatePrompt';
+import { Toast } from '../src/ui/Toast';
 
 const go = (path: string): void => history.replaceState(null, '', path);
 const setWidth = (width: number): void => {
@@ -283,15 +283,6 @@ describe('the app shell', () => {
     expect(ask.count()).toBe(1);
     ask.stop();
   });
-
-  it('G then A goes to /habits (codes, not keys: the Arabic layout gives ل then ش)', async () => {
-    render(<App />);
-    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(document.body, { key: 'ش', code: 'KeyA' });
-    expect(await screen.findByRole('heading', { level: 1, name: 'العادات' })).toBeTruthy();
-    expect(location.pathname).toBe('/habits');
-    expect(screen.getByRole('link', { name: 'العادات' }).getAttribute('aria-current')).toBe('page');
-  });
 });
 
 // Navigation by size (D-106, W9): under 640px the bottom bar with the round «+»; 640 to 1199px the icon
@@ -326,54 +317,48 @@ describe('navigation by size', () => {
     expect(screen.getByRole('complementary', { name: 'الشريط الجانبي' }).hasAttribute('data-rail')).toBe(true);
   });
 
-  it('the side panel has the groups with headings, the letters of the shortcuts, «تسجيل عادة» with N, and the foot', () => {
+  const LINKS = [
+    'الرئيسية',
+    'اليوم',
+    'هذا الأسبوع',
+    'التقويم',
+    'المهام',
+    'العادات',
+    'الأهداف',
+    'المراجعة',
+    'الجلسات',
+    'رسالتي ورؤيتي',
+  ];
+
+  it('the side panel has the groups with headings, «الجلسات» as ONE item, and the settings pinned in the foot, with no key named anywhere', () => {
     setWidth(1440);
     render(<App />);
     const side = screen.getByRole('complementary', { name: 'الشريط الجانبي' });
-    expect([...side.querySelectorAll('.nav-group-label')].map((h) => h.textContent)).toEqual(['يومي', 'الجلسات', 'التقدّم']);
+    expect([...side.querySelectorAll('.nav-group-label')].map((h) => h.textContent)).toEqual(['يومي', 'التقدّم']);
     const nav = mainNav();
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent?.replace(/\s?[A-Z]( [A-Z])?$/, ''))).toEqual([
-      'الرئيسية',
-      'اليوم',
-      'هذا الأسبوع',
-      'التقويم',
-      'التركيز',
-      'التنفّس',
-      'التأمل',
-      'العادات',
-      'المهام',
-      'الأهداف',
-      'المراجعة',
-    ]);
-    expect(within(nav).getByRole('link', { name: /الرئيسية/ }).querySelector('.nav-kbd')?.textContent).toBe('G H');
-    const log = within(side).getByRole('button', { name: /تسجيل عادة/ });
-    expect(log.getAttribute('aria-keyshortcuts')).toBe('N');
-    expect(log.querySelector('.nav-kbd')?.textContent).toBe('N');
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(LINKS);
+    // focus, breath and meditation are one item (D-171 #13)
+    expect(within(nav).getByRole('link', { name: 'الجلسات' }).getAttribute('href')).toBe('/focus');
+    for (const word of ['التركيز', 'التنفّس', 'التأمل']) expect(within(nav).queryByRole('link', { name: word })).toBeNull();
+    // no letters beside an item, no shortcut on any element, no quick-log button in the panel (D-171)
+    expect(side.querySelector('.nav-kbd, kbd, [aria-keyshortcuts]')).toBeNull();
+    expect(within(side).queryByRole('button', { name: /تسجيل عادة/ })).toBeNull();
+    // the foot holds the settings (a link) and the connection, outside the scrolling nav
     const foot = side.querySelector('.sidebar-foot') as HTMLElement;
-    expect(within(foot).getAllByRole('link').map((a) => a.textContent)).toEqual(['سؤال', 'الإعدادات']);
+    expect(within(foot).getAllByRole('link').map((a) => a.textContent)).toEqual(['الإعدادات']);
     expect(foot.querySelector('.connection')).not.toBeNull();
+    expect(nav.contains(foot)).toBe(false);
   });
 
-  it('the rail has the same items with no headings, a list name per group, and labels', () => {
+  it('the rail has the same items with no headings, a list name per group, and a tip for each', () => {
     setWidth(800);
     render(<App />);
     const nav = mainNav();
     expect(nav.querySelector('.nav-group-label')).toBeNull();
-    expect(within(nav).getAllByRole('list').map((l) => l.getAttribute('aria-label'))).toEqual(['يومي', 'الجلسات', 'التقدّم']);
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
-      'الرئيسية',
-      'اليوم',
-      'هذا الأسبوع',
-      'التقويم',
-      'التركيز',
-      'التنفّس',
-      'التأمل',
-      'العادات',
-      'المهام',
-      'الأهداف',
-      'المراجعة',
-    ]);
-    expect(screen.getByRole('button', { name: /تسجيل عادة/ })).toBeTruthy();
+    expect(within(nav).getAllByRole('list').map((l) => l.getAttribute('aria-label'))).toEqual(['يومي', 'التقدّم', 'المزيد']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(LINKS);
+    for (const a of within(nav).getAllByRole('link')) expect(a.getAttribute('title'), a.textContent ?? '').toBe(a.textContent);
+    expect(screen.queryByRole('button', { name: /تسجيل عادة/ })).toBeNull();
   });
 
   it('keeps the manual collapse of the side panel at 1200 and up, and shows no collapse button on the rail', () => {
@@ -393,7 +378,7 @@ describe('navigation by size', () => {
 describe('the bottom bar (under 640px)', () => {
   beforeEach(() => setWidth(390));
 
-  it('has four tabs in order and the round button «تسجيل سريع», no «المزيد»', () => {
+  it('has four tabs in order and the round button «إضافة سريعة», no «المزيد»', () => {
     render(<App />);
     const bar = mainNav();
     const links = within(bar).getAllByRole('link');
@@ -403,7 +388,7 @@ describe('the bottom bar (under 640px)', () => {
       ['التقدّم', '/habits'],
       ['الجلسات', '/focus'],
     ]);
-    expect(within(bar).getByRole('button', { name: 'تسجيل سريع' })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: 'إضافة سريعة' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'المزيد' })).toBeNull();
     expect(document.querySelector('.nav-sheet')).toBeNull();
   });
@@ -420,24 +405,88 @@ describe('the bottom bar (under 640px)', () => {
     expect(within(mainNav()).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page')).toHaveLength(0);
   });
 
-  it('keeps the brand in the header with one capsule: «سؤال», the connection state and the settings', () => {
+  it('shows the mark and the name of the page in the header, with ONE capsule: search, the favorites, «سؤال», the connection state and the settings', () => {
     render(<App />);
     const header = screen.getByRole('banner');
-    expect(header.querySelector('.brand')?.textContent).toBe('يومي');
+    expect(header.querySelector('.brand-mark')).not.toBeNull();
+    expect(header.querySelector('.topbar-title')?.textContent).toBe('الرئيسية');
     const capsule = header.querySelector('.phone-capsule') as HTMLElement;
+    expect(within(capsule).getByRole('button', { name: 'فتح البحث' })).toBeTruthy();
+    expect(within(capsule).getByRole('button', { name: 'المفضلة' })).toBeTruthy();
     expect(within(capsule).getByRole('button', { name: 'سؤال' })).toBeTruthy();
     expect(within(capsule).getByRole('status').textContent).toContain('متصل');
     expect(within(capsule).getByRole('link', { name: 'الإعدادات' }).getAttribute('href')).toBe('/settings');
   });
 
-  it('keeps the theme control in the phone header, as main renders it: three radios beside the capsule', () => {
+  it('has no theme control in the phone header (it is in Settings, D-172)', () => {
     render(<App />);
     const header = screen.getByRole('banner');
-    const theme = within(header).getByRole('radiogroup', { name: 'المظهر' });
-    expect(within(theme).getAllByRole('radio').map((r) => r.getAttribute('aria-label'))).toEqual(['تلقائي', 'فاتح', 'داكن']);
-    // beside the capsule, not inside it
-    expect(header.querySelector('.phone-capsule')?.contains(theme)).toBe(false);
-    expect(header.querySelector('.topbar-tools')?.contains(theme)).toBe(true);
+    expect(within(header).queryByRole('radiogroup', { name: 'المظهر' })).toBeNull();
+    expect(header.querySelector('.theme-toggle, .theme-option')).toBeNull();
+  });
+
+  it('has exactly ONE round floating button at 390px: the quick add, beside the tabs and never stacked over them', () => {
+    render(<App />);
+    const round = [...document.querySelectorAll<HTMLElement>('.bar-plus, .quick-fab, .fab, .quick-btn')];
+    expect(round.map((el) => el.className)).toEqual(['bar-plus']);
+    expect(round[0]?.getAttribute('aria-label')).toBe('إضافة سريعة');
+    // it is a sibling of the tabs inside the bar, not a second fixed element over the page
+    expect(round[0]?.closest('.bottom-bar')).not.toBeNull();
+    expect(round[0]?.parentElement?.parentElement).toBe(document.querySelector('.bottom-bar'));
+    expect(document.querySelector('.quick-rail')).toBeNull();
+    // the search button of the capsule opens the search, not the quick log
+    expect(document.querySelectorAll('[data-quick-log-opener]')).toHaveLength(1);
+  });
+
+  it('the round button offers the three quick adds of the prototype: log a habit, a task, an appointment', () => {
+    render(<App />);
+    const plus = within(mainNav()).getByRole('button', { name: 'إضافة سريعة' });
+    expect(plus.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(plus);
+    expect(plus.getAttribute('aria-expanded')).toBe('true');
+    const menu = screen.getByRole('menu', { name: 'جديد' });
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.map((el) => [el.textContent, el.getAttribute('href')])).toEqual([
+      ['مهمة', '/tasks?new=1'],
+      ['موعد', '/calendar?new=event'],
+      ['تسجيل عادة', null],
+    ]);
+    // the menu opens over the button, inside the bar's own stacking
+    expect(menu.classList.contains('pop-up')).toBe(true);
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(plus);
+  });
+
+  it('choosing «موعد» leaves the focus on the button, so the dialog it opens can give it back; the focus leaving the menu closes it', () => {
+    render(<App />);
+    const plus = within(mainNav()).getByRole('button', { name: 'إضافة سريعة' });
+    fireEvent.click(plus);
+    const appointment = within(screen.getByRole('menu')).getByRole('menuitem', { name: 'موعد' });
+    appointment.focus();
+    fireEvent.click(appointment);
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(plus);
+    // Tab leaves the menu and closes it
+    fireEvent.click(plus);
+    const first = within(screen.getByRole('menu')).getAllByRole('menuitem')[0] as HTMLElement;
+    first.focus();
+    fireEvent.keyDown(first, { key: 'Tab' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    // focus moving to another control of the page closes it too
+    fireEvent.click(plus);
+    const other = within(screen.getByRole('banner')).getByRole('button', { name: 'فتح البحث' });
+    fireEvent.focusOut(within(screen.getByRole('menu')).getAllByRole('menuitem')[0] as HTMLElement, { relatedTarget: other });
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('has a visible favorites entry in the capsule that opens the same sheet as the side panel (all the favorites)', async () => {
+    render(<App />);
+    const capsule = document.querySelector('.phone-capsule') as HTMLElement;
+    fireEvent.click(within(capsule).getByRole('button', { name: 'المفضلة' }));
+    const sheet = await screen.findByRole('dialog', { name: /المفضلة/ });
+    expect(sheet.querySelector('.fav-sheet')).not.toBeNull();
+    expect(within(sheet).getByText(/تُحفظ حتى/)).toBeTruthy();
   });
 
   it('shows no bottom bar on the pairing page', async () => {
@@ -453,12 +502,12 @@ describe('the section switch (phone)', () => {
   beforeEach(() => setWidth(390));
   const switchOf = (name: string): HTMLElement => screen.getByRole('navigation', { name });
 
-  it('on /review shows العادات · المهام · الأهداف · المراجعة with aria-current on المراجعة', async () => {
+  it('on /review shows المهام · العادات · الأهداف · المراجعة with aria-current on المراجعة', async () => {
     go('/review');
     render(<App />);
     await screen.findByRole('heading', { level: 1 });
     const links = within(switchOf('أقسام التقدّم')).getAllByRole('link');
-    expect(links.map((a) => a.textContent)).toEqual(['العادات', 'المهام', 'الأهداف', 'المراجعة']);
+    expect(links.map((a) => a.textContent)).toEqual(['المهام', 'العادات', 'الأهداف', 'المراجعة']);
     expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['المراجعة']);
     // inside <main>, above the page
     expect(screen.getByRole('main').contains(switchOf('أقسام التقدّم'))).toBe(true);
@@ -501,12 +550,25 @@ describe('the section switch (phone)', () => {
     expect(document.querySelector('.section-switch')).toBeNull();
   });
 
-  it('is not drawn on a tablet or a desktop (the rail and the side panel hold the pages)', async () => {
+  it('is not drawn on a tablet or a desktop for «اليوم» and «التقدّم» (the rail and the side panel hold the pages)', async () => {
     setWidth(800);
     go('/review');
     render(<App />);
     await screen.findByRole('heading', { level: 1 });
     expect(document.querySelector('.section-switch')).toBeNull();
+  });
+
+  it('is drawn on every screen for «الجلسات»: the menu holds the three as one item, so this is the way to breath and meditation', async () => {
+    for (const width of [800, 1440]) {
+      cleanup();
+      setWidth(width);
+      go('/breath');
+      render(<App />);
+      await screen.findByRole('heading', { level: 1 });
+      const links = within(switchOf('أقسام الجلسات')).getAllByRole('link');
+      expect(links.map((a) => a.textContent), String(width)).toEqual(['التركيز', 'التنفّس', 'التأمل']);
+      expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['التنفّس']);
+    }
   });
 
   it('gives each segment 44px or more and lets the labels wrap, not clip (layout.css)', () => {
@@ -539,180 +601,141 @@ function cleanupAndPair(): void {
   render(<App />);
 }
 
-describe('installShortcuts (lib/keys.ts)', () => {
-  let dispose: () => void = () => undefined;
-  let ask: ReturnType<typeof countAsk>;
+// D-171: there is no keyboard shortcut in the app. Each key the old handler took is sent, with BOTH `key` and `code`
+// (the old one matched `code`: KeyG, KeyK, Slash), to the document and to the body, with the shell fully mounted;
+// nothing may move, open or ask.
+describe('no keyboard shortcut (D-171)', () => {
+  const KEYS: readonly [string, KeyboardEventInit][] = [
+    ['g', { key: 'g', code: 'KeyG' }],
+    ['h', { key: 'h', code: 'KeyH' }],
+    ['a', { key: 'a', code: 'KeyA' }],
+    ['t', { key: 't', code: 'KeyT' }],
+    ['n', { key: 'n', code: 'KeyN' }],
+    ['Ctrl+K', { key: 'k', code: 'KeyK', ctrlKey: true }],
+    ['Meta+K', { key: 'k', code: 'KeyK', metaKey: true }],
+    ['Ctrl+J', { key: 'j', code: 'KeyJ', ctrlKey: true }],
+    ['Alt+Z', { key: 'z', code: 'KeyZ', altKey: true }],
+    ['?', { key: '?', code: 'Slash', shiftKey: true }],
+    ['/', { key: '/', code: 'Slash' }],
+    ['Arabic g-h (ل then ا)', { key: 'ل', code: 'KeyG' }],
+  ];
 
-  beforeEach(() => {
-    dispose = installShortcuts();
-    ask = countAsk();
-  });
+  /** One key press, cancelable, to `target`: whether anything consumed it (called preventDefault). */
+  const press = (target: EventTarget, init: KeyboardEventInit): boolean => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(event);
+    target.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, ...init }));
+    return event.defaultPrevented;
+  };
 
-  afterEach(() => {
-    dispose();
+  it('sending g then h, n, Ctrl+K, Ctrl+J, Alt+Z and ? changes nothing and consumes none of them', async () => {
+    const ask = countAsk();
+    const { container } = render(<App />);
+    await screen.findByRole('heading', { level: 1 });
+    const before = container.innerHTML;
+    const link = screen.getAllByRole('link')[0] as HTMLElement;
+    link.focus();
+    const consumed: string[] = [];
+    for (const target of [document, document.body, link]) {
+      press(target, { key: 'g', code: 'KeyG' });
+      press(target, { key: 'h', code: 'KeyH' });
+      for (const [name, init] of KEYS) if (press(target, init)) consumed.push(name);
+    }
+    // not consumed: no handler took a key, so the browser's own meaning of it (find, save, the page's own) is intact
+    expect(consumed).toEqual([]);
+    expect(location.pathname).toBe('/');
+    expect(ask.count()).toBe(0);
+    expect(document.querySelector('dialog, [role="dialog"], .quick-pop, .quick-sheet, .layer')).toBeNull();
+    expect(container.innerHTML).toBe(before);
     ask.stop();
   });
 
-  it('Ctrl with KeyK calls openAsk once on the Arabic layout (key is ن)', () => {
-    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK' });
-    expect(ask.count()).toBe(1);
+  it('g then h from a page that is not the home (the tasks) does not go home', async () => {
+    go('/tasks');
+    render(<App />);
+    await screen.findByRole('heading', { level: 1, name: 'المهام' });
+    for (const target of [document, document.body]) {
+      expect(press(target, { key: 'g', code: 'KeyG' })).toBe(false);
+      expect(press(target, { key: 'h', code: 'KeyH' })).toBe(false);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(location.pathname).toBe('/tasks');
+    expect(screen.getByRole('heading', { level: 1, name: 'المهام' })).toBeTruthy();
   });
 
-  it('Meta with KeyK does the same (macOS)', () => {
-    fireEvent.keyDown(document.body, { metaKey: true, key: 'ن', code: 'KeyK' });
-    expect(ask.count()).toBe(1);
-  });
-
-  it('Ctrl+K works from inside a field too, and stops the browser default', () => {
-    render(<input aria-label="حقل" />);
-    const event = new KeyboardEvent('keydown', {
-      ctrlKey: true,
-      key: 'ن',
-      code: 'KeyK',
-      bubbles: true,
-      cancelable: true,
-    });
-    screen.getByRole('textbox', { name: 'حقل' }).dispatchEvent(event);
-    expect(ask.count()).toBe(1);
-    expect(event.defaultPrevented).toBe(true);
-  });
-
-  it('K without Ctrl or Meta does nothing', () => {
-    fireEvent.keyDown(document.body, { key: 'ن', code: 'KeyK' });
-    expect(ask.count()).toBe(0);
-  });
-
-  it('Slash outside a field calls openAsk once (key is ظ)', () => {
-    fireEvent.keyDown(document.body, { key: 'ظ', code: 'Slash' });
-    expect(ask.count()).toBe(1);
-  });
-
-  it.each([
-    ['input', () => <input aria-label="حقل" />],
-    ['textarea', () => <textarea aria-label="حقل" />],
-    [
-      'select',
-      () => (
-        <select aria-label="حقل">
-          <option>أ</option>
-        </select>
-      ),
-    ],
-    ['contenteditable', () => <div aria-label="حقل" contentEditable tabIndex={0} />],
-    ['role="textbox"', () => <div role="textbox" aria-label="حقل" tabIndex={0} />],
-    ['role="combobox"', () => <div role="combobox" aria-label="حقل" tabIndex={0} />],
-    ['role="searchbox"', () => <div role="searchbox" aria-label="حقل" tabIndex={0} />],
-  ])('Slash and G-sequence inside a %s are ignored as text entry (M-4)', (_name, field) => {
-    go('/settings');
-    const { container } = render(field());
-    const el = container.firstElementChild as HTMLElement;
-    fireEvent.keyDown(el, { key: 'ظ', code: 'Slash' });
-    expect(ask.count()).toBe(0);
-    fireEvent.keyDown(el, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(el, { key: 'ش', code: 'KeyA' });
-    expect(location.pathname).toBe('/settings');
-  });
-
-  it('ignores auto-repeat keydown events (M-2)', () => {
-    go('/settings');
-    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK', repeat: true });
-    fireEvent.keyDown(document.body, { key: 'ظ', code: 'Slash', repeat: true });
-    expect(ask.count()).toBe(0);
-    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG', repeat: true });
-    fireEvent.keyDown(document.body, { key: 'ش', code: 'KeyA' });
-    expect(location.pathname).toBe('/settings');
-  });
-
-  it('a modified key cancels the G sequence (M-3)', () => {
-    go('/settings');
-    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ش', code: 'KeyA' });
-    fireEvent.keyDown(document.body, { key: 'ش', code: 'KeyA' });
-    expect(location.pathname).toBe('/settings');
-
-    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(document.body, { shiftKey: true, key: 'ش', code: 'KeyA' });
-    fireEvent.keyDown(document.body, { key: 'ش', code: 'KeyA' });
-    expect(location.pathname).toBe('/settings');
-  });
-
-  it('matches by code: a Latin k on another key and a / on the keypad do nothing', () => {
-    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'k', code: 'KeyL' });
-    fireEvent.keyDown(document.body, { key: '/', code: 'NumpadDivide' });
-    expect(ask.count()).toBe(0);
-  });
-
-  it.each([
-    ['KeyH', '/'],
-    ['KeyD', '/day'],
-    ['KeyA', '/habits'],
-    ['KeyT', '/tasks'],
-    ['KeyO', '/goals'],
-    ['KeyC', '/calendar'],
-    ['KeyW', '/week'],
-  ])('G then %s navigates to %s', (code, path) => {
-    go('/settings');
-    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(document.body, { key: 'x', code });
-    expect(location.pathname).toBe(path);
-  });
-
-  it('a letter without a preceding G does not navigate, and G inside a field is ignored', () => {
-    go('/settings');
-    fireEvent.keyDown(document.body, { key: 'ش', code: 'KeyA' });
-    expect(location.pathname).toBe('/settings');
-    const { container } = render(<input aria-label="حقل" />);
-    const input = container.firstElementChild as HTMLElement;
-    fireEvent.keyDown(input, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(input, { key: 'ش', code: 'KeyA' });
-    expect(location.pathname).toBe('/settings');
-  });
-
-  // R-handover m-6: the shortcuts worked on /pair (where «سؤال» cannot answer) and behind an open
-  // modal (G then H moved the page under a confirmation dialog).
-  it('does nothing on the pairing page', () => {
-    go('/pair');
-    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK' });
-    fireEvent.keyDown(document.body, { key: 'ظ', code: 'Slash' });
-    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(document.body, { key: 'ا', code: 'KeyH' });
-    expect(ask.count()).toBe(0);
-    expect(location.pathname).toBe('/pair');
-  });
-
-  it('does nothing while a modal dialog is open: no navigation behind it, no «سؤال» over it', () => {
-    go('/settings');
-    render(
-      <div class="layer">
-        <dialog open class="dialog" aria-modal="true" aria-label="تأكيد" />
-      </div>,
+  it('Alt+Z with a note that offers «تراجع» on the screen does not undo it', async () => {
+    let undone = 0;
+    const Noted = () => (
+      <div>
+        <h1>الرئيسية</h1>
+        <Toast
+          message="سُجّل: إطفاء الشاشات"
+          action={{
+            label: 'تراجع',
+            onAction: () => {
+              undone += 1;
+            },
+          }}
+        />
+      </div>
     );
-    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(document.body, { key: 'ا', code: 'KeyH' });
-    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK' });
-    fireEvent.keyDown(document.body, { key: 'ظ', code: 'Slash' });
-    expect(location.pathname).toBe('/settings');
-    expect(ask.count()).toBe(0);
-  });
-
-  it('inside the open «سؤال» drawer only Ctrl+K still works (it brings the focus back to the question)', () => {
-    go('/settings');
     render(
-      <div class="layer layer-drawer">
-        <dialog open class="drawer" aria-modal="true" aria-label="سؤال" />
-      </div>,
+      <LocationProvider>
+        <AppShell>
+          <Router>
+            <Route path="/" component={Noted} />
+            <Route path="/elsewhere" component={Noted} />
+          </Router>
+        </AppShell>
+      </LocationProvider>,
     );
-    fireEvent.keyDown(document.body, { key: 'ل', code: 'KeyG' });
-    fireEvent.keyDown(document.body, { key: 'ا', code: 'KeyH' });
-    expect(location.pathname).toBe('/settings');
-    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK' });
-    expect(ask.count()).toBe(1);
+    await screen.findByRole('button', { name: 'تراجع' });
+    for (const target of [document, document.body]) {
+      expect(press(target, { key: 'z', code: 'KeyZ', altKey: true })).toBe(false);
+      expect(press(target, { key: 'z', code: 'KeyZ', ctrlKey: true })).toBe(false);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(undone).toBe(0);
+    expect(screen.getByText('سُجّل: إطفاء الشاشات')).toBeTruthy();
+    // the button is the way, and it is a button
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    expect(undone).toBe(1);
   });
 
-  it('dispose removes the listener', () => {
-    dispose();
-    fireEvent.keyDown(document.body, { ctrlKey: true, key: 'ن', code: 'KeyK' });
-    expect(ask.count()).toBe(0);
+  it('g then a does not go to /habits, as it did before D-171', async () => {
+    render(<App />);
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.keyDown(document.body, { key: 'g', code: 'KeyG' });
+    fireEvent.keyDown(document.body, { key: 'a', code: 'KeyA' });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(location.pathname).toBe('/');
+  });
+
+  it('shows no quick rail, no shortcuts dialog, no shortcut hint and no key chip, at any width', () => {
+    for (const width of [390, 800, 1440]) {
+      cleanup();
+      setWidth(width);
+      render(<App />);
+      expect(document.querySelector('.quick-rail, .quick-fab, .quick-customize, .quick-btn, .sc-keys, .nav-kbd, .ask-kbd, kbd'), String(width)).toBeNull();
+      expect(document.querySelector('[aria-keyshortcuts]'), String(width)).toBeNull();
+      expect(screen.queryByRole('button', { name: /اختصارات/ }), String(width)).toBeNull();
+      expect(screen.queryByRole('link', { name: /اختصارات/ }), String(width)).toBeNull();
+    }
+  });
+
+  it('opens search, «سؤال» and the quick add with visible buttons instead', async () => {
+    setWidth(1440);
+    const ask = countAsk();
+    render(<App />);
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('searchbox')).toBeTruthy();
+    fireEvent.click(within(header).getByRole('button', { name: 'سؤال' }));
+    expect(ask.count()).toBe(1);
+    fireEvent.click(within(header).getByRole('button', { name: 'جديد' }));
+    expect(within(header).getByRole('menuitem', { name: 'مهمة' }).getAttribute('href')).toBe('/tasks?new=1');
+    expect(within(header).getByRole('menuitem', { name: 'موعد' }).getAttribute('href')).toBe('/calendar?new=event');
+    expect(within(header).getByRole('menuitem', { name: 'تسجيل عادة' })).toBeTruthy();
+    ask.stop();
   });
 });
 
@@ -831,14 +854,21 @@ describe('layout.css rules (I-3, M-9, M-10)', () => {
     expect(narrow()).toMatch(/\.shell\s*\{[^}]*grid-template-rows:\s*auto 1fr;/);
   });
 
-  // Review of #72, M3 (WCAG 2.2 Focus Not Obscured): a control the keyboard reaches is scrolled clear of the fixed bottom bar, with the safe area.
-  it('under 640px the document keeps the height of the bottom bar free when it scrolls to a focused control', () => {
-    expect(narrow()).toMatch(/html\s*\{[^}]*scroll-padding-block-end:\s*calc\([^;]*64px[^;]*env\(safe-area-inset-bottom\)[^;]*\);/);
+  // Review of #72, M3 (WCAG 2.2 Focus Not Obscured): a control the keyboard reaches is scrolled clear of the floating bar (and of the
+  // session bar while one shows), with the safe area.
+  it('under 640px the document keeps the height of the floating bar free when it scrolls to a focused control', () => {
+    expect(narrow()).toMatch(/html\s*\{[^}]*scroll-padding-block-end:\s*calc\([^;]*84px[^;]*env\(safe-area-inset-bottom\)[^;]*\);/);
+    expect(narrow()).toMatch(/html\.has-sess\s*\{[^}]*scroll-padding-block-end:\s*calc\([^;]*84px[^;]*64px[^;]*env\(safe-area-inset-bottom\)[^;]*\);/);
   });
 
   // Review of #72, SHOULD 1: while a notice shows, the narrow page ends above the notice, not under it.
-  it('under 640px the page ends above the bottom bar and the toast while one shows', () => {
-    expect(narrow()).toMatch(/\.shell\[data-layout='narrow'\] \.page:has\(\.toast\)\s*\{[^}]*padding-block-end:\s*calc\([^;]*64px[^;]*var\(--sp-8\)[^;]*\);/);
+  it('under 640px the page ends above the floating bar and the toast while one shows', () => {
+    expect(narrow()).toMatch(/\.shell\[data-layout='narrow'\] \.page:has\(\.toast\)\s*\{[^}]*padding-block-end:\s*calc\([^;]*84px[^;]*var\(--sp-8\)[^;]*\);/);
+  });
+
+  it('under 640px the toast and the update prompt sit above the floating bar, and above the session bar while one runs', () => {
+    expect(narrow()).toMatch(/\.shell\[data-layout='narrow'\] \.toast[^{]*\{[^}]*inset-block-end:\s*calc\(84px[^;]*env\(safe-area-inset-bottom\)\);/);
+    expect(narrow()).toMatch(/html\.has-sess :is\([^{]*\{[^}]*inset-block-end:\s*calc\(84px \+ 64px[^;]*\);/);
   });
 
   // Review of #72, SHOULD 3: the ring is 3px with a 2px gap; the gutter of the scroller must hold it.
@@ -853,33 +883,32 @@ describe('layout.css rules (I-3, M-9, M-10)', () => {
   it('the offline dot changes shape as well as colour', () => {
     const offline = /\.connection\[data-state='offline'\] \.connection-dot\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(offline).toMatch(/background:\s*transparent/);
-    expect(offline).toMatch(/border:\s*2px solid var\(--c-amber\)/);
+    expect(offline).toMatch(/border:\s*2px solid var\(--warm\)/);
   });
 
-  // The smallest text of the shell is 12px (the approved mock's floor): Arabic letterforms at 11px are hard to read,
-  // and the rail is the only navigation from 640 to 1199px.
-  it('sets the rail labels and the key chips at 12px, not 11px', () => {
-    const small = /--fs-small:\s*12px/.test(tokens);
-    expect(small).toBe(true);
-    expect(/\.nav-kbd\s*\{[^}]*font-size:\s*var\(--fs-small\)/.test(css)).toBe(true);
-    expect(/\.sidebar\[data-rail\] \.nav-link\s*\{[^}]*font-size:\s*var\(--fs-small\)/.test(css)).toBe(true);
+  // The smallest text of the shell is 12px (the approved mock's floor): Arabic letterforms at 11px are hard to read.
+  it('sets the smallest text of the shell at 12px, not 11px', () => {
+    expect(/--fs-small:\s*12px/.test(tokens)).toBe(true);
+    expect(/\.nav-group-label\s*\{[^}]*font-size:\s*var\(--fs-small\)/.test(css)).toBe(true);
+    expect(/\.bar-item\s*\{[^}]*font-size:\s*var\(--fs-small\)/.test(css)).toBe(true);
     expect(css).not.toMatch(/var\(--fs-min\)/);
   });
 
-  // WCAG 1.4.1: the rail says the state in a word under the dot (12px), not by a small change of shape alone.
-  it('keeps the connection word visible in the rail, under the dot (only the sentence stays for assistive technology)', () => {
-    const clipped = /\.sidebar\[data-rail\] :is\(([^)]*)\)\s*\{/.exec(css)?.[1] ?? '';
-    expect(clipped).toContain('.connection-note');
-    expect(clipped).not.toContain('.connection-label');
-    const foot = /\.sidebar\[data-rail\] \.sidebar-foot \.connection\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(foot).toMatch(/font-size:\s*var\(--fs-small\)/);
-    expect(foot).toMatch(/grid-template-columns:\s*1fr/);
+  // WCAG 1.4.1: in the rail the dot changes shape when offline; its words stay in the live region for assistive technology.
+  it('keeps the connection words for assistive technology in the rail and the capsule (clipped, never display: none)', () => {
+    const railClip = /\.sidebar\[data-rail\] :is\(([^)]*)\)\s*\{([^}]*)\}/.exec(css);
+    expect(railClip?.[1]).toContain('.connection-label');
+    expect(railClip?.[2]).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(railClip?.[2]).not.toMatch(/display:\s*none/);
+    const capsule = /\.phone-capsule :is\(([^)]*)\)\s*\{([^}]*)\}/.exec(css);
+    expect(capsule?.[1]).toContain('.connection-label');
+    expect(capsule?.[2]).toMatch(/clip-path:\s*inset\(50%\)/);
   });
 
-  // The reassurance sentence has no room in an 80px rail: the header says it, while the rail is on.
-  it('the header shows the reassurance sentence while offline, only beside a rail', () => {
-    expect(/\.topbar-offline\s*\{[^}]*display:\s*none/.test(css)).toBe(true);
-    expect(/\.shell:has\(> \.sidebar\[data-rail\]\) \.topbar-offline\s*\{[^}]*display:\s*block/.test(css)).toBe(true);
+  // The top bar says the state in words («محفوظ» / «بلا اتصال · n بانتظار الإرسال») beside a rail too, so the offline
+  // sentence is drawn on a phone only.
+  it('draws the offline sentence on a phone only (the top bar of a wide screen says «بلا اتصال» itself)', () => {
+    expect(/\.topbar-phone \.topbar-offline\s*\{[^}]*display:\s*block/.test(css)).toBe(true);
   });
 
   // On a phone the row is the whole width under the capsule, so 320px reads it without the capsule growing.
@@ -888,6 +917,16 @@ describe('layout.css rules (I-3, M-9, M-10)', () => {
     const row = /\.topbar-phone \.topbar-offline\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(row).toMatch(/display:\s*block/);
     expect(row).toMatch(/flex-basis:\s*100%/);
+  });
+
+  it('keeps the shell on role tokens: no raw colour and no legacy --c-* colour in the shell rules (D-172)', () => {
+    const shell = css.slice(css.indexOf('/* ---------- The frame ---------- */'), css.indexOf('/* ---------- Content column'));
+    expect(shell).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(/);
+    expect(shell).not.toMatch(/var\(--c-/);
+  });
+
+  it('has no rule for a quick rail, a shortcuts dialog, a key chip or a floating quick button', () => {
+    expect(css).not.toMatch(/\.quick-rail|\.quick-fab|\.quick-customize|\.sc-keys|\.sc-row|\.nav-kbd|\.ask-kbd|--quick-w|--fab-/);
   });
 
   it('gives .not-found-link inline padding so the focus ring does not touch the letters (M-9)', () => {

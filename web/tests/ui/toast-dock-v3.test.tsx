@@ -39,15 +39,17 @@ function px(value: string, scope: Record<string, string>): number {
 }
 
 describe('Toast', () => {
-  it('stands in a dock that is a polite live region and stays mounted while empty', () => {
+  it('stands in a dock whose live region is one polite status element, kept mounted while empty', () => {
     const { container, rerender } = render(<Toast message="" />);
     const dock = container.querySelector('.toast-dock') as HTMLElement;
-    expect(dock.getAttribute('role')).toBe('status');
-    expect(dock.getAttribute('aria-live')).toBe('polite');
+    const live = dock.querySelector('.toast-live') as HTMLElement;
+    expect(live.getAttribute('role')).toBe('status');
+    expect(live.getAttribute('aria-live')).toBe('polite');
     expect(container.querySelector('.toast')).toBeNull();
     rerender(<Toast message="حُفظت العادة" />);
     expect(container.querySelector('.toast-dock')).toBe(dock);
-    expect(dock.querySelector('.toast .toast-message')?.textContent).toBe('حُفظت العادة');
+    expect(dock.querySelector('.toast-live')).toBe(live);
+    expect(live.querySelector('.toast .toast-message')?.textContent).toBe('حُفظت العادة');
   });
 
   it('the undo toast has a visible «تراجع» button that calls its action once', () => {
@@ -136,6 +138,8 @@ describe('the dock rules', () => {
     expect(host.flex).toBe('none');
     expect(host.position).toBeUndefined();
     expect(host.display).toBe('flex');
+    // a column: several empty live regions in it must not squeeze the notice that has text
+    expect(host['flex-direction']).toBe('column');
     // never display: none, and never :empty-hidden: a live region has to be in the page before its text arrives
     expect(JSON.stringify(sheet)).not.toMatch(/layer-notice[^{]*:empty/);
     expect(host['padding-block']).toBeUndefined();
@@ -182,12 +186,13 @@ describe('a notice is drawn inside the top layer', () => {
     expect(dock.querySelector('.toast')).not.toBeNull();
   });
 
-  it('the status host is in the layer before the text: a live region mounted first, and the same one when the text arrives', () => {
+  it('the status host is a plain container: the live region is the toast\'s own element, moved in, so nothing is live twice', () => {
     const { rerender } = render(<Page notice={false} open />);
     const host = hostOf('مهمة جديدة');
-    // a polite live region and no role of its own: the layer may hold a status of its own (the sheet of the board's cards)
-    expect(host.getAttribute('aria-live')).toBe('polite');
+    expect(host.hasAttribute('aria-live')).toBe(false);
     expect(host.hasAttribute('role')).toBe(false);
+    // in the layer it is a polite live region with no role of its own: the layer may hold a status of its own (the sheet of the board's cards)
+    expect(host.querySelector(':scope > .toast-live[aria-live="polite"]:not([role])')).not.toBeNull();
     expect(host.textContent).toBe('');
     rerender(<Page notice open />);
     expect(hostOf('مهمة جديدة')).toBe(host);
@@ -326,5 +331,63 @@ describe('a person-written subject in the notice', () => {
     expect(message.textContent).toBe('أُنجزت: Plan Q4 تقرير');
     expect(message.querySelector('bdi')?.textContent).toBe('Plan Q4 تقرير');
     expect(message.getAttribute('dir')).toBe('auto');
+  });
+});
+
+describe('a notice that changes place (review note of V3-03)', () => {
+  function Page({ open }: { open: boolean }) {
+    return (
+      <div>
+        <main>
+          <Toast message="أُنجزت المهمة" action={{ label: 'تراجع', onAction: () => undefined }} />
+        </main>
+        <Dialog open={open} title="مهمة جديدة" onClose={() => undefined} actions={<button type="button">حفظ</button>}>
+          <input aria-label="العنوان" />
+        </Dialog>
+      </div>
+    );
+  }
+
+  it('is the same node and the same live region in the dock and in the layer: nothing is created again, so nothing is announced again', () => {
+    const { rerender, container } = render(<Page open={false} />);
+    const live = container.querySelector('.toast-live') as HTMLElement;
+    const toast = live.querySelector('.toast');
+    const inserted: number[] = [];
+    const watch = new MutationObserver((records) => inserted.push(...records.map((r) => r.addedNodes.length)));
+    watch.observe(live, { childList: true, subtree: true, characterData: true });
+    rerender(<Page open />);
+    expect(screen.getByRole('dialog', { name: 'مهمة جديدة', hidden: true }).querySelector(':scope > .layer-notice > .toast-live')).toBe(live);
+    expect(live.querySelector('.toast')).toBe(toast);
+    rerender(<Page open={false} />);
+    expect(container.querySelector('.toast-dock > .toast-live')).toBe(live);
+    expect(live.querySelector('.toast')).toBe(toast);
+    // the toast inside the live region was not touched by either move
+    expect(watch.takeRecords()).toHaveLength(0);
+    expect(inserted).toEqual([]);
+    expect(document.querySelectorAll('.toast-live')).toHaveLength(1);
+    watch.disconnect();
+  });
+
+  it('the focus never falls to <body> when the notice moves: the layer takes it on opening, and «تراجع» keeps it when the layer goes', () => {
+    const { rerender } = render(<Page open={false} />);
+    screen.getByRole('button', { name: 'تراجع' }).focus();
+    rerender(<Page open />);
+    // a layer that opens takes the focus into itself, as it always did
+    expect(document.activeElement).not.toBe(document.body);
+    expect(screen.getByRole('dialog', { name: 'مهمة جديدة', hidden: true }).contains(document.activeElement)).toBe(true);
+    // in the layer «تراجع» is reached, and the layer closes while it has the focus: it is not lost
+    const undo = screen.getByRole('button', { name: 'تراجع' });
+    undo.focus();
+    expect(undo.closest('.layer-notice')).not.toBeNull();
+    rerender(<Page open={false} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'تراجع' }));
+    expect(screen.getByRole('button', { name: 'تراجع' }).closest('.toast-dock')).not.toBeNull();
+  });
+
+  it('a long title with no space in it shrinks and wraps, so «تراجع» stays in the notice', () => {
+    const rule = decls(sheet, '.toast-message');
+    expect(rule['min-inline-size']).toBe('0');
+    expect(rule['overflow-wrap']).toBe('anywhere');
+    expect(decls(sheet, '.toast')['min-inline-size']).toBe('0');
   });
 });

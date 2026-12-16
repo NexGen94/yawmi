@@ -901,11 +901,12 @@ describe('the browser chrome follows the page colour (R-handover m-9)', () => {
   });
 });
 
-describe('the keyboard shortcuts are not shown where there is no keyboard (R-handover m-3)', () => {
-  it('settings.css hides the card on a narrow or a touch screen', () => {
-    const css = read(join(src, 'pages', 'settings', 'settings.css'));
-    expect(css).toMatch(/@media \(max-width: 899px\), \(hover: none\) \{\s*\.settings-page \.settings-shortcuts \{\s*display: none;/);
-    expect(read(join(src, 'pages', 'settings', 'ShortcutsSection.tsx'))).toContain('settings-shortcuts');
+describe('there are no keyboard shortcuts in the app (D-171)', () => {
+  it('settings.css has no card for them, and no component of the shell or the settings is named after them', () => {
+    expect(read(join(src, 'pages', 'settings', 'settings.css'))).not.toMatch(/settings-shortcuts/);
+    for (const gone of ['pages/settings/ShortcutsSection.tsx', 'shell/ShortcutsDialog.tsx', 'shell/ShortcutsView.tsx', 'shell/ShortKeys.tsx', 'shell/ShortcutKeys.tsx', 'shell/QuickRail.tsx', 'shell/QuickCustomize.tsx', 'shell/quick-actions.ts', 'lib/shortcuts.ts', 'lib/keys.ts']) {
+      expect(existsSync(join(src, gone)), gone).toBe(false);
+    }
   });
 });
 
@@ -932,22 +933,19 @@ describe('the line icons of the shell are drawn as outlines', () => {
     return '';
   };
 
-  it.each(['.theme-icon', '.ask-icon', '.nav-icon'])('%s has fill none and a currentColor stroke', (selector) => {
-    const body = ruleOf(selector);
-    expect(body, `${selector} rule`).toMatch(/fill:\s*none/);
+  it('.theme-icon has fill none and a currentColor stroke', () => {
+    const body = ruleOf('.theme-icon');
+    expect(body, '.theme-icon rule').toMatch(/fill:\s*none/);
     expect(body).toMatch(/stroke:\s*currentColor/);
     expect(body).toMatch(/stroke-linecap:\s*round/);
     expect(body).toMatch(/stroke-linejoin:\s*round/);
   });
-});
 
-describe('the keys of the shortcuts dialog are chips, as in the side panel', () => {
-  const layout = read(join(styles, 'layout.css')).replace(/\/\*[\s\S]*?\*\//g, '');
-  const body = /\.sc-keys kbd\s*\{([^}]*)\}/.exec(layout)?.[1] ?? '';
-  it('draws each kbd with a border, the surface-2 background, a radius and a minimum width', () => {
-    expect(body).toMatch(/border:\s*1px solid/);
-    expect(body).toMatch(/background:\s*var\(--c-surface-2\)/);
-    expect(body).toMatch(/border-radius:/);
-    expect(body).toMatch(/min-inline-size:\s*24px/);
+  // The rest of the shell draws its icons with the Icon component (ui/Icon.tsx: fill none, currentColor, round caps),
+  // never with a hand-drawn <svg> of its own.
+  it('the components of shell/ draw no <svg> of their own (the theme control included: it uses the shapes of ui/icons)', () => {
+    for (const file of walk(join(src, 'shell')).filter((f) => f.endsWith('.tsx'))) {
+      expect(read(file), rel(file)).not.toMatch(/<svg\b/);
+    }
   });
 });

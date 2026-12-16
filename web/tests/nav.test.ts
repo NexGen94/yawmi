@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ASK, FOOT, isActive, NAV_GROUPS, navLinks, sectionOf, SETTINGS, tabOf, TABS } from '../src/shell/nav';
+import { crumbsOf, FOOT, isActive, NAV_GROUPS, navLinks, SESSION_PAGES, sectionOf, SETTINGS, tabOf, TABS } from '../src/shell/nav';
 
 const src = resolve(import.meta.dirname, '..', 'src');
 
@@ -44,55 +44,54 @@ describe('nav: only registered routes', () => {
     routes.some((route) => new RegExp(`^${route.replace(/:[^/]+/g, '[^/]+')}$`).test(href));
 
   it('every href of nav.ts (groups, foot, tabs) matches a <Route path> of app.tsx', () => {
-    const hrefs = [...NAV_GROUPS.flatMap((g) => g.items.map((l) => l.href)), FOOT.ask.href, FOOT.settings.href, ...TABS.map((t) => t.href)];
+    const hrefs = [...NAV_GROUPS.flatMap((g) => g.items.map((l) => l.href)), ...SESSION_PAGES.map((l) => l.href), FOOT.settings.href, ...TABS.map((t) => t.href)];
     expect(hrefs.length).toBeGreaterThan(8);
     for (const href of hrefs) expect(registered(href), href).toBe(true);
   });
 
-  it('/calendar is registered and on the menu (W12), and /meditate is a registered route with «التأمل» in the sessions group (W14)', () => {
+  it('/calendar is registered and on the menu (W12), and /meditate is a registered route that «الجلسات» leads to (W14, D-171 #13)', () => {
     const all = navLinks().map((l) => l.href);
     expect(all).toContain('/calendar');
     expect(registered('/calendar')).toBe(true);
     expect(registered('/meditate')).toBe(true);
     expect(registered('/meditate/session')).toBe(true);
-    const sessions = NAV_GROUPS.find((g) => g.id === 'sessions');
-    expect(sessions?.items.map((l) => [l.label, l.href])).toContainEqual(['التأمل', '/meditate']);
+    expect(SESSION_PAGES.map((l) => [l.label, l.href])).toContainEqual(['التأمل', '/meditate']);
+    // focus, breath and meditation are ONE item of the menu: «الجلسات»
+    expect(navLinks().filter((l) => ['/focus', '/breath', '/meditate'].includes(l.href)).map((l) => l.label)).toEqual(['الجلسات']);
   });
 
-  it('keeps «سؤال» and the settings outside the groups, and /pair off the menu', () => {
+  it('keeps the settings outside the groups (pinned at the foot), and /pair and /ask off the menu', () => {
     const grouped = NAV_GROUPS.flatMap((g) => g.items);
-    expect(grouped).not.toContain(ASK);
     expect(grouped).not.toContain(SETTINGS);
+    expect(navLinks().map((l) => l.href)).not.toContain('/ask');
     expect(navLinks().map((l) => l.href)).not.toContain('/pair');
   });
 });
 
 describe('nav: the groups and the section switch', () => {
-  it('has the groups «يومي», «الجلسات», «التقدّم» in order with their pages', () => {
+  it('has the groups «يومي», «التقدّم» and a last quiet one with «الجلسات» and «رسالتي ورؤيتي», in order', () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((l) => l.label)])).toEqual([
       ['يومي', ['الرئيسية', 'اليوم', 'هذا الأسبوع', 'التقويم']],
-      ['الجلسات', ['التركيز', 'التنفّس', 'التأمل']],
-      ['التقدّم', ['العادات', 'المهام', 'الأهداف', 'المراجعة']],
+      ['التقدّم', ['المهام', 'العادات', 'الأهداف', 'المراجعة']],
+      ['المزيد', ['الجلسات', 'رسالتي ورؤيتي']],
     ]);
+    expect(NAV_GROUPS.map((g) => g.quiet === true)).toEqual([false, false, true]);
   });
 
   it('gives every link an icon and a route pattern, and isActive knows exactly the routes of the menu', () => {
     for (const link of navLinks()) {
-      expect(link.icon, link.href).toMatch(/^M/);
+      expect(Array.isArray(link.icon) && link.icon.length > 0, link.href).toBe(true);
       expect(isActive(link.href, link.href), link.href).toBe(true);
     }
     expect(isActive('/nowhere', '/nowhere')).toBe(false);
   });
 
-  it('takes the letters beside an item from the shortcut list', () => {
-    expect(navLinks().find((l) => l.href === '/')?.kbd).toEqual(['G', 'H']);
-    expect(navLinks().find((l) => l.href === '/tasks')?.kbd).toEqual(['G', 'T']);
-    expect(navLinks().find((l) => l.href === '/week')?.kbd).toEqual(['G', 'W']);
-    expect(navLinks().find((l) => l.href === '/review')?.kbd).toBeUndefined();
+  it('names no key anywhere: a link has no `kbd` and the shell lists none (D-171)', () => {
+    for (const link of navLinks()) expect(Object.keys(link), link.href).not.toContain('kbd');
   });
 
   it('the section of a page is its group on «التقدّم» and «الجلسات», and none elsewhere', () => {
-    expect(sectionOf('/review')?.items.map((l) => l.label)).toEqual(['العادات', 'المهام', 'الأهداف', 'المراجعة']);
+    expect(sectionOf('/review')?.items.map((l) => l.label)).toEqual(['المهام', 'العادات', 'الأهداف', 'المراجعة']);
     expect(sectionOf('/tasks')?.title).toBe('التقدّم');
     expect(sectionOf('/breath')?.items.map((l) => l.label)).toEqual(['التركيز', 'التنفّس', 'التأمل']);
     expect(sectionOf('/meditate/session')?.title).toBe('الجلسات');
@@ -110,5 +109,27 @@ describe('nav: the groups and the section switch', () => {
       expect(section?.items.map((l) => l.label), path).toEqual(['اليوم', 'هذا الأسبوع', 'التقويم']);
     }
     expect(sectionOf('/')).toBeNull();
+  });
+});
+
+describe('nav: the breadcrumbs of the top bar', () => {
+  it('reads «يومي › the page» for a top page, with «يومي» a link home', () => {
+    expect(crumbsOf('/tasks')).toEqual([{ label: 'يومي', href: '/' }, { label: 'المهام' }]);
+    expect(crumbsOf('/')).toEqual([{ label: 'يومي', href: '/' }, { label: 'الرئيسية' }]);
+  });
+
+  it('puts a child page under its section, which is a link', () => {
+    expect(crumbsOf('/habits/abc')).toEqual([{ label: 'يومي', href: '/' }, { label: 'العادات', href: '/habits' }, { label: 'العادة' }]);
+    expect(crumbsOf('/day/morning').map((c) => c.label)).toEqual(['يومي', 'اليوم', 'الصباح']);
+  });
+
+  it('puts focus, breath and meditation under «الجلسات»', () => {
+    expect(crumbsOf('/breath').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التنفّس']);
+    expect(crumbsOf('/meditate/session').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التأمل']);
+    expect(crumbsOf('/focus').map((c) => c.label)).toEqual(['يومي', 'الجلسات']);
+  });
+
+  it('has none for a path that is no page', () => {
+    expect(crumbsOf('/nowhere')).toEqual([]);
   });
 });

@@ -647,16 +647,22 @@ describe('the five states', () => {
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
   });
 
-  it('success: a calm note with «تراجع», which Escape dismisses', async () => {
+  it('success: a calm note with «تراجع», which Escape dismisses while the focus is on it', async () => {
     await ready();
     fireEvent.click(screen.getByRole('button', { name: 'إنجاز: شراء هدية' }));
     await waitFor(() => expect(note()).not.toBe(''));
-    expect(screen.getByRole('button', { name: 'تراجع' })).toBeTruthy();
+    const undo = screen.getByRole('button', { name: 'تراجع' });
     // the page listens for Escape once it has drawn the note
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    fireEvent.keyDown(document.body, { key: 'Escape' });
+    // Escape anywhere else is not the note's: the page body, then another button
+    const away = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(away);
+    expect(away.defaultPrevented).toBe(false);
+    expect(note()).not.toBe('');
+    undo.focus();
+    fireEvent.keyDown(undo, { key: 'Escape' });
     await waitFor(() => expect(note()).toBe(''));
   });
 });

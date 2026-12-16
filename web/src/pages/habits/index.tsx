@@ -8,6 +8,7 @@ import { restCandidates } from '../../habits/rest-day';
 import { EmptyStart } from '../../habits/EmptyStart';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
+import { escapeOnNotice } from '../../lib/notice-key';
 import { countByFilter, matchesFilter, type StatusFilterValue } from '../../progress/state';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
@@ -166,14 +167,14 @@ function HabitsBoard() {
     for (const code of restNote.codes) all = (await habits.release(code)) && all;
     setRestNote(all ? null : { ...restNote, message: REST_SENT, undoable: false });
   };
-  // Another log replaces the rest note (as it replaces any note); Escape closes it from anywhere.
+  // Another log replaces the rest note (as it replaces any note); Escape on it closes it.
   useEffect(() => {
     if (note.message) setRestNote(null);
   }, [note.message]);
   useEffect(() => {
     if (restNote === null) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) setRestNote(null);
+      if (escapeOnNotice(event)) setRestNote(null);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

@@ -1,5 +1,5 @@
-// The preferences a person's devices share (V2-P8): the quick rail, the favorites, the home layout and the
-// smart nudges. Each store shows this device's copy at once (the `kv` store of the person's own database,
+// The preferences a person's devices share (V2-P8): the favorites, the home layout and the
+// smart nudges (the quick rail left in D-171; the server still has its field, and nothing reads or writes it). Each store shows this device's copy at once (the `kv` store of the person's own database,
 // as the digits are) and never waits for the network. A change the person makes is stamped with its moment,
 // kept on the device with that stamp (`<kv key>.at`), and queued for the server as a `prefs_saved` event
 // (sync/outbox.ts), so it survives a dropped connection. The server keeps the newest change of each key and
@@ -16,7 +16,7 @@ import { enqueue, scheduleFlush } from '../sync/outbox';
 import { onPersonChange } from '../sync/scope';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
-export type SyncedKey = 'quick_rail' | 'favorites' | 'home_layout' | 'nudges';
+export type SyncedKey = 'favorites' | 'home_layout' | 'nudges';
 /** What the server keeps for `K`, as `prefs_saved` sends it. */
 export type ServerValue<K extends SyncedKey> = NonNullable<SettingsOut[K]>['value'];
 const stampKey = (kv: string): string => `${kv}.at`;

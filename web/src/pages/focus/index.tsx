@@ -9,7 +9,9 @@ import { SESSION_WINDOW_DAYS, useFocusSessions } from '../../focus/data';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { useHabitsToday } from '../../habits/useHabitsToday';
+import { setFollowUp } from '../../focus/start';
 import { fmt } from '../../lib/format';
+import { holdRun } from '../../shell/session';
 import { useCalendar } from '../../settings/calendar';
 import { useSettings } from '../../settings/data';
 import { zoneName } from '../../settings/zones';
@@ -48,6 +50,8 @@ export default function FocusPage() {
   const habits = useHabitsToday('all');
   const goals = useGoals();
   const focus = useFocusSession(habits, sessions.refresh);
+  // The page holds the session while it is open; leaving it puts the session aside on the session bar.
+  useEffect(() => holdRun('focus'), []);
 
   // What the next session will be: the minutes, a plan and a goal, from the links `?plan` and `?goal`
   // or from the person's choice. A plan fills all three.
@@ -133,10 +137,14 @@ export default function FocusPage() {
       />
       {focus.ready && focus.session === null && (
         <p class="focus-breathe">
-          <a class="focus-breathe-link" href="/breath">
+          <a
+            class="focus-breathe-link"
+            href="/breath"
+            onClick={() => setFollowUp({ minutes, goalRef, habitCode: plan?.habit_code ?? null, planId: plan?.id ?? null })}
+          >
             تنفّس أولاً
           </a>
-          <span class="focus-note">اختياري تماماً</span>
+          <span class="focus-note">اختياري تماماً، ثم يبدأ التركيز بعد التنفّس</span>
         </p>
       )}
       <StateFrame

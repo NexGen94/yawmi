@@ -155,11 +155,15 @@ test('the week steps back and forth by the keyboard, and «هذا الأسبوع
   await expect(nav.getByRole('button', { name: 'هذا الأسبوع' })).toHaveCount(0);
 });
 
-test('G then W opens the week from another page', async ({ page, request }) => {
+test('«هذا الأسبوع» in the side panel opens the week from another page (no G then W since D-171)', async ({ page, request }) => {
   const today = await pinClock(page);
   await pairFreshUser(page, request);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
   await page.keyboard.press('g');
   await page.keyboard.press('w');
+  await expect(page).not.toHaveURL(/\/week$/);
+  await page.getByRole('complementary', { name: 'الشريط الجانبي' }).getByRole('link', { name: 'هذا الأسبوع' }).click();
   await expect(page).toHaveURL(/\/week$/);
   await expect(heading(page)).toBeVisible({ timeout: SYNC_TIMEOUT });
   await expect(days(page).first()).toHaveAttribute('data-day', sundayOf(today));

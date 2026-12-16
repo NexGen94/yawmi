@@ -14,8 +14,7 @@ export type SectionId =
   | 'ai'
   | 'ai-style'
   | 'session'
-  | 'privacy'
-  | 'shortcuts';
+  | 'privacy';
 
 const SECTION_IDS: readonly SectionId[] = [
   'profile',
@@ -31,7 +30,6 @@ const SECTION_IDS: readonly SectionId[] = [
   'ai-style',
   'session',
   'privacy',
-  'shortcuts',
 ];
 
 /** The section a `?section=` names, or null when there is none or it is not one of ours. */

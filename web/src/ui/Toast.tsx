@@ -1,5 +1,5 @@
 import { createPortal } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 
 import { CloseButton } from './CloseButton';
 import { restoreLayerFocus, useLayerNotice } from './layer';
@@ -19,12 +19,51 @@ export interface ToastProps {
 
 /** A short note at the bottom of the window, announced politely (role="status"). Keep it mounted
  *  and change `message`: a live region that appears together with its text is not always read. The
- *  dock is the live region and stays in the page while it is empty; only the notice inside it comes
- *  and goes. While a dialog or a sheet is open the notice is drawn inside that layer instead, in its own status host
- *  between the body and the footer (a portal), so «تراجع» is inside the layer's focus trap and reading order; when
- *  the layer closes the notice is back in the dock. «تراجع» is a visible button, not a keyboard shortcut. */
+ *  live region is one element of the toast (`.toast-live`), made once and empty until a message comes; only the
+ *  notice inside it comes and goes. It stands in the page's dock; while a dialog or a sheet is open the same element
+ *  is moved into that layer's status host (between the body and the footer), so «تراجع» is inside the layer's focus
+ *  trap and reading order, and the message is not announced again: nothing is created or removed, the element only
+ *  changes place, and the focus that was on «تراجع» is given back to it. When the layer closes it is back in the dock.
+ *  «تراجع» is a visible button, not a keyboard shortcut. */
 export function Toast({ message, subject, action, onDismiss }: ToastProps) {
   const host = useLayerNotice();
+  const dock = useRef<HTMLDivElement>(null);
+  // The one live region: made once, detached, put in the dock or in the layer by the effect below.
+  const slot = useMemo(() => {
+    const el = document.createElement('div');
+    el.className = 'toast-live';
+    el.setAttribute('role', 'status');
+    el.setAttribute('aria-live', 'polite');
+    return el;
+  }, []);
+  // The control of the notice that had the focus last, while it still has it (a removal of the layer sends no event).
+  const held = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const onIn = (event: FocusEvent): void => {
+      held.current = event.target instanceof HTMLElement ? event.target : null;
+    };
+    const onOut = (event: FocusEvent): void => {
+      if (event.relatedTarget !== null) held.current = null;
+    };
+    slot.addEventListener('focusin', onIn);
+    slot.addEventListener('focusout', onOut);
+    return () => {
+      slot.removeEventListener('focusin', onIn);
+      slot.removeEventListener('focusout', onOut);
+      slot.remove();
+    };
+  }, [slot]);
+  useLayoutEffect(() => {
+    const target = host ?? dock.current;
+    if (target === null || slot.parentElement === target) return;
+    target.appendChild(slot);
+    // in the dock it is the page's status; in a layer it is only a polite live region, because the layer may hold a
+    // status of its own (the sheet of the board's cards says the place of a card in one)
+    if (host === null) slot.setAttribute('role', 'status');
+    else slot.removeAttribute('role');
+    const back = held.current;
+    if (back?.isConnected && slot.contains(back) && (document.activeElement === null || document.activeElement === document.body)) back.focus();
+  }, [host, slot]);
   const shown = message !== '';
   const was = useRef(shown);
   // The notice went (a timer, «تراجع», the close button) while a layer is open: the focus it had must not fall to <body>.
@@ -53,10 +92,8 @@ export function Toast({ message, subject, action, onDismiss }: ToastProps) {
   ) : null;
   return (
     <>
-      <div class="toast-dock" role="status" aria-live="polite">
-        {host === null && notice}
-      </div>
-      {host !== null && createPortal(notice, host)}
+      <div class="toast-dock" ref={dock} />
+      {createPortal(notice, slot)}
     </>
   );
 }

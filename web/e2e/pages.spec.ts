@@ -264,22 +264,23 @@ test('bottom bar: four tabs and «+» at 390, and the section switch on the revi
   test.skip(projectName !== 'mobile', 'the bottom bar exists under 640 px only');
   const bar = page.getByRole('navigation', { name: 'التنقل الرئيسي' });
   await expect(bar.getByRole('link')).toHaveText(['الرئيسية', 'اليوم', 'التقدّم', 'الجلسات']);
-  await expect(bar.getByRole('button', { name: 'تسجيل سريع' })).toBeVisible();
+  await expect(bar.getByRole('button', { name: 'إضافة سريعة' })).toBeVisible();
   await page.goto('/review');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const section = page.getByRole('navigation', { name: 'أقسام التقدّم' });
-  await expect(section.getByRole('link')).toHaveText(['العادات', 'المهام', 'الأهداف', 'المراجعة']);
+  await expect(section.getByRole('link')).toHaveText(['المهام', 'العادات', 'الأهداف', 'المراجعة']);
   await expect(section.getByRole('link', { name: 'المراجعة' })).toHaveAttribute('aria-current', 'page');
   await inspect(page, 'section-switch');
 });
 
-// D-106 (W9), the replacement of the «المزيد» sheet: «+» opens the quick log as a sheet, Escape closes it,
-// and the focus goes back to «+».
+// D-106 (W9), the replacement of the «المزيد» sheet: «+» offers the quick adds, «تسجيل عادة» opens the quick log as a
+// sheet, Escape closes it, and the focus goes back to «+».
 test('quick log: «+» opens the sheet at 390, Escape closes it and returns the focus', async ({ paired: page, projectName }) => {
   test.skip(projectName !== 'mobile', 'the round «+» exists under 640 px only');
-  const plus = page.getByRole('button', { name: 'تسجيل سريع' });
+  const plus = page.getByRole('button', { name: 'إضافة سريعة' });
   await plus.focus();
   await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'تسجيل عادة' }).click();
   await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeVisible();
   await inspect(page, 'quick-log-open');
   await page.keyboard.press('Escape');
@@ -287,19 +288,15 @@ test('quick log: «+» opens the sheet at 390, Escape closes it and returns the 
   await expect(plus).toBeFocused();
 });
 
-// D-106 (W9): at 1440 the key ? opens the shortcuts dialog (the same key as ؟ on the Arabic layout).
-test('shortcuts: ? opens the dialog at 1440 and Escape closes it', async ({ paired: page, projectName }) => {
+// D-171: no shortcut opens anything; the key ? (the same key as ؟ on the Arabic layout) does nothing at 1440.
+test('shortcuts: ? opens nothing at 1440 and there is no shortcuts dialog', async ({ paired: page, projectName }) => {
   test.skip(projectName !== 'desktop', 'a keyboard layout: the desktop project');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
   await page.keyboard.press('Shift+Slash');
-  const dialog = page.getByRole('dialog', { name: 'الاختصارات' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['التنقل', 'الفعل']);
-  await inspect(page, 'shortcuts-1440');
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await inspect(page, 'no-shortcuts-1440');
 });
 
 // W14: the meditation session is reached by clicking «بدء التأمل» (a cold visit goes back to /meditate), so its
