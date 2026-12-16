@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { getWeekStart } from '../../lib/calendar';
 import { Heatmap } from '../../charts/Heatmap';
@@ -231,6 +231,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const [missed, setMissed] = useState<{ message: string; eventId?: string; ticket?: ScopeTicket } | null>(null);
   // Its «تراجع» is the person's who logged it: a change of person drops it (SEC-7).
   useEffect(() => onPersonChange(() => setMissed(null)), []);
+  const missedTicket = useRef<ScopeTicket | null>(null);
   // A log made since (a tick, a skip, a rest) has its own note: the missed day's goes.
   useEffect(() => {
     if (habits.last) setMissed(null);
@@ -406,9 +407,15 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     habit={habit}
                     today={habits.day}
                     inForce={inForce}
-                    onLog={(input) => habits.logPast(habit.code, input)}
+                    onLog={(input) => {
+                      // the person this log is for, decided before the await of the queue
+                      missedTicket.current = scopeTicket();
+                      return habits.logPast(habit.code, input);
+                    }}
                     onLogged={(day, eventId) => {
-                      setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId, ticket: scopeTicket() });
+                      const ticket = missedTicket.current ?? scopeTicket();
+                      if (!ticketHolds(ticket)) return;
+                      setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId, ticket });
                       habits.reload();
                     }}
                   />
