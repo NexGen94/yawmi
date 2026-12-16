@@ -10,6 +10,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { USER_A, USER_B } from '../helpers/tokens';
 import { HABIT_TEMPLATES } from '../../src/habits/templates';
 import { progressQueryKey } from '../../src/habits/progress';
 import { todayQueryKey } from '../../src/habits/todayData';
@@ -764,6 +766,29 @@ describe('habits list: م5 a rest day, today only', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'يوم راحة' })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'العادات' })));
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('after a change of person the «تراجع» of the rest takes nothing back (SEC-7), and the note goes', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await openFive();
+      await confirm();
+      await screen.findByRole('button', { name: 'تراجع' });
+      await waitFor(async () => expect(await types()).toHaveLength(2));
+      // another person, then the first again: a new generation, so the rest's ticket no longer holds
+      await act(async () => {
+        setCurrentUser(USER_B);
+        setCurrentUser(USER_A);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const undo = screen.queryByRole('button', { name: 'تراجع' });
+      if (undo) fireEvent.click(undo);
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
+      expect(await types()).toEqual(['habit_logged:vacation', 'habit_logged:vacation']);
+    } finally {
+      setCurrentUser(null);
+      loadScope();
+    }
   });
 
   it('a habit with something in the outbox today is left out too', async () => {

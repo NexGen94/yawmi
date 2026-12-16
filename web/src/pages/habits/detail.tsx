@@ -20,6 +20,7 @@ import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
 import { useIndicators } from '../../indicators/data';
 import { fmt } from '../../lib/format';
+import { onPersonChange, type ScopeTicket, scopeTicket, ticketHolds } from '../../sync/scope';
 import { habitIndicator } from '../../progress/indicator';
 import type { HabitState } from '../../progress/state';
 import { LinkButton } from '../home/LinkButton';
@@ -227,12 +228,18 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
     kept.reload();
   };
   // A missed day just logged: said in the page's toast, with «تراجع» while it waits in the outbox.
-  const [missed, setMissed] = useState<{ message: string; eventId?: string } | null>(null);
+  const [missed, setMissed] = useState<{ message: string; eventId?: string; ticket?: ScopeTicket } | null>(null);
+  // Its «تراجع» is the person's who logged it: a change of person drops it (SEC-7).
+  useEffect(() => onPersonChange(() => setMissed(null)), []);
   // A log made since (a tick, a skip, a rest) has its own note: the missed day's goes.
   useEffect(() => {
     if (habits.last) setMissed(null);
   }, [habits.last]);
   const undoMissed = async (eventId: string): Promise<void> => {
+    if (missed?.ticket !== undefined && !ticketHolds(missed.ticket)) {
+      setMissed(null);
+      return;
+    }
     const taken = await habits.undo(eventId);
     setMissed(taken ? null : { message: 'أُرسل التسجيل؛ التصحيح بتسجيل ذلك اليوم من جديد' });
     habits.reload();
@@ -401,7 +408,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     inForce={inForce}
                     onLog={(input) => habits.logPast(habit.code, input)}
                     onLogged={(day, eventId) => {
-                      setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId });
+                      setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId, ticket: scopeTicket() });
                       habits.reload();
                     }}
                   />

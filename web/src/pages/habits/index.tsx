@@ -8,6 +8,7 @@ import { REST_REASON_WORD, type RestChoice, restCandidates, restPlan } from '../
 import { EmptyStart } from '../../habits/EmptyStart';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
+import { onPersonChange, type ScopeTicket, scopeTicket, ticketHolds } from '../../sync/scope';
 import { escapeOnNotice } from '../../lib/notice-key';
 import { countByFilter, matchesFilter, type StatusFilterValue } from '../../progress/state';
 import { Button } from '../../ui/Button';
@@ -65,6 +66,8 @@ interface RestNote {
   undoable: boolean;
   /** The outbox ids of a rest of several days (V3-08): «تراجع» takes each back. */
   ids?: string[];
+  /** The person the rest was made for: «تراجع» does nothing once another person holds the tab (SEC-7). */
+  ticket: ScopeTicket;
 }
 
 /** What the page is for, said to an account with no habit yet. */
@@ -153,6 +156,8 @@ function HabitsBoard() {
   // A rest day: today only, for the habits that hold nothing today.
   const candidates = restCandidates(habits.items);
   const confirmRest = async (choice?: RestChoice): Promise<void> => {
+    // The person this rest is for, decided before the first await: its «تراجع» holds only for them.
+    const ticket = scopeTicket();
     if (choice !== undefined) {
       // V3-08: a rest from a past day, several days long, with its reason kept as the note of each log
       const plan = restPlan(habits.items, habits.logs, choice, habits.day);
@@ -168,7 +173,7 @@ function HabitsBoard() {
         if (id !== null) ids.push(id);
       }
       const codes = [...new Set(plan.map((p) => p.code))];
-      setRestNote({ codes, ids, message: `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`, undoable: true });
+      setRestNote({ codes, ids, ticket, message: `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`, undoable: true });
       setRestDone((n) => n + 1);
       return;
     }
@@ -179,16 +184,33 @@ function HabitsBoard() {
       await habits.vacation(code);
     }
     habits.clearLast();
-    setRestNote({ codes, message: `يوم راحة اليوم: ${habitsWord(codes.length)}`, undoable: true });
+    setRestNote({ codes, ticket, message: `يوم راحة اليوم: ${habitsWord(codes.length)}`, undoable: true });
     setRestDone((n) => n + 1);
   };
   const undoRest = async (): Promise<void> => {
     if (restNote === null) return;
+    // Another person since the rest: nothing of theirs is taken back, and the note goes.
+    if (!ticketHolds(restNote.ticket)) {
+      setRestNote(null);
+      return;
+    }
     let all = true;
     if (restNote.ids !== undefined) for (const id of restNote.ids) all = (await habits.undo(id)) && all;
     else for (const code of restNote.codes) all = (await habits.release(code)) && all;
     setRestNote(all ? null : { ...restNote, message: REST_SENT, undoable: false });
   };
+  // A change of person drops the rest note and its «تراجع» (the next person's logs are not this rest's).
+  // The log note of the hook goes too: its «تراجع» was the previous person's.
+  const clearLast = useRef(habits.clearLast);
+  clearLast.current = habits.clearLast;
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        setRestNote(null);
+        clearLast.current();
+      }),
+    [],
+  );
   // Another log replaces the rest note (as it replaces any note); Escape on it closes it.
   useEffect(() => {
     if (note.message) setRestNote(null);
