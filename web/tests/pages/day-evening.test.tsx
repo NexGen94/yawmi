@@ -173,11 +173,15 @@ describe('what a saved evening holds of the removed parts is kept', () => {
     await openDay_saved(saved());
     click('تعديل الإغلاق');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
+    fireEvent.input(screen.getByLabelText('إنجاز اليوم'), { target: { value: 'أنهيت المسودة' } });
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
-    await screen.findByRole('heading', { name: 'ما سُجّل اليوم' });
+    const summary = await screen.findByRole('heading', { name: 'ما سُجّل اليوم' });
     expect(screen.queryByRole('button', { name: 'إغلاق اليوم' })).toBeNull();
     expect(screen.getByRole('button', { name: 'تعديل الإغلاق' })).toBeTruthy();
+    // the summary says the edit, and the focus goes to it (the closing button went with the form)
+    expect(within(summary.closest('section') as HTMLElement).getByText('أنهيت المسودة')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(summary));
   });
 
   it('the folded summary still lists the saved gratitude', async () => {
