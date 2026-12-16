@@ -97,7 +97,7 @@ describe('the mission page', () => {
     const write = screen.getByRole('link', { name: 'كتابة الرسالة والرؤية' });
     expect(write.getAttribute('href')).toBe('/settings?section=profile');
     expect(write.classList.contains('btn-primary')).toBe(true);
-    expect(screen.getByText('النص شخصي: يُكتب بكلماتك، ولا يعدّله الذكاء ولا يقترحه.')).toBeTruthy();
+    expect(screen.getByText('نص شخصي يُكتب كما هو، ولا يعدّله الذكاء ولا يقترحه.')).toBeTruthy();
     expect(screen.queryByText('لم تُكتب بعد')).toBeNull();
     expect(screen.getByRole('link', { name: 'تحرير في الإعدادات' }).getAttribute('href')).toBe('/settings?section=profile');
   });

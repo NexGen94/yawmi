@@ -112,7 +112,7 @@ export default function MissionPage() {
     body = (
       <div class="mpage-start">
         <p class="mpage-start-title">لم تُكتب الرسالة أو الرؤية بعد — جملتان واضحتان تكفيان</p>
-        <p class="mpage-empty">النص شخصي: يُكتب بكلماتك، ولا يعدّله الذكاء ولا يقترحه.</p>
+        <p class="mpage-empty">نص شخصي يُكتب كما هو، ولا يعدّله الذكاء ولا يقترحه.</p>
         <a class="btn btn-primary" href={EDIT_HREF}>
           كتابة الرسالة والرؤية
         </a>
