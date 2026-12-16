@@ -284,9 +284,9 @@ describe('week_v3_06', () => {
   it('gives each weekly habit its done, target and what is left in its unit', async () => {
     server.habits = [habitOut('english', 'الإنجليزية', { period: 'week', kind: 'duration', unit: 'min', target_per_period: 150 })];
     server.logs = [
-      { day: '2026-11-08', habit_code: 'english', status: 'done', value: '60' },
-      { day: '2026-11-09', habit_code: 'english', status: 'done', value: '30' },
-    ] as HabitLogOut[];
+      { day: '2026-11-08', habit_code: 'english', status: 'done', value: 60 },
+      { day: '2026-11-09', habit_code: 'english', status: 'done', value: 30 },
+    ] satisfies HabitLogOut[];
     server.items = [habit('2026-11-08', 'done', 'الإنجليزية', 'english'), habit('2026-11-09', 'done', 'الإنجليزية', 'english')];
     await open();
     const row = (await screen.findByRole('rowheader', { name: 'الإنجليزية' })).closest('tr') as HTMLElement;

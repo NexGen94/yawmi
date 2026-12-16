@@ -170,6 +170,19 @@ const readableDay = (dayText: string): string | undefined => {
   return day === undefined ? undefined : fmt.day(day);
 };
 
+/** What «جديد» holds for one kind while the other is shown. */
+interface Draft {
+  title: string;
+  dayText: string;
+  allDay: boolean;
+  start: string;
+  end: string;
+  taskTime: string;
+  firstAlert: string;
+  secondAlert: string;
+  note: string;
+}
+
 const saveWord = (editing: boolean, appointment: boolean): string => {
   if (editing) return EDIT_WORDS.save;
   return appointment ? 'حفظ الموعد' : 'حفظ المهمة';
@@ -251,9 +264,28 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
   const options = alertOptions(timed);
   const hints = appointment && !allDay ? spanHints(dayText, start, end, tz, opened.endDays) : {};
 
-  // One draft for both kinds: the title, the day, the note and the alerts, a custom one included, stay
-  // through the switch (V3-06: the custom alert is one for the appointment and the task).
+  // A draft for each kind (V3-06, plan 3.4): the first switch carries what was typed (the title, the day,
+  // the note and the alerts, a custom one included: the custom alert is one for both kinds); after that,
+  // each kind comes back as it was left. Alerts that differ from those shown are redrawn, so a custom
+  // duration in the draft reads as its words; the same alerts keep their fields as typed.
+  const drafts = useRef<Partial<Record<NewKind, Draft>>>({});
+  const [drawn, setDrawn] = useState(0);
   const switchKind = (next: NewKind): void => {
+    if (next === kind) return;
+    drafts.current[kind] = { title, dayText, allDay, start, end, taskTime, firstAlert, secondAlert, note };
+    const back = drafts.current[next];
+    if (back !== undefined) {
+      setTitle(back.title);
+      setDayText(back.dayText);
+      setAllDay(back.allDay);
+      setStart(back.start);
+      setEnd(back.end);
+      setTaskTime(back.taskTime);
+      setFirstAlert(back.firstAlert);
+      setSecondAlert(back.secondAlert);
+      setNote(back.note);
+      if (back.firstAlert !== firstAlert || back.secondAlert !== secondAlert) setDrawn((n) => n + 1);
+    }
     setKind(next);
     setSaid(undefined);
   };
@@ -303,8 +335,8 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
           <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />
         )}
         <div class="cal-new-row">
-          <AlertSelect label="التنبيه" value={firstAlert} options={options} custom onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
-          <AlertSelect label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
+          <AlertSelect key={`1-${drawn}`} label="التنبيه" value={firstAlert} options={options} custom onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
+          <AlertSelect key={`2-${drawn}`} label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
         </div>
         <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
         {said !== undefined && (

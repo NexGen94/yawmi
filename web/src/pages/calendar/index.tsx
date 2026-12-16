@@ -170,11 +170,11 @@ export default function CalendarPage() {
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
     });
   };
-  // «يوم راحة لهذا اليوم»: the logs are in the outbox; they are sent, then the calendar asks again
+  // «يوم راحة لهذا اليوم»: the logs wait in the outbox for its scheduled send, so «تراجع» can still take
+  // them back (a forced send here would close that window); RestToday says when they left it
   const rested = (message: string, back: () => Promise<boolean>): void => {
     if (!toastOn) setToastOn(true);
     say(message, null, back);
-    sendThenReload();
   };
   const restBack = (back: () => Promise<boolean>): void => {
     void back().then((all) => {
@@ -274,7 +274,7 @@ export default function CalendarPage() {
               items={itemsOf(day)}
               headingId={panelId}
               rest={restDays?.has(day) ?? false}
-              action={day === today ? <RestToday onRested={rested} /> : undefined}
+              action={day === today ? <RestToday onRested={rested} onSettled={read.reload} /> : undefined}
               onAdd={openNew}
               onOpen={openAppointment}
               onDelete={(item) => setDeleting({ item })}

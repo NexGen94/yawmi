@@ -46,7 +46,8 @@
   border: 0;
   border-radius: var(--r-pill);
   background: var(--surface);
-  box-shadow: inset 0 0 0 1px var(--hair);
+  /* the period arrows are seen at once (V3-06): a control's edge of 3:1, not the hairline */
+  box-shadow: inset 0 0 0 1px var(--border-control);
   color: var(--ink);
   cursor: pointer;
 }

@@ -7,7 +7,7 @@ import CalendarPage from '../../src/pages/calendar';
 import { CUSTOM_WORDS } from '../../src/pages/calendar/AlertSelect';
 import { alertOptions, alertWords } from '../../src/pages/calendar/alerts';
 import { NEW_WORDS } from '../../src/pages/calendar/NewSheet';
-import { listPending } from '../../src/sync/outbox';
+import { flush, listPending } from '../../src/sync/outbox';
 import { habit, item, useCalendarHarness } from '../helpers/calendar-fixtures';
 import { habit as habitOut } from '../helpers/today-fixtures';
 
@@ -97,6 +97,11 @@ describe('week_appointment_lines', () => {
     // Enter on the line is the button's own: the grid does not take it
     expect(fireEvent.keyDown(line, { key: 'Enter' })).toBe(true);
     expect(fireEvent.keyDown(line, { key: ' ' })).toBe(true);
+    // a press reads the day's appointments to open «تعديل الموعد» on this one
+    fireEvent.click(line);
+    await waitFor(() =>
+      expect(server.fetchMock.mock.calls.some(([input]) => new URL((input as Request).url).pathname === '/v1/appointments')).toBe(true),
+    );
   });
 });
 
@@ -118,6 +123,7 @@ describe('all_day_group', () => {
 
 describe('rest_today', () => {
   it('«يوم راحة لهذا اليوم» says how many habits, rests them, and «تراجع» takes it back', async () => {
+    vi.mocked(flush).mockClear();
     server.habits = [habitOut('water', 'كوب ماء'), habitOut('walk', 'المشي')];
     server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water'), habit('2026-11-10', 'none', 'المشي', 'walk')];
     await open('?view=week&day=2026-11-10');
@@ -127,6 +133,8 @@ describe('rest_today', () => {
     const ask = await screen.findByRole('dialog', { name: 'يوم راحة' });
     fireEvent.click(within(ask).getByRole('button', { name: 'تأكيد يوم الراحة' }));
     await waitFor(async () => expect((await listPending()).filter(isRest)).toHaveLength(2));
+    // the rest forces no send: its logs wait for the outbox's scheduled one, so «تراجع» can still take them
+    expect(flush).not.toHaveBeenCalled();
     const undo = await screen.findByRole('button', { name: 'تراجع' });
     fireEvent.click(undo);
     await waitFor(async () => expect((await listPending()).filter(isRest)).toHaveLength(0));
@@ -168,6 +176,19 @@ describe('new_drawer', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     const [saved] = (await listPending()).filter((e) => e.type === 'task_saved');
     expect(saved?.payload).toMatchObject({ title: 'تقرير', due_day: '2026-11-12', due_time: '18:00', alert_minutes: [180] });
+  });
+
+  it('each kind keeps its own draft: the first switch carries the title, and each comes back as it was left', async () => {
+    await open('?view=week&day=2026-11-12&new=event');
+    const box = await sheet();
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب' } });
+    fireEvent.click(within(box).getByRole('radio', { name: 'مهمة' }));
+    expect(value(box, 'العنوان')).toBe('طبيب');
+    fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'شراء دواء' } });
+    fireEvent.click(within(box).getByRole('radio', { name: 'موعد' }));
+    expect(value(box, 'العنوان')).toBe('طبيب');
+    fireEvent.click(within(box).getByRole('radio', { name: 'مهمة' }));
+    expect(value(box, 'العنوان')).toBe('شراء دواء');
   });
 
   it('a task whose day is cleared keeps its time and alert: it asks for a day, and nothing is saved', async () => {
