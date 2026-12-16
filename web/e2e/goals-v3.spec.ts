@@ -27,8 +27,9 @@ test('a big goal is created from «جديد» and its page opens', async ({ pair
   const title = `هدف كبير ${projectName} ${stamp()}`;
   await page.goto('/goals');
   await expect(page.getByRole('heading', { level: 1, name: 'الأهداف' })).toBeVisible({ timeout: SYNC_TIMEOUT });
-  await page.getByRole('button', { name: 'جديد', exact: true }).click();
-  await page.getByRole('button', { name: 'هدف كبير جديد', exact: true }).click();
+  const main = page.getByRole('main');
+  await main.getByRole('button', { name: 'هدف جديد', exact: true }).click();
+  await main.getByRole('button', { name: 'هدف كبير جديد', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'هدف كبير جديد' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('textbox', { name: /العنوان/ }).fill(title);

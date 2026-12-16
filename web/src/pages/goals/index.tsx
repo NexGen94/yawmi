@@ -114,6 +114,7 @@ export default function GoalsPage() {
           {plan !== undefined && (
             <MenuButton
               label="جديد"
+              name="هدف جديد"
               icon={plus}
               primary
               items={NEW_ITEMS.map((item) => ({ key: item.kind, label: item.label, dialog: true, onPick: () => setCreating(item.kind) }))}

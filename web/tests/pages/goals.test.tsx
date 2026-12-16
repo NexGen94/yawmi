@@ -595,7 +595,7 @@ describe('the four states', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('تعذّر التحميل')).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'العرض' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'جديد' }));
+    fireEvent.click(screen.getByRole('button', { name: 'هدف جديد' }));
     expect(screen.getByRole('button', { name: 'بطاقة جديدة' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'محطة جديدة' })).toBeTruthy();
   });
@@ -668,7 +668,7 @@ describe('what the page does not do', () => {
 
 /** Opens «جديد» in the head of the page and picks one of its three. */
 function create(name: 'هدف كبير جديد' | 'بطاقة جديدة' | 'محطة جديدة'): void {
-  fireEvent.click(screen.getByRole('button', { name: 'جديد' }));
+  fireEvent.click(screen.getByRole('button', { name: 'هدف جديد' }));
   fireEvent.click(screen.getByRole('button', { name }));
 }
 
@@ -753,7 +753,7 @@ describe('creating cards and milestones', () => {
   it('Escape closes the dialog without sending, and focus goes back to the button that opened it', async () => {
     await open('/goals');
     // V3-07: the dialog is opened from the list of «جديد», which closes on the pick: the focus goes back to «جديد»
-    const opener = screen.getByRole('button', { name: 'جديد' });
+    const opener = screen.getByRole('button', { name: 'هدف جديد' });
     opener.focus();
     fireEvent.click(opener);
     fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
@@ -796,7 +796,9 @@ describe('the head of the goals page (V3-07)', () => {
 
   it('«جديد» opens a list of three: a big goal, a card and a milestone; Escape closes it and gives the focus back', async () => {
     await open('/goals');
-    const toggle = screen.getByRole('button', { name: 'جديد' });
+    const toggle = screen.getByRole('button', { name: 'هدف جديد' });
+    // its own name, so it is never taken for «جديد» of the shell; the visible word stays «جديد» (inside the name)
+    expect(toggle.textContent?.trim()).toBe('جديد');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'هدف كبير جديد' })).toBeNull();
     fireEvent.click(toggle);

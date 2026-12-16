@@ -16,7 +16,21 @@ export interface MenuItem {
 /** A button that shows a short list of things to do («جديد», «إضافة»). A disclosure, not a menu: Tab moves through
  *  the items, Enter or Space picks one, Escape closes the list and gives the focus back to the button (D-171: no other
  *  keys). Picking an item puts the focus back on the button first, so a dialog it opens returns the focus there. */
-export function MenuButton({ label, icon, primary = false, items }: { label: string; icon?: IconShape; primary?: boolean; items: readonly MenuItem[] }) {
+export function MenuButton({
+  label,
+  name,
+  icon,
+  primary = false,
+  items,
+}: {
+  label: string;
+  /** The button's accessible name when the visible word alone is ambiguous on the page (it must contain `label`, so
+   *  the name said and the word seen agree: WCAG 2.5.3). */
+  name?: string;
+  icon?: IconShape;
+  primary?: boolean;
+  items: readonly MenuItem[];
+}) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -45,6 +59,7 @@ export function MenuButton({ label, icon, primary = false, items }: { label: str
         ref={toggle}
         type="button"
         class={primary ? 'btn btn-primary' : 'btn'}
+        aria-label={name}
         aria-expanded={open ? 'true' : 'false'}
         aria-controls={listId}
         onClick={() => setOpen((v) => !v)}
