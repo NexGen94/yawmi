@@ -1,4 +1,5 @@
 import { Icon } from '../ui/Icon';
+import { fwd } from '../ui/icons';
 import { crumbsOf } from './nav';
 
 /** «يومي › the section › the page» in the top bar (D-172). The first two are links, the page itself is the
@@ -18,7 +19,7 @@ export function Breadcrumbs({ path }: { path: string }) {
               {crumb.href !== undefined && !last ? <a href={crumb.href} aria-label={`${crumb.label} (في المسار)`}>
                   {crumb.label}
                 </a> : <span aria-current={last ? 'page' : undefined}>{crumb.label}</span>}
-              {!last && <Icon name="fwd" size={16} />}
+              {!last && <Icon icon={fwd} size={16} />}
             </li>
           );
         })}

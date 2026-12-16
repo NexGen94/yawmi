@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { Drawer } from '../ui/Drawer';
 import { Icon } from '../ui/Icon';
+import { search } from '../ui/icons';
 
 // The search (D-172): a visible field in the top bar (640px and up) and a round button in the phone capsule that
 // opens it in a sheet. No key opens it (D-171). What it finds, and the readers behind it, are in SearchResults,
@@ -37,7 +38,7 @@ function Field({ value, onInput, onFocus, inputId, listId, fieldRef }: {
 }) {
   return (
     <label class="search-field" for={inputId}>
-      <Icon name="search" size={16} />
+      <Icon icon={search} size={16} />
       <span class="visually-hidden">بحث</span>
       <input
         id={inputId}

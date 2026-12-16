@@ -11,6 +11,7 @@ import { clearBreathRun, handOverToFocus, peekBreathRun, startBreathRun, useBrea
 import { type Choice, choiceFromPrefs, defaultChoice, prefsOf, sameChoice } from '../../breath/prefs';
 import { type Cue, createCue } from '../../breath/sound';
 import { type BreathEndedPayload, breathPayload, type Feeling } from '../../breath/timing';
+import { scopeTicket } from '../../data/cache';
 import { endBreath } from '../../data/events';
 import { clearFollowUp, takeFollowUp, useFollowUp } from '../../focus/start';
 import { useOnline, useToday } from '../../goals/data';
@@ -192,10 +193,12 @@ export default function BreathPage() {
     };
     waiting.current = session;
     setCheckin(session);
-    // the focus that was waiting for this breath begins now, with the breath: the question after it may be answered or left
+    // the focus that was waiting for this breath begins now, with the breath: the question after it may be answered or left.
+    // The person it is for is decided here, with the run's end, before any await.
+    const ticket = scopeTicket();
     const after = takeFollowUp();
     clearBreathRun({ keepAside: after !== null });
-    if (after !== null) focusStart.current = handOverToFocus(after);
+    if (after !== null) focusStart.current = handOverToFocus(after, ticket);
   };
 
   const answer = (feeling: Feeling | null): void => {

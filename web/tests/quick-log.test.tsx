@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { openQuickLog } from '../src/shell/overlays';
+import { Toast } from '../src/ui/Toast';
 import { QuickLogHost } from '../src/shell/QuickLog';
 import { clearOutbox, closeDb, listPending } from '../src/sync/outbox';
 import { ENGLISH, FREE_1, habit, NOON_RIYADH, READ, routeFetch, SLEEP_1, STORY_LOGS, WAKE_1 } from './helpers/today-fixtures';
@@ -332,5 +333,38 @@ describe('quick log: the tick circle is at the inline start, as on the home rows
     await openFrom(390, { habits: [READ], logs: [] });
     const row = (await screen.findByRole('button', { name: /^تسجيل القراءة/ })) as HTMLElement;
     expect(row.firstElementChild?.classList.contains('quick-mark')).toBe(true);
+  });
+});
+
+describe('quick log: the sheet has a status host for the notices (review note of V3-03)', () => {
+  it('a notice of the page stays reachable while the sheet is open, and the sheet\'s own has a name of its own', async () => {
+    setWidth(390);
+    routeFetch(fetchMock, { habits: [READ], logs: [] });
+    const onUndo = vi.fn();
+    render(
+      <>
+        <button type="button" id="opener" onClick={openQuickLog}>
+          فتح
+        </button>
+        <main>
+          <Toast message="أُنجزت المهمة" action={{ label: 'تراجع عن المهمة', onAction: onUndo }} />
+        </main>
+        <QuickLogHost />
+      </>,
+    );
+    fireEvent.click(document.getElementById('opener') as HTMLElement);
+    const sheet = await screen.findByRole('dialog', { name: 'تسجيل عادة' });
+    expect(sheet.querySelector(':scope > .layer-notice')).not.toBeNull();
+    // the page's notice moved into the sheet: it is not inert and a click reaches it
+    const pageUndo = screen.getByRole('button', { name: 'تراجع عن المهمة' });
+    expect(sheet.contains(pageUndo)).toBe(true);
+    expect(pageUndo.closest('[inert]')).toBeNull();
+    fireEvent.click(pageUndo);
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    // the sheet's own notice: its dismiss does not share «إغلاق» with the sheet's close
+    fireEvent.click(await screen.findByRole('button', { name: /^تسجيل القراءة/ }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    expect(within(sheet).getAllByRole('button', { name: 'إغلاق' })).toHaveLength(1);
+    expect(within(sheet).getByRole('button', { name: 'إخفاء الرسالة' })).toBeTruthy();
   });
 });

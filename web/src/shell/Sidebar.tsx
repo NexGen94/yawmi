@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { isSignedOutPath } from '../auth/paths';
 import { Icon } from '../ui/Icon';
+import { mark, panel } from '../ui/icons';
 import { ConnectionStatus } from './ConnectionStatus';
 import { FOOT } from './nav';
 import { NavFavorites, NavGroups, NavItem } from './NavList';
@@ -22,7 +23,7 @@ function readRail(): boolean {
 export function BrandMark() {
   return (
     <span class="brand-mark" aria-hidden="true">
-      <Icon name="mark" size={24} />
+      <Icon icon={mark} size={24} />
     </span>
   );
 }
@@ -72,7 +73,7 @@ export function Sidebar(props: { path: string }) {
             title="الشريط الجانبي"
             onClick={toggle}
           >
-            <Icon name="panel" flip={collapsed} />
+            <Icon icon={panel} flip={collapsed} />
           </button>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { Icon } from '../ui/Icon';
+import { calplus, ccheck, listplus, plus } from '../ui/icons';
 import { openQuickLog } from './overlays';
 
 // «جديد» in the top bar (D-172, D-171: the quick add is a visible button, not a rail and not a key): a task, an
@@ -76,17 +77,17 @@ export function NewMenu({ bar = false }: { bar?: boolean }) {
         aria-label={bar ? 'إضافة سريعة' : undefined}
         onClick={() => setOpen((v) => !v)}
       >
-        <Icon name="plus" size={bar ? 24 : 20} />
+        <Icon icon={plus} size={bar ? 24 : 20} />
         {!bar && <span>جديد</span>}
       </button>
       {open && (
         <div class={bar ? 'pop pop-end pop-up' : 'pop pop-end'} id={menuId} role="menu" aria-label="جديد">
           <a class="pop-item" role="menuitem" href="/tasks?new=1" onClick={chosen}>
-            <Icon name="listplus" />
+            <Icon icon={listplus} />
             <span class="pi-t">مهمة</span>
           </a>
           <a class="pop-item" role="menuitem" href="/calendar?new=event" onClick={chosen}>
-            <Icon name="calplus" />
+            <Icon icon={calplus} />
             <span class="pi-t">موعد</span>
           </a>
           <button
@@ -98,7 +99,7 @@ export function NewMenu({ bar = false }: { bar?: boolean }) {
               openQuickLog();
             }}
           >
-            <Icon name="ccheck" />
+            <Icon icon={ccheck} />
             <span class="pi-t">تسجيل عادة</span>
           </button>
         </div>

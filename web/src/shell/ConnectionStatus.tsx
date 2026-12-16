@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { fmt } from '../lib/format';
 import { onOutboxChange, pending } from '../sync/outbox';
 import { Icon } from '../ui/Icon';
+import { cloud, wifioff } from '../ui/icons';
 
 const OFFLINE_NOTE = 'تُحفظ التسجيلات على الجهاز وتُرسل عند عودة الاتصال.';
 
@@ -67,7 +68,7 @@ export function SaveStatus() {
   const text = online ? (waiting > 0 ? queue : 'محفوظ') : waiting > 0 ? `بلا اتصال · ${queue}` : 'بلا اتصال';
   return (
     <span class="tb-sync" data-state={online ? 'online' : 'offline'} title={online ? undefined : OFFLINE_NOTE}>
-      <Icon name={online ? 'cloud' : 'wifioff'} size={16} />
+      <Icon icon={online ? cloud : wifioff} size={16} />
       {text}
     </span>
   );

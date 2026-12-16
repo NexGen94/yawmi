@@ -1,11 +1,12 @@
 // The navigation of the shell (D-106, W9; the v3 shell D-171, D-172), one source for the side panel, the
 // rail, the mobile tab bar, the section switch and the breadcrumbs. Each link carries its route pattern,
-// its icon (a name of ui/icons.ts) and the tab it belongs to, so nothing is listed twice. Only routes that
+// its icon (a shape of ui/icons.ts) and the tab it belongs to, so nothing is listed twice. Only routes that
 // exist (app.tsx); a later page adds ONE line here (a link in its group). /pair stays off the menu.
 // There is no keyboard shortcut in the app (D-171): nothing here names a key.
 
 import type { Favorite, FavKind } from '../data/favorites';
-import type { IconName } from '../ui/icons';
+import type { IconShape } from '../ui/Icon';
+import { chart, cal, compass, home, leaf, repeat, settings, sun, target, tasks, timer, week, wind } from '../ui/icons';
 
 /** The four tabs of the mobile bar. */
 export type TabKey = 'home' | 'day' | 'progress' | 'sessions';
@@ -13,7 +14,7 @@ export type TabKey = 'home' | 'day' | 'progress' | 'sessions';
 export interface NavLink {
   readonly label: string;
   readonly href: string;
-  readonly icon: IconName;
+  readonly icon: IconShape;
   /** The paths this item owns: known routes only, so a not-found path matches none. */
   readonly match: RegExp;
   /** The mobile-bar tab the page belongs to; none for the settings. */
@@ -29,7 +30,7 @@ export interface NavGroup {
   readonly items: readonly NavLink[];
 }
 
-const link = (label: string, href: string, icon: IconName, match: RegExp, tab: TabKey | null): NavLink => ({
+const link = (label: string, href: string, icon: IconShape, match: RegExp, tab: TabKey | null): NavLink => ({
   label,
   href,
   icon,
@@ -37,27 +38,27 @@ const link = (label: string, href: string, icon: IconName, match: RegExp, tab: T
   tab,
 });
 
-const HOME = link('الرئيسية', '/', 'home', /^\/$/, 'home');
-const DAY = link('اليوم', '/day', 'sun', /^\/day(?:\/(?:morning|evening))?$/, 'day');
+const HOME = link('الرئيسية', '/', home, /^\/$/, 'home');
+const DAY = link('اليوم', '/day', sun, /^\/day(?:\/(?:morning|evening))?$/, 'day');
 // «هذا الأسبوع» (D-158 م3): a strip of days, between the day and the month
-const WEEK = link('هذا الأسبوع', '/week', 'week', /^\/week$/, 'day');
-const CALENDAR = link('التقويم', '/calendar', 'cal', /^\/calendar$/, 'day');
-const TASKS = link('المهام', '/tasks', 'tasks', /^\/tasks$/, 'progress');
-const HABITS = link('العادات', '/habits', 'repeat', /^\/habits(?:\/[^/]+(?:\/edit)?)?$/, 'progress');
-const GOALS = link('الأهداف', '/goals', 'target', /^\/goals(?:\/[^/]+)?$/, 'progress');
-const REVIEW = link('المراجعة', '/review', 'chart', /^\/review$/, 'progress');
+const WEEK = link('هذا الأسبوع', '/week', week, /^\/week$/, 'day');
+const CALENDAR = link('التقويم', '/calendar', cal, /^\/calendar$/, 'day');
+const TASKS = link('المهام', '/tasks', tasks, /^\/tasks$/, 'progress');
+const HABITS = link('العادات', '/habits', repeat, /^\/habits(?:\/[^/]+(?:\/edit)?)?$/, 'progress');
+const GOALS = link('الأهداف', '/goals', target, /^\/goals(?:\/[^/]+)?$/, 'progress');
+const REVIEW = link('المراجعة', '/review', chart, /^\/review$/, 'progress');
 // «الجلسات» (D-171 #13): focus, breath and meditation are ONE item. It opens the focus, and the section switch
 // above those pages (SESSION_PAGES) moves between the three.
-const SESSIONS = link('الجلسات', '/focus', 'timer', /^\/(?:focus|breath|meditate(?:\/session)?)$/, 'sessions');
-const MISSION = link('رسالتي ورؤيتي', '/mission', 'compass', /^\/mission$/, 'progress');
+const SESSIONS = link('الجلسات', '/focus', timer, /^\/(?:focus|breath|meditate(?:\/session)?)$/, 'sessions');
+const MISSION = link('رسالتي ورؤيتي', '/mission', compass, /^\/mission$/, 'progress');
 
-export const SETTINGS: NavLink = link('الإعدادات', '/settings', 'settings', /^\/settings$/, null);
+export const SETTINGS: NavLink = link('الإعدادات', '/settings', settings, /^\/settings$/, null);
 
 /** The pages inside «الجلسات», for the switch above them. */
 export const SESSION_PAGES: readonly NavLink[] = [
-  link('التركيز', '/focus', 'timer', /^\/focus$/, 'sessions'),
-  link('التنفّس', '/breath', 'wind', /^\/breath$/, 'sessions'),
-  link('التأمل', '/meditate', 'leaf', /^\/meditate(?:\/session)?$/, 'sessions'),
+  link('التركيز', '/focus', timer, /^\/focus$/, 'sessions'),
+  link('التنفّس', '/breath', wind, /^\/breath$/, 'sessions'),
+  link('التأمل', '/meditate', leaf, /^\/meditate(?:\/session)?$/, 'sessions'),
 ];
 
 /** The groups of the side panel and the rail: «يومي», «التقدّم», and a last one with «الجلسات» and «رسالتي ورؤيتي». */
@@ -71,7 +72,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 export const FOOT = { settings: SETTINGS } as const;
 
 /** The icon of a favorite, the one of the page it leads to. */
-export const FAVORITE_ICONS: Record<FavKind, IconName> = { goal: 'target', habit: 'repeat', task: 'tasks' };
+export const FAVORITE_ICONS: Record<FavKind, IconShape> = { goal: target, habit: repeat, task: tasks };
 
 /** Where a favorite leads: its own page, or the tasks with that task opened (a task has no page of its own). */
 export function favoriteHref(f: Favorite): string {
@@ -90,15 +91,15 @@ export interface Tab {
   readonly key: TabKey;
   readonly label: string;
   readonly href: string;
-  readonly icon: IconName;
+  readonly icon: IconShape;
 }
 
 /** The four tabs of the mobile bar; «التقدّم» leads to the habits, «الجلسات» to the focus. */
 export const TABS: readonly Tab[] = [
-  { key: 'home', label: 'الرئيسية', href: HOME.href, icon: 'home' },
-  { key: 'day', label: 'اليوم', href: DAY.href, icon: 'sun' },
-  { key: 'progress', label: 'التقدّم', href: HABITS.href, icon: 'chart' },
-  { key: 'sessions', label: 'الجلسات', href: SESSIONS.href, icon: 'timer' },
+  { key: 'home', label: 'الرئيسية', href: HOME.href, icon: home },
+  { key: 'day', label: 'اليوم', href: DAY.href, icon: sun },
+  { key: 'progress', label: 'التقدّم', href: HABITS.href, icon: chart },
+  { key: 'sessions', label: 'الجلسات', href: SESSIONS.href, icon: timer },
 ];
 
 /** Every link of the menu, in reading order: the groups, then the settings. */

@@ -9,7 +9,8 @@ import { useHabitsToday } from '../habits/useHabitsToday';
 import { eventDayAt, getTimeZone } from '../lib/calendar';
 import { fmt } from '../lib/format';
 import { useTasks } from '../tasks/useTasks';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon, type IconShape } from '../ui/Icon';
+import { cal, repeat, target, tasks } from '../ui/icons';
 import { navLinks } from './nav';
 import { matches, split } from './search-text';
 
@@ -21,7 +22,7 @@ import { matches, split } from './search-text';
 
 interface Hit {
   key: string;
-  icon: IconName;
+  icon: IconShape;
   title: string;
   meta: string;
   href: string;
@@ -82,7 +83,7 @@ export function searchGroups(
       hits: data.tasks
         .filter((t) => !t.archived && matches(t.title, query))
         .slice(0, LIMITS.tasks)
-        .map((t) => ({ key: `task:${t.id}`, icon: 'tasks' as const, title: t.title, meta: t.done ? 'منجزة' : 'مهمة', href: `/tasks?task=${encodeURIComponent(t.id)}` })),
+        .map((t) => ({ key: `task:${t.id}`, icon: tasks, title: t.title, meta: t.done ? 'منجزة' : 'مهمة', href: `/tasks?task=${encodeURIComponent(t.id)}` })),
     },
     {
       id: 'habits',
@@ -90,7 +91,7 @@ export function searchGroups(
       hits: data.habits
         .filter((h) => matches(h.title, query))
         .slice(0, LIMITS.habits)
-        .map((h) => ({ key: `habit:${h.code}`, icon: 'repeat' as const, title: h.title, meta: 'عادة', href: `/habits/${encodeURIComponent(h.code)}` })),
+        .map((h) => ({ key: `habit:${h.code}`, icon: repeat, title: h.title, meta: 'عادة', href: `/habits/${encodeURIComponent(h.code)}` })),
     },
     {
       id: 'goals',
@@ -98,7 +99,7 @@ export function searchGroups(
       hits: data.goals
         .filter((g) => matches(g.title, query))
         .slice(0, LIMITS.goals)
-        .map((g) => ({ key: `goal:${g.ref}`, icon: 'target' as const, title: g.title, meta: 'هدف', href: `/goals/${encodeURIComponent(g.ref)}` })),
+        .map((g) => ({ key: `goal:${g.ref}`, icon: target, title: g.title, meta: 'هدف', href: `/goals/${encodeURIComponent(g.ref)}` })),
     },
     {
       id: 'appointments',
@@ -106,7 +107,7 @@ export function searchGroups(
       hits: (data.appointments ?? [])
         .filter((a) => matches(a.title, query))
         .slice(0, LIMITS.appointments)
-        .map((a) => ({ key: `appointment:${a.id}`, icon: 'cal' as const, title: a.title, meta: `موعد · ${fmt.dayShort(a.day)}`, href: `/calendar?view=agenda&day=${a.day}` })),
+        .map((a) => ({ key: `appointment:${a.id}`, icon: cal, title: a.title, meta: `موعد · ${fmt.dayShort(a.day)}`, href: `/calendar?view=agenda&day=${a.day}` })),
     },
   ];
   return groups.filter((g) => g.hits.length > 0);
@@ -165,7 +166,7 @@ export function SearchResults({ query, onPick }: { query: string; onPick(): void
           </div>
           {group.hits.map((hit) => (
             <a key={hit.key} class="pop-item" href={hit.href} onClick={onPick}>
-              <Icon name={hit.icon} />
+              <Icon icon={hit.icon} />
               <span class="pi-t">
                 <Marked title={hit.title} query={query} />
               </span>

@@ -80,7 +80,7 @@ describe('nav: the groups and the section switch', () => {
 
   it('gives every link an icon and a route pattern, and isActive knows exactly the routes of the menu', () => {
     for (const link of navLinks()) {
-      expect(typeof link.icon, link.href).toBe('string');
+      expect(Array.isArray(link.icon) && link.icon.length > 0, link.href).toBe(true);
       expect(isActive(link.href, link.href), link.href).toBe(true);
     }
     expect(isActive('/nowhere', '/nowhere')).toBe(false);

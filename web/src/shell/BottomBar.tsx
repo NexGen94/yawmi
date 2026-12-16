@@ -13,7 +13,7 @@ export function BottomBar({ path }: { path: string }) {
       <div class="bar-tabs">
         {TABS.map((tab) => (
           <a key={tab.key} class="bar-item" href={tab.href} aria-current={current === tab.key ? 'page' : undefined}>
-            <Icon name={tab.icon} />
+            <Icon icon={tab.icon} />
             <span class="bar-label">{tab.label}</span>
           </a>
         ))}

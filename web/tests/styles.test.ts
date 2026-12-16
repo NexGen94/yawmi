@@ -943,9 +943,8 @@ describe('the line icons of the shell are drawn as outlines', () => {
 
   // The rest of the shell draws its icons with the Icon component (ui/Icon.tsx: fill none, currentColor, round caps),
   // never with a hand-drawn <svg> of its own.
-  it('the components of shell/ draw no <svg> of their own, but the theme control of Settings', () => {
+  it('the components of shell/ draw no <svg> of their own (the theme control included: it uses the shapes of ui/icons)', () => {
     for (const file of walk(join(src, 'shell')).filter((f) => f.endsWith('.tsx'))) {
-      if (file.endsWith('ThemeToggle.tsx')) continue;
       expect(read(file), rel(file)).not.toMatch(/<svg\b/);
     }
   });

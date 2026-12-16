@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import { clockText } from '../focus/timer';
-import { Icon, type IconName } from '../ui/Icon';
+import { Icon, type IconShape } from '../ui/Icon';
+import { leaf, pause, play, timer, wind } from '../ui/icons';
 import { liveDetail, onOwnPage, pauseSession, resumeRun, resumeSession, SESSION_HREF, SESSION_TITLE, secondsLeft, type SessionKind, useActiveSession } from './session';
 
-const KIND_ICON: Record<SessionKind, IconName> = { focus: 'timer', breath: 'wind', meditate: 'leaf' };
+const KIND_ICON: Record<SessionKind, IconShape> = { focus: timer, breath: wind, meditate: leaf };
 
 /** The one bar for a session that runs (D-171 #13): focus, breath and meditation look alike. A floating pill
  *  over the page with the kind, the time left, «إيقاف مؤقت» and «العودة إلى الجلسة». It shows on every page but
@@ -37,7 +38,7 @@ export function SessionBar({ path }: { path: string }) {
   return (
     <section class="sess-bar" aria-label="جلسة جارية" data-kind={session.kind} data-paused={paused ? '' : undefined}>
       <span class="sess-ic">
-        <Icon name={KIND_ICON[session.kind]} />
+        <Icon icon={KIND_ICON[session.kind]} />
       </span>
       <span class="sess-text">
         <span class="sess-title">{SESSION_TITLE[session.kind]}</span>
@@ -58,7 +59,7 @@ export function SessionBar({ path }: { path: string }) {
         title={paused ? 'استئناف الجلسة' : 'إيقاف الجلسة مؤقتاً'}
         onClick={() => void (paused ? resumeRun() : pauseSession())}
       >
-        <Icon name={paused ? 'play' : 'pause'} />
+        <Icon icon={paused ? play : pause} />
       </button>
       <a class="sess-back" href={SESSION_HREF[session.kind]} onClick={resumeSession}>
         العودة إلى الجلسة

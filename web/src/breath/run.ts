@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import { mayAct, scopeTicket, ticketHolds } from '../data/cache';
+import { mayAct, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
 import { endBreath } from '../data/events';
 import { beginFocus, type StartInput, takeFollowUp } from '../focus/start';
 import { endRun, refreshFocus, startRun } from '../shell/session';
@@ -144,10 +144,12 @@ export function clearBreathRun(options: { keepAside?: boolean } = {}): BreathRun
 
 /** The focus that waited for this breath begins. It is the end of the breath that starts it, not the answer to the
  *  question after it: a person who follows a link from the question has still breathed, and the focus is on the bar.
+ *  `ticket` is the one taken when the breath ended, before any await: the focus starts only for the person the breath
+ *  was for. `beginFocus` takes its own ticket when it is called, so the check before it is what makes that ticket the
+ *  same person's; the check after it keeps a person who changed in the meantime from being shown a session.
  *  True when a session was started. */
-export async function handOverToFocus(after: StartInput): Promise<boolean> {
-  const ticket = scopeTicket();
-  if (!mayAct()) return false;
+export async function handOverToFocus(after: StartInput, ticket: ScopeTicket): Promise<boolean> {
+  if (!ticketHolds(ticket) || !mayAct()) return false;
   const state = await beginFocus(after);
   if (state === null || !ticketHolds(ticket)) return false;
   refreshFocus();
@@ -159,6 +161,8 @@ export async function handOverToFocus(after: StartInput): Promise<boolean> {
 async function finishAway(): Promise<void> {
   const run = current;
   if (run === null) return;
+  // the person this breath is for, decided before the follow-up is read and before any await
+  const ticket = scopeTicket();
   const after = takeFollowUp();
   clearBreathRun({ keepAside: after !== null });
   if (!mayAct()) return;
@@ -167,5 +171,5 @@ async function finishAway(): Promise<void> {
   } catch {
     // a refused enqueue says nothing was saved; there is no page to say it on
   }
-  if (after !== null) await handOverToFocus(after);
+  if (after !== null) await handOverToFocus(after, ticket);
 }

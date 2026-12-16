@@ -167,6 +167,8 @@ function QuickSheet({ onClose }: { onClose(): void }) {
         <div class="quick-body" data-layer-body>
           <QuickLogList onNavigate={onClose} />
         </div>
+        {/* where a notice (Toast) is drawn while this sheet is the top layer: the notice of the page, and the sheet's own */}
+        <div class="layer-notice" />
       </dialog>
     </div>
   );

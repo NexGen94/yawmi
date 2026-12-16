@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 
 import { Icon } from '../ui/Icon';
+import { search, settings, star } from '../ui/icons';
 import { AskButton } from './AskButton';
 import { Breadcrumbs } from './Breadcrumbs';
 import { ConnectionStatus, OfflineNote, SaveStatus } from './ConnectionStatus';
@@ -26,15 +27,15 @@ export function TopBar(props: { narrow: boolean; ask: boolean; path: string }) {
         </div>
         <div class="phone-capsule">
           <button type="button" class="icon-btn" aria-label="فتح البحث" aria-haspopup="dialog" onClick={() => setSearching(true)}>
-            <Icon name="search" />
+            <Icon icon={search} />
           </button>
           <button type="button" class="icon-btn" aria-label="المفضلة" aria-haspopup="dialog" onClick={() => setFavorites(true)}>
-            <Icon name="star" />
+            <Icon icon={star} />
           </button>
           {props.ask && <AskButton round />}
           <ConnectionStatus />
           <a class="icon-btn capsule-settings" href={FOOT.settings.href} aria-label={FOOT.settings.label}>
-            <Icon name="settings" />
+            <Icon icon={settings} />
           </a>
         </div>
         <OfflineNote lead />
