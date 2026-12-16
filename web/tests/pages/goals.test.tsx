@@ -38,6 +38,8 @@ let fetchMock: ReturnType<typeof vi.fn>;
 let patches: unknown[];
 let postedCards: unknown[];
 let postedMilestones: unknown[];
+let postedOutcomes: unknown[];
+let milestonePatches: { id: string; body: Record<string, unknown> }[];
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -90,6 +92,18 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
       (url.pathname === '/v1/cards' ? postedCards : postedMilestones).push(body);
       return json({ ...body, page_id: 'new-row' }, 201);
     }
+    if (url.pathname === '/v1/outcomes' && request.method === 'POST') {
+      const body = (await request.clone().json()) as Record<string, unknown>;
+      postedOutcomes.push(body);
+      return json({ ...body, code: 'G-0a1b2c3d' }, 201);
+    }
+    if (url.pathname.startsWith('/v1/milestones/') && request.method === 'PATCH') {
+      const body = (await request.clone().json()) as Record<string, unknown>;
+      const id = decodeURIComponent(url.pathname.slice('/v1/milestones/'.length));
+      milestonePatches.push({ id, body });
+      const base = (data.milestones.find((m) => m.page_id === id) ?? data.milestones[0]) as Record<string, unknown>;
+      return json({ ...base, ...body });
+    }
     if (url.pathname === '/v1/settings') {
       if (request.method === 'PATCH') {
         const body = (await request.clone().json()) as { goal_columns: Record<string, string[]> };
@@ -111,6 +125,8 @@ beforeEach(() => {
   patches = [];
   postedCards = [];
   postedMilestones = [];
+  postedOutcomes = [];
+  milestonePatches = [];
   vi.stubGlobal('fetch', fetchMock);
   history.replaceState(null, '', '/goals');
 });
@@ -579,6 +595,7 @@ describe('the four states', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('تعذّر التحميل')).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'العرض' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'جديد' }));
     expect(screen.getByRole('button', { name: 'بطاقة جديدة' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'محطة جديدة' })).toBeTruthy();
   });
@@ -649,11 +666,17 @@ describe('what the page does not do', () => {
   });
 });
 
+/** Opens «جديد» in the head of the page and picks one of its three. */
+function create(name: 'هدف كبير جديد' | 'بطاقة جديدة' | 'محطة جديدة'): void {
+  fireEvent.click(screen.getByRole('button', { name: 'جديد' }));
+  fireEvent.click(screen.getByRole('button', { name }));
+}
+
 describe('creating cards and milestones', () => {
   it('creates a new card via POST /v1/cards, with no delete anywhere', async () => {
     await open('/goals');
     expect(screen.queryByRole('button', { name: /حذف/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
+    create('بطاقة جديدة');
     fireEvent.input(screen.getByLabelText('العنوان'), { target: { value: 'خطة جديدة' } });
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(postedCards).toHaveLength(1));
@@ -662,7 +685,7 @@ describe('creating cards and milestones', () => {
   it('the new card carries its title and the chosen outcome, the dialog closes and the plan is read again', async () => {
     await open('/goals');
     const before = fetchMock.mock.calls.filter(([r]) => new URL((r as Request).url).pathname === '/v1/goals').length;
-    fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
+    create('بطاقة جديدة');
     const dialog = screen.getByRole('dialog', { name: 'بطاقة جديدة' });
     expect(within(dialog).queryByRole('button', { name: /حذف/ })).toBeNull();
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'خطة جديدة' } });
@@ -677,7 +700,7 @@ describe('creating cards and milestones', () => {
 
   it('a new milestone goes out with POST /v1/milestones, with its outcome and due date', async () => {
     await open('/goals');
-    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
+    create('محطة جديدة');
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
     fireEvent.change(within(dialog).getByLabelText('المخرج'), { target: { value: 'G-00000001' } });
@@ -690,7 +713,7 @@ describe('creating cards and milestones', () => {
   // R-handover C-1: an unfinished date is not sent as a date of the plan, nor refused as out of range.
   it('an unfinished due date is not sent, and the field says why', async () => {
     await open('/goals');
-    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
+    create('محطة جديدة');
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
     const due = within(dialog).getByLabelText('الموعد');
@@ -704,7 +727,7 @@ describe('creating cards and milestones', () => {
   // R-handover M-18: a due date outside the plan is said on the date field, not in a detached alert.
   it('a due date outside the plan is said on its field, and nothing is sent', async () => {
     await open('/goals');
-    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
+    create('محطة جديدة');
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     fireEvent.input(within(dialog).getByLabelText('العنوان'), { target: { value: 'محطة أولى' } });
     const due = within(dialog).getByLabelText('الموعد');
@@ -720,7 +743,7 @@ describe('creating cards and milestones', () => {
 
   it('Enter in the title field saves, as a submit button would', async () => {
     await open('/goals');
-    fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
+    create('بطاقة جديدة');
     const title = screen.getByLabelText('العنوان');
     fireEvent.input(title, { target: { value: 'بطاقة بالمفتاح' } });
     fireEvent.keyDown(title, { key: 'Enter' });
@@ -729,9 +752,11 @@ describe('creating cards and milestones', () => {
 
   it('Escape closes the dialog without sending, and focus goes back to the button that opened it', async () => {
     await open('/goals');
-    const opener = screen.getByRole('button', { name: 'محطة جديدة' });
+    // V3-07: the dialog is opened from the list of «جديد», which closes on the pick: the focus goes back to «جديد»
+    const opener = screen.getByRole('button', { name: 'جديد' });
     opener.focus();
     fireEvent.click(opener);
+    fireEvent.click(screen.getByRole('button', { name: 'محطة جديدة' }));
     const dialog = screen.getByRole('dialog', { name: 'محطة جديدة' });
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText('العنوان')));
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
@@ -742,7 +767,7 @@ describe('creating cards and milestones', () => {
 
   it('a title is needed; an empty one sends nothing and says so', async () => {
     await open('/goals');
-    fireEvent.click(screen.getByRole('button', { name: 'بطاقة جديدة' }));
+    create('بطاقة جديدة');
     fireEvent.click(screen.getByRole('button', { name: 'حفظ' }));
     expect(await screen.findByText('العنوان مطلوب.')).toBeTruthy();
     expect(postedCards).toHaveLength(0);
@@ -760,5 +785,117 @@ describe('creating cards and milestones', () => {
   it('the table offers the time of the last edit as a column', async () => {
     await open('/goals?view=table');
     expect(screen.getByRole('button', { name: 'آخر تعديل' })).toBeTruthy();
+  });
+});
+
+describe('the head of the goals page (V3-07)', () => {
+  it('links to «رسالتي ورؤيتي»', async () => {
+    await open('/goals');
+    expect(screen.getByRole('link', { name: 'رسالتي ورؤيتي' }).getAttribute('href')).toBe('/mission');
+  });
+
+  it('«جديد» opens a list of three: a big goal, a card and a milestone; Escape closes it and gives the focus back', async () => {
+    await open('/goals');
+    const toggle = screen.getByRole('button', { name: 'جديد' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'هدف كبير جديد' })).toBeNull();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const list = document.getElementById(toggle.getAttribute('aria-controls') ?? '') as HTMLElement;
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['هدف كبير جديد', 'بطاقة جديدة', 'محطة جديدة']);
+    fireEvent.keyDown(within(list).getByRole('button', { name: 'بطاقة جديدة' }), { key: 'Escape' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('a new big goal goes out with POST /v1/outcomes and the plan is read again', async () => {
+    await open('/goals');
+    const before = fetchMock.mock.calls.filter(([r]) => new URL((r as Request).url).pathname === '/v1/goals').length;
+    create('هدف كبير جديد');
+    const dialog = screen.getByRole('dialog', { name: 'هدف كبير جديد' });
+    fireEvent.input(within(dialog).getByRole('textbox', { name: /العنوان/ }), { target: { value: 'لياقة أعلى' } });
+    fireEvent.input(within(dialog).getByLabelText(/الموعد المستهدف/), { target: { value: '2027-06-30' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(postedOutcomes).toEqual([{ title: 'لياقة أعلى', target_date: '2027-06-30' }]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([r]) => new URL((r as Request).url).pathname === '/v1/goals').length).toBeGreaterThan(before),
+    );
+  });
+});
+
+describe('«الجارية»: the goals still on (V3-07, D-162)', () => {
+  const plan = () => {
+    const base = goals();
+    return {
+      ...base,
+      outcomes: base.outcomes.map((o, i) =>
+        i === 0 ? { ...o, status: 'مكتمل' } : i === 1 ? { ...o, target_date: '2026-11-01' } : o,
+      ),
+    };
+  };
+
+  it('the chip counts the big goals and cards still on, and writes ?active=1', async () => {
+    await open('/goals', { goals: plan() });
+    const chip = screen.getByRole('button', { name: /^الجارية/ });
+    // 12 big goals, one of them over, and 2 cards
+    expect(chip.textContent).toBe('الجارية (13)');
+    expect(chip.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(chip);
+    await waitFor(() => expect(location.search).toContain('active=1'));
+    expect(screen.getByRole('button', { name: /^الجارية/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('with ?active=1 the tree leaves out a goal that is over, and a goal past its date says so, calmly', async () => {
+    await open('/goals?active=1', { goals: plan() });
+    const codes = [...document.querySelectorAll('[data-outcome]')].map((el) => el.getAttribute('data-outcome'));
+    expect(codes).not.toContain('G-00000001');
+    expect(codes).toContain('G-00000002');
+    const past = document.querySelector('[data-outcome="G-00000002"]') as HTMLElement;
+    const badge = within(past).getByText('تجاوز موعده');
+    expect(badge.closest('.badge')?.className).not.toMatch(/err|signal/);
+  });
+
+  it('without the filter every goal is listed', async () => {
+    await open('/goals', { goals: plan() });
+    expect([...document.querySelectorAll('[data-outcome]')].map((el) => el.getAttribute('data-outcome'))).toContain('G-00000001');
+  });
+});
+
+describe('the pace of the whole cycle (V3-07, A7-10)', () => {
+  it('the cycle card counts the big goals ahead, on pace and behind, from the cycle\'s milestones against the days gone', async () => {
+    await open('/goals');
+    const card = screen.getByRole('region', { name: 'الدورة 1' });
+    const count = (kind: string) => card.querySelector(`[data-pace="${kind}"] .pace-n`)?.textContent;
+    // day 11 of 57: G-01, G-06 and G-07 have done one of two, G-08 and G-04 none of one
+    expect(count('ahead')).toBe('3');
+    expect(count('on')).toBe('0');
+    expect(count('behind')).toBe('2');
+    expect(card.textContent).toContain('أُنجز 38%');
+    expect(card.textContent).toContain('مضى 19%');
+  });
+});
+
+describe('«الأقرب استحقاقاً»: done and a new date in the row (V3-07)', () => {
+  it('«إنجاز» marks the milestone done with one PATCH, says so with «تراجع», which takes it back', async () => {
+    await open('/goals?view=due');
+    const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'إنجاز: مراجعة الميزانية' }));
+    await waitFor(() => expect(milestonePatches).toEqual([{ id: 'm-late', body: { done: true } }]));
+    const undo = await screen.findByRole('button', { name: 'تراجع' });
+    fireEvent.click(undo);
+    await waitFor(() => expect(milestonePatches[1]).toEqual({ id: 'm-late', body: { done: false } }));
+  });
+
+  it('«نقل الموعد» asks a new date and sends it; «تراجع» puts the old date back', async () => {
+    await open('/goals?view=due');
+    const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'نقل الموعد: مراجعة الميزانية' }));
+    const dialog = screen.getByRole('dialog', { name: 'نقل الموعد' });
+    fireEvent.input(within(dialog).getByLabelText('الموعد الجديد'), { target: { value: '2026-11-20' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(milestonePatches).toEqual([{ id: 'm-late', body: { due_date: '2026-11-20' } }]));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(() => expect(milestonePatches[1]).toEqual({ id: 'm-late', body: { due_date: '2026-11-08' } }));
   });
 });

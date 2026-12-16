@@ -20,6 +20,7 @@ import type {
   MilestoneFull,
   MilestoneIn,
   MilestonePatch,
+  OutcomeIn,
   OutcomePatch,
 } from './types';
 import { OFFLINE_NOTE } from '../lib/notes';
@@ -118,6 +119,20 @@ export function editOutcome(code: string, patch: OutcomePatch): Promise<LocalOut
 /** `POST /v1/cards`: a new card. */
 export function createCard(card: CardIn): Promise<CardFull> {
   return send((signal, fetch) => api.POST('/v1/cards', { body: card, signal, fetch }));
+}
+
+/** `POST /v1/outcomes`: a new big goal of the person's own (its code is `G-` and 8 hex, made by the server). */
+export function createOutcome(outcome: OutcomeIn): Promise<LocalOutcomeOut> {
+  return send((signal, fetch) => api.POST('/v1/outcomes', { body: outcome, signal, fetch }));
+}
+
+/** How an existing habit is tied to a goal: a card or a milestone by `goal_ref`, a big goal of the person's own
+ *  (`G-…`) by `outcome`. The server counts the habit under that goal from then on. */
+export type HabitLink = { goal_ref: string } | { outcome: string };
+
+/** `PATCH /v1/habits/{code}` with the link alone: the habit's other fields stay as they are. */
+export function linkHabit(code: string, link: HabitLink): Promise<unknown> {
+  return send((signal, fetch) => api.PATCH('/v1/habits/{code}', { params: { path: { code } }, body: link, signal, fetch }));
 }
 
 /** A new milestone as it is sent: `done` may be left out (the server's default is false; the

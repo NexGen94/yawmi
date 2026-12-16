@@ -3,6 +3,7 @@ import { toOrdinal } from '../../domain/days';
 import { ProgressBar } from '../../charts/ProgressBar';
 import { relativeDays } from '../../goals/due';
 import { DASH, pctOrDash } from '../../goals/format';
+import { isEnded } from '../../goals/active';
 import { Iso } from '../../goals/Iso';
 import { headline, headlineText, RollupFacts } from '../../goals/rollup';
 import type { GoalOutcome, GoalsOut, MilestoneFull } from '../../goals/types';
@@ -45,6 +46,8 @@ function Outcome({ outcome, goals, today }: { outcome: GoalOutcome; goals: Goals
           <Iso text={outcome.title} />
         </span>
         <span class="tree-pct">{headlineText(outcome)}</span>
+        {/* a goal still on whose date has passed: said calmly, in the neutral late hue (D-162) */}
+        {outcome.target_date !== null && outcome.target_date < today && !isEnded(outcome.status) && <Badge tone="late">تجاوز موعده</Badge>}
       </span>
       <span class="tree-bar">
         <ProgressBar value={headline(outcome) ?? Number.NaN} label={outcome.title} />

@@ -416,3 +416,115 @@
   font-size: var(--fs-body);
   line-height: var(--lh);
 }
+
+/* ---------- V3-07: «جديد», «الجارية», the pace of the cycle, and the actions of «الأقرب استحقاقاً» ---------- */
+
+.goals-create .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+/* The list of «جديد» floats under its button: a floating layer, so it takes the glass (D-171), solid by default. */
+.goals-new {
+  position: relative;
+}
+
+.goals-new-list {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: calc(100% + var(--sp-2));
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 220px;
+  margin: 0;
+  padding: var(--sp-2);
+  list-style: none;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-card);
+  background: var(--glass-solid);
+  box-shadow: var(--shadow-float);
+}
+
+.goals-new-list[hidden] {
+  display: none;
+}
+
+.goals-new-item {
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.goals-new-item:hover {
+  background: var(--surface-2);
+}
+
+.goals-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.cycle-pace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  margin-block-start: var(--sp-3);
+}
+
+.cycle-pace-line {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.cycle-pace-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cycle-pace-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-block-size: 32px;
+  padding-inline: var(--sp-3);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.pace-n {
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.due-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.due-moving {
+  margin-block: 0 var(--sp-3);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
