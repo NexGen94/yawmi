@@ -23,7 +23,7 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
   // «بدء» on a fresh day, «عرض» once an earlier run saved it; not the habit row's «تفاصيل» link.
   await page.getByRole('link', { name: /^(بدء|عرض) يومية الصباح$/ }).click();
   await expect(page).toHaveURL(/\/day\/morning$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'يومية الصباح' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'يومية الصباح' })).toBeVisible();
 
   await page.getByLabel('الأولوية 1').fill(marker);
@@ -34,14 +34,16 @@ test('the morning journal saves the planned minutes of the project', async ({ pa
   if ((await chip.getAttribute('aria-pressed')) !== 'true') await chip.click();
   await expect(chip).toHaveAttribute('aria-pressed', 'true');
 
-  // V2-P5 (2أ): one page. Enthusiasm is a point of five, gratitude lines are added with «سطر آخر».
+  // V2-P5 (2أ): one page. Enthusiasm is a point of five.
   const point = page.getByRole('radiogroup', { name: 'الحماس' }).getByRole('radio', { name: 'عالٍ', exact: true });
   await point.click();
   await expect(point).toHaveAttribute('aria-checked', 'true');
   const thanks = `امتنان ${projectName} ${Date.now()}`;
   await page.getByLabel('الامتنان 1').fill(thanks);
-  await page.getByRole('button', { name: 'سطر آخر' }).click();
-  await expect(page.getByLabel('الامتنان 2', { exact: true })).toBeFocused();
+  // V3-05: a new morning shows its three gratitude lines at once (was: «سطر آخر» opened the second line). A
+  // morning saved by an earlier run shows its own lines, so the second line is only looked for when it is there.
+  const second = page.getByLabel('الامتنان 2', { exact: true });
+  if ((await second.count()) > 0) await expect(second).toBeVisible();
 
   await expectNoSeriousA11y(page);
   await expectNoHorizontalScroll(page);

@@ -409,7 +409,15 @@ describe('midnight (I-3)', () => {
 
     click('الانتقال إلى اليوم');
     await waitFor(() => expect(dateLine()).toContain(fmt.day(NEXT_DAY)));
+    // V3-05 (acceptance 3): «حذفه» asks first; «إلغاء» keeps the words, the confirm drops them. Before, «حذفه»
+    // dropped them at once (this test clicked it and expected no draft).
     click('حذفه');
+    const ask = await screen.findByRole('dialog', { name: 'حذف نص يوم أمس؟' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(localStorage.getItem(`yawmi.draft.day.${DAY}.evening`)).not.toBeNull();
+    click('حذفه');
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'حذف نص يوم أمس؟' })).getByRole('button', { name: 'حذف النص' }));
     await waitFor(() => expect(draftKeys()).toEqual([]));
     expect(screen.queryByText('نص يوم أمس لم يُحفظ بعد')).toBeNull();
   });

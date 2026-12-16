@@ -32,7 +32,7 @@ test('the evening logs the mood of the project and closes the day', async ({ pai
   // Open day: «إغلاق اليوم». A day that is already closed (the e2e day may be) offers «تعديل الإغلاق» once, in the card above the habits.
   await page.getByRole('link', { name: /إغلاق اليوم|تعديل الإغلاق/ }).click();
   await expect(page).toHaveURL(/\/day\/evening$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'يومية المساء' })).toBeVisible();
   await openEveningForm(page);
 
   // The mood scale is one radio group; a step is named by its numeral.

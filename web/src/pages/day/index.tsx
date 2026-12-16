@@ -12,6 +12,7 @@ import { useSettings } from '../../settings/data';
 import { eventDay } from '../../lib/calendar';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
@@ -73,6 +74,8 @@ export default function DayPage() {
   const viewDay = held ?? data.day;
   const live = viewDay === data.day;
   const [, setTick] = useState(0); // a draft changed outside React's sight: draw the notices again
+  // yesterday's unsaved words the person asked to delete: they go once the dialog says yes
+  const [discarding, setDiscarding] = useState<{ day: Day; part: DayPart } | null>(null);
 
   const status = useSaveStatus({
     pending: data.pending,
@@ -146,7 +149,6 @@ export default function DayPage() {
         insight={live ? (data.today?.insight ?? null) : null}
         aiLines={aiLines}
         aiCheckin={aiCheckin}
-        autoSuggest={live && data.today !== undefined && !data.today.insight}
         habits={habits}
         onSaved={onSaved}
         saveRef={saveRef}
@@ -198,7 +200,7 @@ export default function DayPage() {
 
   return (
     <div class="day-page">
-      <h1>اليوم</h1>
+      <h1>{part === 'morning' ? 'يومية الصباح' : 'يومية المساء'}</h1>
       <div class="day-head">
         <p class="day-date">
           {fmt.day(viewDay)}
@@ -241,20 +243,29 @@ export default function DayPage() {
               >
                 فتحه
               </Button>
-              <Button
-                onClick={() => {
-                  discardDraft(p.day, p.part);
-                  setTick((n) => n + 1);
-                }}
-              >
-                حذفه
-              </Button>
+              <Button onClick={() => setDiscarding(p)}>حذفه</Button>
             </div>
           </section>
         ))}
         {body}
         {status.node}
       </div>
+      {/* V3-05 (acceptance 3): the words of yesterday go only after a yes; nothing else asks for them back */}
+      <ConfirmDialog
+        open={discarding !== null}
+        title="حذف نص يوم أمس؟"
+        confirmLabel="حذف النص"
+        onClose={() => setDiscarding(null)}
+        onConfirm={() => {
+          if (discarding !== null) discardDraft(discarding.day, discarding.part);
+          setDiscarding(null);
+          setTick((n) => n + 1);
+        }}
+      >
+        <p>
+          {discarding !== null && `نص ${PART_LABEL[discarding.part]} ليوم ${fmt.day(discarding.day)} لم يُحفظ، ويُحذف من هذا الجهاز ولا يعود.`}
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

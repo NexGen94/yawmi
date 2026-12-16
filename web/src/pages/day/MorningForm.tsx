@@ -19,8 +19,11 @@ import { Card } from '../../ui/Card';
 import { Chips } from '../../ui/Chips';
 import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
+import { Icon } from '../../ui/Icon';
+import { timer } from '../../ui/icons';
 import { clearSaved, readDraft, markSaved, writeDraft } from './draft';
 import { EnthusiasmScale } from './EnthusiasmScale';
+import { focusHref } from './focus-link';
 import { type Level, levelOf, wordOf } from './enthusiasm';
 import { GratitudeFields, gratitudeLines } from './GratitudeFields';
 import { LIMITS } from './limits';
@@ -99,7 +102,8 @@ function fromInsight(insight: GroundedInsight | null | undefined): MorningState 
     planned: null,
     level: null,
     enthusiasm: '',
-    gratitude: [''],
+    // a new morning shows its three gratitude lines at once (V3-05, plan 3.2)
+    gratitude: ['', '', ''],
     note: '',
   };
 }
@@ -128,8 +132,6 @@ export interface MorningFormProps {
   aiLines?: 1 | 2;
   /** `ai_checkin`: with `morning` the card of the day summary is on this page. */
   aiCheckin?: 'morning' | 'evening';
-  /** The visit asks for the morning insight once by itself (today is read, it has no insight yet). */
-  autoSuggest?: boolean;
   /** Today's habits, to name a suggestion that comes from one. */
   habits: readonly DayHabit[];
   onSaved(record: SaveRecord): Promise<void>;
@@ -159,7 +161,6 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
   // the server's words when the AI meter refused the button's request (never the visit's own call)
   const [limitedText, setLimitedText] = useState('');
   const [proposal, setProposal] = useState<GroundedInsight | null>(null);
-  const autoAsked = useRef(false);
   // The draft mirrors the form only while it holds words that were not saved.
   const touched = useRef(isState(draft));
   const saving = useRef(false);
@@ -170,8 +171,12 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
     if (touched.current) writeDraft(day, 'morning', state);
   }, [day, state]);
 
+  // Changed since the last save of this visit (or since a saved morning was read): the bar offers «حفظ الصباح».
+  const [dirty, setDirty] = useState(false);
+
   const update = (patch: Partial<MorningState>): void => {
     touched.current = true;
+    setDirty(true);
     // Words changed after a save: they are not what the queue holds.
     clearSaved(day, 'morning');
     setState((s) => ({ ...s, ...patch }));
@@ -198,18 +203,16 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
     return adopted;
   };
 
-  /** «اقتراح أولويات»: one request for the day, made when it is pressed (never by itself, and not
-   *  again after a log). The proposals fill the slots that hold no words of the person. */
-  const suggest = async (auto = false): Promise<void> => {
-    if (!auto) setAsk('loading');
-    // The visit's own call never opens the consent dialog nobody asked for: without a consent the
-    // notice shows, with its button.
+  /** «اقتراح أولويات»: one request for the day, made when it is pressed and only then (D-171 #15: no call by
+   *  itself on a visit). The proposals fill the slots that hold no words of the person. */
+  const suggest = async (): Promise<void> => {
+    setAsk('loading');
     const result = await ai.run(() => api.POST('/v1/insights/morning', { body: { day, regenerate: false } }).then(unwrapAi), {
-      prompt: !auto,
+      prompt: true,
     });
     if (result.kind === 'ok') {
       const accepted = acceptInsight(result.value, aiLines);
-      if (accepted === null) return setAsk(auto ? 'idle' : 'error');
+      if (accepted === null) return setAsk('error');
       setProposal(accepted);
       setAsk('idle');
       // Not words of the person: no draft is made of them.
@@ -222,21 +225,12 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
         }),
       }));
     } else if (result.kind === 'consent_required') setAsk('consent');
-    else if (auto) setAsk('idle'); // a failed visit call is silent: the button asks again
     else if (result.kind === 'offline') setAsk('offline');
     else if (result.kind === 'limited') {
       setLimitedText(result.message);
       setAsk('limited');
     } else setAsk('error');
   };
-
-  // One automatic call per visit: the guard is a ref, so a log, a re-render or a new reading of the
-  // queue cannot make a second one.
-  useEffect(() => {
-    if (!rest.autoSuggest || entry !== undefined || autoAsked.current) return;
-    autoAsked.current = true;
-    void suggest(true);
-  }, [rest.autoSuggest]);
 
   const shown: GroundedInsight | null = proposal ?? stored;
   const cards = shown?.cards ?? [];
@@ -266,6 +260,7 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
       writeDraft(day, 'morning', latest.current);
       markSaved(day, 'morning', [id]);
       touched.current = false;
+      setDirty(false);
       await onSaved({
         ids: [id],
         day,
@@ -273,6 +268,7 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
         onUndone: () => {
           clearSaved(day, 'morning');
           touched.current = true;
+          setDirty(true);
           writeDraft(day, 'morning', latest.current);
         },
       });
@@ -292,8 +288,18 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
     };
   }, [saveRef]);
 
+  const filled = state.slots.filter((slot) => slot.mode !== 'suggested' && slot.title.trim() !== '').length;
+  const summary = [
+    filled === 0 ? 'بلا أولويات' : fmt.stat(filled, 'priority'),
+    state.planned === null ? 'بلا دقائق مقررة' : `${fmt.stat(state.planned, 'minute')} للتركيز`,
+    state.level === null ? null : `الحماس ${wordOf(state.level)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const savedNow = entry !== undefined && !dirty;
+
   return (
-    <Card title="يومية الصباح" class="day-form">
+    <div class="day-form day-form-morning">
       {aiCheckin === 'morning' && insight && stored === null && proposal === null && (
         <section class="day-ai" aria-label="ملخص اليوم من الذكاء">
           <p class="ai-note">{UNAVAILABLE_TEXT}</p>
@@ -306,137 +312,165 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
           </InsightCard>
         </Card>
       )}
-      <PlanStep day={day} onAdopt={adopt} />
-
-      <section class="day-section" aria-labelledby="m-priorities">
-        <h3 id="m-priorities" class="day-h">
-          الأولويات
-        </h3>
-        <div class="day-suggest">
-          <Button disabled={ask === 'loading'} onClick={() => void suggest()}>
-            اقتراح أولويات
-          </Button>
-          {ask === 'loading' && (
-            <p class="day-note" role="status">
-              جارٍ التحليل
-            </p>
-          )}
-          {ask === 'offline' && (
-            <p class="day-note" role="status">
-              {OFFLINE_NOTE}
-            </p>
-          )}
-          {ask === 'limited' && (
-            <p class="day-note" role="alert">
-              {limitedText}
-            </p>
-          )}
-          {ask === 'error' && (
-            <p class="day-note" role="alert">
-              {UNAVAILABLE_TEXT}
-            </p>
-          )}
-          {ask === 'consent' && <ConsentNotice onEnable={() => void suggest()} />}
+      <div class="day-cols">
+        <div class="day-col">
+          <section class="card day-panel" aria-labelledby="m-priorities">
+            <h2 id="m-priorities" class="card-title">
+              الأولويات
+            </h2>
+            <div class="day-suggest">
+              <Button disabled={ask === 'loading'} onClick={() => void suggest()}>
+                اقتراح أولويات
+              </Button>
+              {ask === 'loading' && (
+                <p class="day-note" role="status">
+                  جارٍ التحليل
+                </p>
+              )}
+              {ask === 'offline' && (
+                <p class="day-note" role="status">
+                  {OFFLINE_NOTE}
+                </p>
+              )}
+              {ask === 'limited' && (
+                <p class="day-note" role="alert">
+                  {limitedText}
+                </p>
+              )}
+              {ask === 'error' && (
+                <p class="day-note" role="alert">
+                  {UNAVAILABLE_TEXT}
+                </p>
+              )}
+              {ask === 'consent' && <ConsentNotice onEnable={() => void suggest()} />}
+            </div>
+            <ol class="day-slots">
+              {state.slots.map((slot, i) => {
+                const source = slot.source_id === null ? null : (cardLabel(slot.source_id, cards) ?? sourceLabel(slot.source_id, habits));
+                return (
+                  <li key={i}>
+                    {slot.mode === 'own' ? (
+                      <Field
+                        label={`الأولوية ${fmt.num(i + 1)}`}
+                        value={slot.title}
+                        maxLength={LIMITS.title}
+                        onInput={(title) => setSlot(i, { ...slot, title })}
+                      />
+                    ) : (
+                      <div class="day-suggestion">
+                        <div class="day-suggestion-text">
+                          <span class="day-suggestion-title" dir="auto">
+                            {slot.title}
+                          </span>
+                          {source && (
+                            <span class="day-suggestion-source">
+                              المصدر{' '}
+                              <Badge>
+                                {source.kind} <bdi dir="auto">{source.ref}</bdi>
+                              </Badge>
+                            </span>
+                          )}
+                        </div>
+                        <div class="day-suggestion-actions">
+                          {slot.mode === 'suggested' ? (
+                            <Button onClick={() => setSlot(i, { ...slot, mode: 'accepted' })}>قبول</Button>
+                          ) : (
+                            <Badge>مقبولة</Badge>
+                          )}
+                          <Button onClick={() => setSlot(i, emptySlot())}>استبدال</Button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+          <div class="card day-panel">
+            <PlanStep day={day} onAdopt={adopt} />
+          </div>
         </div>
-        <ol class="day-slots">
-          {state.slots.map((slot, i) => {
-            const source = slot.source_id === null ? null : (cardLabel(slot.source_id, cards) ?? sourceLabel(slot.source_id, habits));
-            return (
-              <li key={i}>
-                {slot.mode === 'own' ? (
-                  <Field
-                    label={`الأولوية ${fmt.num(i + 1)}`}
-                    value={slot.title}
-                    maxLength={LIMITS.title}
-                    onInput={(title) => setSlot(i, { ...slot, title })}
-                  />
-                ) : (
-                  <div class="day-suggestion">
-                    <div class="day-suggestion-text">
-                      <span class="day-suggestion-title" dir="auto">
-                        {slot.title}
-                      </span>
-                      {source && (
-                        <span class="day-suggestion-source">
-                          المصدر{' '}
-                          <Badge>
-                            {source.kind} <bdi dir="auto">{source.ref}</bdi>
-                          </Badge>
-                        </span>
-                      )}
-                    </div>
-                    <div class="day-suggestion-actions">
-                      {slot.mode === 'suggested' ? (
-                        <Button onClick={() => setSlot(i, { ...slot, mode: 'accepted' })}>قبول</Button>
-                      ) : (
-                        <Badge>مقبولة</Badge>
-                      )}
-                      <Button onClick={() => setSlot(i, emptySlot())}>استبدال</Button>
-                    </div>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-
-      <section class="day-section" aria-labelledby="m-minutes">
-        <h3 id="m-minutes" class="day-h">
-          الدقائق المقررة
-        </h3>
-        <Chips
-          label="الدقائق المقررة"
-          options={PLANNED_MINUTES.map((m) => ({ value: String(m), label: fmt.num(m) }))}
-          selected={state.planned === null ? [] : [String(state.planned)]}
-          onChange={(next) => {
-            // One choice: the chip tapped now replaces the one chosen before; tapping it again clears it.
-            const fresh = next.find((v) => v !== String(state.planned));
-            update({ planned: fresh === undefined ? null : Number(fresh) });
-          }}
-        />
-      </section>
-
-      <section class="day-section" aria-labelledby="m-enthusiasm">
-        <h3 id="m-enthusiasm" class="day-h">
-          الحماس
-        </h3>
-        <EnthusiasmScale labelledBy="m-enthusiasm" value={state.level} onChange={(level) => update({ level })} />
-        {state.level === null && state.enthusiasm.trim() !== '' && (
-          <p class="day-note day-enthusiasm-old">
-            السطر المحفوظ: <bdi dir="auto">{state.enthusiasm}</bdi>. يبقى كما هو ما لم تُختر نقطة.
-          </p>
-        )}
-      </section>
-
-      <section class="day-section" aria-labelledby="m-gratitude">
-        <h3 id="m-gratitude" class="day-h">
-          الامتنان
-        </h3>
-        <GratitudeFields values={state.gratitude} onChange={(gratitude) => update({ gratitude })} />
-      </section>
-
-      <section class="day-section day-journal">
-        <Disclosure summary="كتابة حرة (اختياري)" defaultOpen={noteOpen}>
-          <Field
-            label="اليومية"
-            hint="نص حر. يبقى مسودة على هذا الجهاز حتى يقبله الخادم"
-            multiline
-            value={state.note}
-            maxLength={LIMITS.note}
-            onInput={(note) => update({ note })}
-          />
-        </Disclosure>
-      </section>
-
-      <div class="day-actions">
-        {/* Busy, not disabled (R-handover C-3): a disabled button drops the focus to the document body,
-            and a screen reader loses its place. A second press while the save runs does nothing. */}
-        <Button variant="primary" aria-disabled={busy ? 'true' : undefined} onClick={() => void save()}>
-          حفظ الصباح
-        </Button>
+        <div class="day-col">
+          <section class="card day-panel" aria-labelledby="m-minutes">
+            <h2 id="m-minutes" class="card-title">
+              الدقائق المقررة للتركيز
+            </h2>
+            <Chips
+              label="الدقائق المقررة"
+              options={PLANNED_MINUTES.map((m) => ({ value: String(m), label: fmt.num(m) }))}
+              selected={state.planned === null ? [] : [String(state.planned)]}
+              onChange={(next) => {
+                // One choice: the chip tapped now replaces the one chosen before; tapping it again clears it.
+                const fresh = next.find((v) => v !== String(state.planned));
+                update({ planned: fresh === undefined ? null : Number(fresh) });
+              }}
+            />
+          </section>
+          <section class="card day-panel" aria-labelledby="m-feel">
+            <h2 id="m-feel" class="card-title">
+              الحماس والامتنان
+            </h2>
+            <section class="day-section" aria-labelledby="m-enthusiasm">
+              <h3 id="m-enthusiasm" class="day-h">
+                الحماس
+              </h3>
+              <EnthusiasmScale labelledBy="m-enthusiasm" value={state.level} onChange={(level) => update({ level })} />
+              {state.level === null && state.enthusiasm.trim() !== '' && (
+                <p class="day-note day-enthusiasm-old">
+                  السطر المحفوظ: <bdi dir="auto">{state.enthusiasm}</bdi>. يبقى كما هو ما لم تُختر نقطة.
+                </p>
+              )}
+            </section>
+            <section class="day-section" aria-labelledby="m-gratitude">
+              <h3 id="m-gratitude" class="day-h">
+                الامتنان
+              </h3>
+              <GratitudeFields values={state.gratitude} onChange={(gratitude) => update({ gratitude })} />
+            </section>
+          </section>
+          {/* not a region: «اليومية» names the field inside it, and one name for two things confuses a reader */}
+          <div class="card day-panel day-journal">
+            <h2 class="card-title">
+              اليومية
+            </h2>
+            <Disclosure summary="كتابة حرة (اختياري)" defaultOpen={noteOpen}>
+              <Field
+                label="اليومية"
+                hint="نص حر. يبقى مسودة على هذا الجهاز حتى يقبله الخادم"
+                multiline
+                value={state.note}
+                maxLength={LIMITS.note}
+                onInput={(note) => update({ note })}
+              />
+            </Disclosure>
+          </div>
+        </div>
       </div>
+
+      <section class="save-dock" aria-labelledby="m-dock">
+        <h2 id="m-dock" class="visually-hidden">
+          حفظ الصباح
+        </h2>
+        <p class="save-dock-summary">
+          <span class="save-dock-state">{savedNow ? 'محفوظة' : entry === undefined ? 'لم تُحفظ بعد' : 'تعديل لم يُحفظ'}</span>
+          <span>{summary}</span>
+        </p>
+        <div class="save-dock-actions">
+          {/* Busy, not disabled (R-handover C-3): a disabled button drops the focus to the document body,
+              and a screen reader loses its place. A second press while the save runs does nothing. Once the
+              morning is saved the save stays, quiet, beside «بدء تركيز»: editing is still open. */}
+          <Button variant={savedNow ? 'quiet' : 'primary'} aria-disabled={busy ? 'true' : undefined} onClick={() => void save()}>
+            حفظ الصباح
+          </Button>
+          {savedNow && (
+            <a class="btn btn-primary" href={focusHref(state.planned)}>
+              <Icon icon={timer} size={16} />
+              {state.planned === null ? 'بدء تركيز' : `بدء تركيز ${fmt.stat(state.planned, 'minute')}`}
+            </a>
+          )}
+        </div>
+      </section>
       {ai.dialog}
-    </Card>
+    </div>
   );
 }

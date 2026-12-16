@@ -276,14 +276,19 @@ describe('the day page has no context column (D-157 note 2)', () => {
     const main = document.querySelector('.day-main') as HTMLElement;
     expect(main.parentElement?.classList.contains('day-page')).toBe(true);
     expect(document.querySelector('.page-cols')).toBeNull();
-    // Before, the column added two more h2 (the goal of the cycle, the reminders); now these six, «الحماس» among them (V2-P5).
+    // Before, the column added two more h2 (the goal of the cycle, the reminders). V3-05: the h1 names the side,
+    // each card is an h2 in the two columns (priorities and the tasks of the day, then minutes, enthusiasm and
+    // gratitude, the journal), and the save bar has its own hidden h2. («مهام اليوم» of the planning step shows
+    // only once the tasks are read; this stub leaves them unread.)
     expect(screen.getAllByRole('heading').map((h) => `${h.tagName}:${h.textContent}`)).toEqual([
-      'H1:اليوم',
-      'H2:يومية الصباح',
-      'H3:الأولويات',
-      'H3:الدقائق المقررة',
+      'H1:يومية الصباح',
+      'H2:الأولويات',
+      'H2:الدقائق المقررة للتركيز',
+      'H2:الحماس والامتنان',
       'H3:الحماس',
       'H3:الامتنان',
+      'H2:اليومية',
+      'H2:حفظ الصباح',
     ]);
   });
 });
@@ -747,6 +752,6 @@ describe('the four states, from the real route', () => {
     go('/day/evening');
     render(<App />);
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    expect(screen.getByRole('heading', { level: 1, name: 'اليوم' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'يومية المساء' })).toBeTruthy();
   });
 });

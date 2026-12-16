@@ -129,12 +129,10 @@ describe('the morning is one page (2أ)', () => {
     expect(radio('منخفض جداً').getAttribute('aria-checked')).toBe('true');
   });
 
-  it('gratitude starts with one line, adds up to three, says when full, and a line can be removed', async () => {
+  // V3-05 (plan 3.2): a new morning shows its three lines at once. Replaced «gratitude starts with one line, adds
+  // up to three, says when full, and a line can be removed»: the start is three lines, the rest is the same.
+  it('gratitude starts with three lines, says the limit, and a line can be removed and added back', async () => {
     await openMorning();
-    expect(screen.getAllByLabelText(/^الامتنان \d$/)).toHaveLength(1);
-    expect(screen.getByText('1 من 3')).toBeTruthy();
-    click('سطر آخر');
-    click('سطر آخر');
     expect(screen.getAllByLabelText(/^الامتنان \d$/)).toHaveLength(3);
     for (const field of screen.getAllByLabelText(/^الامتنان \d$/)) expect(field.getAttribute('maxlength')).toBe('200');
     expect(screen.getByText('اكتمل الحد: ثلاثة أسطر')).toBeTruthy();
@@ -144,7 +142,10 @@ describe('the morning is one page (2أ)', () => {
     click('حذف سطر الامتنان 2');
     const left = screen.getAllByLabelText(/^الامتنان \d$/) as HTMLInputElement[];
     expect(left.map((f) => f.value)).toEqual(['', 'ج']);
+    expect(screen.getByText('2 من 3')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'حذف سطر الامتنان 1' })).toBeNull();
+    click('سطر آخر');
+    expect(screen.getAllByLabelText(/^الامتنان \d$/)).toHaveLength(3);
   });
 
   it('reads a saved morning back: the level, every gratitude line, and the free text open', async () => {

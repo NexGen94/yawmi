@@ -1,0 +1,105 @@
+// @vitest-environment happy-dom
+// V3-05 (plan 3.2, D-171 #15): the morning in two columns, the priorities first, a sticky save bar that turns
+// into «بدء تركيز N دقيقة» once the morning is saved and opens /focus with the minutes chosen, and the morning
+// insight asked for by its button only.
+import 'fake-indexeddb/auto';
+
+import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { focusHref } from '../../src/pages/day/focus-link';
+import { closeDb } from '../../src/sync/outbox';
+import { click, DAY, entry, NOW, openDay, pendingOf, stubApi, type } from './day-helpers';
+
+vi.mock('../../src/sync/outbox', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../src/sync/outbox')>();
+  return { ...original, scheduleFlush: vi.fn() };
+});
+
+beforeEach(() => {
+  closeDb();
+  Object.assign(globalThis, { indexedDB: new IDBFactory() });
+  localStorage.clear();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(NOW));
+});
+
+afterEach(() => {
+  closeDb();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+async function openMorning(data: Parameters<typeof stubApi>[0] = {}) {
+  const api = stubApi(data);
+  await openDay('/day/morning');
+  await screen.findByRole('button', { name: 'حفظ الصباح' });
+  return api;
+}
+
+const dock = (): HTMLElement => screen.getByRole('region', { name: 'حفظ الصباح' });
+
+describe('focusHref', () => {
+  it('hands the minutes on as ?minutes=N, or opens /focus as it is without a figure', () => {
+    expect(focusHref(90)).toBe('/focus?minutes=90');
+    expect(focusHref(null)).toBe('/focus');
+  });
+});
+
+describe('the morning in two columns, the priorities first', () => {
+  it('the priorities come before the tasks of the day, and the minutes, the enthusiasm and gratitude, and the journal follow', async () => {
+    await openMorning();
+    const order = ['الأولويات', 'الدقائق المقررة للتركيز', 'الحماس والامتنان', 'اليومية'].map((name) =>
+      screen.getByRole('heading', { name }),
+    );
+    for (let i = 1; i < order.length; i += 1) {
+      // eslint-disable-next-line no-bitwise
+      expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(document.querySelector('.day-cols .day-col:first-child')?.contains(order[0]!)).toBe(true);
+    expect(document.querySelector('.day-cols .day-col:last-child')?.contains(order[1]!)).toBe(true);
+  });
+
+  it('the journal is folded by default', async () => {
+    await openMorning();
+    expect(screen.getByLabelText('اليومية').closest('details')?.open).toBe(false);
+  });
+});
+
+describe('the save bar', () => {
+  it('says what will be saved, and «حفظ الصباح» saves', async () => {
+    await openMorning();
+    type('الأولوية 1', 'مراجعة الفصل');
+    fireEvent.click(within(screen.getByRole('group', { name: 'الدقائق المقررة' })).getByRole('button', { name: '90' }));
+    expect(within(dock()).getByText(/1 أولوية/)).toBeTruthy();
+    expect(within(dock()).getByText(/90 دقيقة/)).toBeTruthy();
+    fireEvent.click(within(dock()).getByRole('button', { name: 'حفظ الصباح' }));
+    await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
+  });
+
+  it('once saved it offers «بدء تركيز 90 دقيقة» to /focus with those minutes; an edit makes «حفظ الصباح» the step again', async () => {
+    await openMorning();
+    fireEvent.click(within(screen.getByRole('group', { name: 'الدقائق المقررة' })).getByRole('button', { name: '90' }));
+    click('حفظ الصباح');
+    const start = await within(dock()).findByRole('link', { name: 'بدء تركيز 90 دقيقة' });
+    expect(start.getAttribute('href')).toBe('/focus?minutes=90');
+    // saved: «حفظ الصباح» stays, quiet, so editing is still open
+    expect(within(dock()).getByRole('button', { name: 'حفظ الصباح' }).classList.contains('btn-quiet')).toBe(true);
+    type('الأولوية 1', 'سطر جديد');
+    await waitFor(() => expect(within(dock()).queryByRole('link', { name: /بدء تركيز/ })).toBeNull());
+    expect(within(dock()).getByRole('button', { name: 'حفظ الصباح' }).classList.contains('btn-primary')).toBe(true);
+  });
+
+  it('a saved morning without planned minutes offers «بدء تركيز» to /focus as it is', async () => {
+    await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: null })] });
+    const start = await within(dock()).findByRole('link', { name: 'بدء تركيز' });
+    expect(start.getAttribute('href')).toBe('/focus');
+  });
+
+  it('a saved morning with planned minutes offers them at once', async () => {
+    await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: 60 })] });
+    const start = await within(dock()).findByRole('link', { name: 'بدء تركيز 60 دقيقة' });
+    expect(start.getAttribute('href')).toBe('/focus?minutes=60');
+  });
+});
