@@ -20,6 +20,7 @@ import type { Day } from '../../domain/types';
 import { Agenda } from './Agenda';
 import { type CalendarItem, useCalendarItems, useSavedCopy } from './data';
 import { DayPanel } from './DayPanel';
+import { RestToday } from './RestToday';
 import { Grid } from './Grid';
 import { isTime } from './alerts';
 import { flush } from '../../sync/outbox';
@@ -44,7 +45,7 @@ import {
   weekDays,
 } from './model';
 import { Legend, Toolbar } from './Toolbar';
-import { BUSY, daySentence, EMPTY_PERIOD, monthName, SAVED_COPY, TITLE, yearOf } from './words';
+import { BUSY, daySentence, EMPTY_PERIOD, monthName, REST_SENT, REST_UNDONE, SAVED_COPY, TITLE, yearOf } from './words';
 import './calendar.css';
 
 const NO_ITEMS: readonly CalendarItem[] = [];
@@ -101,6 +102,8 @@ export default function CalendarPage() {
   const [toastOn, setToastOn] = useState(false);
   /** The appointment whose «حذف الموعد» was pressed: the question is open. */
   const [deleting, setDeleting] = useState<Held | null>(null);
+  /** The way back from «يوم راحة لهذا اليوم» while its logs are unsent (V3-06), offered as «تراجع». */
+  const [restUndo, setRestUndo] = useState<(() => Promise<boolean>) | null>(null);
   /** The appointment open in the sheet («تعديل الموعد»). */
   const [editing, setEditing] = useState<Required<Held> | null>(null);
   // a second press while the first appointment is being read does nothing
@@ -121,7 +124,6 @@ export default function CalendarPage() {
 
   const ids = useId();
   const periodId = `${ids}-period`;
-  const keysId = `${ids}-keys`;
   const panelId = `${ids}-day`;
   const gridRef = useRef<HTMLDivElement>(null);
   /** The day whose cell takes the focus once it is drawn (a key or a click moved the day there). */
@@ -137,9 +139,10 @@ export default function CalendarPage() {
   // «جديد» is in the address too (`?new=event|task&time=HH:MM`): the quick actions link to `?new=event`.
   const asked = location.query?.new;
   if ((typeof asked === 'string' || deleting !== null || editing !== null) && !toastOn) setToastOn(true);
-  const say = (message: string, back: Undo | null = null): void => {
+  const say = (message: string, back: Undo | null = null, restBack: (() => Promise<boolean>) | null = null): void => {
     setNote(message);
     setUndo(back);
+    setRestUndo(() => restBack);
   };
   const askedTime = location.query?.time;
   const openNew = (time?: string): void => go(day, view, false, ['new=event', time === undefined ? '' : `time=${time}`].filter(Boolean).join('&'));
@@ -165,6 +168,18 @@ export default function CalendarPage() {
       opening.current = false;
       if (stored) setEditing({ item, stored });
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
+    });
+  };
+  // «يوم راحة لهذا اليوم»: the logs are in the outbox; they are sent, then the calendar asks again
+  const rested = (message: string, back: () => Promise<boolean>): void => {
+    if (!toastOn) setToastOn(true);
+    say(message, null, back);
+    sendThenReload();
+  };
+  const restBack = (back: () => Promise<boolean>): void => {
+    void back().then((all) => {
+      say(all ? REST_UNDONE : REST_SENT);
+      read.reload();
     });
   };
   const putBack = (back: Undo): void => {
@@ -195,7 +210,10 @@ export default function CalendarPage() {
     const from = event.target instanceof Element ? event.target.closest('[role="gridcell"]')?.getAttribute('data-day') : null;
     // a move still waiting for its cell to be drawn is where the next key starts (keys can outrun a frame)
     const at = wantFocus.current ?? parseDay(from) ?? day;
+    // Enter and Space select the focused cell's day; on a button inside a cell (an appointment's line)
+    // they are the button's own, so the grid leaves them alone
     if (event.key === 'Enter' || event.key === ' ') {
+      if (event.target instanceof Element && event.target.closest('button') !== null) return;
       event.preventDefault();
       go(at, view, true);
       return;
@@ -210,7 +228,7 @@ export default function CalendarPage() {
   const rows = view === 'month' ? monthWeeks(day, weekStart) : view === 'week' ? [weekDays(day, weekStart)] : [];
   const agendaDays = Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(day, i));
 
-  const body = (items: readonly CalendarItem[], loading: boolean) => {
+  const body = (items: readonly CalendarItem[], loading: boolean, restDays: ReadonlySet<Day> | null) => {
     const byDay = groupByDay(items);
     const itemsOf = (d: Day): readonly CalendarItem[] => byDay.get(d) ?? NO_ITEMS;
     const summaryOf = (d: Day) => summarize(d, itemsOf(d), today);
@@ -237,7 +255,7 @@ export default function CalendarPage() {
                 summaryOf={summaryOf}
                 itemsOf={itemsOf}
                 labelledBy={periodId}
-                describedBy={keysId}
+                restDays={restDays}
                 busy={loading}
                 gridRef={gridRef}
                 onSelect={(d) => go(d, view, true)}
@@ -247,12 +265,21 @@ export default function CalendarPage() {
               <p class="cal-sel" aria-live="polite">
                 <b>{fmt.day(day)}</b>: {loading ? '…' : daySentence(selected)}
               </p>
-              <p id={keysId} class="cal-keys">
-                الأسهم للتنقل بين الأيام، وPageUp وPageDown {view === 'month' ? 'بين الشهور' : 'بين الأسابيع'}، وHome وEnd لأول الأسبوع وآخره.
-              </p>
             </div>
           )}
-          {view !== 'agenda' && <DayPanel day={day} today={today} items={itemsOf(day)} headingId={panelId} onAdd={openNew} onOpen={openAppointment} onDelete={(item) => setDeleting({ item })} />}
+          {view !== 'agenda' && (
+            <DayPanel
+              day={day}
+              today={today}
+              items={itemsOf(day)}
+              headingId={panelId}
+              rest={restDays?.has(day) ?? false}
+              action={day === today ? <RestToday onRested={rested} /> : undefined}
+              onAdd={openNew}
+              onOpen={openAppointment}
+              onDelete={(item) => setDeleting({ item })}
+            />
+          )}
         </div>
       </>
     );
@@ -280,12 +307,12 @@ export default function CalendarPage() {
       />
       <Legend />
       <StateFrame state={frame} stale={read.stale} onRetry={read.reload} emptyText={EMPTY_PERIOD} skeleton={<CalendarSkeleton view={view} />}>
-        {body(read.items, loading)}
+        {body(read.items, loading, read.restDays)}
       </StateFrame>
       {read.state === 'error' && saved !== undefined && (
         <section class="cal-saved" aria-label={SAVED_COPY}>
           <Badge>{SAVED_COPY}</Badge>
-          {body(saved, false)}
+          {body(saved, false, null)}
         </section>
       )}
       {typeof asked === 'string' && (
@@ -338,7 +365,13 @@ export default function CalendarPage() {
       {toastOn && (
         <Toast
           message={note}
-          action={undo === null ? undefined : { label: EDIT_WORDS.undo, onAction: () => putBack(undo) }}
+          action={
+            restUndo !== null
+              ? { label: EDIT_WORDS.undo, onAction: () => restBack(restUndo) }
+              : undo === null
+                ? undefined
+                : { label: EDIT_WORDS.undo, onAction: () => putBack(undo) }
+          }
           onDismiss={note === '' ? undefined : () => say('')}
         />
       )}

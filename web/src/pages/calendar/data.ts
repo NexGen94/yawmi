@@ -25,8 +25,16 @@ export interface CalendarRead {
   /** The items are a saved copy (the connection is down). */
   stale: boolean;
   items: CalendarItem[];
+  /** The days of the span that are the weekly rest day in force on them (V3-06, the server's
+   *  `rest_days`: each change from its own day on). Null when they are not known: a saved copy from
+   *  before the field, or no answer yet. Nothing is guessed then, not even Friday. */
+  restDays: ReadonlySet<string> | null;
   reload(): void;
 }
+
+/** The rest days of a reply, or null for a reply (a saved copy) that has none. */
+export const restDaysOf = (reply: CalendarOut | undefined): ReadonlySet<string> | null =>
+  reply?.rest_days === undefined ? null : new Set(reply.rest_days);
 
 const isFor = (reply: CalendarOut | undefined, span: Span): reply is CalendarOut =>
   reply !== undefined && reply.from === span.from && reply.to === span.to;
@@ -44,6 +52,7 @@ export function useCalendarItems(span: Span): CalendarRead {
     state,
     stale: read.stale && fresh,
     items: reply?.items ?? [],
+    restDays: restDaysOf(reply),
     reload: read.reload,
   };
 }

@@ -1,519 +1,636 @@
-/* «هذا الأسبوع» (D-158 م3). Full width (§4): no max inline size on the page, the cards share the row.
-   Colours only through the tokens; logical properties only; every target 44px. A state is told by its
-   shape and its word, never by colour alone: ● done · ○ due · thin ring not logged · ring with a bar rest
-   · dot not scheduled. Today is the one primary accent. Nothing here is coral: no error is shown by it. */
+/* «هذا الأسبوع» (V3-06, plan 3.3). v3 tokens only; logical properties only; every control 44px. The
+   classes are the page's own (`wk-`): the habits page keeps `.week-strip` for its strip of the last seven
+   days, and neither page styles the other's. A day's state is told by its shape and its word, never by
+   colour alone; late is the neutral `--late`, never red. */
 
-.week-page {
-  container: week / inline-size;
+.wk-page {
+  container: wk / inline-size;
   display: grid;
   gap: var(--sp-4);
   min-inline-size: 0;
 }
 
-/* ---------- the head: title, then the week and its steps ---------- */
+/* ---------- the head: the title and the period, the steps ---------- */
 
-.week-head {
-  display: grid;
-  gap: var(--sp-2);
-  min-inline-size: 0;
-}
-
-.page .week-head h1 {
-  margin-block-end: 0;
-}
-
-.week-bar,
-.week-nav {
+.wk-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  min-inline-size: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3);
 }
 
-.week-step {
-  /* the round button is the shared .icon-btn; here it sits on a surface with a hairline */
-  margin-inline-end: 0;
-  background: var(--c-surface);
-  box-shadow: inset 0 0 0 1px var(--c-border);
-  color: var(--c-ink);
-}
-
-.week-chev {
-  stroke-linejoin: round;
-}
-
-/* the chevron of «previous» points at the start of the row; the next one turns round. In a left-to-right
-   row both turn again. */
-:dir(ltr) .week-chev,
-.week-step-next .week-chev {
-  transform: scaleX(-1);
-}
-
-:dir(ltr) .week-step-next .week-chev {
-  transform: none;
-}
-
-.week-period {
-  margin: 0;
-  min-inline-size: 0;
-  font-size: var(--fs-section);
-  font-weight: 600;
-  color: var(--c-ink);
-}
-
-.week-back {
-  min-block-size: var(--hit);
-}
-
-/* the line that says what the last add or tick did; empty, it has no height */
-.week-note {
-  margin: 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-}
-
-/* ---------- the strip of the seven days ---------- */
-
-.week-strip-card {
-  min-inline-size: 0;
-  background: var(--c-surface);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--card-shadow);
-}
-
-/* the frame scrolls sideways when the seven days do not fit (a phone); the page itself never does */
-.week-strip-scroll {
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-  scroll-snap-type: inline proximity;
-  border-radius: var(--radius-card);
-}
-
-.week-strip {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(124px, 1fr);
-  gap: var(--sp-2);
-  margin: 0;
-  padding: var(--sp-3);
-  list-style: none;
-}
-
-/* relative: the visually hidden date inside a day is absolutely placed, and without a containing block in the
-   scroller it would escape the scroller's clip and widen the whole page in RTL */
-.week-day {
-  position: relative;
-  display: grid;
-  justify-items: start;
-  gap: var(--sp-2);
-  min-inline-size: 0;
-  padding: var(--sp-3);
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-item);
-  background: var(--c-surface);
-  scroll-snap-align: start;
-}
-
-.week-day[data-past='true'] {
-  background: var(--c-surface-2);
-}
-
-.week-day[aria-current='date'] {
-  border-color: var(--c-blue);
-  box-shadow: inset 0 0 0 1px var(--c-blue);
-}
-
-.week-day-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-2);
-}
-
-.week-day-name {
-  color: var(--c-ink-2);
-  font-size: var(--fs-note);
-}
-
-.week-day-num {
-  color: var(--c-ink);
-  font-size: var(--fs-num);
-  font-weight: 600;
-  line-height: 1;
-}
-
-.week-today {
-  padding-inline: var(--sp-2);
-  border-radius: var(--radius-pill);
-  background: var(--c-blue);
-  color: var(--c-on-accent);
-  font-size: var(--fs-small);
-  font-weight: 600;
-}
-
-.week-day-ring {
-  display: grid;
-  place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
-}
-
-/* no habit due (or not known yet): a quiet dashed ring, not an empty score */
-.week-ring-empty {
-  inline-size: 36px;
-  block-size: 36px;
-  border: 2px dashed var(--c-line);
-  border-radius: 50%;
-}
-
-.week-day-lines {
+.wk-title {
   display: grid;
   gap: var(--sp-1);
-  color: var(--c-ink-2);
-  font-size: var(--fs-small);
-}
-
-/* ---------- the cards ---------- */
-
-.week-grid {
-  --card-min: 340px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-min, 340px)), 1fr));
-  gap: var(--sp-4);
-  align-items: start;
-}
-
-.week-card {
   min-inline-size: 0;
-  container-type: inline-size;
 }
 
-/* wide (the 1440 screen and up): the tasks take two thirds and the height, the habits and goals stack beside */
-@container week (min-width: 1040px) {
-  .week-grid {
-    grid-template-columns: 2fr 1fr;
-    /* the habits keep their own height; the goals take what the tasks leave below them */
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      'tasks habits'
-      'tasks goals';
-  }
-
-  .week-card-tasks {
-    grid-area: tasks;
-  }
-
-  .week-card-habits {
-    grid-area: habits;
-  }
-
-  .week-card-goals {
-    grid-area: goals;
-  }
-}
-
-.week-skeleton {
-  display: grid;
-  gap: var(--sp-2);
-}
-
-.week-none,
-.week-quiet {
-  margin: 0;
-  color: var(--c-ink-2);
-}
-
-.week-none {
-  display: grid;
-  justify-items: start;
-  gap: var(--sp-2);
-  padding-block: var(--sp-2);
-}
-
-.week-none p {
+.page .wk-head h1 {
   margin: 0;
 }
 
-.week-quiet {
+.wk-sub {
+  margin: 0;
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
-.week-link {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--hit);
-  color: var(--c-blue);
-  font-weight: 600;
-}
-
-/* ---------- the tasks, by day ---------- */
-
-.week-quick {
-  margin-block-end: var(--sp-4);
-}
-
-.week-quick-add {
-  align-self: flex-start;
-}
-
-.week-groups {
-  display: grid;
-  gap: var(--sp-4);
-}
-
-/* two columns of days once the card is wide enough to hold them */
-@container (min-width: 720px) {
-  .week-groups {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--sp-5);
-  }
-
-  .week-group-late {
-    grid-column: 1 / -1;
-  }
-}
-
-.week-group {
-  display: grid;
-  gap: var(--sp-2);
-  min-inline-size: 0;
-}
-
-.week-group-head {
+.wk-nav {
   display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  padding-block-end: var(--sp-1);
-  border-block-end: 1px solid var(--c-line);
-}
-
-.week-group-head h3 {
-  margin: 0;
-  font-size: var(--fs-body);
-  font-weight: 600;
-}
-
-/* late is amber (a delay), never coral (an error) */
-.week-group-late .week-group-head h3 {
-  color: var(--c-amber);
-}
-
-.week-count {
-  color: var(--c-ink-2);
-  font-size: var(--fs-small);
-}
-
-.week-group .task-list {
-  margin: 0;
-}
-
-/* ---------- the habits, habit by day ---------- */
-
-.week-habits {
-  inline-size: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.week-habits th,
-.week-habits td {
-  padding: var(--sp-1);
-  text-align: center;
-}
-
-.week-habit-col {
-  inline-size: 36%;
-}
-
-.week-habits thead th {
-  color: var(--c-ink-2);
-  font-size: var(--fs-small);
-  font-weight: 500;
-}
-
-.week-habits th[data-today='true'],
-.week-habits td[data-today='true'] {
-  background: var(--c-blue-pale);
-}
-
-.week-col-num {
-  display: block;
-}
-
-/* the day's short name only where it fits whole (a wide card); a narrow one shows the number, and the
-   full date is in the header's hidden text either way */
-.week-col-name {
-  display: none;
-}
-
-@container (min-width: 520px) {
-  .week-col-name {
-    display: block;
-  }
-}
-
-.week-col-num {
-  color: var(--c-ink);
-  font-weight: 600;
-}
-
-.week-habit-name {
-  text-align: start;
-}
-
-.week-habits .week-habit-name {
-  text-align: start;
-}
-
-.week-habit-name a {
-  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-block-size: var(--hit);
-  overflow: hidden;
-  color: var(--c-ink);
-  font-weight: 500;
-  text-decoration: none;
+  gap: var(--sp-2);
 }
 
-.week-habit-name a:hover {
-  text-decoration: underline;
+.wk-step {
+  inline-size: var(--hit);
+  block-size: var(--hit);
 }
 
-/* a long name takes two lines, then ends with an ellipsis */
-.week-habit-name bdi {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow-wrap: anywhere;
-}
-
-.week-cell {
-  display: block;
-  inline-size: 22px;
-  block-size: 22px;
-  margin-inline: auto;
-  fill: none;
+.wk-chev {
+  inline-size: 20px;
+  block-size: 20px;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-.week-cell-ring {
-  stroke: var(--c-calm);
+/* the chevron of «previous» points at the start of the row (the right in Arabic); «next» turns round */
+.wk-step:not(.wk-step-next) .wk-chev {
+  transform: scaleX(-1);
 }
 
-.week-cell-dot {
-  fill: var(--c-line);
-  stroke: none;
+:dir(ltr) .wk-step:not(.wk-step-next) .wk-chev {
+  transform: none;
 }
 
-.week-cell-mark {
-  stroke: var(--c-on-accent);
+:dir(ltr) .wk-step-next .wk-chev {
+  transform: scaleX(-1);
 }
 
-.week-cell[data-state='done'] .week-cell-ring {
-  fill: var(--c-calm);
-}
-
-.week-cell[data-state='unlogged'] .week-cell-ring {
-  stroke: var(--c-ink-2);
-  stroke-width: 1;
-}
-
-.week-cell[data-state='rest'] .week-cell-ring {
-  stroke: var(--c-ink-2);
-}
-
-.week-cell[data-state='rest'] .week-cell-mark {
-  stroke: var(--c-ink-2);
-}
-
-/* ---------- the goals ---------- */
-
-.week-goals {
-  display: grid;
-  gap: var(--sp-4);
+.wk-period {
   margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.week-goal {
-  display: grid;
-  gap: var(--sp-2);
   min-inline-size: 0;
-}
-
-.week-goal + .week-goal,
-.week-goals + .week-goal {
-  padding-block-start: var(--sp-3);
-  border-block-start: 1px solid var(--c-line);
-}
-
-.week-goal-title {
-  margin: 0;
-  color: var(--c-ink);
-  font-size: var(--fs-body);
   font-weight: 600;
-  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
-a.week-goal-title {
-  display: inline-flex;
-  align-items: center;
+.wk-back {
   min-block-size: var(--hit);
 }
 
-a.week-goal-title:hover {
-  text-decoration: underline;
+.wk-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-2);
+  margin: 0;
+  padding-inline-start: var(--sp-3);
+  border-radius: var(--r-row);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-note);
 }
 
-.week-milestones {
+.wk-hint a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.wk-hint-close {
+  margin-inline-start: auto;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+}
+
+.wk-note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.wk-note:empty {
+  display: none;
+}
+
+/* ---------- the seven days: one row of seven equal columns at every width ---------- */
+
+.wk-days-card {
   display: grid;
+  gap: var(--sp-3);
+  min-inline-size: 0;
+}
+
+.wk-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--sp-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.week-milestone {
+.wk-day {
   display: flex;
-  align-items: start;
-  gap: var(--sp-2);
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+  min-block-size: var(--hit);
+  padding: var(--sp-2) 2px;
+  border: 1.5px solid transparent;
+  border-radius: var(--r-row);
+  background: var(--surface-2);
+  text-align: center;
 }
 
-/* a milestone is a small triangle; a done one has its title struck through and muted */
-.week-milestone-mark {
-  flex: none;
-  inline-size: 0;
-  block-size: 0;
-  margin-block-start: 0.45em;
-  border-inline: 6px solid transparent;
-  border-block-end: 10px solid var(--c-calm);
+.wk-day[aria-current='date'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
-.week-milestone[data-done='true'] .week-milestone-text bdi {
-  color: var(--c-ink-2);
-  text-decoration: line-through;
+.wk-day[aria-current='date'] .wk-day-name,
+.wk-day[aria-current='date'] .wk-day-abbr {
+  color: var(--accent);
+  font-weight: 600;
 }
 
-.week-milestone-text {
+/* the weekly rest day in force: a hatch and its word, so it is not told by colour alone */
+.wk-day[data-rest='true'] {
+  border-color: var(--hair);
+  background: repeating-linear-gradient(135deg, var(--surface-2) 0 6px, transparent 6px 12px);
+}
+
+.wk-day-head {
   display: grid;
+  justify-items: center;
   gap: 2px;
   min-inline-size: 0;
 }
 
-.week-milestone-day {
-  color: var(--c-ink-2);
+.wk-day-name,
+.wk-day-abbr {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.wk-day-abbr {
+  display: none;
+}
+
+.wk-day-num {
+  font-size: var(--fs-section);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wk-today {
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  color: var(--on-primary);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.wk-day-ring {
+  display: grid;
+  place-items: center;
+  min-block-size: 40px;
+}
+
+.wk-ring-empty {
+  inline-size: 32px;
+  block-size: 32px;
+  border: 2px dashed var(--border-control);
+  border-radius: 50%;
+}
+
+.wk-day-rest {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+
+.wk-day-lines {
+  display: grid;
+  gap: 2px;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.35;
+}
+
+/* a phone: seven columns of about 46px. The short weekday, the ring and the rest word stay; the two
+   lines stay for a screen reader only (their figures are in the week's summary under the row). */
+@container wk (max-width: 640px) {
+  .wk-days {
+    gap: 4px;
+  }
+
+  .wk-day-name {
+    display: none;
+  }
+
+  .wk-day-abbr {
+    display: inline;
+  }
+
+  .wk-day-rest span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .wk-day-lines {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.wk-sum-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-5);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.wk-sum-line:empty {
+  display: none;
+}
+
+/* ---------- the sections: the habits beside the tasks and the goals (1.35fr 1fr), one column on a phone ---------- */
+
+.wk-grid {
+  display: grid;
+  gap: var(--sp-4);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+@container wk (min-width: 1000px) {
+  .wk-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+}
+
+.wk-stack {
+  display: grid;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+.wk-card {
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+
+.wk-skeleton {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.wk-none,
+.wk-quiet {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.wk-none {
+  padding-block: var(--sp-2);
+}
+
+.wk-quiet {
+  font-size: var(--fs-note);
+}
+
+.wk-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* ---------- the tasks, by day ---------- */
+
+.wk-quick {
+  margin-block-end: var(--sp-4);
+}
+
+.wk-quick-add {
+  align-self: flex-start;
+}
+
+.wk-groups {
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.wk-group {
+  display: grid;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.wk-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding-block-end: var(--sp-1);
+  border-block-end: 1px solid var(--hair);
+}
+
+.wk-group-head h3 {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+/* late is the neutral late tone (a delay), never red */
+.wk-group-late .wk-group-head h3 {
+  color: var(--late);
+}
+
+.wk-count {
+  color: var(--ink-3);
   font-size: var(--fs-small);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .week-strip-scroll {
-    scroll-behavior: auto;
+.wk-group .task-list {
+  margin: 0;
+}
+
+/* ---------- the habits, habit by day, and the figure of each ---------- */
+
+.wk-table-frame {
+  min-inline-size: 0;
+}
+
+.wk-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: var(--fs-note);
+}
+
+.wk-table th,
+.wk-table td {
+  padding: var(--sp-2) 2px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.wk-table tbody td,
+.wk-table tbody th {
+  border-block-start: 1px solid var(--hair);
+}
+
+.wk-table thead th {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.wk-habit-col {
+  inline-size: 30%;
+}
+
+.wk-sum-col {
+  inline-size: 26%;
+  text-align: end;
+}
+
+.wk-table th.wk-sum-col {
+  text-align: end;
+}
+
+.wk-table td[data-today='true'],
+.wk-table th[data-today='true'] {
+  background: var(--accent-soft);
+}
+
+.wk-col-name,
+.wk-col-num {
+  display: block;
+}
+
+.wk-col-num {
+  color: var(--ink-2);
+}
+
+.wk-habit-name {
+  text-align: start;
+}
+
+.wk-table .wk-habit-name {
+  text-align: start;
+}
+
+.wk-habit-name a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  color: var(--ink);
+  font-weight: 500;
+  line-height: 1.35;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.wk-habit-name a:hover {
+  text-decoration: underline;
+}
+
+.wk-table td.wk-sum {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+/* the figure under the name: only on a narrow card (see below) */
+.wk-habit-fig {
+  display: none;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  line-height: 1.35;
+}
+
+/* a narrow card (a phone): no room for a column of figures beside seven days. The figure goes under the
+   habit's name; its cell stays for a screen reader only. */
+@container (max-width: 560px) {
+  .wk-habit-col {
+    inline-size: 38%;
   }
+
+  .wk-habit-fig {
+    display: block;
+  }
+
+  .wk-table .wk-sum-col,
+  .wk-table td.wk-sum {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .wk-cell {
+    inline-size: 18px;
+    block-size: 18px;
+  }
+}
+
+.wk-cell {
+  inline-size: 22px;
+  block-size: 22px;
+  fill: none;
+  stroke: var(--border-control);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wk-cell-dot {
+  fill: var(--ink-3);
+  stroke: none;
+}
+
+.wk-cell[data-state='done'] .wk-cell-ring {
+  fill: var(--ok);
+  stroke: var(--ok);
+}
+
+.wk-cell[data-state='done'] .wk-cell-mark {
+  stroke: var(--on-ok);
+  stroke-width: 2.5;
+}
+
+.wk-cell[data-state='unlogged'] .wk-cell-ring {
+  stroke-dasharray: 2 3;
+}
+
+.wk-cell[data-state='rest'] .wk-cell-ring {
+  fill: var(--surface-3);
+  stroke: var(--hair);
+}
+
+.wk-cell[data-state='rest'] .wk-cell-mark {
+  stroke: var(--ink-2);
+}
+
+/* ---------- the goals and their milestones ---------- */
+
+.wk-goals {
+  display: grid;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-goal {
+  display: grid;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.wk-goals + .wk-goal {
+  margin-block-start: var(--sp-3);
+  padding-block-start: var(--sp-3);
+  border-block-start: 1px solid var(--hair);
+}
+
+.wk-goal-title {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+a.wk-goal-title {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.wk-goal-title:hover {
+  text-decoration: underline;
+}
+
+.wk-goal-late {
+  color: var(--late);
+}
+
+.wk-milestones {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wk-milestone {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.wk-milestone-mark {
+  flex: none;
+  inline-size: 10px;
+  block-size: 10px;
+  margin-block-start: 6px;
+  border: 2px solid var(--warm);
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+.wk-milestone[data-done='true'] .wk-milestone-mark {
+  background: var(--warm);
+}
+
+.wk-milestone[data-done='true'] .wk-milestone-text bdi {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+
+.wk-milestone-text {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.wk-milestone-day {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
 }

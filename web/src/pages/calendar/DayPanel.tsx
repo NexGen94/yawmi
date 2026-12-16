@@ -7,7 +7,7 @@ import { Badge } from '../../ui/Badge';
 import type { CalendarItem } from './data';
 import { Mark } from './Marks';
 import { isSession } from './model';
-import { detailOf, EMPTY_DAY, hrefOf, markOf } from './words';
+import { ALL_DAY, detailOf, EMPTY_DAY, hrefOf, markOf, REST_WORD } from './words';
 
 export interface DayPanelProps {
   day: Day;
@@ -21,6 +21,10 @@ export interface DayPanelProps {
   onOpen?(item: CalendarItem): void;
   /** «حذف الموعد» beside an appointment asks before it deletes it. */
   onDelete?(item: CalendarItem): void;
+  /** The day is the weekly rest day in force (the server's, V3-06): said beside its date. */
+  rest?: boolean;
+  /** What the page puts under the date: «يوم راحة لهذا اليوم» on today (V3-06). */
+  action?: ComponentChildren;
 }
 
 const isStored = (item: CalendarItem): boolean => item.kind === 'appointment' && item.source_ref !== null;
@@ -60,8 +64,10 @@ export function ItemRow({ item, today, onOpen, onDelete }: { item: CalendarItem;
   );
 }
 
+// an all-day appointment has no start: it is a group of its own, never an appointment at 00:00 (V3-06)
 const GROUPS: readonly { id: string; label: string; has(item: CalendarItem): boolean }[] = [
-  { id: 'appointments', label: 'المواعيد', has: (i) => i.kind === 'appointment' },
+  { id: 'allday', label: ALL_DAY, has: (i) => i.kind === 'appointment' && i.start === null },
+  { id: 'appointments', label: 'المواعيد', has: (i) => i.kind === 'appointment' && i.start !== null },
   { id: 'habits', label: 'العادات', has: (i) => i.kind === 'habit' },
   { id: 'tasks', label: 'المهام المستحقة', has: (i) => i.kind === 'task' },
   { id: 'milestones', label: 'المحطات', has: (i) => i.kind === 'milestone' },
@@ -135,7 +141,7 @@ function Hours({ items, onAdd, headingId }: { items: readonly CalendarItem[]; on
   );
 }
 
-export function DayPanel({ day, today, items, headingId, onAdd, onOpen, onDelete }: DayPanelProps) {
+export function DayPanel({ day, today, items, headingId, onAdd, onOpen, onDelete, rest = false, action }: DayPanelProps) {
   return (
     <section class="card cal-panel" aria-labelledby={headingId}>
       <div class="cal-ph">
@@ -143,7 +149,9 @@ export function DayPanel({ day, today, items, headingId, onAdd, onOpen, onDelete
           {fmt.day(day)}
         </h2>
         {day === today && <Badge>اليوم</Badge>}
+        {rest && <Badge>{REST_WORD}</Badge>}
       </div>
+      {action}
       {items.length === 0 ? (
         <p class="cal-quiet">{EMPTY_DAY}</p>
       ) : (

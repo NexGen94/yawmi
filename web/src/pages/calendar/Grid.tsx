@@ -6,7 +6,7 @@ import { fmt } from '../../lib/format';
 import type { CalendarItem } from './data';
 import { CellMarks } from './Marks';
 import type { DaySummary } from './model';
-import { countWord, dayNumber, SESSION_WORD, WEEKDAYS, WEEKDAYS_SHORT } from './words';
+import { countWord, dayNumber, REST_WORD, SESSION_WORD, WEEKDAYS, WEEKDAYS_SHORT } from './words';
 
 export interface GridProps {
   view: 'week' | 'month';
@@ -19,23 +19,24 @@ export interface GridProps {
   month: Day;
   summaryOf(day: Day): DaySummary;
   itemsOf(day: Day): readonly CalendarItem[];
-  /** The id of the element that names the grid (the period) and of the one that describes it (the keys). */
+  /** The id of the element that names the grid (the period). */
   labelledBy: string;
-  describedBy: string;
+  /** The days that are the weekly rest day in force (the server's, V3-06); null when not known. */
+  restDays?: ReadonlySet<Day> | null;
   /** The span's answer is on its way: the cells are drawn without marks. */
   busy: boolean;
   gridRef: Ref<HTMLDivElement>;
   onSelect(day: Day): void;
-  /** A click on an appointment's line in a week cell opens it. The line stays out of the accessibility
-   *  tree (the cell names the day); a keyboard opens the same appointment from its row in the day panel. */
+  /** A press on an appointment's line in a week cell opens it. The line is a button, in the tab order in
+   *  the selected day's cell only (so Tab still crosses the grid in one stop and the lines of that day). */
   onOpen?(item: CalendarItem): void;
   onKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void;
 }
 
-/** The name of a cell for a screen reader: the weekday and date, «اليوم»,
- *  then how many items the day holds (left out while the answer is on its way: nothing is known yet). */
-function cellName(s: DaySummary, counted: boolean): string {
-  return [fmt.day(s.day), s.today ? 'اليوم' : null, counted ? countWord(s.count) : null].filter(Boolean).join('، ');
+/** The name of a cell for a screen reader: the weekday and date, «اليوم», «يوم راحة» on the weekly rest
+ *  day in force, then how many items the day holds (left out while the answer is on its way). */
+function cellName(s: DaySummary, counted: boolean, rest: boolean): string {
+  return [fmt.day(s.day), s.today ? 'اليوم' : null, rest ? REST_WORD : null, counted ? countWord(s.count) : null].filter(Boolean).join('، ');
 }
 
 /** The line of an item in a week cell: a session by its kind and minutes, a timed item after its time. */
@@ -44,13 +45,27 @@ function lineOf(i: CalendarItem): string {
   return i.start === null ? i.title : `${i.start} ${i.title}`;
 }
 
-/** The line of an item in a week cell; an appointment's line opens it on a click (the cell is selected too). */
-function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarItem): void }) {
-  if (onOpen === undefined || item.kind !== 'appointment' || item.source_ref === null) return <span class="cal-it">{lineOf(item)}</span>;
+/** The line of an item in a week cell; an appointment's line is a button that opens it (the cell is
+ *  selected too). Its keys are its own: the grid leaves Enter and Space on it alone. */
+function LineOf({ item, selected, onOpen }: { item: CalendarItem; selected: boolean; onOpen?(item: CalendarItem): void }) {
+  if (onOpen === undefined || item.kind !== 'appointment' || item.source_ref === null) {
+    return (
+      <span class="cal-it" aria-hidden="true">
+        {lineOf(item)}
+      </span>
+    );
+  }
   return (
-    <span class="cal-it cal-it-open" data-appointment={item.source_ref} onClick={() => onOpen(item)}>
+    <button
+      type="button"
+      class="cal-it cal-it-open"
+      data-appointment={item.source_ref}
+      aria-haspopup="dialog"
+      tabIndex={selected ? 0 : -1}
+      onClick={() => onOpen(item)}
+    >
       {lineOf(item)}
-    </span>
+    </button>
   );
 }
 
@@ -58,7 +73,7 @@ function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarIt
  *  keys of `model.keyTarget` on the grid. The cells are drawn from the person's week and the days alone,
  *  so they stay (and keep the focus) while a span's answer is on its way. */
 export function Grid(props: GridProps) {
-  const { view, rows, weekStart, day, month, summaryOf, itemsOf, labelledBy, describedBy, busy, gridRef, onSelect, onOpen, onKeyDown } = props;
+  const { view, rows, weekStart, day, month, summaryOf, itemsOf, labelledBy, restDays, busy, gridRef, onSelect, onOpen, onKeyDown } = props;
   const first = WEEK_START_DAY[weekStart];
   return (
     <div
@@ -67,7 +82,6 @@ export function Grid(props: GridProps) {
       role="grid"
       data-view={view}
       aria-labelledby={labelledBy}
-      aria-describedby={describedBy}
       aria-busy={busy ? 'true' : 'false'}
       onKeyDown={onKeyDown}
     >
@@ -87,28 +101,30 @@ export function Grid(props: GridProps) {
             const summary = summaryOf(d);
             const out = view === 'month' && d.slice(0, 7) !== month.slice(0, 7);
             const lines = view === 'week' ? itemsOf(d).filter((i) => i.kind !== 'habit').slice(0, 2) : [];
+            const rest = restDays?.has(d) ?? false;
             return (
               <div
                 key={d}
-                class={['cal-cell', d === day && 'sel', summary.today && 'today', out && 'out'].filter(Boolean).join(' ')}
+                class={['cal-cell', d === day && 'sel', summary.today && 'today', out && 'out', rest && 'rest'].filter(Boolean).join(' ')}
                 role="gridcell"
                 data-day={d}
                 data-out={out ? 'true' : undefined}
+                data-rest={rest ? 'true' : undefined}
                 tabIndex={d === day ? 0 : -1}
                 aria-selected={d === day ? 'true' : 'false'}
                 aria-current={summary.today ? 'date' : undefined}
                 onClick={() => onSelect(d)}
               >
                 {/* the name is the content, not a label: a label that leaves out the visible numbers fails WCAG 2.5.3 */}
-                <span class="visually-hidden cal-name">{cellName(summary, !busy)}</span>
+                <span class="visually-hidden cal-name">{cellName(summary, !busy, rest)}</span>
                 <span class="cal-d" aria-hidden="true">
                   <b class="cal-num">{dayNumber(d)}</b>
                 </span>
                 <CellMarks marks={summary.marks} counts={view === 'week'} />
                 {lines.length > 0 && (
-                  <span class="cal-its" aria-hidden="true">
+                  <span class="cal-its">
                     {lines.map((i) => (
-                      <LineOf key={i.id} item={i} onOpen={onOpen} />
+                      <LineOf key={i.id} item={i} selected={d === day} onOpen={onOpen} />
                     ))}
                   </span>
                 )}

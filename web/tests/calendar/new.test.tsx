@@ -196,7 +196,8 @@ describe('calendar_new', () => {
     await open('?view=week&new=event');
     const box = await dialog();
     fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب' } });
-    fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: '10' } });
+    // V3-06: «قبل 10 دقائق» is no longer a ready choice; 15 stands in for it
+    fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: '15' } });
     fireEvent.change(within(box).getByLabelText('التنبيه الثاني'), { target: { value: '60' } });
     fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
     expect(await screen.findByText('أُضيف الموعد: طبيب')).toBeTruthy();

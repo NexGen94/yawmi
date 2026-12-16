@@ -15,6 +15,7 @@ import { setDigits } from '../../src/lib/format';
 import { fromOrdinal, toOrdinal } from '../../src/domain/days';
 import type { WeekStart } from '../../src/domain/types';
 import { closeDb } from '../../src/sync/outbox';
+import { type HabitLogOut, type HabitOut, todayOut } from './today-fixtures';
 
 export type CalendarItem = components['schemas']['CalendarItem'];
 export type CalendarOut = components['schemas']['CalendarOut'];
@@ -32,6 +33,8 @@ export interface ItemSpec {
   start?: string | null;
   minutes?: number | null;
   goal_ref?: string | null;
+  /** V3-06: the weekly rest day in force on the item's day applies to this habit. */
+  rest?: boolean;
 }
 
 /** One calendar item, with the id the server builds (`kind:source_ref:day`). */
@@ -48,6 +51,7 @@ export function item(spec: ItemSpec): CalendarItem {
     kind: spec.kind,
     minutes: spec.minutes ?? null,
     part: spec.kind === 'journal' ? 'morning' : null,
+    rest: spec.rest ?? false,
     source_ref: source,
     start: spec.start ?? null,
     status,
@@ -58,9 +62,11 @@ export function item(spec: ItemSpec): CalendarItem {
 export const habit = (day: string, status: CalendarItem['status'], title = 'كوب ماء', source = 'water'): CalendarItem =>
   item({ kind: 'habit', day, status, title, source });
 
-/** The reply of `GET /v1/calendar` for the days `from..to` holding `items`. */
-export function calendarOut(from: string, to: string, items: CalendarItem[], weekStart: WeekStart = 'sun'): CalendarOut {
-  return { days: toOrdinal(to) - toOrdinal(from) + 1, from, items, to, tz: 'Asia/Riyadh', week_start: weekStart };
+/** The reply of `GET /v1/calendar` for the days `from..to` holding `items`. `restDays` are the days of
+ *  the range that are the weekly rest day in force (V3-06); the server sends them, so a test that leaves
+ *  them out gets none. */
+export function calendarOut(from: string, to: string, items: CalendarItem[], weekStart: WeekStart = 'sun', restDays: string[] = []): CalendarOut {
+  return { days: toOrdinal(to) - toOrdinal(from) + 1, from, items, rest_days: restDays, to, tz: 'Asia/Riyadh', week_start: weekStart };
 }
 
 export const json = (body: unknown, status = 200): Response =>
@@ -74,6 +80,11 @@ export interface Harness {
   requests: { from: string; to: string; search: string }[];
   /** What the server holds; only the requested days are sent back. */
   items: CalendarItem[];
+  /** The weekly rest days in force the server names (V3-06); only the requested days are sent back. */
+  restDays: string[];
+  /** `GET /v1/habits` and `/v1/habit-logs` (the day panel's «يوم راحة لهذا اليوم», V3-06). */
+  habits: HabitOut[];
+  logs: HabitLogOut[];
   mode: Mode;
 }
 
@@ -106,7 +117,7 @@ export function setViewport(width: number): void {
 /** Registers the hooks that pin the clock, the prefs and the window, and routes `fetch` to a fake
  *  calendar server. Call it once at the top of a test file; read the returned object inside tests. */
 export function useCalendarHarness(): Harness {
-  const harness: Harness = { fetchMock: vi.fn(), requests: [], items: [], mode: 'ok' };
+  const harness: Harness = { fetchMock: vi.fn(), requests: [], items: [], restDays: [], habits: [], logs: [], mode: 'ok' };
 
   beforeEach(() => {
     closeDb();
@@ -118,9 +129,15 @@ export function useCalendarHarness(): Harness {
     setViewport(1440);
     harness.requests = [];
     harness.items = [];
+    harness.restDays = [];
+    harness.habits = [];
+    harness.logs = [];
     harness.mode = 'ok';
     harness.fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL((input as Request).url);
+      if (url.pathname === '/v1/habits') return json(harness.habits);
+      if (url.pathname === '/v1/habit-logs') return json({ logs: harness.logs });
+      if (url.pathname === '/v1/today') return json(todayOut(harness.habits));
       if (url.pathname !== '/v1/calendar') return json({ detail: 'غير موجود' }, 404);
       const from = url.searchParams.get('from') ?? '';
       const to = url.searchParams.get('to') ?? '';
@@ -128,7 +145,8 @@ export function useCalendarHarness(): Harness {
       if (harness.mode === 'hang') return new Promise<Response>(() => undefined);
       if (harness.mode === 'network') throw new TypeError('Failed to fetch');
       if (harness.mode === 'error') return json({ detail: 'خطأ' }, 500);
-      return json(calendarOut(from, to, harness.items.filter((i) => i.day >= from && i.day <= to)));
+      const rest = harness.restDays.filter((d) => d >= from && d <= to);
+      return json(calendarOut(from, to, harness.items.filter((i) => i.day >= from && i.day <= to), 'sun', rest));
     });
     vi.stubGlobal('fetch', harness.fetchMock);
   });

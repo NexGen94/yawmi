@@ -274,7 +274,9 @@ describe('calendar_custom_alert', () => {
     expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
   });
 
-  it('a switch to a task drops a custom duration (a task has no «مخصص…»)', async () => {
+  // V3-06 (plan 3.4, acceptance 3): the custom alert is one for the appointment and the task, and the
+  // switch between them keeps it (it used to drop it, when a task had no «مخصص…»)
+  it('a switch to a task keeps a custom duration, and one past four weeks is still said there', async () => {
     withServer();
     await open('?view=week&new=event');
     const box = await screen.findByRole('dialog', { name: NEW_WORDS.title });
@@ -282,10 +284,11 @@ describe('calendar_custom_alert', () => {
     fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: 'custom' } });
     fireEvent.input(within(box).getByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`), { target: { value: '99999' } });
     fireEvent.click(within(box).getByRole('radio', { name: 'مهمة' }));
-    expect(within(box).queryByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`)).toBeNull();
-    expect(value(box, 'التنبيه')).toBe('');
+    expect(value(box, `${CUSTOM_WORDS.amount} (التنبيه)`)).toBe('99999');
+    expect(value(box, 'التنبيه')).toBe('custom');
+    expect(within(box).getByText(CUSTOM_WORDS.invalid)).toBeTruthy();
     fireEvent.click(within(box).getByRole('radio', { name: 'موعد' }));
-    expect(within(box).queryByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`)).toBeNull();
+    expect(value(box, `${CUSTOM_WORDS.amount} (التنبيه)`)).toBe('99999');
   });
 });
 

@@ -14,6 +14,7 @@ import { TITLE_EMPTY } from '../../src/tasks/save-task';
 import { TASKS_KEY } from '../../src/tasks/useTasks';
 import { calendarOut, habit, item } from '../helpers/calendar-fixtures';
 import { EMPTY_GOALS, milestone, outcome } from '../helpers/goals-fixtures';
+import { habit as habitOut, type HabitLogOut } from '../helpers/today-fixtures';
 import { serverTask } from '../tasks/fixtures';
 import { useWeekHarness } from './harness';
 
@@ -205,7 +206,8 @@ describe('week_habits_and_goals', () => {
     const table = await screen.findByRole('table', { name: 'العادات في أيام الأسبوع' });
     const row = within(table).getByRole('rowheader', { name: 'كوب ماء' }).closest('tr') as HTMLElement;
     const cells = within(row).getAllByRole('cell');
-    expect(cells).toHaveLength(7);
+    // V3-06: seven days, then the habit's figure for the week («المنجز من الهدف»)
+    expect(cells).toHaveLength(8);
     expect(cells[1]?.textContent).toContain('منجزة');
     expect(cells[2]?.textContent).toContain('مجدولة');
     expect(cells[0]?.textContent).toContain('غير مجدولة');
@@ -249,6 +251,65 @@ describe('week_habits_and_goals', () => {
     expect(goal.getAttribute('href')).toBe('/goals/G-00000002');
     expect(within(card).getByText('إنهاء الفصل الأول')).toBeTruthy();
     expect(within(card).getByText(/الخميس 12 نوفمبر/)).toBeTruthy();
+  });
+});
+
+describe('week_v3_06', () => {
+  it('shades the day that is the weekly rest day in force, says so, and the habits resting there are not due', async () => {
+    server.restDays = ['2026-11-13'];
+    server.items = [
+      habit('2026-11-12', 'done', 'كوب ماء', 'water'),
+      item({ kind: 'habit', day: '2026-11-13', status: 'none', title: 'كوب ماء', source: 'water', rest: true }),
+    ];
+    await open();
+    await screen.findByRole('rowheader', { name: 'كوب ماء' });
+    const friday = within(strip()).getAllByRole('listitem')[5] as HTMLElement;
+    await waitFor(() => expect(friday.getAttribute('data-rest')).toBe('true'));
+    expect(friday.textContent).toContain('يوم راحة');
+    expect(friday.textContent).toContain('لا عادات');
+    const others = within(strip()).getAllByRole('listitem').filter((li) => li !== friday);
+    expect(others.every((li) => li.getAttribute('data-rest') === null)).toBe(true);
+    const row = screen.getByRole('rowheader', { name: 'كوب ماء' }).closest('tr') as HTMLElement;
+    expect(within(row).getAllByRole('cell')[5]?.textContent).toContain('يوم راحة');
+  });
+
+  it('a change of the rest day moves the shading from that day on only (the server names the days)', async () => {
+    // the server's answer after a change to Saturday from the 10th: Friday the 6th stays, Saturday the 14th
+    server.restDays = ['2026-11-06', '2026-11-14'];
+    await open();
+    await waitFor(() => expect(within(strip()).getAllByRole('listitem')[6]?.getAttribute('data-rest')).toBe('true'));
+    expect(within(strip()).getAllByRole('listitem')[5]?.getAttribute('data-rest')).toBeNull();
+  });
+
+  it('gives each weekly habit its done, target and what is left in its unit', async () => {
+    server.habits = [habitOut('english', 'الإنجليزية', { period: 'week', kind: 'duration', unit: 'min', target_per_period: 150 })];
+    server.logs = [
+      { day: '2026-11-08', habit_code: 'english', status: 'done', value: '60' },
+      { day: '2026-11-09', habit_code: 'english', status: 'done', value: '30' },
+    ] as HabitLogOut[];
+    server.items = [habit('2026-11-08', 'done', 'الإنجليزية', 'english'), habit('2026-11-09', 'done', 'الإنجليزية', 'english')];
+    await open();
+    const row = (await screen.findByRole('rowheader', { name: 'الإنجليزية' })).closest('tr') as HTMLElement;
+    await waitFor(() => expect(row.textContent).toContain('90 من 150 دقيقة · بقي 60 دقيقة'));
+    expect(screen.getByRole('columnheader', { name: 'المنجز من الهدف' })).toBeTruthy();
+  });
+
+  it('lists every running goal, with no cap', async () => {
+    server.goals = {
+      ...EMPTY_GOALS,
+      outcomes: Array.from({ length: 8 }, (_, i) => outcome(`G-0000000${i + 1}`, { completion: 0.5, title: `هدف ${i + 1}` })),
+    };
+    await open();
+    const card = await screen.findByRole('region', { name: 'الأهداف' });
+    await waitFor(() => expect(within(card).getAllByRole('link', { name: /^هدف \d$/ })).toHaveLength(8));
+    expect(within(card).queryByText(/أهداف جارية أخرى/)).toBeNull();
+  });
+
+  it('says a goal late against the person\'s day, on a week gone by too', async () => {
+    server.goals = { ...EMPTY_GOALS, outcomes: [outcome('G-00000001', { completion: 0.5, target_date: '2026-11-09' })] };
+    await open('?start=2026-11-01');
+    const card = await screen.findByRole('region', { name: 'الأهداف' });
+    expect(await within(card).findByText('تجاوز موعده')).toBeTruthy();
   });
 });
 

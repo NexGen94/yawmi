@@ -5,8 +5,15 @@
 
 import { byDue } from '../tasks/buckets';
 import type { TaskItem } from '../tasks/types';
-import type { Day, WeekStart } from '../domain/types';
+import { toDomainLogs, type HabitLogOut } from '../data/pending';
+import { fromOrdinal, toOrdinal } from '../domain/days';
+import { periodProgress } from '../domain/habits';
+import { periodBounds } from '../domain/periods';
+import type { Day, Period, WeekStart } from '../domain/types';
 import type { GoalOutcome, GoalsOut, MilestoneFull } from '../goals/types';
+import { habitSpecOf } from '../habits/spec';
+import { LOG_WINDOW_DAYS } from '../habits/todayData';
+import type { HabitOut, HabitUnit } from '../habits/types';
 import type { CalendarItem } from '../pages/calendar/data';
 import { addDays, habitState, type HabitState, parseDay, startOfWeek, summarize } from '../pages/calendar/model';
 
@@ -45,11 +52,20 @@ export interface DayStat {
   ratio: number | null;
   /** Tasks due that day (from the task list, done or not) and how many are done. */
   tasks: { due: number; done: number };
+  /** The weekly rest day in force on that day (V3-06: from the server's `rest_days`, each change from its
+   *  own day on), false when it is not known. */
+  rest: boolean;
 }
 
 const live = (task: TaskItem): boolean => !task.archived;
 
-export function dayStats(days: readonly Day[], items: readonly CalendarItem[], tasks: readonly TaskItem[], today: Day): DayStat[] {
+export function dayStats(
+  days: readonly Day[],
+  items: readonly CalendarItem[],
+  tasks: readonly TaskItem[],
+  today: Day,
+  restDays: ReadonlySet<Day> | null = null,
+): DayStat[] {
   return days.map((day) => {
     const { habits } = summarize(day, items, today);
     const due = habits.done + habits.unlogged + habits.scheduled;
@@ -61,6 +77,7 @@ export function dayStats(days: readonly Day[], items: readonly CalendarItem[], t
       habits: { done: habits.done, due },
       ratio: due === 0 ? null : habits.done / due,
       tasks: { due: own.length, done: own.filter((t) => t.done).length },
+      rest: restDays?.has(day) ?? false,
     };
   });
 }
@@ -109,7 +126,7 @@ export function habitGrid(items: readonly CalendarItem[], days: readonly Day[], 
     if (item.kind !== 'habit' || !days.includes(item.day)) continue;
     const key = item.source_ref === null ? `title:${item.title}` : `code:${item.source_ref}`;
     const row = byKey.get(key) ?? { code: item.source_ref, title: item.title, states: new Map<Day, HabitState>() };
-    row.states.set(item.day, habitState(item.status, item.day, today));
+    row.states.set(item.day, habitState(item.status, item.day, today, item.rest === true));
     byKey.set(key, row);
   }
   const rows = [...byKey.values()].map(({ code, title, states }) => {
@@ -130,7 +147,7 @@ export interface GoalWeek {
   completion: number | null;
   /** Its milestones due this week, by day. */
   milestones: MilestoneFull[];
-  /** Its target day is before the week and it is not finished: still running, said late (neutral). */
+  /** Its target day is before the person's day and it is not finished: still running, said late (neutral). */
   late: boolean;
 }
 
@@ -151,7 +168,7 @@ const running = (goal: GoalOutcome): boolean => goal.completion !== 1;
 const byDueDate = (a: MilestoneFull, b: MilestoneFull): number =>
   (a.due_date ?? '').localeCompare(b.due_date ?? '') || a.page_id.localeCompare(b.page_id);
 
-export function weekGoals(data: GoalsOut, days: readonly Day[]): WeekGoals {
+export function weekGoals(data: GoalsOut, days: readonly Day[], today: Day): WeekGoals {
   const first = days[0] ?? '';
   const last = days[days.length - 1] ?? '';
   const due = data.milestones
@@ -164,10 +181,74 @@ export function weekGoals(data: GoalsOut, days: readonly Day[]): WeekGoals {
       title: g.title,
       completion: g.completion,
       milestones: due.filter((m) => m.outcome_code === g.code),
-      late: g.target_date < first,
+      // the person's day decides, not the week on screen: a target day passed is late on any week shown
+      late: g.target_date < today,
     }));
   const soonest = (g: GoalWeek): string => g.milestones[0]?.due_date ?? '9999';
   goals.sort((a, b) => soonest(a).localeCompare(soonest(b)));
   const listed = new Set(goals.map((g) => g.code));
   return { goals, others: due.filter((m) => m.outcome_code === null || !listed.has(m.outcome_code)), due: due.length };
+}
+
+// ---------- the figure of each habit for the week (V3-06) ----------
+
+export interface HabitFigure {
+  /** The habit's own period: a weekly or monthly one is counted in its unit, a daily one in days. */
+  period: Period;
+  unit: HabitUnit | 'day';
+  done: number;
+  target: number;
+  /** What is left to reach the target, never below zero. */
+  remaining: number;
+}
+
+/** The day whose period the figure reads: today on the week of today, the week's last day on a week
+ *  gone by, its first day on a week ahead. */
+function anchorOf(days: readonly Day[], today: Day): Day {
+  const first = days[0] ?? today;
+  const last = days[days.length - 1] ?? today;
+  if (today < first) return first;
+  return today > last ? last : today;
+}
+
+/** A habit's figure for the week on screen, or null when it cannot be said: the habit is not known, the
+ *  rules refuse it, or its period starts before the logs the page reads (the last 62 days, those of
+ *  `/habits`). A weekly or monthly habit is its period's progress, the same rules and the same logs as
+ *  `/habits` (`periodProgress`), so the two pages give one figure. A daily habit is its days: done of
+ *  the days due, where the rest day in force, a skip and a vacation are not due (`habitGrid`). An
+ *  abstain habit counts its kept days: those gone by with no slip logged. */
+export function habitFigure(
+  row: HabitRow,
+  habit: HabitOut | undefined,
+  logs: readonly HabitLogOut[],
+  days: readonly Day[],
+  today: Day,
+  weekStart: WeekStart,
+): HabitFigure | null {
+  if (habit === undefined) return null;
+  if (habit.period === 'day') {
+    const due = row.cells.filter((c) => c.state !== 'off' && c.state !== 'rest');
+    if (habit.polarity === 'abstain') {
+      const kept = due.filter((c) => c.day < today && c.state !== 'done').length;
+      const ahead = due.filter((c) => c.day >= today).length;
+      return { period: 'day', unit: 'day', done: kept, target: due.length, remaining: ahead };
+    }
+    return { period: 'day', unit: 'day', done: row.done, target: row.due, remaining: Math.max(0, row.due - row.done) };
+  }
+  const anchor = anchorOf(days, today);
+  const { start } = periodBounds(anchor, habit.period, weekStart);
+  if (start < fromOrdinal(toOrdinal(today) - LOG_WINDOW_DAYS)) return null;
+  try {
+    const progress = periodProgress(habitSpecOf(habit, today), toDomainLogs([...logs], habit.code), anchor, weekStart);
+    return {
+      period: habit.period,
+      unit: habit.unit,
+      done: progress.done,
+      target: progress.target,
+      remaining: Math.max(0, progress.target - progress.done),
+    };
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
 }

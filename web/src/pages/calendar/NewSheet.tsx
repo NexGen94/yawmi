@@ -7,7 +7,7 @@ import { fmt } from '../../lib/format';
 import type { Day } from '../../domain/types';
 import { checkText, saveTask, TASK_NOTE_MAX, TaskInvalid } from '../../tasks/save-task';
 import { Button } from '../../ui/Button';
-import { Dialog } from '../../ui/Dialog';
+import { Drawer } from '../../ui/Drawer';
 import { Field } from '../../ui/Field';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
@@ -40,6 +40,7 @@ export const NEW_WORDS = {
   lost: 'لم يُحفظ: لا اتصال الآن أو الخادم لا يجيب. ما كُتب باقٍ هنا.',
   taskLost: 'لم تُحفظ المهمة على هذا الجهاز. ما كُتب باقٍ هنا.',
   deleteLost: 'لم يُحذف: لا اتصال الآن أو الخادم لا يجيب.',
+  dayForTime: 'للوقت والتنبيه يوم: اختر يوماً للمهمة، أو امسح الوقت والتنبيه لحفظها بلا يوم.',
 } as const;
 
 export const EDIT_WORDS = {
@@ -132,10 +133,13 @@ async function saveEdit(stored: AppointmentOut, first: Typed, now: Typed, tz: st
 async function saveNewTask(t: Typed): Promise<Saved> {
   const day = t.dayText === '' ? null : (parseDay(t.dayText) ?? false);
   if (day === false) return fail(NEW_WORDS.noDay);
+  // a cleared day would drop the time and the alerts typed (the server holds neither without a day):
+  // they are kept and a day is asked for instead (V3-06)
+  if (day === null && (t.start !== '' || t.alerts.length > 0)) return fail(NEW_WORDS.dayForTime);
   if (t.start !== '' && !isTime(t.start)) return fail(NEW_WORDS.noTime);
   try {
     const text = checkText(t.title, t.note);
-    await saveTask({ ...text, due_day: day, goal_ref: null, due_time: day === null || t.start === '' ? null : t.start, alert_minutes: day === null ? [] : t.alerts });
+    await saveTask({ ...text, due_day: day, goal_ref: null, due_time: t.start === '' ? null : t.start, alert_minutes: t.alerts });
     return { done: true, said: `${NEW_WORDS.saved.task}: ${text.title}` };
   } catch (error: unknown) {
     return fail(error instanceof TaskInvalid ? error.message : NEW_WORDS.taskLost);
@@ -158,6 +162,13 @@ function spanHints(dayText: string, start: string, end: string, tz: string, endD
   const span = timedSpan(day, start, end, tz);
   return { start: span.moved ? EDIT_WORDS.jump(span.shownStart, span.shownEnd) : undefined, end: span.nextDay ? 'في اليوم التالي' : undefined };
 }
+
+/** The day typed, said in words under its field («الثلاثاء 15 ديسمبر 2026»): the native field shows the
+ *  browser's own format, which may be ISO or another calendar. */
+const readableDay = (dayText: string): string | undefined => {
+  const day = parseDay(dayText);
+  return day === undefined ? undefined : fmt.day(day);
+};
 
 const saveWord = (editing: boolean, appointment: boolean): string => {
   if (editing) return EDIT_WORDS.save;
@@ -240,12 +251,10 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
   const options = alertOptions(timed);
   const hints = appointment && !allDay ? spanHints(dayText, start, end, tz, opened.endDays) : {};
 
-  // A task has no «مخصص…»: a custom duration (or one not finished) is dropped with the switch.
+  // One draft for both kinds: the title, the day, the note and the alerts, a custom one included, stay
+  // through the switch (V3-06: the custom alert is one for the appointment and the task).
   const switchKind = (next: NewKind): void => {
-    const preset = (v: string): string => (v === '' || [...alertOptions(true), ...alertOptions(false)].some((o) => o.value === v) ? v : '');
     setKind(next);
-    setFirstAlert(preset);
-    setSecondAlert(preset);
     setSaid(undefined);
   };
 
@@ -278,7 +287,7 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
   };
 
   return (
-    <Dialog
+    <Drawer
       open
       title={editing ? EDIT_WORDS.title : NEW_WORDS.title}
       onClose={onClose}
@@ -287,15 +296,15 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
       <form id={formId} class="cal-new-form" onSubmit={(event) => void submit(event)} noValidate>
         {!editing && <Segmented label="النوع" options={KINDS} value={kind} onChange={switchKind} />}
         <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={(v) => (setTitle(v), setSaid(undefined))} />
-        <Field label="اليوم" type="date" value={dayText} onInput={(v) => (setDayText(v), setSaid(undefined))} />
+        <Field label="اليوم" type="date" value={dayText} hint={readableDay(dayText)} onInput={(v) => (setDayText(v), setSaid(undefined))} />
         {appointment ? (
           <AppointmentTimes allDay={allDay} onAllDay={setAllDay} start={start} end={end} hints={hints} onStart={(v) => (setStart(v), setEnd((e) => (isTime(v) ? hourAfter(v) : e)))} onEnd={setEnd} />
         ) : (
           <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />
         )}
         <div class="cal-new-row">
-          <AlertSelect key={`1-${kind}`} label="التنبيه" value={firstAlert} options={options} custom={appointment} onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
-          <AlertSelect key={`2-${kind}`} label="التنبيه الثاني" value={secondAlert} options={options} custom={appointment} onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
+          <AlertSelect label="التنبيه" value={firstAlert} options={options} custom onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
+          <AlertSelect label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
         </div>
         <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
         {said !== undefined && (
@@ -304,6 +313,6 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
           </p>
         )}
       </form>
-    </Dialog>
+    </Drawer>
   );
 }

@@ -175,9 +175,11 @@ export interface DaySummary {
  *  else (`none`, a stored `missed`, any value the server may add) is a day with no log: «not logged»
  *  before today and «scheduled» from today on. Never blame, never a fourth word. */
 export type HabitState = 'done' | 'rest' | 'unlogged' | 'scheduled';
-export function habitState(status: CalendarItem['status'], day: Day, today: Day): HabitState {
+export function habitState(status: CalendarItem['status'], day: Day, today: Day, rest = false): HabitState {
   if (status === 'done') return 'done';
-  if (status === 'skip' || status === 'vacation') return 'rest';
+  // a skip or vacation log, or the weekly rest day in force on that day for this habit (V3-06: the
+  // server says so on the item, `rest`; a saved copy from before it has no such field and rests nothing)
+  if (status === 'skip' || status === 'vacation' || rest) return 'rest';
   return day < today ? 'unlogged' : 'scheduled';
 }
 
@@ -193,7 +195,7 @@ export function summarize(day: Day, items: readonly CalendarItem[], today: Day):
   let sessions = 0;
   let journal = 0;
   for (const item of here) {
-    if (item.kind === 'habit') habits[habitState(item.status, day, today)]++;
+    if (item.kind === 'habit') habits[habitState(item.status, day, today, item.rest === true)]++;
     else if (item.kind === 'task') {
       if (item.status === 'done') tasks.done++;
       else {

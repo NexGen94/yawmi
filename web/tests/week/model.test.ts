@@ -4,6 +4,7 @@ import type { TaskItem } from '../../src/tasks/types';
 import {
   addDay,
   dayStats,
+  habitFigure,
   habitGrid,
   stepWeek,
   weekAddress,
@@ -12,8 +13,10 @@ import {
   weekGoals,
   weekTasks,
 } from '../../src/week/model';
+import { figureText } from '../../src/week/words';
 import { habit, item } from '../helpers/calendar-fixtures';
 import { EMPTY_GOALS, milestone, outcome } from '../helpers/goals-fixtures';
+import { habit as habitOut, type HabitLogOut } from '../helpers/today-fixtures';
 
 // The arithmetic of «هذا الأسبوع», pure: which seven days, the address, and what each section draws.
 // 2026-11-10 is a Tuesday.
@@ -219,7 +222,7 @@ describe('week_goals', () => {
         milestone('m5', 'بلا موعد', { outcome_code: 'G-00000001', due_date: null }),
       ],
     };
-    const week = weekGoals(goals, days);
+    const week = weekGoals(goals, days, TODAY);
     expect(week.goals.map((g) => g.code)).toEqual(['G-00000002', 'G-00000001', 'G-00000004']);
     expect(week.goals.map((g) => g.late)).toEqual([false, false, true]);
     expect(week.goals[0]?.milestones.map((m) => m.page_id)).toEqual(['m2', 'm1']);
@@ -235,16 +238,125 @@ describe('week_goals', () => {
       outcomes: [outcome('G-00000004', { target_date: '2026-10-01', completion: 0.5 }), outcome('G-00000003', { completion: 1 })],
       milestones: [milestone('m1', 'محطة', { outcome_code: 'G-00000004', due_date: '2026-11-12' })],
     };
-    const week = weekGoals(goals, days);
+    const week = weekGoals(goals, days, TODAY);
     expect(week.goals.map((g) => [g.code, g.late])).toEqual([['G-00000004', true]]);
     expect(week.goals[0]?.milestones.map((m) => m.page_id)).toEqual(['m1']);
     expect(week.others).toEqual([]);
   });
 
   it('has nothing for a person with no goal', () => {
-    const week = weekGoals(EMPTY_GOALS, days);
+    const week = weekGoals(EMPTY_GOALS, days, TODAY);
     expect(week.goals).toEqual([]);
     expect(week.others).toEqual([]);
     expect(week.due).toBe(0);
+  });
+});
+
+// ---------- V3-06: the weekly rest day in force, the goals against today, the figures ----------
+
+const resting = (day: string, status: 'done' | 'none' | 'skip', title = 'ماء', source = 'water') =>
+  item({ kind: 'habit', day, status, title, source, rest: true });
+
+describe('rest_day_in_force', () => {
+  const days = weekDaysFrom('2026-11-08');
+
+  it('marks the day of the strip that is the rest day in force, and the habits resting there are not due', () => {
+    const items = [habit('2026-11-12', 'done', 'ماء', 'water'), resting('2026-11-13', 'none')];
+    const stats = dayStats(days, items, [], TODAY, new Set(['2026-11-13']));
+    expect(stats.map((s) => s.rest)).toEqual([false, false, false, false, false, true, false]);
+    expect(stats[5]).toMatchObject({ habits: { done: 0, due: 0 }, ratio: null });
+    expect(stats[4]).toMatchObject({ habits: { done: 1, due: 1 }, ratio: 1 });
+  });
+
+  it('marks no day when the rest days are not known (a saved copy from before V3-06)', () => {
+    const stats = dayStats(days, [], [], TODAY, null);
+    expect(stats.every((s) => !s.rest)).toBe(true);
+  });
+
+  it('draws a habit resting on the rest day as rest, out of its due days; a log there keeps its state', () => {
+    const items = [
+      habit('2026-11-11', 'done', 'ماء', 'water'),
+      resting('2026-11-13', 'none'),
+      resting('2026-11-13', 'done', 'مشي', 'walk'),
+      habit('2026-11-14', 'none', 'مشي', 'walk'),
+    ];
+    const [water, walk] = habitGrid(items, days, TODAY); // by name: ماء before مشي
+    expect(water?.cells.map((c) => c.state)).toEqual(['off', 'off', 'off', 'done', 'off', 'rest', 'off']);
+    expect([water?.done, water?.due]).toEqual([1, 1]);
+    expect(walk?.cells[5]?.state).toBe('done');
+    expect([walk?.done, walk?.due]).toEqual([1, 2]);
+  });
+});
+
+describe('goal_late_against_today', () => {
+  it('says a goal late when its target day is before the person\'s day, not before the week shown', () => {
+    const goals = {
+      ...EMPTY_GOALS,
+      outcomes: [
+        outcome('G-00000001', { target_date: '2026-11-09', completion: 0.5 }),
+        outcome('G-00000002', { target_date: '2026-11-12', completion: 0.5 }),
+        outcome('G-00000003', { target_date: TODAY, completion: 0.5 }),
+      ],
+    };
+    const late = (first: string) =>
+      Object.fromEntries(weekGoals(goals, weekDaysFrom(first), TODAY).goals.map((g) => [g.code, g.late]));
+    // this week: the 9th is past, the 12th is ahead, today is not late yet
+    expect(late('2026-11-08')).toEqual({ 'G-00000001': true, 'G-00000002': false, 'G-00000003': false });
+    // a week back: the same answer, the person's day decides
+    expect(late('2026-11-01')).toEqual({ 'G-00000001': true, 'G-00000002': false, 'G-00000003': false });
+  });
+});
+
+describe('habit_figure', () => {
+  const days = weekDaysFrom('2026-11-08');
+  const log = (code: string, day: string, value: number | null = null): HabitLogOut => ({
+    day,
+    habit_code: code,
+    status: 'done',
+    value: value === null ? null : String(value),
+  }) as HabitLogOut;
+
+  it('gives a weekly habit its done, target and what is left in its own unit', () => {
+    const english = habitOut('english', 'الإنجليزية', { period: 'week', kind: 'duration', unit: 'min', target_per_period: 150 });
+    const logs = [log('english', '2026-11-08', 60), log('english', '2026-11-09', 30), log('english', '2026-11-01', 90)];
+    const [row] = habitGrid([habit('2026-11-08', 'done', 'الإنجليزية', 'english')], days, TODAY);
+    const figure = habitFigure(row!, english, logs, days, TODAY, 'sun');
+    expect(figure).toEqual({ period: 'week', unit: 'min', done: 90, target: 150, remaining: 60 });
+    expect(figureText(figure!)).toBe('90 من 150 دقيقة · بقي 60 دقيقة');
+  });
+
+  it('says a weekly target reached, with nothing left', () => {
+    const walk = habitOut('walk', 'المشي', { period: 'week', target_per_period: 3 });
+    const logs = ['2026-11-08', '2026-11-09', TODAY].map((d) => log('walk', d));
+    const [row] = habitGrid([habit('2026-11-08', 'done', 'المشي', 'walk')], days, TODAY);
+    const figure = habitFigure(row!, walk, logs, days, TODAY, 'sun');
+    expect(figure).toMatchObject({ done: 3, target: 3, remaining: 0 });
+    expect(figureText(figure!)).toBe('3 من 3 مرات · تم الهدف');
+  });
+
+  it('counts a daily habit in days, the rest day in force left out', () => {
+    const water = habitOut('water', 'ماء');
+    const items = [
+      habit('2026-11-08', 'done'),
+      habit('2026-11-09', 'done'),
+      habit(TODAY, 'done'),
+      habit('2026-11-11', 'none'),
+      habit('2026-11-12', 'none'),
+      resting('2026-11-13', 'none'),
+      habit('2026-11-14', 'none'),
+    ];
+    const [row] = habitGrid(items, days, TODAY);
+    const figure = habitFigure(row!, water, [], days, TODAY, 'sun');
+    expect(figure).toEqual({ period: 'day', unit: 'day', done: 3, target: 6, remaining: 3 });
+    expect(figureText(figure!)).toBe('3 من 6 أيام · بقي 3 أيام');
+  });
+
+  it('has no figure for a week before the logs it reads, nor for a habit it does not know', () => {
+    const english = habitOut('english', 'الإنجليزية', { period: 'week', target_per_period: 3 });
+    const old = weekDaysFrom('2026-08-02');
+    const [row] = habitGrid([habit('2026-08-02', 'done', 'الإنجليزية', 'english')], old, TODAY);
+    expect(habitFigure(row!, english, [], old, TODAY, 'sun')).toBeNull();
+    const [current] = habitGrid([habit(TODAY, 'done', 'الإنجليزية', 'english')], days, TODAY);
+    expect(habitFigure(current!, undefined, [], days, TODAY, 'sun')).toBeNull();
   });
 });
