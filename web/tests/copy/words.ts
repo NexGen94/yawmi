@@ -88,12 +88,18 @@ export const NOT_IMPERATIVE: readonly { file: string; text: string }[] = [
   { file: 'pages/focus/index.tsx', text: 'تنفّس أولاً' },
 ];
 
+/** Strings spared the judgement rule only (the other rules still read them), as one exact string in one file. */
+export const NOT_JUDGEMENT: readonly { file: string; text: string }[] = [
+  // D-177: a label the person picks for their own day, not praise from the app (the top step of the mood scale).
+  { file: 'pages/day/MoodScale.tsx', text: 'رائع' },
+];
+
 /** The first problem found in a string of `file` (a path from `src`), or `null`. */
 export function problem(text: string, file: string): string | null {
   if (NOT_IMPERATIVE.some((n) => n.file === file && n.text === text.trim())) return null;
   if (IMPERATIVE.test(text)) return 'imperative';
   if (ADDRESS.test(text)) return 'second person';
   if (GENDERED_THIRD.test(text)) return 'gendered third person';
-  if (JUDGEMENT.test(text)) return 'judgement';
+  if (JUDGEMENT.test(text) && !NOT_JUDGEMENT.some((n) => n.file === file && n.text === text.trim())) return 'judgement';
   return null;
 }

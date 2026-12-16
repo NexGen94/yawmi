@@ -642,7 +642,7 @@ describe('small things (M-3, M-4, M-5, M-6)', () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('جيد جداً', 'radio') /* V3-05: a face is named by its word */;
+    click('رائع', 'radio') /* V3-05: a face is named by its word */;
     const button = screen.getByRole('button', { name: 'إغلاق اليوم' }) as HTMLButtonElement;
     button.click();
     button.click();

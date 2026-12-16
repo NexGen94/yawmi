@@ -482,7 +482,7 @@ describe('the evening page', () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('جيد جداً', 'radio') /* V3-05: a face is named by its word */;
+    click('رائع', 'radio') /* V3-05: a face is named by its word */;
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
     expect(await pendingOf('mood_logged')).toHaveLength(1);
