@@ -5,6 +5,7 @@
 import type { components } from '../../../api/schema';
 import { api } from '../../../api/client';
 import { unwrap } from '../../../api/unwrap';
+import { fromOrdinal, toOrdinal } from '../../../domain/days';
 import { WEEKDAYS } from '../../../habits/days';
 import { fmt } from '../../../lib/format';
 
@@ -24,6 +25,15 @@ export async function loadAchievements(signal: AbortSignal): Promise<Achievement
 }
 
 export const EMPTY_TEXT = 'لا معالم بعد. أول معلم عند 7 أيام متصلة في أي عادة.';
+
+/** The empty text in the units of the habits held: 7 days for a daily habit, 4 weeks for a weekly one,
+ *  both when both are held (DESIGN-designer.md:129: not «7 أيام» for every habit). */
+export function emptyText(out: AchievementsOut): string {
+  const units = new Set(out.habits.map((h) => (h.unit === 'week' ? 'week' : 'day')));
+  if (units.size === 2) return 'لا معالم بعد. أول معلم عند 7 أيام متصلة لعادة يومية، أو 4 أسابيع متصلة لعادة أسبوعية.';
+  if (units.has('week')) return 'لا معالم بعد. أول معلم عند 4 أسابيع متصلة في أي عادة.';
+  return EMPTY_TEXT;
+}
 
 const STEP: Record<Exclude<MilestoneKind, 'goal' | 'return'>, Record<Exclude<Unit, 'month'>, string>> = {
   week: { day: '7 أيام متصلة', week: '4 أسابيع متصلة' },
@@ -61,13 +71,30 @@ export function streakWord(habit: HabitAchievements): string {
   return `${fmt.count(habit.streak, noun)} ${joined(habit.streak)}`;
 }
 
-/** The grace days of this month, for a daily habit: «يوما السماح هذا الشهر: لم يُستعمل أي منهما». */
-export function graceWord(habit: HabitAchievements): string | null {
-  if (habit.grace_left == null) return null;
-  if (habit.grace_used.length === 0) return 'يوما السماح هذا الشهر: لم يُستعمل أي منهما';
+/** How many grace days a month the server gives, as the grace card says it: the words follow the number
+ *  the server sends (`grace_per_month`), never a fixed «يومان». */
+export function graceLabel(perMonth: number): string {
+  if (perMonth <= 0) return 'بلا أيام سماح';
+  if (perMonth === 1) return 'يوم واحد كل شهر';
+  if (perMonth === 2) return 'يومان كل شهر';
+  return `${fmt.count(perMonth, 'day')} كل شهر`;
+}
+
+/** The grace days of this month, for a daily habit, in the number the server gives: «يوما السماح هذا
+ *  الشهر: لم يُستعمل أي منهما» for two, «يوم السماح هذا الشهر: لم يُستعمل» for one, nothing for none. */
+export function graceWord(habit: HabitAchievements, perMonth = 2): string | null {
+  if (habit.grace_left == null || perMonth <= 0) return null;
   const days = habit.grace_used.map((day) => fmt.dayShort(day)).join(' و');
-  if (habit.grace_used.length === 1) return `استُعمل يوم سماح هذا الشهر (${days})، وبقي يوم واحد`;
-  return `استُعمل يوما السماح هذا الشهر (${days})، ولم يبق منهما شيء`;
+  if (perMonth === 1) {
+    if (habit.grace_used.length === 0) return 'يوم السماح هذا الشهر: لم يُستعمل';
+    return `استُعمل يوم السماح هذا الشهر (${days})، ولم يبق شيء`;
+  }
+  if (habit.grace_used.length === 0) return perMonth === 2 ? 'يوما السماح هذا الشهر: لم يُستعمل أي منهما' : 'أيام السماح هذا الشهر: لم يُستعمل أي منها';
+  if (habit.grace_used.length === 1 && perMonth === 2) return `استُعمل يوم سماح هذا الشهر (${days})، وبقي يوم واحد`;
+  if (habit.grace_used.length >= perMonth) {
+    return perMonth === 2 ? `استُعمل يوما السماح هذا الشهر (${days})، ولم يبق منهما شيء` : `استُعملت أيام السماح هذا الشهر (${days})، ولم يبق منها شيء`;
+  }
+  return `استُعمل من أيام السماح هذا الشهر (${days})، وبقي ${fmt.count(perMonth - habit.grace_used.length, 'day')}`;
 }
 
 /** The rest day in force: «يوم الراحة: الجمعة» or «بلا يوم راحة». */
@@ -81,9 +108,78 @@ export function celebrationWord(celebration: Celebration, unit: Unit): string {
   return `${milestoneName(celebration.kind, unit)} في «${celebration.title_ar}»`;
 }
 
+/** The key of an earned milestone: habit, kind and day. A «عودة» is earned once for each break, so the
+ *  same habit can hold two of them; a key of habit and kind alone would fold them into one
+ *  (DESIGN-designer.md:128). */
+export function earnedKey(habit: Pick<HabitAchievements, 'code'>, milestone: Milestone): string {
+  return `${habit.code}:${milestone.kind}:${milestone.earned_on}`;
+}
+
 /** Every earned milestone of every habit, newest first, with its habit. */
 export function earnedList(out: AchievementsOut): { habit: HabitAchievements; milestone: Milestone }[] {
   return out.habits
     .flatMap((habit) => habit.earned.map((milestone) => ({ habit, milestone })))
     .sort((a, b) => b.milestone.earned_on.localeCompare(a.milestone.earned_on) || a.habit.code.localeCompare(b.habit.code));
+}
+
+/** The streak milestones of each unit and the count each takes (the server's DAY_STEPS and WEEK_STEPS);
+ *  a monthly habit has none. */
+const STEPS: Record<Unit, readonly (readonly [Exclude<MilestoneKind, 'goal' | 'return'>, number])[]> = {
+  day: [
+    ['week', 7],
+    ['month', 30],
+    ['hundred', 100],
+  ],
+  week: [
+    ['week', 4],
+    ['month', 12],
+    ['hundred', 26],
+  ],
+  month: [],
+};
+
+export interface NotYet {
+  habit: HabitAchievements;
+  kind: Exclude<MilestoneKind, 'goal' | 'return'>;
+  /** How much of the habit's unit is left to it from the streak now. */
+  left: number;
+  /** «بقي 18 يوماً», «بقي أسبوع واحد». */
+  leftWord: string;
+}
+
+/** «لم يحن بعد»: each streak milestone a habit in force has not reached, with what is left in its own
+ *  unit, nearest first (REWARDS §4: said quietly, no question marks). */
+export function notYetList(out: AchievementsOut): NotYet[] {
+  return out.habits
+    .filter((h) => h.active)
+    .flatMap((habit) => {
+      const got = new Set(habit.earned.map((m) => m.kind));
+      const noun = habit.unit === 'week' ? 'week' : 'day';
+      return STEPS[habit.unit]
+        .filter(([kind]) => !got.has(kind))
+        .map(([kind, need]) => {
+          const left = Math.max(need - habit.streak, 1);
+          const leftWord = left === 1 ? `بقي ${fmt.count(1, noun)} واحد` : `بقي ${fmt.count(left, noun)}`;
+          return { habit, kind, left, leftWord };
+        });
+    })
+    .sort((a, b) => a.left - b.left || a.habit.code.localeCompare(b.habit.code));
+}
+
+/** The grace use to say once (REWARDS §4): the newest grace day of the last two days that is not in `seen`,
+ *  as «استُعمل يوم سماح لـ«القراءة»، والسلسلة محفوظة». An older use is not news. */
+export function graceNoticeOf(out: AchievementsOut, seen: readonly string[]): { key: string; message: string } | null {
+  const from = fromOrdinal(toOrdinal(out.today) - 2);
+  const fresh = out.habits
+    .flatMap((habit) => habit.grace_used.filter((day) => day >= from).map((day) => ({ habit, day, key: `${habit.code}:${day}` })))
+    .filter((use) => !seen.includes(use.key))
+    .sort((a, b) => b.day.localeCompare(a.day) || a.habit.code.localeCompare(b.habit.code));
+  const use = fresh[0];
+  return use === undefined ? null : { key: use.key, message: `استُعمل يوم سماح لـ«${use.habit.title_ar}»، والسلسلة محفوظة` };
+}
+
+/** Every grace use of the last two days, for marking them seen together. */
+export function graceKeysOf(out: AchievementsOut): string[] {
+  const from = fromOrdinal(toOrdinal(out.today) - 2);
+  return out.habits.flatMap((habit) => habit.grace_used.filter((day) => day >= from).map((day) => `${habit.code}:${day}`));
 }
