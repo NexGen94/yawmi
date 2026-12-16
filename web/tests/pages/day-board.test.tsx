@@ -372,6 +372,21 @@ describe('the five states', () => {
     await screen.findByText(/بلا اتصال/);
     expect(await region('خط اليوم')).toBeTruthy();
   });
+
+  // GPT review r1 #2: the board says changes are kept on the device; the inline add stays with it, even with no
+  // saved list, and the task goes to the outbox for the person's day
+  it('offline with nothing saved keeps the inline add, and a task added there waits in the outbox for today', async () => {
+    serve({ fail: 'network' });
+    await openBoard();
+    await screen.findByText(/بلا اتصال/);
+    const card = await region(/^مهام اليوم/);
+    const field = await within(card).findByLabelText('إضافة مهمة إلى اليوم');
+    fireEvent.input(field, { target: { value: 'شراء الخبز' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'إضافة' }));
+    await waitFor(async () => expect((await listPending()).filter((e) => e.type === 'task_saved')).toHaveLength(1));
+    const saved = (await listPending()).find((e) => e.type === 'task_saved');
+    expect(saved?.payload).toMatchObject({ title: 'شراء الخبز', due_day: DAY });
+  });
 });
 
 describe('a refused save of the day is said on the board', () => {

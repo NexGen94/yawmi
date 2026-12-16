@@ -410,6 +410,9 @@ export default function DayBoard() {
       <StateFrame state={tasks.state} stale={tasks.stale} cachedAt={tasks.cachedAt} emptyText="" onRetry={tasks.reload}>
         <BoardTasks today={today} items={tasks.items} onTick={tick} onOpen={(task) => route(`/tasks?task=${encodeURIComponent(task.id)}`)} onMoveLate={moveLate} onAdd={add} />
       </StateFrame>
+      {/* Offline with no saved list the frame shows its note only; the add stays, since the board says changes
+          are kept on the device and sent later (GPT review r1 #2) */}
+      {tasks.state === 'offline' && !tasks.stale && <AddToday onAdd={add} />}
     </section>
   );
 
