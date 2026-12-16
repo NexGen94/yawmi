@@ -776,6 +776,14 @@ describe('habits list: م5 a rest day, today only', () => {
   });
 });
 
+describe('habits list: V3-08 the head counts the habits', () => {
+  it('says how many are in force and how many archived, beside the title', async () => {
+    await open();
+    // HABITS: eleven, one of them archived (OLD)
+    expect(document.querySelector('.habits-count')?.textContent).toBe('10 سارية · 1 مؤرشفة');
+  });
+});
+
 describe('habits list: V3-08 a rest from a past day, with a reason', () => {
   const R1 = habit('rest_1', 'أولى بلا تسجيل');
   const R2 = habit('rest_2', 'ثانية بلا تسجيل');

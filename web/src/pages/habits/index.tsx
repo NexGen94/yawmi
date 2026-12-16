@@ -208,6 +208,9 @@ function HabitsBoard() {
         <h1 ref={heading} tabIndex={-1}>
           العادات
         </h1>
+        {!none && habits.loaded && (
+          <p class="habits-count">{`${fmt.num(habits.items.filter((i) => i.state !== 'archived').length)} سارية · ${fmt.num(habits.items.filter((i) => i.state === 'archived').length)} مؤرشفة`}</p>
+        )}
         {!none && (
           <div class="habits-head-actions">
             {candidates.length > 0 && <Button onClick={() => setRestOpen(true)}>يوم راحة</Button>}

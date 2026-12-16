@@ -816,3 +816,11 @@ li.goal-item.goal-off {
   margin: 0;
   accent-color: var(--primary);
 }
+
+/* V3-08: «N سارية · M مؤرشفة» beside the title */
+.habits-count {
+  margin: 0;
+  margin-inline-end: auto;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
