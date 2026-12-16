@@ -1,5 +1,5 @@
-/* «سجلي» (/day/log). Colors only through the tokens, logical properties only; the page takes the whole
-   width, and the long lines of the days keep to a reading measure. */
+/* «الحماس والامتنان» (/day/log). Colors only through the tokens, logical properties only; the page takes the
+   whole width (V3-05: no empty band beside it), and the long lines of the days keep to a reading measure. */
 
 .log-head {
   display: flex;
@@ -9,10 +9,95 @@
   gap: var(--sp-3) var(--sp-5);
 }
 
+.log-head {
+  margin-block-end: var(--sp-5);
+}
+
+.log-title h1 {
+  margin: 0;
+}
+
 .log-sub {
-  margin: var(--sp-2) 0 var(--sp-5);
+  margin: var(--sp-1) 0 0;
   color: var(--c-ink-2);
   font-size: var(--fs-body);
+}
+
+.log-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-4);
+}
+
+.log-card-head .card-title {
+  margin: 0;
+}
+
+.log-summary {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the axis of 1 to 5 beside the line, each figure at the height of its grid line */
+.log-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: stretch;
+}
+
+.log-axis-y {
+  position: relative;
+  min-inline-size: 1.5em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.log-y {
+  position: absolute;
+  inset-inline-start: 0;
+  transform: translateY(-50%);
+}
+
+.log-key-line {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.log-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-3);
+}
+
+.log-list-head .log-h {
+  margin: 0;
+}
+
+.log-month + .log-month {
+  margin-block-start: var(--sp-5);
+}
+
+.log-month-h {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
 }
 
 .log-card {
@@ -22,8 +107,9 @@
 }
 
 .log-line {
+  display: block;
   inline-size: 100%;
-  max-block-size: 120px;
+  block-size: auto;
 }
 
 .log-grid {
@@ -48,6 +134,7 @@
 
 .log-days {
   display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: var(--sp-3);
   margin: 0;
   padding: 0;

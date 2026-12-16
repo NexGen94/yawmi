@@ -69,7 +69,7 @@ describe('the evening in two columns', () => {
     await openEvening();
     const group = screen.getByRole('radiogroup', { name: 'المزاج' });
     const faces = within(group).getAllByRole('radio');
-    expect(faces.map((f) => f.textContent?.trim())).toEqual(['صعب', 'منخفض', 'متوسط', 'جيد', 'رائع']);
+    expect(faces.map((f) => f.textContent?.trim())).toEqual(['صعب', 'منخفض', 'متوسط', 'جيد', 'جيد جداً']);
     for (const f of faces) expect(f.querySelector('svg')).not.toBeNull();
     fireEvent.click(within(group).getByRole('radio', { name: 'جيد' }));
     expect(within(group).getByRole('radio', { name: 'جيد' }).getAttribute('aria-checked')).toBe('true');
@@ -100,7 +100,7 @@ describe('the evening in two columns', () => {
     await openEvening();
     const dock = card('إغلاق اليوم');
     expect(within(dock).getByText('يحفظ المزاج والمشاعر أيضاً')).toBeTruthy();
-    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المزاج' })).getByRole('radio', { name: 'رائع' }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المزاج' })).getByRole('radio', { name: 'جيد جداً' }));
     fireEvent.click(within(dock).getByRole('button', { name: 'إغلاق اليوم' }));
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
     expect((await pendingOf('mood_logged'))[0]?.payload).toMatchObject({ score: 5 });

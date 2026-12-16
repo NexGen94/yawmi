@@ -85,9 +85,11 @@ describe('«سجلي» (/day/log)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'الامتنان' }));
     await waitFor(() => expect(days()).toHaveLength(2));
     expect(location.search).toBe('?show=grat');
-    expect(screen.queryByText(/عالٍ/)).toBeNull();
-    // the line belongs to the enthusiasm: it is not drawn under «الامتنان»
-    expect(screen.queryByRole('img', { name: /الحماس في آخر ثلاثين يوماً/ })).toBeNull();
+    // V3-05: looked for in the list only: the key under the line now names «5 عالٍ جداً» (was the whole page)
+    expect(within(document.querySelector('.log-list') as HTMLElement).queryByText(/عالٍ/)).toBeNull();
+    // V3-05 (plan 3.2): the line stays drawn under «الامتنان»: the filter is the list's, the line is the page's.
+    // Was: the line was not drawn under «الامتنان».
+    expect(screen.getByRole('img', { name: /الحماس في آخر ثلاثين يوماً/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('radio', { name: 'الحماس' }));
     await waitFor(() => expect(location.search).toBe('?show=enth'));
@@ -111,10 +113,14 @@ describe('«سجلي» (/day/log)', () => {
     expect(line.querySelectorAll('polyline')).toHaveLength(0);
   });
 
-  it('says when there is nothing yet, and where it is written', async () => {
+  // V3-05 (plan 3.2, the empty state): «لا تسجيلات حماس أو امتنان بعد» with the way to the morning. Was: the line
+  // «لا شيء مسجّل بعد. يُكتب الحماس والامتنان في يومية الصباح.» without a link.
+  it('says when there is nothing yet, with the way to the morning', async () => {
     serve(() => json({ entries: [] }));
     open();
-    expect(await screen.findByText('لا شيء مسجّل بعد. يُكتب الحماس والامتنان في يومية الصباح.')).toBeTruthy();
+    expect(await screen.findByText('لا تسجيلات حماس أو امتنان بعد')).toBeTruthy();
+    const main = screen.getByText('لا تسجيلات حماس أو امتنان بعد').closest('.state-empty, .log-empty-state') as HTMLElement;
+    expect(within(main).getByRole('link', { name: 'يومية الصباح' }).getAttribute('href')).toBe('/day/morning');
   });
 
   it('shows a save that has not been sent yet', async () => {
@@ -129,5 +135,69 @@ describe('«سجلي» (/day/log)', () => {
     serve(offline);
     open();
     expect(await screen.findByText('لا نسخة محفوظة بعد')).toBeTruthy();
+  });
+});
+
+describe('«الحماس والامتنان» in the v3 layout (V3-05, plan 3.2)', () => {
+  it('the head offers «يومية الصباح»', async () => {
+    serve();
+    open();
+    await screen.findByRole('heading', { level: 1, name: 'الحماس والامتنان' });
+    const head = document.querySelector('.log-head') as HTMLElement;
+    expect(within(head).getByRole('link', { name: 'يومية الصباح' }).getAttribute('href')).toBe('/day/morning');
+  });
+
+  it('the card of thirty days says the average and the gratitude days in its head', async () => {
+    serve(() =>
+      json({
+        entries: [
+          entry('2026-11-10', 'morning', { priorities: [], enthusiasm: 'عالٍ', gratitude: ['القهوة'] }),
+          entry('2026-11-08', 'morning', { priorities: [], enthusiasm: 'متوسط', gratitude: [] }),
+          entry('2026-11-07', 'evening', { gratitude: ['العائلة'] }),
+          // older than thirty days: in the list, not in the card
+          entry('2026-09-01', 'morning', { priorities: [], enthusiasm: 'منخفض', gratitude: ['قديم'] }),
+        ],
+      }),
+    );
+    open();
+    const card = await screen.findByRole('region', { name: 'الحماس خلال آخر 30 يوماً' });
+    expect(within(card).getByText('المتوسط 3.5 من 5 · الامتنان في 2 من 30 يوماً')).toBeTruthy();
+  });
+
+  it('the line has an axis of 1 to 5 and a key that names both ends in the words of the scale', async () => {
+    serve();
+    open();
+    const card = await screen.findByRole('region', { name: 'الحماس خلال آخر 30 يوماً' });
+    const axis = [...card.querySelectorAll('.log-y')].map((t) => t.textContent);
+    expect(axis).toEqual(['5', '4', '3', '2', '1']);
+    expect(within(card).getByText('1 منخفض جداً')).toBeTruthy();
+    expect(within(card).getByText('5 عالٍ جداً')).toBeTruthy();
+  });
+
+  it('the days are grouped under their Gregorian month, newest first', async () => {
+    serve(() =>
+      json({
+        entries: [
+          entry('2026-11-10', 'morning', { priorities: [], enthusiasm: 'عالٍ', gratitude: [] }),
+          entry('2026-10-20', 'evening', { gratitude: ['أكتوبر'] }),
+          entry('2026-10-02', 'evening', { gratitude: ['بداية أكتوبر'] }),
+        ],
+      }),
+    );
+    open();
+    await waitFor(() => expect(days()).toHaveLength(3));
+    const months = [...document.querySelectorAll('.log-month-h')].map((h) => h.textContent);
+    expect(months).toEqual(['نوفمبر 2026', 'أكتوبر 2026']);
+    const october = (document.querySelectorAll('.log-month')[1] as HTMLElement);
+    expect(within(october).getAllByRole('heading', { level: 4 })).toHaveLength(2);
+  });
+
+  it('the filter sits under the card of thirty days, over the list', async () => {
+    serve();
+    open();
+    const card = await screen.findByRole('region', { name: 'الحماس خلال آخر 30 يوماً' });
+    const filter = screen.getByRole('radiogroup', { name: 'عرض' });
+    // eslint-disable-next-line no-bitwise
+    expect(card.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

@@ -137,12 +137,16 @@ export interface MorningFormProps {
   onSaved(record: SaveRecord): Promise<void>;
   /** The page can save this form too (the notice about yesterday's text does). */
   saveRef?: { current: (() => Promise<void>) | null };
+  /** No connection: «اقتراح أولويات» waits for it (plan 3.2, the offline state). */
+  offline?: boolean;
+  /** No journal at all yet: a quiet note says the priorities alone start the day (plan 3.2, first run). */
+  firstRun?: boolean;
 }
 
 /** The morning, one page (V2-P5, 2أ): the planning step, the priorities (proposed ones to accept or
  *  replace), planned minutes, enthusiasm on five points, one to three gratitude lines and the free text,
  *  folded. Saving queues one `journal_saved`. */
-export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...rest }: MorningFormProps) {
+export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, offline = false, firstRun = false, ...rest }: MorningFormProps) {
   const aiLines = rest.aiLines ?? 2;
   const aiCheckin = rest.aiCheckin ?? 'evening';
   // A stored insight may be older than task 18 (no cards): its words still show, so it is looked at
@@ -301,6 +305,7 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
 
   return (
     <div class="day-form day-form-morning">
+      {firstRun && entry === undefined && <p class="day-first-run">أول يوم في يومي · الأولويات وحدها تكفي لبدء اليوم</p>}
       {aiCheckin === 'morning' && insight && stored === null && proposal === null && (
         <section class="day-ai" aria-label="ملخص اليوم من الذكاء">
           <p class="ai-note">{UNAVAILABLE_TEXT}</p>
@@ -320,9 +325,23 @@ export function MorningForm({ day, entry, insight, habits, onSaved, saveRef, ...
               الأولويات
             </h2>
             <div class="day-suggest">
-              <Button disabled={ask === 'loading'} onClick={() => void suggest()}>
+              {/* Offline: aria-disabled, not disabled, so the button keeps its place in the Tab order and the line
+                  beside it says why (R-handover C-3). A press then asks nothing. */}
+              <Button
+                disabled={ask === 'loading'}
+                aria-disabled={offline ? 'true' : undefined}
+                aria-describedby={offline ? 'm-suggest-wait' : undefined}
+                onClick={() => {
+                  if (!offline) void suggest();
+                }}
+              >
                 اقتراح أولويات
               </Button>
+              {offline && (
+                <p id="m-suggest-wait" class="day-note">
+                  الاقتراح ينتظر الاتصال
+                </p>
+              )}
               {ask === 'loading' && (
                 <p class="day-note" role="status">
                   جارٍ التحليل

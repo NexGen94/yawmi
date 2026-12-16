@@ -152,6 +152,8 @@ export default function DayPage() {
         habits={habits}
         onSaved={onSaved}
         saveRef={saveRef}
+        offline={data.offline}
+        firstRun={data.state === 'ready' && entries.length === 0}
       />
     ) : (
       <EveningForm

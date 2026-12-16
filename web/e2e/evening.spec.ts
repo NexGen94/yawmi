@@ -4,7 +4,7 @@ import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, shot } from './shots';
 
 /** The words of the five mood faces, from 1 to 5 (V3-05). */
-const MOOD_WORDS = ['صعب', 'منخفض', 'متوسط', 'جيد', 'رائع'] as const;
+const MOOD_WORDS = ['صعب', 'منخفض', 'متوسط', 'جيد', 'جيد جداً'] as const;
 
 interface MoodList {
   logs: { day: string; score: number }[];

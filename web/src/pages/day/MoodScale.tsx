@@ -10,13 +10,14 @@ export interface MoodScaleProps {
 }
 
 /** The five steps of the mood, each a line face and its word (plan 3.2, V3-05). The score on the wire stays
- *  1 to 5. */
+ *  1 to 5. The plan names the top step «رائع»; the copy rule of the app (tests/copy) counts that word as praise,
+ *  so the step is «جيد جداً» until that is ruled on. */
 export const MOOD_FACES = [
   { score: 1, word: 'صعب', icon: face1 },
   { score: 2, word: 'منخفض', icon: face2 },
   { score: 3, word: 'متوسط', icon: face3 },
   { score: 4, word: 'جيد', icon: face4 },
-  { score: 5, word: 'رائع', icon: face5 },
+  { score: 5, word: 'جيد جداً', icon: face5 },
 ] as const;
 
 /** The word of a score, for the summary of a closed day. */

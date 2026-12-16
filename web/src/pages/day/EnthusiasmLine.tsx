@@ -9,10 +9,14 @@ export interface EnthusiasmLineProps {
   days: readonly string[];
 }
 
-const W = 300;
-const H = 72;
-const PAD = 8;
+const W = 1000;
+const H = 160;
+const PAD = 12;
 const yOf = (v: Level): number => PAD + ((5 - v) / 4) * (H - 2 * PAD);
+
+/** Where the grid line of a level sits, as a share of the height of the line (0 at the top), for an axis
+ *  drawn beside it: the line keeps its proportions as it widens, so the share holds at every width. */
+export const levelTop = (v: Level): number => (yOf(v) / H) * 100;
 
 /** The enthusiasm of the last thirty days (V2-P5, 2ب): one 2px line on a fixed scale of 1 to 5, broken
  *  where no point was chosen (a gap is honest; joining across it would invent days). The oldest day sits
@@ -37,7 +41,7 @@ export function EnthusiasmLine({ values, days }: EnthusiasmLineProps) {
       : `الحماس في آخر ثلاثين يوماً: ${fmt.num(chosen.length)} من ${fmt.num(n)} يوماً، آخرها ${wordOf(last?.v ?? 3)}`;
   return (
     <svg class="chart log-line" role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} focusable="false">
-      {[1, 3, 5].map((v) => (
+      {[1, 2, 3, 4, 5].map((v) => (
         <line key={v} class="log-grid" x1="0" x2={W} y1={yOf(v as Level)} y2={yOf(v as Level)} />
       ))}
       {runs.map((r) => (

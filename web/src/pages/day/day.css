@@ -557,6 +557,15 @@
   padding: 0;
 }
 
+.day-first-run {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-row);
+  background: var(--c-blue-pale);
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+}
+
 .day-cols {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);

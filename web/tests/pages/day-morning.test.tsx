@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeDraft } from '../../src/pages/day/draft';
 import { focusHref } from '../../src/pages/day/focus-link';
 import { closeDb } from '../../src/sync/outbox';
-import { click, DAY, entry, NOW, openDay, pendingOf, stubApi, type } from './day-helpers';
+import { click, DAY, entry, NOW, offline, openDay, pendingOf, stubApi, type } from './day-helpers';
 
 vi.mock('../../src/sync/outbox', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../src/sync/outbox')>();
@@ -120,5 +120,28 @@ describe('the save bar', () => {
     await openMorning({ journal: [entry(DAY, 'morning', { priorities: [], gratitude: [], planned_minutes: 60 })] });
     const start = await within(dock()).findByRole('link', { name: 'بدء تركيز 60 دقيقة' });
     expect(start.getAttribute('href')).toBe('/focus?minutes=60');
+  });
+});
+
+describe('the states of the morning (plan 3.2)', () => {
+  it('offline: «اقتراح أولويات» waits for the connection, says so, and asks nothing', async () => {
+    const api = stubApi({}, { today: offline, journal: offline, mood: offline });
+    await openDay('/day/morning');
+    const button = await screen.findByRole('button', { name: 'اقتراح أولويات' });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByText('الاقتراح ينتظر الاتصال')).toBeTruthy();
+    fireEvent.click(button);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.calls.filter((u) => u.pathname === '/v1/insights/morning')).toHaveLength(0);
+  });
+
+  it('first run: a quiet note that the priorities alone are enough to start the day', async () => {
+    await openMorning({ journal: [] });
+    expect(screen.getByText('أول يوم في يومي · الأولويات وحدها تكفي لبدء اليوم')).toBeTruthy();
+  });
+
+  it('not the first run: no such note', async () => {
+    await openMorning({ journal: [entry('2026-11-09', 'morning', { priorities: [], gratitude: [] })] });
+    expect(screen.queryByText(/أول يوم في يومي/)).toBeNull();
   });
 });
