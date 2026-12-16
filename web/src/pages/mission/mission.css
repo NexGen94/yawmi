@@ -1,11 +1,36 @@
-/* «رسالتي ورؤيتي» (D-157 note 6). The cards fill the page; only the person's long text keeps a line
-   of a readable length. Colors only through the tokens; logical properties only. */
+/* «رسالتي ورؤيتي» (D-157 note 6, V3-07). Two cards that fill the page; only the person's long text keeps a line of a
+   readable length. The v3 role tokens only; logical properties only. */
 
 .mission-page {
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
   min-inline-size: 0;
+}
+
+.mission-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.mission-head-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+}
+
+.page .mission-head h1 {
+  margin: 0;
+}
+
+.mission-sub {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-note);
 }
 
 .mpage-card {
@@ -18,13 +43,16 @@
 .mpage-piece {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
+  gap: var(--sp-3);
   min-inline-size: 0;
 }
 
 .mpage-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-3);
   font-size: var(--fs-note);
   font-weight: 600;
 }
@@ -32,42 +60,170 @@
 .mpage-text,
 .mpage-empty {
   margin: 0;
-  font-size: 19px;
-  line-height: 1.7;
   overflow-wrap: anywhere;
-}
-
-/* Long reading text only: the vision keeps a line of a readable length inside the full-width card. */
-.mpage-reading {
-  max-inline-size: 60ch;
 }
 
 /* the person's own words: line breaks and runs of spaces stay as written */
 .mpage-text {
+  max-inline-size: 60ch;
   white-space: pre-wrap;
+  color: var(--ink);
+}
+
+/* The mission is the line a person reads first: larger and heavier, with a calm bar of the accent at its start. */
+.mpage-mission {
+  padding-inline-start: var(--sp-4);
+  border-inline-start: 3px solid var(--accent);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+/* Long reading text: the vision, at a comfortable size and line height. */
+.mpage-reading {
+  font-size: 19px;
+  line-height: 1.75;
+}
+
+.mpage-hair {
+  inline-size: 100%;
+  margin: 0;
+  border: 0;
+  border-block-start: 1px solid var(--hair);
 }
 
 .mpage-empty {
-  color: var(--c-ink-2);
+  color: var(--ink-3);
   font-size: var(--fs-body);
 }
 
+.mpage-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.mpage-start-title {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mpage-held {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-row);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
 .mpage-edit {
-  align-self: flex-start;
+  flex: none;
+}
+
+.mpage-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.mpage-card-head .card-title {
+  margin: 0;
+}
+
+.mpage-all {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* What serves the vision: a column per category, as many as fit (up to four on a laptop), never one narrow list. */
+.mpage-domains {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--sp-3);
+}
+
+@media (width >= 1100px) {
+  .mpage-domains {
+    grid-template-columns: repeat(auto-fit, minmax(max(220px, calc((100% - 3 * var(--sp-3)) / 4)), 1fr));
+  }
+}
+
+.mpage-domain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-row);
+  background: var(--surface-2);
+}
+
+.mpage-domain-name {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.mpage-goals,
+.mpage-goal-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .mpage-goals {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+}
+
+/* With no category at all: the goals are cards in a grid of up to three columns. */
+.mpage-goal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: var(--sp-3);
+}
+
+@media (width >= 1100px) {
+  .mpage-goal-grid {
+    grid-template-columns: repeat(auto-fit, minmax(max(260px, calc((100% - 2 * var(--sp-3)) / 3)), 1fr));
+  }
+}
+
+.mpage-goal-grid .mpage-goal {
+  inline-size: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-row);
+  background: var(--surface-2);
 }
 
 .mpage-goal {
   display: inline-flex;
   align-items: center;
   min-block-size: var(--hit);
+  color: var(--ink);
   font-size: var(--fs-body);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  text-underline-offset: 4px;
+}
+
+@media (width < 640px) {
+  .mpage-mission {
+    font-size: 22px;
+  }
+
+  .mpage-reading {
+    font-size: 18px;
+  }
 }
