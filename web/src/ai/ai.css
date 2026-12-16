@@ -1,4 +1,4 @@
-/* The consent dialog and the ask panel (task 20), loaded with the lazy chunks that draw them. The reply
+/* The consent dialog and «مساعد يومي» (task 20, V3-10A), loaded with the lazy chunks that draw them. The reply
    card, the cards of the sources and the chips of «أسئلة أخرى» are in insight.css, which home also
    loads. Colors only through the tokens; logical properties only. */
 
@@ -14,7 +14,7 @@
 }
 
 .ai-error {
-  color: var(--c-signal-ink);
+  color: var(--err-ink);
   font-size: var(--fs-note);
 }
 
@@ -39,58 +39,330 @@
   flex: none;
   inline-size: 24px;
   block-size: 24px;
-  accent-color: var(--c-blue);
+  accent-color: var(--primary);
 }
 
 .ai-paused {
   align-items: flex-start;
 }
 
-/* The ask panel */
+/* «مساعد يومي» (V3-10A): the conversation, its composer, and the full-width page. v3 tokens only. */
 .ask-panel {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
 }
 
-.ask-form {
+.ask-body {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
 }
 
-.ask-ready {
+/* «محادثة جديدة» and «توسيع إلى صفحة كاملة», at the top of the panel's content */
+.ask-tools {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+  margin-block-start: calc(var(--sp-2) * -1);
+  background: var(--surface);
 }
 
-.ask-answer {
+.ask-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.ask-hello {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-section);
+  font-weight: 700;
+}
+
+.ask-lead,
+.ask-note {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.ask-note {
+  font-size: var(--fs-note);
+}
+
+.ask-suggest {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  margin-block-start: var(--sp-2);
+  padding: 0;
+  list-style: none;
+}
+
+.ask-suggest-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-v3);
+}
+
+.ask-suggest-item:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.ask-suggest-item:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.ask-suggest-title {
+  font-weight: 600;
+}
+
+.ask-suggest-detail {
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.ask-turns {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-turn {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
 }
 
-.ask-actions {
+/* the question of the person: a bubble on the start side; the reply has none */
+.ask-bubble {
+  align-self: flex-start;
+  max-inline-size: 85%;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ask-reply {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.ask-reply.state-message {
+  align-items: flex-start;
+}
+
+.ask-actions,
+.ask-follow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
 }
 
 .ask-status {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
 .ask-status-error {
-  color: var(--c-signal-ink);
+  color: var(--err-ink);
 }
 
+.ask-closed {
+  padding: var(--sp-4);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+}
+
+.ask-closed-title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  font-weight: 700;
+}
+
+.ask-closed-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-block-size: var(--hit);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* the composer, pinned under the content (in the panel, the drawer's own pinned area) */
+.ask-composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  inline-size: 100%;
+}
+
+.ask-input {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+
+.ask-input .field {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.ask-input .field-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ask-input .field-textarea {
+  min-block-size: var(--hit);
+  max-block-size: 160px;
+  block-size: auto;
+  resize: none;
+  field-sizing: content;
+}
+
+.ask-send {
+  flex: none;
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.ask-send:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.ask-send:disabled {
+  opacity: 0.5;
+}
+
+.ask-privacy,
+.ask-quota {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+}
+
+/* On a phone the panel is a sheet: the assistant takes most of the height, so the conversation has room. */
+@media (width < 640px) {
+  .drawer:has(.ask-body) {
+    block-size: 85dvh;
+  }
+}
+
+/* The page: the whole width, the conversation in a card and the history of this session beside it. */
 .ask-page {
-  max-inline-size: 720px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  align-items: start;
+  gap: var(--sp-5);
+}
+
+.ask-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.ask-main-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.ask-main-title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-section);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ask-history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.ask-history-empty {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.ask-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ask-history-item {
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding: var(--sp-2) var(--sp-3);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.ask-history-item:hover {
+  background: var(--surface-2);
+}
+
+@media (width < 900px) {
+  .ask-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ask-main {
+    padding: var(--sp-4);
+  }
 }

@@ -1,35 +1,34 @@
-import type { ComponentType } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
-import { onAskOpen } from '../ask/controller';
-import type { AskPanelProps } from '../pages/ask/AskPanel';
+import { endAsk, onAskOpen } from '../ask/controller';
+import { navigate } from '../lib/navigate';
 import { onPersonChange } from '../sync/scope';
 import { Button } from '../ui/Button';
 import { Drawer } from '../ui/Drawer';
 import { Skeleton } from '../ui/Skeleton';
 
-/** The field of the question inside the page `/ask`, if that page is the one on screen. */
+type AskModule = typeof import('../pages/ask/AskPanel');
+
+/** The field of the question inside the page `/ask`. */
 function askPageField(): HTMLElement | null {
   return document.querySelector<HTMLElement>('#main .ask-page .field-input');
 }
 
-/** The side panel of «سؤال» (design 3): it opens from the header button (and the capsule's, on a phone), on
- *  every page; no key opens it (D-171). The panel itself is a lazy chunk, loaded the first time it opens, so it
- *  stays out of the first load. On the /ask page opening it only moves the focus to the field that is there. */
+/** The side panel «مساعد يومي» (V3-10A, D-171 #4 #6): it opens over the page from the header's «سؤال» (and the
+ *  capsule's, on a phone), on every page, and the page under it stays where it was; no key opens it (D-171). The
+ *  conversation and the composer are a lazy chunk, loaded the first time it opens, so they stay out of the first
+ *  load. On the /ask page opening it only moves the focus to the field that is there. */
 export function AskDrawer() {
   const [open, setOpen] = useState(false);
-  const [Panel, setPanel] = useState<ComponentType<AskPanelProps> | null>(null);
-  const submit = useRef<(() => void) | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [mod, setMod] = useState<AskModule | null>(null);
   const [failed, setFailed] = useState(false);
   const [nonce, setNonce] = useState(0);
 
   useEffect(
     () =>
       onAskOpen(() => {
-        const field = askPageField();
-        if (field) {
-          field.focus();
+        if (location.pathname === '/ask') {
+          askPageField()?.focus();
           return;
         }
         setOpen(true);
@@ -37,59 +36,56 @@ export function AskDrawer() {
     [],
   );
 
-  // The question and the answer in the panel are one person's. On every change of person (this tab's
-  // sign-out, another tab's, a pairing over a session) the drawer closes and the panel is dropped, so
-  // the next person opens an empty one and nothing of the first stays on screen or in memory (SEC-5
-  // round 4). Every such change leaves through an in-app route change with no reload.
+  // The question and the answer are one person's. On every change of person (this tab's sign-out, another tab's, a
+  // pairing over a session) the drawer closes and the panel is dropped; the conversation empties itself on the same
+  // change (ai/conversation), so the next person opens an empty one and nothing of the first stays on screen or in
+  // memory (SEC-5 round 4). Every such change leaves through an in-app route change with no reload.
   useEffect(
     () =>
       onPersonChange(() => {
-        submit.current = null;
         setOpen(false);
-        setPanel(null);
-        setBusy(false);
+        setMod(null);
         setFailed(false);
       }),
     [],
   );
 
+  // The shell is gone: the conversation of this mount goes with it.
+  useEffect(() => endAsk, []);
+
   useEffect(() => {
-    if (!open || Panel !== null) return;
+    if (!open || mod !== null) return;
     let alive = true;
     setFailed(false);
     import('../pages/ask/AskPanel').then(
-      (module) => alive && setPanel(() => module.AskPanel),
+      (module) => alive && setMod(module),
       () => alive && setFailed(true),
     );
     return () => {
       alive = false;
     };
-  }, [open, Panel, nonce]);
+  }, [open, mod, nonce]);
 
   // The panel arrives after the drawer opened (the first time): the focus goes to its field then.
   useEffect(() => {
-    if (!open || Panel === null) return;
+    if (!open || mod === null) return;
     const field = document.querySelector<HTMLElement>('.drawer .field-input');
     // Unless the person already moved into the panel's own content.
     const inBody = document.activeElement?.closest('.drawer [data-layer-body]') ?? null;
     if (field && inBody === null) field.focus();
-  }, [open, Panel]);
+  }, [open, mod]);
+
+  /** «توسيع إلى صفحة كاملة»: the same conversation on /ask, which keeps where it came from for «تصغير». */
+  const expand = (module: AskModule): void => {
+    module.expandFrom(location.pathname + location.search);
+    setOpen(false);
+    navigate('/ask');
+  };
 
   return (
-    <Drawer
-      open={open}
-      title="سؤال"
-      onClose={() => setOpen(false)}
-      actions={
-        Panel !== null ? (
-          <Button variant="primary" disabled={busy} onClick={() => submit.current?.()}>
-            سؤال
-          </Button>
-        ) : undefined
-      }
-    >
-      {Panel !== null ? (
-        <Panel pinned={{ submitRef: submit, onBusy: setBusy }} />
+    <Drawer open={open} title="مساعد يومي" onClose={() => setOpen(false)} actions={mod !== null ? <mod.AskFoot place="drawer" /> : undefined}>
+      {mod !== null ? (
+        <mod.AskBody onExpand={() => expand(mod)} />
       ) : failed ? (
         <div class="state-message" role="alert">
           <p class="state-text">تعذّر التحميل</p>

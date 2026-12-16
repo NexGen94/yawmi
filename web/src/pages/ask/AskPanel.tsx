@@ -1,183 +1,169 @@
 /// <reference types="vite/client" />
 // (for the stylesheet import below: the test tsconfig does not load vite client types itself)
 
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { acceptInsight, type GroundedInsight, UNAVAILABLE_TEXT } from '../../ai/guard';
+import {
+  type AskRange,
+  askState,
+  isBusy,
+  newConversation,
+  pageFocused,
+  readAccount,
+  retryTurn,
+  saveNote,
+  setDraft,
+  setRange,
+  startTurn,
+  type Turn,
+  type TurnPhase,
+  useAskState,
+} from '../../ai/conversation';
 import { ConsentNotice } from '../../ai/ConsentDialog';
-import { InsightCard } from '../../ai/InsightCard';
-import { callAi, unwrapAi, useAi, type AiResult } from '../../ai/useAi';
+import { acceptInsight, type GroundedInsight, UNAVAILABLE_TEXT } from '../../ai/guard';
+import { PROVIDER_LABELS } from '../../ai/providers';
+import { SourceCards } from '../../ai/SourceCards';
+import { type AiResult, unwrapAi, useAi } from '../../ai/useAi';
 import '../../ai/ai.css';
 import { api } from '../../api/client';
+import { scopeFetch } from '../../data/cache';
+import { userHour } from '../../lib/day-part';
 import { OFFLINE_NOTE } from '../../lib/notes';
 import { useSettings } from '../../settings/data';
-import { mayAct, scopeFetch, scopeTicket, ticketHolds } from '../../data/cache';
 import { Button } from '../../ui/Button';
+import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
+import { Icon } from '../../ui/Icon';
+import { max, plus, send as sendIcon } from '../../ui/icons';
 import { Skeleton } from '../../ui/Skeleton';
-import { type AskRange, RangeChips } from './RangeChips';
+import { RangeChips } from './RangeChips';
+import { Suggestions } from './Suggestions';
 
-/** The three questions offered before any is written (design 4). */
-export const READY_QUESTIONS = ['ما حالة أهدافي هذا الأسبوع؟', 'أين التقدّم وأين التأخر؟', 'ما علاقة مزاجي بعاداتي؟'] as const;
+// The side panel takes it from this chunk, so the store stays out of the first load.
+export { expandFrom } from '../../ai/conversation';
 
 /** What the server takes as a question (`AskRequest.question`). */
 const QUESTION_MAX = 500;
-/** What a saved note holds (`MemoryIn.text`). */
-const NOTE_MAX = 300;
 
-type Phase =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'ok'; insight: GroundedInsight }
-  | { kind: 'consent' }
-  | { kind: 'offline' }
-  | { kind: 'limited'; message: string }
-  | { kind: 'error'; message: string };
+/** The questions a person who is not the owner can send in a day (D-118 amendment 2). The server counts them; no
+ *  route tells the browser how many are left, so the line says the allowance, not the remainder (V3-10B). */
+export const DAILY_ASKS = 3;
 
-type NoteStatus = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'failed'; message: string };
+/** The line under the field: what the assistant is, and the one thing that leaves the device. Only claims that hold. */
+function privacyLine(provider: keyof typeof PROVIDER_LABELS | null): string {
+  const to = provider === null ? 'مزوّد الذكاء' : PROVIDER_LABELS[provider];
+  return `قد يخطئ المساعد في التقدير؛ تُراجَع التفاصيل قبل الاعتماد. تُرسل بيانات النطاق المختار فقط إلى ${to} عند كل سؤال.`;
+}
 
-/** The lines of the answer as one note of at most 300 characters: whole lines only. */
-function noteText(insight: GroundedInsight): string {
-  let text = '';
-  for (const line of insight.lines) {
-    const next = text === '' ? line : `${text} ${line}`;
-    if (next.length > NOTE_MAX) break;
-    text = next;
+export const LEAD = 'سؤال عن الأيام المسجّلة والمهام والأهداف، بإجابات تذكر مصادرها.';
+const LOADING = 'جارٍ القراءة من المهام والعادات والأهداف';
+
+/** Two questions to follow an answer with: fixed texts, so nothing of the answer travels with them. */
+const FOLLOW_UPS = ['ما المتأخر الآن؟', 'أي هدف يحتاج انتباهاً؟', 'ما الترتيب المقترح لمهام اليوم؟'] as const;
+
+function settle(result: AiResult<GroundedInsight>, lines: 1 | 2): TurnPhase {
+  switch (result.kind) {
+    case 'ok': {
+      const accepted = acceptInsight(result.value, lines);
+      return accepted === null ? { kind: 'error', message: UNAVAILABLE_TEXT } : { kind: 'ok', insight: accepted };
+    }
+    case 'consent_required':
+      return { kind: 'consent' };
+    case 'offline':
+      return { kind: 'offline' };
+    case 'limited':
+      return { kind: 'limited', message: result.message };
+    case 'unavailable':
+      // the service-wide daily ceiling: asking again now would be refused again, like the meter's own 429
+      if (result.code === 'ai_global_limit') return { kind: 'limited', message: result.message };
+      return result.code === undefined ? { kind: 'error', message: result.message } : { kind: 'error', message: result.message, code: result.code };
+    default:
+      return { kind: 'error', message: result.message };
   }
-  return text;
 }
 
-/** The panel of «سؤال» (design 4): the question, the range, three ready questions, and the answer in
- *  two lines with the cards of its sources. The browser sends the question and the range, and the
- *  server builds the sources. Used by the side panel and by the /ask page. */
-export interface AskPanelProps {
-  /** In the side panel the question button is in the pinned actions of the drawer, not in the form:
-   *  the drawer gives a ref this panel fills with «ask now», and hears when a question is out. */
-  pinned?: { submitRef: { current: (() => void) | null }; onBusy(busy: boolean): void };
-}
-
-export function AskPanel({ pinned }: AskPanelProps = {}) {
-  const settings = useSettings();
-  const maxLines = settings.data?.ai_lines ?? 2;
+/** Sends questions into the store: the body is the question and the range, nothing else (the server builds the
+ *  sources). Each view that sends holds its own consent dialog. */
+function useAsk() {
   const ai = useAi();
-  const [question, setQuestion] = useState('');
-  // An empty «سؤال» said nothing (R-handover m-8): now the field says why and takes the focus.
-  const [missing, setMissing] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
-  const [range, setRange] = useState<AskRange>('7d');
-  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
-  const [note, setNote] = useState<NoteStatus>({ kind: 'idle' });
-  // The look at the answer uses the lines the person asked for when it arrives, not when it was asked.
-  const linesNow = useRef(maxLines);
-  linesNow.current = maxLines;
-  const turn = useRef(0);
-  const lastAsked = useRef('');
-
-  const settle = (result: AiResult<GroundedInsight>): Phase => {
-    switch (result.kind) {
-      case 'ok': {
-        const accepted = acceptInsight(result.value, linesNow.current);
-        return accepted === null ? { kind: 'error', message: UNAVAILABLE_TEXT } : { kind: 'ok', insight: accepted };
-      }
-      case 'consent_required':
-        return { kind: 'consent' };
-      case 'offline':
-        return { kind: 'offline' };
-      case 'limited':
-        return { kind: 'limited', message: result.message };
-      default:
-        return { kind: 'error', message: result.message };
-    }
-  };
-
-  const send = useCallback(
-    async (text: string, over?: AskRange): Promise<void> => {
-      const asked = text.trim();
-      if (asked === '') return;
-      setMissing(false);
-      lastAsked.current = asked;
-      const mine = ++turn.current;
-      // The person this question belongs to, taken before the first await (SEC-5): a reply that lands
-      // after the person changed is not shown to whoever is in force now.
-      const ticket = scopeTicket();
-      // A held page (its person is gone from this tab) sends nothing: its token is cleared, and a refresh
-      // would bring the next person's, so the question would go out under their account.
-      if (!mayAct()) {
-        setPhase({ kind: 'idle' });
-        return;
-      }
-      // The request is tied to the same person: a refresh that brings another person's token sends nothing.
-      const fetch = scopeFetch();
-      setPhase({ kind: 'loading' });
-      setNote({ kind: 'idle' });
-      const result = await ai.run(() =>
-        api.POST('/v1/ask', { body: { question: asked, range: over ?? range }, fetch }).then(unwrapAi),
-      );
-      if (mine !== turn.current) return;
-      setPhase(ticketHolds(ticket) ? settle(result) : { kind: 'idle' });
-    },
-    [ai.run, range],
-  );
-
-  const saveNote = async (insight: GroundedInsight): Promise<void> => {
-    const text = noteText(insight);
-    if (text === '') return;
-    const ticket = scopeTicket();
-    // Same rule as the question: the answer on screen is the previous person's when the page is held.
-    if (!mayAct()) return;
+  const settings = useSettings();
+  const lines = useRef<1 | 2>(2);
+  // the look at the answer uses the lines the person asked for when it arrives, not when it was asked
+  lines.current = settings.data?.ai_lines ?? 2;
+  const call = (question: string, range: AskRange) => (): Promise<TurnPhase> => {
+    // taken before any await: the request is tied to the person in force now (SEC-5)
     const fetch = scopeFetch();
-    setNote({ kind: 'saving' });
-    const result = await callAi(() => api.POST('/v1/ai/memory', { body: { kind: 'note', text }, fetch }).then(unwrapAi));
-    if (!ticketHolds(ticket)) return;
-    if (result.kind === 'ok') setNote({ kind: 'saved' });
-    else if (result.kind === 'offline') setNote({ kind: 'failed', message: OFFLINE_NOTE });
-    else setNote({ kind: 'failed', message: 'message' in result ? result.message : 'تعذّر الحفظ؛ يمكن المحاولة ثانية' });
+    return ai
+      .run(() => api.POST('/v1/ask', { body: { question, range }, fetch }).then(unwrapAi))
+      .then((result) => settle(result, lines.current));
   };
+  return {
+    ask: (question: string, range: AskRange = askState().range): void => startTurn(question, range, call(question, range)),
+    retry: (turn: Turn): void => retryTurn(turn.id, call(turn.question, turn.range)),
+    dialog: ai.dialog,
+  };
+}
 
-  /** «سؤال»: the question as typed, or the reason it cannot go. */
-  const submit = (): void => {
-    if (question.trim() === '') {
-      setMissing(true);
-      form.current?.querySelector<HTMLElement>('.field-input')?.focus();
-      return;
-    }
-    void send(question);
-  };
-  const busy = phase.kind === 'loading';
-  if (pinned) pinned.submitRef.current = submit;
-  const tellBusy = pinned?.onBusy;
-  useEffect(() => {
-    tellBusy?.(busy);
-  }, [busy, tellBusy]);
-  let body;
+/** The last turn says the assistant is not open to this account: the calm state, and nothing more can be sent. */
+function closedFor(turn: Turn | undefined, owner: boolean | null): boolean {
+  return turn?.phase.kind === 'error' && turn.phase.code === 'ai_not_configured' && owner !== true;
+}
+
+interface TurnViewProps {
+  turn: Turn;
+  last: boolean;
+  maxLines: 1 | 2;
+  owner: boolean | null;
+  onRetry(turn: Turn): void;
+  onAsk(question: string): void;
+  busy: boolean;
+}
+
+function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy }: TurnViewProps) {
+  const { note } = turn;
+  // The lines the person asked for may arrive after the reply: a reply longer than them is never shown (guard).
+  const phase: TurnPhase =
+    turn.phase.kind === 'ok' && acceptInsight(turn.phase.insight, maxLines) === null ? { kind: 'error', message: UNAVAILABLE_TEXT } : turn.phase;
+  let reply;
   switch (phase.kind) {
-    case 'idle':
-      body = (
-        <div class="state-message">
-          <p class="state-text">يمكن كتابة سؤال أو اختيار واحد من الأسئلة الجاهزة</p>
+    case 'loading':
+      reply = (
+        <div class="ask-reply state-frame" aria-busy="true">
+          <span class="state-text" role="status">
+            {LOADING}
+          </span>
+          <Skeleton inlineSize="90%" />
+          <Skeleton inlineSize="70%" />
         </div>
       );
       break;
-    case 'loading':
-      body = (
-        <>
-          <span class="state-text" role="status">
-            جارٍ التحليل
-          </span>
-          <Skeleton blockSize="var(--fs-num)" inlineSize="40%" />
-          <Skeleton inlineSize="90%" />
-          <Skeleton inlineSize="70%" />
-        </>
-      );
-      break;
-    case 'ok':
-      body = (
-        <div class="ask-answer">
-          <InsightCard insight={phase.insight} maxLines={maxLines} />
+    case 'ok': {
+      const { insight } = phase;
+      const cards = insight.cards ?? [];
+      const days = insight.days ?? [];
+      reply = (
+        <div class="ask-reply">
+          <p class="ai-kicker">تقدير</p>
+          {insight.lines.slice(0, maxLines).map((line, i) => (
+            <p key={`${i}-${line}`} class="ai-line">
+              {line}
+            </p>
+          ))}
+          {insight.question && <p class="ai-question">{insight.question}</p>}
+          {(cards.length > 0 || days.length > 0) && (
+            <Disclosure summary={`المصادر (${cards.length})`}>
+              <SourceCards cards={cards} days={days} />
+            </Disclosure>
+          )}
           <div class="ask-actions">
-            <Button disabled={note.kind === 'saving' || note.kind === 'saved'} onClick={() => void saveNote(phase.insight)}>
+            <Button disabled={note.kind === 'saving' || note.kind === 'saved'} onClick={() => void saveNote(turn.id, insight)}>
               حفظ في الذاكرة
             </Button>
+            {last && (
+              <Button disabled={busy} onClick={() => onRetry(turn)}>
+                إعادة التوليد
+              </Button>
+            )}
             {note.kind === 'saved' && (
               <p class="ask-status" role="status">
                 حُفظ في الذاكرة
@@ -189,88 +175,205 @@ export function AskPanel({ pinned }: AskPanelProps = {}) {
               </p>
             )}
           </div>
+          {last && (
+            <div class="ask-follow" role="group" aria-label="أسئلة للمتابعة">
+              {FOLLOW_UPS.filter((q) => q !== turn.question)
+                .slice(0, 2)
+                .map((q) => (
+                  <button key={q} type="button" class="chip" disabled={busy} onClick={() => onAsk(q)}>
+                    {q}
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
       );
       break;
+    }
     case 'consent':
-      body = <ConsentNotice onEnable={() => void send(lastAsked.current || question)} />;
+      reply = <ConsentNotice onEnable={() => onRetry(turn)} />;
       break;
     case 'offline':
-      body = (
-        <div class="state-message">
+      reply = (
+        <div class="ask-reply state-message">
           <p class="state-text">{OFFLINE_NOTE}</p>
-          <Button onClick={() => void send(lastAsked.current)}>إعادة المحاولة</Button>
+          <Button onClick={() => onRetry(turn)}>إعادة المحاولة</Button>
         </div>
       );
       break;
     case 'limited':
       // the server's own text, and no retry: asking again now would be refused again
-      body = (
-        <div class="state-message" role="alert">
+      reply = (
+        <div class="ask-reply state-message" role="alert">
           <p class="state-text">{phase.message}</p>
         </div>
       );
       break;
     case 'error':
-      body = (
-        <div class="state-message" role="alert">
+      // Not open to this account yet (D-168, D-134): a calm state, never the raw error of the server.
+      reply = closedFor(turn, owner) ? (
+        <div class="ask-reply ask-closed">
+          <h3 class="ask-closed-title">المساعد غير متاح</h3>
+          <p class="state-text">يعمل في هذه المرحلة لحساب المالك وحده، وبعد تهيئة الذكاء على الخادم. وباقي «يومي» يعمل كالمعتاد.</p>
+          <a class="ask-closed-link" href="/settings?section=ai">
+            إعدادات الذكاء
+          </a>
+        </div>
+      ) : (
+        <div class="ask-reply state-message" role="alert">
           <p class="state-text">{phase.message}</p>
-          <Button onClick={() => void send(lastAsked.current)}>إعادة المحاولة</Button>
+          <Button onClick={() => onRetry(turn)}>إعادة المحاولة</Button>
         </div>
       );
       break;
   }
+  return (
+    <li class="ask-turn">
+      <p class="ask-bubble">{turn.question}</p>
+      {reply}
+    </li>
+  );
+}
+
+export interface AskBodyProps {
+  /** In the side panel: «توسيع إلى صفحة كاملة» moves the conversation to /ask. */
+  onExpand?(): void;
+}
+
+/** The conversation: the empty state with its suggestions, or the turns. In the side panel its tools come first. */
+export function AskBody({ onExpand }: AskBodyProps) {
+  const s = useAskState();
+  const settings = useSettings();
+  const maxLines = settings.data?.ai_lines ?? 2;
+  const asker = useAsk();
+  const busy = isBusy(s);
+  const turns = s.current.turns;
+  useEffect(readAccount, []);
+  return (
+    <div class="ask-body">
+      {onExpand && (
+        <div class="ask-tools">
+          <button type="button" class="icon-btn" aria-label="محادثة جديدة" title="محادثة جديدة" onClick={newConversation}>
+            <Icon icon={plus} />
+          </button>
+          <button type="button" class="icon-btn" aria-label="توسيع إلى صفحة كاملة" title="توسيع إلى صفحة كاملة" onClick={onExpand}>
+            <Icon icon={max} />
+          </button>
+        </div>
+      )}
+      {turns.length === 0 ? (
+        <div class="ask-empty">
+          <h3 class="ask-hello">{userHour() < 12 ? 'صباح الخير' : 'مساء الخير'}</h3>
+          <p class="ask-lead">{LEAD}</p>
+          <p class="ask-note">في هذه المرحلة: قراءة وإجابة فقط، دون تعديل على البيانات.</p>
+          <Suggestions disabled={busy} onAsk={(q) => asker.ask(q)} />
+        </div>
+      ) : (
+        <ol class="ask-turns" aria-label="المحادثة">
+          {turns.map((turn, i) => (
+            <TurnView
+              key={turn.id}
+              turn={turn}
+              last={i === turns.length - 1}
+              maxLines={maxLines}
+              owner={s.owner}
+              busy={busy}
+              onRetry={asker.retry}
+              onAsk={(q) => asker.ask(q)}
+            />
+          ))}
+        </ol>
+      )}
+      {asker.dialog}
+    </div>
+  );
+}
+
+export interface AskFootProps {
+  /** On the page the field takes the focus once, after the panel was expanded into it. */
+  place: 'drawer' | 'page';
+}
+
+/** The composer, pinned under the conversation: the range, the field with «إرسال», the privacy line and the quota. */
+export function AskFoot({ place }: AskFootProps) {
+  const s = useAskState();
+  const asker = useAsk();
+  // An empty question said nothing (R-handover m-8): now the field says why and takes the focus.
+  const [missing, setMissing] = useState(false);
+  const box = useRef<HTMLFormElement>(null);
+  const busy = isBusy(s);
+  const closed = closedFor(s.current.turns.at(-1), s.owner);
+  const field = (): HTMLElement | null => box.current?.querySelector<HTMLElement>('.field-input') ?? null;
+
+  useEffect(() => {
+    if (place === 'page' && askState().focusPage) {
+      field()?.focus();
+      pageFocused();
+    }
+  }, []);
+
+  const submit = (): void => {
+    // the store as it is now, not as this render saw it: a key typed just before is already in it
+    const now = askState();
+    if (isBusy(now) || closedFor(now.current.turns.at(-1), now.owner)) return;
+    if (now.draft.trim() === '') {
+      setMissing(true);
+      field()?.focus();
+      return;
+    }
+    setMissing(false);
+    asker.ask(now.draft.trim());
+  };
 
   return (
-    <div class="ask-panel">
-      <form
-        class="ask-form"
-        ref={form}
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
-        }}
-      >
+    <form
+      class="ask-composer"
+      ref={box}
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+      onKeyDown={(event) => {
+        // Enter sends, Shift+Enter starts a new line (the field's own keys, not a shortcut of the app)
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        if (!(event.target instanceof HTMLTextAreaElement)) return;
+        event.preventDefault();
+        submit();
+      }}
+    >
+      <RangeChips value={s.range} onChange={setRange} disabled={busy || closed} />
+      <div class="ask-input">
         <Field
           label="السؤال"
-          value={question}
+          multiline
+          value={s.draft}
           maxLength={QUESTION_MAX}
+          disabled={closed}
+          placeholder="سؤال عن الأيام أو المهام أو الأهداف"
           error={missing ? 'يلزم نص السؤال.' : undefined}
           onInput={(text) => {
-            setQuestion(text);
+            setDraft(text);
             if (text.trim() !== '') setMissing(false);
           }}
         />
-        <RangeChips value={range} onChange={setRange} disabled={busy} />
-        {!pinned && (
-          <div class="ask-actions">
-            <Button type="submit" variant="primary" disabled={busy}>
-              سؤال
-            </Button>
-          </div>
-        )}
-      </form>
-      <fieldset class="ask-ready" aria-label="أسئلة جاهزة">
-        {READY_QUESTIONS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            class="chip"
-            disabled={busy}
-            onClick={() => {
-              setQuestion(q);
-              void send(q);
-            }}
-          >
-            {q}
-          </button>
-        ))}
-      </fieldset>
-      <div class="state-frame" aria-busy={busy ? 'true' : 'false'}>
-        {body}
+        <button type="submit" class="icon-btn ask-send" aria-label="إرسال" title="إرسال" disabled={busy || closed}>
+          <Icon icon={sendIcon} flip />
+        </button>
       </div>
-      {ai.dialog}
+      <p class="ask-privacy">{privacyLine(s.provider)}</p>
+      {s.owner === false && <p class="ask-quota">{`${DAILY_ASKS} طلبات في اليوم لهذا الحساب، ويتجدد الرصيد عند منتصف الليل.`}</p>}
+      {asker.dialog}
+    </form>
+  );
+}
+
+/** The conversation and its composer together: the body of the /ask page (and of a panel drawn on its own). */
+export function AskPanel() {
+  return (
+    <div class="ask-panel">
+      <AskBody />
+      <AskFoot place="page" />
     </div>
   );
 }

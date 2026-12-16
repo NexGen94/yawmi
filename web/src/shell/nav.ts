@@ -167,7 +167,7 @@ const TITLES: readonly (readonly [RegExp, string, string | null])[] = [
   [/^\/breath$/, 'التنفّس', '/focus'],
   [/^\/meditate(?:\/session)?$/, 'التأمل', '/focus'],
   [/^\/mission$/, 'رسالتي ورؤيتي', null],
-  [/^\/ask$/, 'سؤال', null],
+  [/^\/ask$/, 'مساعد يومي', null],
   [/^\/settings$/, 'الإعدادات', null],
 ];
 

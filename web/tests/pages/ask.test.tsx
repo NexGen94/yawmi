@@ -7,9 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../../src/app';
 import { openAsk } from '../../src/ask/controller';
-import { READY_QUESTIONS } from '../../src/pages/ask/AskPanel';
+import { userToday } from '../../src/lib/today';
 import { closeDb } from '../../src/sync/outbox';
 import { card, coded, consent, consentRequired, grounded, json, memoryItem, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
+
+// V3-10A (D-171 #4 phase A, #6): «مساعد يومي», opened by the header's «سؤال» (and the phone capsule's), a side panel over
+// the page and a full-width page at /ask. Read only: the browser sends the question and the range, nothing else.
 
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
@@ -31,9 +34,14 @@ afterEach(() => {
 
 const QUOTA = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
 const RATE = 'طلبات الذكاء متقاربة جداً؛ يمكن المحاولة بعد دقيقة.';
+const LINE_2 = 'المحطة G-00000001 متأخرة يومين.';
+const LEAD = 'سؤال عن الأيام المسجّلة والمهام والأهداف، بإجابات تذكر مصادرها.';
+const DIALOG = 'مساعد يومي';
 
-// D-171: no key opens «سؤال»; the button does (and `openAsk()` for the pages that call it, such as the home card).
+// D-171: no key opens the assistant; the button does (and `openAsk()` for the pages that call it, such as the home card).
 const ctrlK = (): boolean => fireEvent.keyDown(document, { code: 'KeyK', key: 'ن', ctrlKey: true });
+
+const me = (isOwner: boolean) => () => json({ id: '0193a000-0000-7000-8000-000000000001', email: null, is_owner: isOwner });
 
 function serve(over: Record<string, Handler> = {}) {
   return stubServer({
@@ -48,18 +56,38 @@ function serve(over: Record<string, Handler> = {}) {
 async function openPanel(): Promise<HTMLElement> {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'سؤال' }));
-  const dialog = await screen.findByRole('dialog', { name: 'سؤال' });
+  const dialog = await screen.findByRole('dialog', { name: DIALOG });
   await within(dialog).findByLabelText('السؤال'); // the panel is a lazy chunk
   return dialog;
 }
 
-const ask = async (dialog: HTMLElement, question: string): Promise<void> => {
-  fireEvent.input(within(dialog).getByLabelText('السؤال'), { target: { value: question } });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'سؤال' }));
+const ask = async (scope: HTMLElement, question: string): Promise<void> => {
+  fireEvent.input(within(scope).getByLabelText('السؤال'), { target: { value: question } });
+  fireEvent.click(within(scope).getByRole('button', { name: 'إرسال' }));
 };
 
-describe('the ask panel: opening and closing', () => {
-  it('Ctrl+K and / open nothing any more (D-171): the button is the way', async () => {
+/** The /ask page, rendered with the app. */
+async function openPage(): Promise<HTMLElement> {
+  history.replaceState(null, '', '/ask');
+  render(<App />);
+  await screen.findByRole('heading', { level: 1, name: DIALOG });
+  await screen.findByLabelText('السؤال');
+  return screen.getByRole('main');
+}
+
+const task = (id: string, title: string, due: string | null, doneAt: string | null = null) => ({
+  id,
+  goal_ref: null,
+  title,
+  due_day: due,
+  done_at: doneAt,
+  position: 0,
+  archived: false,
+  note: null,
+});
+
+describe('the panel: opening and closing', () => {
+  it('Ctrl+K and / open nothing (D-171): the button is the way', async () => {
     serve();
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
@@ -71,13 +99,15 @@ describe('the ask panel: opening and closing', () => {
     expect(location.pathname).toBe('/');
   });
 
-  it('the «سؤال» button opens the panel with the focus in the question field', async () => {
+  it('the «سؤال» button opens «مساعد يومي» over the page, which stays where it was, with the focus in the question field', async () => {
     serve();
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
     fireEvent.click(await screen.findByRole('button', { name: 'سؤال' }));
-    const dialog = await screen.findByRole('dialog', { name: 'سؤال' });
+    const dialog = await screen.findByRole('dialog', { name: DIALOG });
     await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText('السؤال')));
+    expect(location.pathname).toBe('/');
+    expect(screen.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeTruthy();
   });
 
   it('Esc closes it and the focus goes back to the button that opened it', async () => {
@@ -86,7 +116,7 @@ describe('the ask panel: opening and closing', () => {
     const button = await screen.findByRole('button', { name: 'سؤال' });
     button.focus();
     fireEvent.click(button);
-    await screen.findByRole('dialog', { name: 'سؤال' });
+    await screen.findByRole('dialog', { name: DIALOG });
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(button);
@@ -97,104 +127,166 @@ describe('the ask panel: opening and closing', () => {
     render(<App />);
     await screen.findByRole('heading', { level: 1, name: 'الرئيسية' });
     openAsk();
-    await screen.findByRole('dialog', { name: 'سؤال' });
+    await screen.findByRole('dialog', { name: DIALOG });
     openAsk();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
-  it('the /ask page holds the same panel in the page, and opening «سؤال» there focuses its field', async () => {
+  it('the /ask page holds the assistant in the page, and opening it there focuses its field', async () => {
     serve();
-    history.replaceState(null, '', '/ask');
-    render(<App />);
-    await screen.findByRole('heading', { level: 1, name: 'سؤال' });
-    const field = await screen.findByLabelText('السؤال');
+    const main = await openPage();
+    const field = within(main).getByLabelText('السؤال');
     openAsk();
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(field));
   });
+
+  it('the composer is pinned under the content of the panel: the range, the field, «إرسال» and the privacy line', async () => {
+    serve();
+    const dialog = await openPanel();
+    const send = within(dialog).getByRole('button', { name: 'إرسال' });
+    const foot = send.closest('.layer-actions');
+    expect(foot).not.toBeNull();
+    expect(within(foot as HTMLElement).getByLabelText('السؤال')).toBeTruthy();
+    expect(within(foot as HTMLElement).getByRole('radiogroup', { name: 'نطاق البيانات' })).toBeTruthy();
+    expect(foot?.textContent).toContain('قد يخطئ المساعد');
+  });
 });
 
-describe('the ask panel: the pinned action (Task 24, design review N1)', () => {
-  it('in the side panel «سؤال» is in the pinned actions under the content, and it asks', async () => {
-    const s = serve();
+describe('the panel moves to the full page and back', () => {
+  it('«توسيع إلى صفحة كاملة» opens /ask with the same conversation, and the page fills the width', async () => {
+    serve();
     const dialog = await openPanel();
-    const button = within(dialog).getByRole('button', { name: 'سؤال' });
-    expect(button.closest('.layer-actions')).not.toBeNull();
-    expect(button.closest('form')).toBeNull();
-    fireEvent.input(within(dialog).getByLabelText('السؤال'), { target: { value: 'ما حالة أهدافي؟' } });
-    fireEvent.click(button);
-    await waitFor(() => expect(s.of('POST', '/v1/ask')).toHaveLength(1));
+    await ask(dialog, 'ما حالة أهدافي؟');
+    await within(dialog).findByText(LINE_2);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'توسيع إلى صفحة كاملة' }));
+    await waitFor(() => expect(location.pathname).toBe('/ask'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const main = screen.getByRole('main');
+    expect(await within(main).findByText(LINE_2)).toBeTruthy();
+    expect(within(main).getAllByText('ما حالة أهدافي؟').length).toBeGreaterThan(0);
   });
 
-  it('on the /ask page it stays in the form, next to the field', async () => {
+  it('«تصغير إلى لوحة جانبية» goes back to the page it came from with the panel open and the conversation in it', async () => {
     serve();
-    history.replaceState(null, '', '/ask');
+    history.replaceState(null, '', '/tasks');
     render(<App />);
-    const button = await screen.findByRole('button', { name: 'سؤال' });
-    expect(button.closest('form')).not.toBeNull();
-    expect(button.closest('.layer-actions')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'سؤال' }));
+    let dialog = await screen.findByRole('dialog', { name: DIALOG });
+    await within(dialog).findByLabelText('السؤال');
+    await ask(dialog, 'ما المتأخر؟');
+    await within(dialog).findByText(LINE_2);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'توسيع إلى صفحة كاملة' }));
+    await waitFor(() => expect(location.pathname).toBe('/ask'));
+    fireEvent.click(await screen.findByRole('button', { name: 'تصغير إلى لوحة جانبية' }));
+    await waitFor(() => expect(location.pathname).toBe('/tasks'));
+    dialog = await screen.findByRole('dialog', { name: DIALOG });
+    expect(await within(dialog).findByText(LINE_2)).toBeTruthy();
+  });
+
+  it('closing the panel and opening it again keeps the conversation', async () => {
+    serve();
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    await within(dialog).findByText(LINE_2);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
+    const again = await screen.findByRole('dialog', { name: DIALOG });
+    expect(await within(again).findByText(LINE_2)).toBeTruthy();
+  });
+
+  it('«محادثة جديدة» empties the panel, and the page lists the earlier one in this session', async () => {
+    serve();
+    const dialog = await openPanel();
+    await ask(dialog, 'ما حالة أهدافي؟');
+    await within(dialog).findByText(LINE_2);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'محادثة جديدة' }));
+    await within(dialog).findByText(LEAD);
+    expect(within(dialog).queryByText(LINE_2)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'توسيع إلى صفحة كاملة' }));
+    await waitFor(() => expect(location.pathname).toBe('/ask'));
+    const history_ = await screen.findByRole('complementary', { name: 'المحادثات السابقة' });
+    const earlier = within(history_).getByRole('button', { name: /ما حالة أهدافي؟/ });
+    fireEvent.click(earlier);
+    expect(await within(screen.getByRole('main')).findByText(LINE_2)).toBeTruthy();
+  });
+
+  it('the page says when no conversation is kept yet: the history lives in this session only', async () => {
+    serve();
+    await openPage();
+    const history_ = screen.getByRole('complementary', { name: 'المحادثات السابقة' });
+    expect(within(history_).getByText('لا محادثات في هذه الجلسة.')).toBeTruthy();
   });
 });
 
-describe('the ask panel: the question', () => {
-  it('the default range is «7 أيام»', async () => {
+describe('the question', () => {
+  it('the default range is «آخر 7 أيام»', async () => {
     serve();
     const dialog = await openPanel();
-    const group = within(dialog).getByRole('radiogroup', { name: 'المدى' });
-    expect(within(group).getByRole('radio', { name: '7 أيام' }).getAttribute('aria-checked')).toBe('true');
-    expect(within(group).getByRole('radio', { name: '30 يوماً' })).toBeTruthy();
-    expect(within(group).getByRole('radio', { name: 'الدورة' })).toBeTruthy();
+    const group = within(dialog).getByRole('radiogroup', { name: 'نطاق البيانات' });
+    expect(within(group).getByRole('radio', { name: 'آخر 7 أيام' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(group).getByRole('radio', { name: 'آخر 30 يوماً' })).toBeTruthy();
+    expect(within(group).getByRole('radio', { name: 'الدورة كلها' })).toBeTruthy();
   });
 
   it('the body of the request has two keys only: question and range', async () => {
     const s = serve();
     const dialog = await openPanel();
     await ask(dialog, 'ما حالة أهدافي؟');
-    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
+    await within(dialog).findByText(LINE_2);
     const [call] = s.of('POST', '/v1/ask');
     expect(call?.body).toEqual({ question: 'ما حالة أهدافي؟', range: '7d' });
     expect(Object.keys(call?.body as object).sort()).toEqual(['question', 'range']);
   });
 
+  it('a second question goes alone: no earlier turn travels with it', async () => {
+    const s = serve();
+    const dialog = await openPanel();
+    await ask(dialog, 'الأول');
+    await within(dialog).findByText(LINE_2);
+    await ask(dialog, 'الثاني');
+    await waitFor(() => expect(s.of('POST', '/v1/ask')).toHaveLength(2));
+    expect(s.of('POST', '/v1/ask')[1]?.body).toEqual({ question: 'الثاني', range: '7d' });
+    // both turns stay on screen, the question of each in its bubble
+    expect(within(dialog).getByText('الأول')).toBeTruthy();
+    expect(within(dialog).getByText('الثاني')).toBeTruthy();
+  });
+
   it('the range that was chosen goes with the question', async () => {
     const s = serve();
     const dialog = await openPanel();
-    fireEvent.click(within(dialog).getByRole('radio', { name: '30 يوماً' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'آخر 30 يوماً' }));
     await ask(dialog, 'س');
     await waitFor(() => expect(s.of('POST', '/v1/ask')).toHaveLength(1));
     expect((s.of('POST', '/v1/ask')[0]?.body as { range: string }).range).toBe('30d');
   });
 
-  it('the three ready questions are there with their words, and one sends itself', async () => {
-    expect(READY_QUESTIONS).toEqual(['ما حالة أهدافي هذا الأسبوع؟', 'أين التقدّم وأين التأخر؟', 'ما علاقة مزاجي بعاداتي؟']);
+  it('Enter sends the question, Shift+Enter does not', async () => {
     const s = serve();
     const dialog = await openPanel();
-    for (const q of READY_QUESTIONS) expect(within(dialog).getByRole('button', { name: q })).toBeTruthy();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'أين التقدّم وأين التأخر؟' }));
+    const field = within(dialog).getByLabelText('السؤال');
+    fireEvent.input(field, { target: { value: 'س' } });
+    fireEvent.keyDown(field, { key: 'Enter', shiftKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(s.of('POST', '/v1/ask')).toHaveLength(0);
+    fireEvent.keyDown(field, { key: 'Enter' });
     await waitFor(() => expect(s.of('POST', '/v1/ask')).toHaveLength(1));
-    expect(s.of('POST', '/v1/ask')[0]?.body).toEqual({ question: 'أين التقدّم وأين التأخر؟', range: '7d' });
   });
 
   it('an empty question sends nothing', async () => {
     const s = serve();
     const dialog = await openPanel();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'سؤال' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إرسال' }));
     expect(s.of('POST', '/v1/ask')).toHaveLength(0);
   });
 
   // R-handover m-8: the empty press was a silent no-op.
   it.each(['drawer', 'page'])('an empty question in the %s says why on the field and focuses it', async (where) => {
     const s = serve();
-    let scope: HTMLElement;
-    if (where === 'drawer') scope = await openPanel();
-    else {
-      history.replaceState(null, '', '/ask');
-      render(<App />);
-      await screen.findByRole('button', { name: 'سؤال' });
-      scope = document.body;
-    }
+    const scope = where === 'drawer' ? await openPanel() : await openPage();
     fireEvent.input(within(scope).getByLabelText('السؤال'), { target: { value: '   ' } });
-    fireEvent.click(within(scope).getByRole('button', { name: 'سؤال' }));
+    fireEvent.click(within(scope).getByRole('button', { name: 'إرسال' }));
     const field = within(scope).getByLabelText('السؤال');
     await waitFor(() => expect(field.getAttribute('aria-invalid')).toBe('true'));
     const described = document.getElementById(field.getAttribute('aria-describedby')?.split(' ').at(-1) ?? '');
@@ -207,26 +299,95 @@ describe('the ask panel: the question', () => {
   });
 });
 
-describe('the ask panel: the answer', () => {
-  it('shows two lines, the number cards and the days they come from', async () => {
+describe('the empty state', () => {
+  it('greets, says what it reads, says it only reads for now, and offers four suggestions from the day', async () => {
+    serve();
+    const dialog = await openPanel();
+    expect(within(dialog).getByRole('heading', { name: /^(صباح|مساء) الخير$/ })).toBeTruthy();
+    expect(within(dialog).getByText(LEAD)).toBeTruthy();
+    expect(within(dialog).getByText(/قراءة وإجابة فقط/)).toBeTruthy();
+    const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
+    const names = within(list)
+      .getAllByRole('button')
+      .map((b) => b.textContent ?? '');
+    expect(names).toHaveLength(4);
+    expect(names[0]).toMatch(/^تخطيط اليوم/);
+    expect(names[1]).toMatch(/^ما المتأخر الآن؟/);
+    expect(names[2]).toMatch(/^مراجعة هذا الأسبوع/);
+    expect(names[3]).toMatch(/^أي هدف يحتاج انتباهاً؟/);
+  });
+
+  it('the suggestions read the live tasks: the open ones of today and the late ones', async () => {
+    const today = userToday();
+    serve({
+      'GET /v1/tasks': () =>
+        json({
+          items: [task('t1', 'إرسال العرض', '2020-01-01'), task('t2', 'مكالمة', today), task('t3', 'قراءة', today), task('t4', 'تم', today, new Date().toISOString())],
+          next_cursor: null,
+        }),
+    });
+    const dialog = await openPanel();
+    const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
+    await waitFor(() => expect(list.textContent).toContain('المتأخر: مهمة واحدة، إرسال العرض'));
+    expect(list.textContent).toContain('المفتوح اليوم: مهمتان');
+    expect(list.textContent).toContain('المنجز في آخر 7 أيام: مهمة واحدة');
+  });
+
+  it('a new account with nothing yet gets the two first-run suggestions', async () => {
+    serve({ 'GET /v1/tasks': () => json({ items: [], next_cursor: null }) });
+    const dialog = await openPanel();
+    const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
+    await waitFor(() => expect(within(list).getAllByRole('button')).toHaveLength(2));
+    expect(within(list).getByRole('button', { name: /اقتراح أول عادة صغيرة/ })).toBeTruthy();
+    expect(within(list).getByRole('button', { name: /ترتيب أول يوم/ })).toBeTruthy();
+  });
+
+  it('a suggestion sends its fixed question, with the range and nothing of the data it shows', async () => {
+    const s = serve({ 'GET /v1/tasks': () => json({ items: [task('t1', 'إرسال العرض', '2020-01-01')], next_cursor: null }) });
+    const dialog = await openPanel();
+    const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
+    await waitFor(() => expect(list.textContent).toContain('إرسال العرض'));
+    fireEvent.click(within(list).getByRole('button', { name: /^ما المتأخر الآن؟/ }));
+    await waitFor(() => expect(s.of('POST', '/v1/ask')).toHaveLength(1));
+    expect(s.of('POST', '/v1/ask')[0]?.body).toEqual({ question: 'ما المتأخر الآن؟', range: '7d' });
+  });
+});
+
+describe('the answer', () => {
+  it('shows the lines, without a bubble, and the sources folded under «المصادر» with their days', async () => {
     serve({ 'POST /v1/ask': () => json(grounded({ cards: [card('habit:read'), card('goal:G-00000001', { label: 'هدف G-00000001', value: 2, unit: 'من 6', trend: [] })], source_ids: ['habit:read', 'goal:G-00000001'] })) });
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    expect(await within(dialog).findByText('القراءة أعلى في أيام المشي.')).toBeTruthy();
-    expect(within(dialog).getByText('المحطة G-00000001 متأخرة يومين.')).toBeTruthy();
-    const cards = within(dialog).getByRole('list', { name: 'مصادر الجواب' });
+    const line = await within(dialog).findByText('القراءة أعلى في أيام المشي.');
+    expect(line.closest('.ask-bubble')).toBeNull();
+    expect(within(dialog).getByText('س').closest('.ask-bubble')).not.toBeNull();
+    const sources = within(dialog).getByText('المصادر (2)').closest('details');
+    expect(sources).not.toBeNull();
+    expect(sources?.open).toBe(false);
+    const cards = within(sources as HTMLElement).getByRole('list', { name: 'مصادر الجواب' });
     expect(within(cards).getAllByRole('listitem')).toHaveLength(2);
-    expect(cards.textContent).toContain('القراءة');
     expect(cards.textContent).toContain('4 من 7');
-    expect(within(dialog).getByText(/^من أيام:/).textContent).toMatch(/9 نوفمبر.*10 نوفمبر/);
+    expect(within(sources as HTMLElement).getByText(/^من أيام:/).textContent).toMatch(/9 نوفمبر.*10 نوفمبر/);
   });
 
   it('says it is an estimate', async () => {
     serve();
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
-    expect(within(dialog).getByText(/تقدير/)).toBeTruthy();
+    await within(dialog).findByText(LINE_2);
+    expect(within(dialog).getByText('تقدير')).toBeTruthy();
+  });
+
+  it('offers two other suggestions to follow, and «إعادة التوليد» asks the same question again', async () => {
+    const s = serve();
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    await within(dialog).findByText(LINE_2);
+    const follow = within(dialog).getByRole('group', { name: 'أسئلة للمتابعة' });
+    expect(within(follow).getAllByRole('button')).toHaveLength(2);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إعادة التوليد' }));
+    await waitFor(() => expect(s.of('POST', '/v1/ask')).toHaveLength(2));
+    expect(s.of('POST', '/v1/ask')[1]?.body).toEqual({ question: 'س', range: '7d' });
   });
 
   it('a reply with three lines is not shown: «تعذّر التحليل اليوم»', async () => {
@@ -257,7 +418,7 @@ describe('the ask panel: the answer', () => {
     const s = serve({ 'POST /v1/ai/memory': () => json(memoryItem('m1', 'note', 'x'), 201) });
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
+    await within(dialog).findByText(LINE_2);
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ في الذاكرة' }));
     await waitFor(() => expect(s.of('POST', '/v1/ai/memory')).toHaveLength(1));
     expect(s.of('POST', '/v1/ai/memory')[0]?.body).toEqual({
@@ -271,37 +432,82 @@ describe('the ask panel: the answer', () => {
     serve({ 'POST /v1/ai/memory': () => coded(422, 'الذاكرة ممتلئة: 20 بنداً حدها', 'memory_full') });
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
+    await within(dialog).findByText(LINE_2);
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ في الذاكرة' }));
     expect(await within(dialog).findByText('الذاكرة ممتلئة: 20 بنداً حدها')).toBeTruthy();
   });
 });
 
-describe('the ask panel: the four states', () => {
-  it('empty: says what to do, before any question', async () => {
+describe('the privacy line and the quota', () => {
+  it('the privacy line is always there, and names the provider the question goes to', async () => {
     serve();
     const dialog = await openPanel();
-    expect(within(dialog).getByText('يمكن كتابة سؤال أو اختيار واحد من الأسئلة الجاهزة')).toBeTruthy();
+    await waitFor(() => expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).toContain('إلى Anthropic'));
+    expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).toContain('تُراجَع التفاصيل قبل الاعتماد');
   });
 
+  it('an account that is not the owner sees its daily quota', async () => {
+    serve({ 'GET /v1/me': me(false) });
+    const dialog = await openPanel();
+    expect(await within(dialog).findByText('3 طلبات في اليوم لهذا الحساب، ويتجدد الرصيد عند منتصف الليل.')).toBeTruthy();
+  });
+
+  it("the owner's account has no quota line", async () => {
+    const s = serve({ 'GET /v1/me': me(true) });
+    const dialog = await openPanel();
+    await waitFor(() => expect(s.of('GET', '/v1/me').length).toBeGreaterThan(0));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(within(dialog).queryByText(/طلبات في اليوم/)).toBeNull();
+  });
+});
+
+describe('the states of a reply', () => {
   it('loading: busy while the provider answers', async () => {
     let release: (r: Response) => void = () => undefined;
     serve({ 'POST /v1/ask': () => new Promise<Response>((resolve) => (release = resolve)) });
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    const busy = await within(dialog).findByText('جارٍ التحليل');
+    const busy = await within(dialog).findByText('جارٍ القراءة من المهام والعادات والأهداف');
     expect(busy.closest('[aria-busy="true"]')).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: 'إرسال' }) as HTMLButtonElement).disabled).toBe(true);
     release(json(grounded()));
-    await within(dialog).findByText('المحطة G-00000001 متأخرة يومين.');
-    expect(within(dialog).queryByText('جارٍ التحليل')).toBeNull();
+    await within(dialog).findByText(LINE_2);
+    expect(within(dialog).queryByText('جارٍ القراءة من المهام والعادات والأهداف')).toBeNull();
   });
 
-  it('error: 503 shows the message of the server', async () => {
-    serve({ 'POST /v1/ask': () => coded(503, 'الخدمة الذكية غير مفعّلة', 'ai_not_configured') });
+  it('a 503 for an account that is not the owner is a calm «المساعد غير متاح», never the raw error', async () => {
+    serve({ 'GET /v1/me': me(false), 'POST /v1/ask': () => coded(503, 'الخدمة الذكية غير مفعّلة', 'ai_not_configured') });
     const dialog = await openPanel();
     await ask(dialog, 'س');
+    expect(await within(dialog).findByRole('heading', { name: 'المساعد غير متاح' })).toBeTruthy();
+    expect(dialog.textContent).toContain('وباقي «يومي» يعمل كالمعتاد');
+    expect(dialog.textContent).not.toContain('503');
+    expect(dialog.textContent).not.toContain('الخدمة الذكية غير مفعّلة');
+    expect(within(dialog).getByRole('link', { name: 'إعدادات الذكاء' }).getAttribute('href')).toBe('/settings?section=ai');
+    expect((within(dialog).getByLabelText('السؤال') as HTMLTextAreaElement).disabled).toBe(true);
+  });
+
+  it('the same 503 for the owner says what the server said, with «إعادة المحاولة»', async () => {
+    let n = 0;
+    const s = serve({
+      'GET /v1/me': me(true),
+      'POST /v1/ask': () => (++n === 1 ? coded(503, 'الخدمة الذكية غير مفعّلة', 'ai_not_configured') : json(grounded())),
+    });
+    const dialog = await openPanel();
+    await waitFor(() => expect(s.of('GET', '/v1/me').length).toBeGreaterThan(0));
+    await ask(dialog, 'س');
     expect(await within(dialog).findByText('الخدمة الذكية غير مفعّلة')).toBeTruthy();
-    expect(within(dialog).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إعادة المحاولة' }));
+    expect(await within(dialog).findByText(LINE_2)).toBeTruthy();
+  });
+
+  it('the service-wide daily ceiling (503 ai_global_limit) shows the text of the server and no retry', async () => {
+    const text = 'بلغت الخدمة الذكية حدّها اليومي؛ يمكن المحاولة بعد منتصف الليل بتوقيت غرينتش.';
+    serve({ 'GET /v1/me': me(false), 'POST /v1/ask': () => coded(503, text, 'ai_global_limit') });
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    expect(await within(dialog).findByText(text)).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull();
   });
 
   it('a 429 of the AI meter shows the exact text of the server and no «إعادة المحاولة»', async () => {
@@ -320,7 +526,7 @@ describe('the ask panel: the four states', () => {
     expect(within(dialog).queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull();
   });
 
-  it('the edge\'s own 429 (a plain-text body, no code) stays «unavailable» with its retry button', async () => {
+  it("the edge's own 429 (a plain-text body, no code) stays «unavailable» with its retry button", async () => {
     serve({ 'POST /v1/ask': () => new Response('Too Many Requests', { status: 429, headers: { 'Content-Type': 'text/plain' } }) });
     const dialog = await openPanel();
     await ask(dialog, 'س');
@@ -358,11 +564,11 @@ describe('the ask panel: the four states', () => {
     await ask(dialog, 'س');
     const consentDialog = await screen.findByRole('dialog', { name: /Anthropic/ });
     fireEvent.click(within(consentDialog).getByRole('button', { name: 'موافقة' }));
-    expect(await screen.findByText('المحطة G-00000001 متأخرة يومين.')).toBeTruthy();
+    expect(await screen.findByText(LINE_2)).toBeTruthy();
     expect(s.of('POST', '/v1/ask')).toHaveLength(2);
   });
 
-  it('«ليس الآن» leaves the card saying the AI is stopped until the consent', async () => {
+  it('«ليس الآن» leaves the reply saying the AI is stopped until the consent', async () => {
     const s = serve({ 'POST /v1/ask': () => consentRequired(), 'GET /v1/ai/consent': () => json(consent()) });
     const dialog = await openPanel();
     await ask(dialog, 'س');

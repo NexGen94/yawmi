@@ -45,14 +45,14 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
 
   // The «سؤال» button of the header, on the desktop and on the phone (no key opens it, D-171).
   await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
-  const panel = page.getByRole('dialog', { name: 'سؤال' });
+  const panel = page.getByRole('dialog', { name: 'مساعد يومي' });
   await expect(panel).toBeVisible();
   const field = panel.getByLabel('السؤال');
   await expect(field).toBeFocused();
-  await expect(panel.getByRole('radio', { name: '7 أيام' })).toBeChecked();
+  await expect(panel.getByRole('radio', { name: 'آخر 7 أيام' })).toBeChecked();
 
   await field.fill(QUESTION);
-  await panel.getByRole('button', { name: 'سؤال', exact: true }).click();
+  await panel.getByRole('button', { name: 'إرسال', exact: true }).click();
 
   // No consent yet: the dialog names the provider and keeps the personal-text key off.
   const consent = page.getByRole('dialog', { name: /Anthropic/ });
@@ -65,6 +65,8 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
   // The answer of the fake provider, with the cards of the sources and the days.
   await expect(panel.getByText(FAKE_LINES[0] as string)).toBeVisible();
   await expect(panel.getByText(FAKE_LINES[1] as string)).toBeVisible();
+  // the sources are folded under «المصادر (n)» (V3-10A): opened, they show their cards and days
+  await panel.getByText(/^المصادر \(\d+\)$/).click();
   await expect(panel.getByText(/^من أيام:/).or(panel.getByRole('list', { name: 'مصادر الجواب' })).first()).toBeVisible();
   const asks = await page.evaluate(() => (window as unknown as { __asks: { body: string; status: number }[] }).__asks);
   const answered = asks.filter((ask) => ask.status !== 401);
@@ -92,6 +94,16 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
   // Escape closes the panel.
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
+
+  // V3-10A: opened again, the conversation is still there; «توسيع إلى صفحة كاملة» moves it to /ask, which passes axe too.
+  await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
+  await expect(panel.getByText(FAKE_LINES[0] as string)).toBeVisible();
+  await panel.getByRole('button', { name: 'توسيع إلى صفحة كاملة' }).click();
+  await expect(page).toHaveURL(/\/ask$/);
+  await expect(page.getByRole('main').getByText(FAKE_LINES[0] as string)).toBeVisible();
+  await expectNoSeriousA11y(page);
+  await expectNoHorizontalScroll(page);
+  await shot(page, 'ask-page');
 
   await api.send('DELETE', '/v1/ai/memory');
   await api.send('DELETE', '/v1/ai/consent');
@@ -122,9 +134,9 @@ test('a slow refresh after the reload: the app waits for the token, sends no 401
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
   await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
-  const panel = page.getByRole('dialog', { name: 'سؤال' });
+  const panel = page.getByRole('dialog', { name: 'مساعد يومي' });
   await panel.getByLabel('السؤال').fill(QUESTION);
-  await panel.getByRole('button', { name: 'سؤال', exact: true }).click();
+  await panel.getByRole('button', { name: 'إرسال', exact: true }).click();
   await page.getByRole('dialog', { name: /Anthropic/ }).getByRole('button', { name: 'موافقة' }).click();
   await expect(panel.getByText(FAKE_LINES[0] as string)).toBeVisible();
   const statuses = await page.evaluate(() => (window as unknown as { __statuses: number[] }).__statuses);

@@ -1,11 +1,54 @@
+import { askState, openPast, newConversation, useAskState } from '../../ai/conversation';
+import { openAsk } from '../../ask/controller';
+import { navigate } from '../../lib/navigate';
+import { Icon } from '../../ui/Icon';
+import { min } from '../../ui/icons';
 import { AskPanel } from './AskPanel';
 
-/** `/ask`: the same panel as the side one, in the page. */
+/** The title of a conversation in the list and the header: its first question. */
+const titleOf = (turns: readonly { question: string }[]): string => turns[0]?.question ?? 'محادثة جديدة';
+
+/** «تصغير إلى لوحة جانبية»: back to the page the panel was expanded from, with the panel open on the same conversation. */
+function collapse(): void {
+  const back = askState().returnPath;
+  navigate(back !== null && back !== '/ask' ? back : '/');
+  openAsk();
+}
+
+/** `/ask`: «مساعد يومي» across the whole width (V3-10A): the conversation in a card, and beside it the conversations of
+ *  this session. Nothing is kept past the session in phase A (V3-10B saves them). */
 export default function AskPage() {
+  const s = useAskState();
   return (
     <div class="ask-page">
-      <h1>سؤال</h1>
-      <AskPanel />
+      <h1 class="visually-hidden">مساعد يومي</h1>
+      <section class="ask-main" aria-label="المحادثة الحالية">
+        <div class="ask-main-head">
+          <h2 class="ask-main-title">{titleOf(s.current.turns)}</h2>
+          <button type="button" class="icon-btn" aria-label="تصغير إلى لوحة جانبية" title="تصغير إلى لوحة جانبية" onClick={collapse}>
+            <Icon icon={min} />
+          </button>
+        </div>
+        <AskPanel />
+      </section>
+      <aside class="ask-history" aria-label="المحادثات السابقة">
+        <button type="button" class="btn btn-quiet ask-new" onClick={newConversation}>
+          محادثة جديدة
+        </button>
+        {s.past.length === 0 ? (
+          <p class="ask-history-empty">لا محادثات في هذه الجلسة.</p>
+        ) : (
+          <ul class="ask-history-list">
+            {s.past.map((c) => (
+              <li key={c.id}>
+                <button type="button" class="ask-history-item" onClick={() => openPast(c.id)}>
+                  {titleOf(c.turns)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
     </div>
   );
 }

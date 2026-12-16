@@ -21,7 +21,9 @@ export type AiResult<T> =
   | { kind: 'ok'; value: T }
   | { kind: 'consent_required' }
   | { kind: 'offline' }
-  | { kind: 'unavailable'; message: string }
+  /** `code`: the server's code of a 503 (`ai_not_configured`, `ai_disabled`, `ai_global_limit`), so a screen can tell the
+   *  service that is not open yet apart from a passing failure. No other status carries one. */
+  | { kind: 'unavailable'; message: string; code?: string }
   | { kind: 'refused'; message: string }
   | { kind: 'limited'; message: string };
 
@@ -85,6 +87,7 @@ export async function callAi<T>(call: () => Promise<T>): Promise<AiResult<T>> {
       if (error.status === 429 && (error.code === AI_QUOTA_EXCEEDED || error.code === AI_RATE_LIMITED)) {
         return { kind: 'limited', message };
       }
+      if (error.status === 503 && error.code !== undefined) return { kind: 'unavailable', message, code: error.code };
       return { kind: 'unavailable', message };
     }
     // A refresh that failed for a passing reason (5xx, no answer in time, another tab holding it)
