@@ -3,7 +3,7 @@ import { useMemo, useState } from 'preact/hooks';
 
 import { PaceLine, paceNum, shownEnd } from '../../charts/PaceLine';
 import { useOnline, useToday } from '../../goals/data';
-import { editCard, editMilestone, editOutcome, undoChange, useGoalChanges } from '../../goals/edits';
+import { EditError, editCard, editMilestone, editOutcome, FAILED_MESSAGE, linkHabit, undoChange, useGoalChanges } from '../../goals/edits';
 import { useEditableGoals } from '../../goals/editable';
 import { usePace } from '../../goals/pace';
 import { useGoalTasks } from '../../goals/tasks';
@@ -30,7 +30,7 @@ import type { LinkedHabit } from './LinkedHabits';
 import { MilestoneList, type MilestoneEditInput } from './MilestoneList';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
 import { RollupHero } from './RollupHero';
-import { UnderGoal } from './UnderGoal';
+import { type LinkedChange, UnderGoal } from './UnderGoal';
 import './detail.css';
 
 function DetailSkeleton() {
@@ -193,6 +193,13 @@ export interface GoalDetailProps {
   params?: { ref?: string };
 }
 
+/** The page's note about a habit just linked: moved from another goal, linked from none, or why «تراجع» failed. */
+function linkMessage(note: LinkedChange | string | null): string {
+  if (note === null) return '';
+  if (typeof note === 'string') return note;
+  return note.moved ? 'نُقلت العادة إلى هذا الهدف:' : 'رُبطت العادة بالهدف:';
+}
+
 /** One page per reference: moving to another goal from a link on this page starts it anew. */
 export default function GoalDetailPage(props: GoalDetailProps) {
   return <GoalDetail key={props.params?.ref ?? ''} {...props} />;
@@ -206,8 +213,8 @@ function GoalDetail({ params }: GoalDetailProps) {
   const { pace, refresh: refreshPace } = usePace(ref);
   const known = goals.data !== undefined;
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
-  // the name of a habit just linked from «تحت هذا الهدف», said in the page's note
-  const [linkedNote, setLinkedNote] = useState<string | null>(null);
+  // a habit just linked from «تحت هذا الهدف», said in the page's note with «تراجع»; or why the undo failed
+  const [linkedNote, setLinkedNote] = useState<LinkedChange | string | null>(null);
   const tasks = useGoalTasks(ref);
   const habits = useHabitsToday('all');
   const note = useLogNote(habits);
@@ -246,6 +253,18 @@ function GoalDetail({ params }: GoalDetailProps) {
     await editOutcome(code, patch);
     // the answer is the outcome's own row, not the plan's: the plan is read again before the field closes
     await reread();
+  };
+  // «تراجع» after a link: the habit goes back to where it was (both fields, as the link sent them).
+  const unlink = async (change: LinkedChange): Promise<void> => {
+    setLinkedNote(null);
+    try {
+      await linkHabit(change.code, change.previous);
+    } catch (failure: unknown) {
+      setLinkedNote(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
+      return;
+    }
+    await Promise.allSettled([goals.refetch()]);
+    habits.reload();
   };
   const undo = async (change: GoalChangeOut): Promise<void> => {
     await undoChange(change.id);
@@ -324,14 +343,15 @@ function GoalDetail({ params }: GoalDetailProps) {
                   linked={linkedOf(target, habits.items)}
                   items={habits.items}
                   tasks={tasks}
+                  plan={data}
                   online={online}
                   newHabitHref={href}
                   onTick={(code) => void habits.tick(code)}
                   onAdd={(code, step) => void habits.add(code, step)}
-                  onLinked={async (habitTitle) => {
+                  onLinked={async (change) => {
                     await Promise.allSettled([goals.refetch()]);
                     habits.reload();
-                    setLinkedNote(habitTitle);
+                    setLinkedNote(change);
                   }}
                 />
                 <Card title="المحطات">
@@ -381,9 +401,15 @@ function GoalDetail({ params }: GoalDetailProps) {
       )}
       {/* one toast (one live region): the note of a log, else the note of a habit just linked */}
       <Toast
-        message={note.message || (linkedNote === null ? '' : 'رُبطت العادة بالهدف:')}
-        subject={note.message || linkedNote === null ? undefined : linkedNote}
-        action={note.message ? note.action : undefined}
+        message={note.message || linkMessage(linkedNote)}
+        subject={note.message || linkedNote === null || typeof linkedNote === 'string' ? undefined : linkedNote.title}
+        action={
+          note.message
+            ? note.action
+            : linkedNote !== null && typeof linkedNote !== 'string'
+              ? { label: 'تراجع', onAction: () => void unlink(linkedNote) }
+              : undefined
+        }
         onDismiss={note.message ? note.dismiss : linkedNote === null ? undefined : () => setLinkedNote(null)}
       />
     </>

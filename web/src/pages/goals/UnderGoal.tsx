@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from 'preact/hooks';
 
-import { EditError, FAILED_MESSAGE, type HabitLink, linkHabit, OFFLINE_NOTE } from '../../goals/edits';
+import { EditError, FAILED_MESSAGE, type HabitLink, linkHabit, linkOfHabit, OFFLINE_NOTE } from '../../goals/edits';
 import type { GoalTarget } from '../../goals/target';
+import type { GoalsOut } from '../../goals/types';
 import type { GoalTasks } from '../../goals/tasks';
 import type { HabitTodayItem } from '../../habits/useHabitsToday';
 import { Button } from '../../ui/Button';
@@ -22,10 +23,33 @@ const TABS: readonly { value: Tab; label: string }[] = [
 const OUTCOME_CODE = /^G-[0-9a-f]{8}$/;
 
 /** How a habit is tied to this goal (`PATCH /v1/habits/{code}`): a card or a milestone by `goal_ref`, a big goal by
- *  its `outcome` code. `null` when the goal cannot take a habit this way. */
+ *  its `outcome` code, and the other field cleared (a move). `null` when the goal cannot take a habit this way. */
 export function linkOf(target: GoalTarget): HabitLink | null {
-  if (target.kind === 'outcome') return OUTCOME_CODE.test(target.outcome.code) ? { outcome: target.outcome.code } : null;
-  return { goal_ref: target.ref };
+  if (target.kind === 'outcome') return OUTCOME_CODE.test(target.outcome.code) ? { outcome: target.outcome.code, goal_ref: null } : null;
+  return { goal_ref: target.ref, outcome: null };
+}
+
+/** The name of the goal a habit is tied to now (`link`), read from the plan; `undefined` under no goal. A goal the
+ *  plan does not hold (closed, or of another source) is still a goal: «هدف آخر». */
+export function goalNameOf(plan: GoalsOut | undefined, link: HabitLink): string | undefined {
+  if (link.goal_ref !== null) {
+    const ref = link.goal_ref;
+    return plan?.cards.find((c) => c.page_id === ref)?.title ?? plan?.milestones.find((m) => m.page_id === ref)?.title ?? plan?.outcomes.find((o) => o.code === ref)?.title ?? 'هدف آخر';
+  }
+  if (link.outcome !== null) {
+    const code = link.outcome;
+    return plan?.outcomes.find((o) => o.code === code)?.title ?? 'هدف آخر';
+  }
+  return undefined;
+}
+
+/** A habit just linked here: what the page says about it, and what «تراجع» puts back. */
+export interface LinkedChange {
+  code: string;
+  title: string;
+  /** It was under another goal and left it. */
+  moved: boolean;
+  previous: HabitLink;
 }
 
 /** The habits that can be linked here: the person's own (never a system habit), in force, and not already under this
@@ -43,18 +67,20 @@ export interface UnderGoalProps {
   linked: LinkedHabit[];
   items: HabitTodayItem[];
   tasks: GoalTasks;
+  /** The plan, for the name of the goal a habit would leave («تُنقل من …»). */
+  plan: GoalsOut | undefined;
   online: boolean;
   /** The habit editor on a draft for this goal; none: the goal cannot start one. */
   newHabitHref: string | undefined;
   onTick(code: string): void;
   onAdd(code: string, step: number): void;
-  /** A habit was linked: the plan and the habits are read again. */
-  onLinked(title: string): Promise<void> | void;
+  /** A habit was linked (or moved here): the plan and the habits are read again. */
+  onLinked(change: LinkedChange): Promise<void> | void;
 }
 
 /** «تحت هذا الهدف» (3.7, A7-87..90): the habits and the tasks of a goal in one place, a switch between all, habits
  *  and tasks, and «إضافة»: link a habit that exists, start a new habit that comes back here, or a new task. */
-export function UnderGoal({ target, linked, items, tasks, online, newHabitHref, onTick, onAdd, onLinked }: UnderGoalProps) {
+export function UnderGoal({ target, linked, items, tasks, plan, online, newHabitHref, onTick, onAdd, onLinked }: UnderGoalProps) {
   const [tab, setTab] = useState<Tab>('all');
   const [linking, setLinking] = useState(false);
   const [chosen, setChosen] = useState('');
@@ -77,10 +103,11 @@ export function UnderGoal({ target, linked, items, tasks, online, newHabitHref, 
     setBusy(true);
     setError('');
     try {
+      const habit = candidates.find((c) => c.habit.code === chosen)?.habit;
+      const previous = habit === undefined ? { goal_ref: null, outcome: null } : linkOfHabit(habit);
       await linkHabit(chosen, link);
-      const title = candidates.find((c) => c.habit.code === chosen)?.habit.title_ar ?? '';
       setLinking(false);
-      await onLinked(title);
+      await onLinked({ code: chosen, title: habit?.title_ar ?? '', moved: goalNameOf(plan, previous) !== undefined, previous });
     } catch (failure: unknown) {
       setError(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
     } finally {
@@ -146,12 +173,24 @@ export function UnderGoal({ target, linked, items, tasks, online, newHabitHref, 
         ) : (
           <fieldset class="under-goal-pick">
             <legend class="visually-hidden">العادة</legend>
-            {candidates.map(({ habit }) => (
-              <label key={habit.code} class="under-goal-option">
-                <input type="radio" name={name} value={habit.code} checked={chosen === habit.code} onChange={() => setChosen(habit.code)} />
-                <bdi>{habit.title_ar}</bdi>
-              </label>
-            ))}
+            {candidates.map(({ habit }) => {
+              // a habit under another goal leaves it: said before the link is confirmed
+              const from = goalNameOf(plan, linkOfHabit(habit));
+              return (
+                <label key={habit.code} class="under-goal-option">
+                  <input type="radio" name={name} value={habit.code} checked={chosen === habit.code} onChange={() => setChosen(habit.code)} />
+                  <span class="under-goal-option-text">
+                    <bdi>{habit.title_ar}</bdi>
+                    {from !== undefined && (
+                      <span class="under-goal-from">
+                        {' '}
+                        تُنقل من <bdi>{from}</bdi>
+                      </span>
+                    )}
+                  </span>
+                </label>
+              );
+            })}
           </fieldset>
         )}
         {!online && <p class="new-goal-note">{OFFLINE_NOTE}</p>}

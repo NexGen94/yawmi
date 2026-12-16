@@ -126,9 +126,19 @@ export function createOutcome(outcome: OutcomeIn): Promise<LocalOutcomeOut> {
   return send((signal, fetch) => api.POST('/v1/outcomes', { body: outcome, signal, fetch }));
 }
 
-/** How an existing habit is tied to a goal: a card or a milestone by `goal_ref`, a big goal of the person's own
- *  (`G-…`) by `outcome`. The server counts the habit under that goal from then on. */
-export type HabitLink = { goal_ref: string } | { outcome: string };
+/** Where a habit is tied: a card or a milestone by `goal_ref`, a big goal of the person's own (`G-…`) by `outcome`.
+ *  Both fields are always sent, the one not used as `null`: a link is a move, so the habit never stays under two goals
+ *  (the server merges the fields it is sent, and `null` clears one). Both `null`: under no goal. */
+export interface HabitLink {
+  goal_ref: string | null;
+  outcome: string | null;
+}
+
+/** The link a habit has now. */
+export const linkOfHabit = (habit: { goal_ref?: string | null; outcome?: string | null }): HabitLink => ({
+  goal_ref: habit.goal_ref ?? null,
+  outcome: habit.outcome ?? null,
+});
 
 /** `PATCH /v1/habits/{code}` with the link alone: the habit's other fields stay as they are. */
 export function linkHabit(code: string, link: HabitLink): Promise<unknown> {

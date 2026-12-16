@@ -501,3 +501,15 @@
   margin: 0;
   color: var(--ink-2);
 }
+
+.under-goal-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.under-goal-from {
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+}

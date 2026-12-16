@@ -798,7 +798,8 @@ describe('«تحت هذا الهدف»: the habits and tasks of a goal in one pl
     await waitFor(() => expect(within(dialog).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['القراءة اليومية']));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'القراءة اليومية' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
-    await waitFor(() => expect(server.called('PATCH', '/v1/habits/read').map((c) => c.body)).toEqual([{ outcome: 'G-00000001' }]));
+    // a move: the other link field is cleared, so the habit never stays under two goals
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/read').map((c) => c.body)).toEqual([{ outcome: 'G-00000001', goal_ref: null }]));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(server.called('GET', '/v1/goals').length).toBeGreaterThan(before));
   });
@@ -811,7 +812,57 @@ describe('«تحت هذا الهدف»: the habits and tasks of a goal in one pl
     await waitFor(() => expect(within(dialog).getAllByRole('radio').length).toBeGreaterThan(0));
     fireEvent.click(within(dialog).getByRole('radio', { name: 'القراءة اليومية' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
-    await waitFor(() => expect(server.called('PATCH', '/v1/habits/read').map((c) => c.body)).toEqual([{ goal_ref: 'c-health' }]));
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/read').map((c) => c.body)).toEqual([{ goal_ref: 'c-health', outcome: null }]));
+  });
+
+  const pick = async (ref: string, list: ReturnType<typeof habit>[], heading?: string): Promise<HTMLElement> => {
+    await open(ref, { habits: list }, heading);
+    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
+    await waitFor(() => expect(within(dialog).getAllByRole('radio').length).toBeGreaterThan(0));
+    return dialog;
+  };
+
+  it('a habit under another big goal is moved: «تُنقل من …» names it, both fields go, and «تراجع» puts it back', async () => {
+    const MIND = habit('calm', 'التأمل', { outcome: 'G-00000002' });
+    const dialog = await pick('G-00000001', [...HABITS, MIND]);
+    const option = within(dialog).getByRole('radio', { name: /التأمل/ }).closest('label') as HTMLElement;
+    expect(option.textContent).toContain('تُنقل من');
+    expect(option.textContent).toContain('الصحة النفسية');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /التأمل/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/calm').map((c) => c.body)).toEqual([{ outcome: 'G-00000001', goal_ref: null }]));
+    const status = await screen.findByText(/نُقلت العادة إلى هذا الهدف/);
+    expect(status.closest('.toast')?.textContent).toContain('التأمل');
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(() =>
+      expect(server.called('PATCH', '/v1/habits/calm').map((c) => c.body)).toEqual([
+        { outcome: 'G-00000001', goal_ref: null },
+        { outcome: 'G-00000002', goal_ref: null },
+      ]),
+    );
+  });
+
+  it('a habit under a card is moved to a big goal: its goal_ref is cleared, and «تراجع» gives it back', async () => {
+    const CARDED = habit('stretch', 'الإطالة', { goal_ref: 'c-english' });
+    const dialog = await pick('G-00000001', [...HABITS, CARDED]);
+    const option = within(dialog).getByRole('radio', { name: /الإطالة/ }).closest('label') as HTMLElement;
+    expect(option.textContent).toContain('تُنقل من');
+    expect(option.textContent).toContain('مسار الإنجليزية');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /الإطالة/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/stretch').map((c) => c.body)).toEqual([{ outcome: 'G-00000001', goal_ref: null }]));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/stretch').map((c) => c.body)[1]).toEqual({ goal_ref: 'c-english', outcome: null }));
+  });
+
+  it('a habit under no goal is linked, not moved: no «تُنقل من», and the note says it was linked', async () => {
+    const dialog = await pick('G-00000001', [...HABITS, READ]);
+    expect(within(dialog).getByRole('radio', { name: /القراءة اليومية/ }).closest('label')?.textContent).not.toContain('تُنقل من');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /القراءة اليومية/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    expect(await screen.findByText(/رُبطت العادة بالهدف/)).toBeTruthy();
   });
 
   it('a system habit is never offered for linking', async () => {
