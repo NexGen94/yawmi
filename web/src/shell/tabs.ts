@@ -37,9 +37,16 @@ function read(): Marker | null {
   }
 }
 
-/** Says that this tab runs a session of `kind` (and again, as its heartbeat). */
-export function claimRun(kind: RunKind): void {
+/** Says that this tab runs a session of `kind`. Without `refresh` it writes only when nothing says so yet: a fresh marker of
+ *  this kind and this person, from any tab, is already the truth, and a write that repeated it would fire the `storage`
+ *  event in the other tabs, which would read and write it back, for as long as the session lasts. The heartbeat is the
+ *  one that writes again (`refresh`), every HEARTBEAT_MS. */
+export function claimRun(kind: RunKind, refresh = false): void {
   try {
+    if (!refresh) {
+      const there = read();
+      if (there !== null && there.kind === kind && (there.user ?? null) === (storedUser() ?? null) && Date.now() - there.at < HEARTBEAT_MS) return;
+    }
     const marker: Marker = { tab: TAB, user: storedUser() ?? null, kind, at: Date.now() };
     localStorage.setItem(RUN_KEY, JSON.stringify(marker));
   } catch {

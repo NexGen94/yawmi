@@ -280,3 +280,31 @@ test('the notice stays clear of the footer after the body of the dialog shrinks'
     expect(await page.locator('.toast').evaluate((el) => el.closest('dialog') !== null), 'the notice is inside the dialog').toBe(true);
   }
 });
+
+test('a notice that moves into the Ask drawer and back is one live region and one node, keeps its width, and the focus never falls to the page', async ({ paired: page, api }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await tickedWithNotice(page, api, 'move');
+  const toast = page.locator('.toast');
+  const before = await box(toast);
+  await toast.evaluate((el) => {
+    (window as unknown as { __toast: Element }).__toast = el;
+  });
+  // the drawer is opened with its button (no shortcut, D-171); the notice moves into it
+  await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
+  const drawer = page.getByRole('dialog', { name: 'سؤال' });
+  await expect(drawer).toBeVisible();
+  await settleAnimations(page);
+  await expect(page.locator('.toast')).toHaveCount(1);
+  expect(await page.locator('.toast').evaluate((el) => el === (window as unknown as { __toast: Element }).__toast), 'the same node').toBe(true);
+  expect(await page.locator('.toast').evaluate((el) => el.closest('dialog') !== null)).toBe(true);
+  // not squeezed by the empty live regions of the other notices mounted in the same host
+  expect((await box(page.locator('.toast'))).width).toBeGreaterThanOrEqual(before.width - 1);
+  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(page.locator('.toast')).toHaveCount(1);
+  expect(await page.locator('.toast').evaluate((el) => el === (window as unknown as { __toast: Element }).__toast), 'the same node, back in the dock').toBe(true);
+  expect(await page.locator('.toast').evaluate((el) => el.closest('.toast-dock') !== null)).toBe(true);
+  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+});

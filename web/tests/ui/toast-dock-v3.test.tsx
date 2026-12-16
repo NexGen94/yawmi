@@ -138,6 +138,8 @@ describe('the dock rules', () => {
     expect(host.flex).toBe('none');
     expect(host.position).toBeUndefined();
     expect(host.display).toBe('flex');
+    // a column: several empty live regions in it must not squeeze the notice that has text
+    expect(host['flex-direction']).toBe('column');
     // never display: none, and never :empty-hidden: a live region has to be in the page before its text arrives
     expect(JSON.stringify(sheet)).not.toMatch(/layer-notice[^{]*:empty/);
     expect(host['padding-block']).toBeUndefined();

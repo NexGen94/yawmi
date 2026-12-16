@@ -168,6 +168,43 @@ test.describe('the session bar over the pages', () => {
     await page.getByRole('button', { name: 'إنهاء' }).click();
   });
 
+  test('two tabs of one person: a focus session started in one is on the bar of the other at once, blocks a start there, and the tabs do not write the marker back and forth', async ({ paired: page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const other = await page.context().newPage();
+    await other.setViewportSize({ width: 1440, height: 900 });
+    // the writes of the marker by the second tab: it only listens, so it writes none
+    await other.addInitScript(() => {
+      const w = window as unknown as { __runWrites: number };
+      w.__runWrites = 0;
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key: string, value: string): void {
+        if (key === 'yawmi.run') w.__runWrites += 1;
+        set.call(this, key, value);
+      };
+    });
+    await other.goto('/tasks');
+    await expect(other.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+    await other.waitForLoadState('networkidle');
+
+    await page.goto('/focus');
+    await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
+    await page.getByRole('button', { name: 'بدء' }).click();
+    await expect(page.getByRole('timer')).toBeVisible();
+
+    // heard at once (the poll is 30 s away), without a reload
+    await expect(bar(other)).toBeVisible({ timeout: 5000 });
+    await expect(bar(other).locator('.sess-title')).toHaveText('التركيز');
+    await other.waitForTimeout(3000);
+    expect(await other.evaluate(() => (window as unknown as { __runWrites: number }).__runWrites), 'the second tab writes no marker').toBe(0);
+
+    // and a start there is refused: «بدء» of the breath page is off
+    await other.locator('.sidebar').getByRole('link', { name: 'الجلسات', exact: true }).click();
+    await other.getByRole('link', { name: 'التنفّس', exact: true }).first().click();
+    await expect(other.getByRole('heading', { level: 1, name: 'التنفّس' })).toBeVisible();
+    await expect(other.getByRole('button', { name: 'بدء', exact: true })).toBeDisabled();
+    await other.close();
+  });
+
   test('a breath put aside keeps its phase on the bar, while the page of the breath is not open', async ({ paired: page }) => {
     await open(page, '/breath', 'التنفّس');
     await page.getByRole('slider', { name: 'المدة' }).fill('5');

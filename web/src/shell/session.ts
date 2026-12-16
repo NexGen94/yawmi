@@ -91,9 +91,9 @@ function arm(): void {
 // This tab's run, told to the other tabs and kept alive while it runs (see tabs.ts).
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 function claim(kind: SessionKind): void {
-  claimRun(kind);
+  claimRun(kind, true);
   if (heartbeat !== null) clearInterval(heartbeat);
-  heartbeat = setInterval(() => claimRun(kind), HEARTBEAT_MS);
+  heartbeat = setInterval(() => claimRun(kind, true), HEARTBEAT_MS);
 }
 function unclaim(kind: SessionKind | undefined): void {
   if (heartbeat !== null) clearInterval(heartbeat);

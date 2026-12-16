@@ -9,8 +9,8 @@ import { setAccessToken } from '../../src/api/auth';
 import { beginFocus } from '../../src/focus/start';
 import { loadSession, saveSession } from '../../src/focus/timer';
 import { scopeTicket } from '../../src/data/cache';
-import { endRun, liveRun, resetSession, startRun, useOtherRunning } from '../../src/shell/session';
-import { RUN_KEY, remoteRun } from '../../src/shell/tabs';
+import { endRun, liveRun, resetSession, startRun, useActiveSession, useOtherRunning } from '../../src/shell/session';
+import { claimRun, RUN_KEY, remoteRun } from '../../src/shell/tabs';
 import { closeDb } from '../../src/sync/outbox';
 import { setCurrentUser } from '../../src/sync/scope';
 import { freshDevice } from '../helpers/scope-fixtures';
@@ -108,5 +108,40 @@ describe('a focus session stored by another tab', () => {
   it('keeps this tab from starting a breath or a meditation while one is marked, whichever tab began it', () => {
     otherTab('focus', { tab: 'this-very-tab-id' });
     expect(begin()).toBe(false);
+  });
+});
+
+describe('the marker is written by a change, not by hearing one (no write loop between two tabs)', () => {
+  // a write by this tab puts this tab's id in the marker: the other tab's id still there means nothing was written
+  const writer = (): string | null => (JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as { tab: string } | null)?.tab ?? null;
+
+  it('a claim of a kind that another tab of this person marked a moment ago writes nothing, and one with no marker or a stale one does', () => {
+    otherTab('focus');
+    claimRun('focus');
+    expect(writer()).toBe('another-tab');
+    otherTab('focus', { at: Date.now() - 60_000 });
+    claimRun('focus');
+    expect(writer()).not.toBe('another-tab');
+    localStorage.clear();
+    claimRun('focus');
+    expect(writer()).not.toBeNull();
+  });
+
+  it('a tab that hears the storage event of a focus session another tab runs reads it and writes no marker back', async () => {
+    await saveSession({ startedAt: new Date().toISOString(), plannedMinutes: 25 }, scopeTicket());
+    otherTab('focus');
+    function Probe() {
+      const { session } = useActiveSession('/tasks');
+      return <p>{session === null ? 'none' : session.kind}</p>;
+    }
+    render(<Probe />);
+    await screen.findByText('focus');
+    for (let i = 0; i < 3; i++) {
+      await act(async () => {
+        window.dispatchEvent(new StorageEvent('storage', { key: RUN_KEY }));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+    expect(writer()).toBe('another-tab');
   });
 });

@@ -1298,6 +1298,9 @@ input[type='checkbox']:disabled {
 .layer-notice {
   flex: none;
   display: flex;
+  /* a column: every mounted Toast puts its (mostly empty) live region here, and in a row each would take its share of the width */
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
   padding-inline: var(--sp-4);
 }
