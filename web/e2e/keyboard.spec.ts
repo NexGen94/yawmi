@@ -83,8 +83,10 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/day\/evening$/);
   await expect(page.getByRole('heading', { name: 'يومية المساء' })).toBeVisible();
-  // A day that is already closed opens as a summary: «تعديل الإغلاق» opens the form, by keyboard too.
+  // A day that is already closed opens as a summary: «تعديل الإغلاق» opens the form, by keyboard too. V3-05:
+  // the h1 is there before the day is read, so wait for the form or the summary first.
   const reopen = page.getByRole('button', { name: 'تعديل الإغلاق' });
+  await expect(reopen.or(page.getByRole('button', { name: 'إغلاق اليوم' }))).toBeVisible();
   if (await reopen.isVisible()) {
     await tabTo(page, reopen);
     await page.keyboard.press('Enter');

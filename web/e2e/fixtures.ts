@@ -71,9 +71,13 @@ async function pairedApi(request: APIRequestContext): Promise<Api> {
  *  projects share one user) opens as a read-only summary with «تعديل الإغلاق»; this opens the form. */
 export async function openEveningForm(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'يومية المساء' })).toBeVisible();
+  // V3-05: the page's h1 «يومية المساء» is there before the day is read, so wait for the form or the summary
+  // (was: the heading came with the form, and an instant look at «تعديل الإغلاق» was enough).
   const reopen = page.getByRole('button', { name: 'تعديل الإغلاق' });
+  const close = page.getByRole('button', { name: 'إغلاق اليوم' });
+  await expect(reopen.or(close)).toBeVisible();
   if (await reopen.isVisible()) await reopen.click();
-  await expect(page.getByRole('button', { name: 'إغلاق اليوم' })).toBeVisible();
+  await expect(close).toBeVisible();
 }
 
 /** The date in Riyadh of an instant, `YYYY-MM-DD`: the plan's day, whatever the machine's zone. */

@@ -133,3 +133,16 @@ describe('newAtHour', () => {
     expect(newAtHour(14)).toBe('/calendar?new=event&time=14:00');
   });
 });
+
+// The «now» label on the line: dark text needs the light warm fill under it (the pair contrast.test checks,
+// `--c-on-warm` on `--c-warm`); on `--warm` itself it failed axe's contrast check at 1440 (V3-05 e2e).
+describe('the now label of the line', () => {
+  it('is set in --on-warm on --warm-fill', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join, resolve } = await import('node:path');
+    const css = readFileSync(join(resolve(import.meta.dirname, '..', '..'), 'src', 'pages', 'day', 'board.css'), 'utf8');
+    const rule = /\.tl-now-t\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/background:\s*var\(--warm-fill\)/);
+    expect(rule).toMatch(/color:\s*var\(--on-warm\)/);
+  });
+});

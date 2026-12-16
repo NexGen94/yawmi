@@ -133,8 +133,9 @@ test('on a phone the switch of the day tab leads to the calendar, and back', asy
   await expect(section.getByRole('link', { name: 'التقويم' })).toHaveAttribute('href', '/calendar');
 
   await section.getByRole('link', { name: 'اليوم' }).click();
-  await expect(page).toHaveURL(/\/day\/(morning|evening)$/);
-  await expect(page.locator('main h1').first()).toBeVisible();
+  // V3-05: «اليوم» is the day board on /day itself (was: a redirect to the morning or the evening)
+  await expect(page).toHaveURL(/\/day$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible();
   await expect(section.getByRole('link', { name: 'اليوم' })).toHaveAttribute('aria-current', 'page');
   // the switch is on the day page too, and its last link is the way to the calendar
   await expect(section.getByRole('link')).toHaveText(['اليوم', 'هذا الأسبوع', 'التقويم']);

@@ -571,7 +571,7 @@ a.tl-live-t {
   inset-inline-start: calc(-1 * var(--tl-gutter) + 6px);
   padding: 1px 4px;
   border-radius: 6px;
-  background: var(--warm);
+  background: var(--warm-fill);
   color: var(--on-warm);
   font-size: var(--fs-min);
   font-weight: 700;
