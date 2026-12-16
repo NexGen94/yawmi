@@ -265,3 +265,28 @@
   margin: 0;
   color: var(--ink-2);
 }
+
+/* V3-07 (3.7, criterion 2): the last month is never against the end of the panel. The plot keeps a clear margin
+   after its last day, and the end edge fades a little, to say that the axis goes on past what is in view. The app is
+   right to left, so the end is the left edge (90deg starts there); a left-to-right page turns it round. */
+.rm-inner {
+  padding-inline-end: calc(var(--sp-6) + var(--sp-3));
+}
+
+.rm-board {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, var(--ink) var(--sp-6));
+  mask-image: linear-gradient(90deg, transparent 0, var(--ink) var(--sp-6));
+}
+
+.rm-board:dir(ltr) {
+  -webkit-mask-image: linear-gradient(270deg, transparent 0, var(--ink) var(--sp-6));
+  mask-image: linear-gradient(270deg, transparent 0, var(--ink) var(--sp-6));
+}
+
+/* «اليوم» keeps a halo of the panel's colour, so no line of the grid or the axis ever touches the word. */
+.rm-today-label {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
