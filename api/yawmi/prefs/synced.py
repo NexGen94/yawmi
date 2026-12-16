@@ -12,6 +12,11 @@ it, and the device keeps whichever of its copy and the server's is newer.
 
 Every value is checked strictly here, with a bound on its size, and an unknown key is refused: a
 refused event refuses its batch (422) and nothing is stored.
+
+The home layout is the one value that is merged rather than replaced (V3-04): a page from before v3
+knows nine cards and writes those nine, so a change it makes keeps the cards the stored layout has
+and it omits, at their stored place and with their stored visibility (`merged_home_layout`). The
+release order is the API first: an older API refuses a layout with the v3 cards.
 """
 
 import json
@@ -171,6 +176,33 @@ PrefsSavedPayload = Annotated[
 _PAYLOAD: TypeAdapter[QuickRailSaved | FavoritesSaved | HomeLayoutSaved | NudgesSaved] = (
     TypeAdapter(PrefsSavedPayload)
 )
+
+
+def merged_home_layout(stored: Any, incoming: Mapping[str, Any]) -> dict[str, Any]:
+    """The home layout to keep when `incoming` replaces `stored`: `incoming` as it is, plus each card
+    of `stored` that `incoming` omits (a page from before v3 does not know the v3 cards), put back
+    right after the card it followed in `stored` and hidden only if it was hidden there.
+
+    `incoming` decides the place and the visibility of every card it names, so a page can still turn
+    a card on. A card in neither is not added: the page that reads the layout puts it at its default
+    place. Nothing stored, or a stored value that no longer validates: `incoming` unchanged.
+    """
+    order = list(incoming["order"])
+    hidden = list(incoming["hidden"])
+    try:
+        _, kept = synced_value({"key": "home_layout", "value": stored})
+    except ValidationError:
+        return {"order": order, "hidden": hidden}
+    named = set(order)
+    for index, card in enumerate(kept["order"]):
+        if card in named:
+            continue
+        before = next((c for c in reversed(kept["order"][:index]) if c in order), None)
+        order.insert(0 if before is None else order.index(before) + 1, card)
+        if card in kept["hidden"]:
+            hidden.append(card)
+    _, value = synced_value({"key": "home_layout", "value": {"order": order, "hidden": hidden}})
+    return value
 
 
 def synced_value(payload: Mapping[str, Any]) -> tuple[str, Any]:
