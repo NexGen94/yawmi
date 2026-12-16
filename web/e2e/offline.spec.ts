@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { expectNoSeriousA11y } from './a11y';
+import { openHabitGroups } from './home-cards';
 import { expect, PROJECT_DATA, riyadhToday, SYNC_TIMEOUT, test, type Api } from './fixtures';
 import { expectNoHorizontalScroll, shot } from './shots';
 
@@ -45,6 +46,7 @@ test('without a connection a tick and two quick adds are kept, shown after a rel
   const { tickCode, minutesCode } = PROJECT_DATA[projectName];
   const tickRow = page.locator(`li[data-code="${tickCode}"]`);
   const minutesRow = page.locator(`li[data-code="${minutesCode}"]`);
+  await openHabitGroups(page);
   await expect(tickRow).toBeVisible();
   await expect(minutesRow).toBeVisible();
 
@@ -58,6 +60,7 @@ test('without a connection a tick and two quick adds are kept, shown after a rel
   const firstValue = (await logOf(api, minutesCode))?.value ?? 0;
 
   await waitForServiceWorker(page);
+  await openHabitGroups(page);
   await expect(tickRow).toBeVisible();
   const doneBefore = await doneCount(page);
 
@@ -77,6 +80,7 @@ test('without a connection a tick and two quick adds are kept, shown after a rel
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
   await expect(page.getByText('نسخة محفوظة · بلا اتصال')).toBeVisible();
+  await openHabitGroups(page);
   await expect(tickRow.locator('.check-row')).toHaveAttribute('aria-pressed', 'true');
   await expect(minutesRow.locator('.check-note')).toContainText(`${firstValue + 10} من`);
   await expect.poll(() => doneCount(page)).toBe(doneBefore + 1);

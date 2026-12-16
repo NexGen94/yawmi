@@ -20,7 +20,7 @@ export function TodaySlot({ today, done }: { today: Day; done: { morning: boolea
   return (
     <section class="review-today" aria-label="اليوم">
       <p class="review-today-date">
-        <span>{fmt.day(today)}</span> <span class="review-hijri" dir="auto">{fmt.hijri(today)}</span>
+        <span>{fmt.day(today)}</span>
         <span class="review-hint">{note}</span>
       </p>
       {action}

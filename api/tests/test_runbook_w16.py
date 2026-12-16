@@ -475,7 +475,23 @@ def test_step_18_sets_the_alert_hook_and_the_uptime_monitor_without_a_secret() -
         "error_rate",
     ):
         assert needle in body, needle
-    assert "يرفض الإقلاع" in body  # YAWMI_ERROR_DSN_FILE is refused while no sender exists
+    assert "يرفض الإقلاع" in body  # an unreadable or empty YAWMI_ERROR_DSN_FILE stops the start
+
+
+def test_step_18_has_the_owner_write_the_error_dsn_into_a_secret_file() -> None:
+    """C-48 (D-151): the owner creates the Sentry project and writes the DSN into the secrets
+    volume; it is a file the API reads, never a value in a variable or in the repository."""
+    body = _step(18)
+    for needle in (
+        "Sentry",
+        "/cfg/error_dsn",
+        "chown 0:10001 /cfg/error_dsn; chmod 0640 /cfg/error_dsn",
+        "YAWMI_ERROR_DSN_FILE=/run/yawmi/error_dsn",
+        "yawmi error tracking test",
+        "نص الخصوصية",
+    ):
+        assert needle in body, needle
+    assert "sentry.io/" not in body  # no DSN or project address is written down
 
 
 def test_step_18_adds_a_second_monitor_on_ready_because_nothing_else_polls_it() -> None:
@@ -487,7 +503,7 @@ def test_step_18_adds_a_second_monitor_on_ready_because_nothing_else_polls_it() 
     assert "/v1/health/live" in line  # it says why: the healthchecks ask /live only
 
 
-# --- the owner is «المالك» in what W16 writes, and no date lacks its Hijri date -------------------
+# --- the owner is «المالك» in what W16 writes -----------------------------------------------------
 
 
 def test_the_new_steps_and_the_rewritten_4و_do_not_carry_the_owner_s_first_name() -> None:
@@ -499,13 +515,6 @@ def test_the_new_steps_and_the_rewritten_4و_do_not_carry_the_owner_s_first_name
     for text in texts:
         assert first_name not in text
     assert APPROVAL in RUNBOOK.split("\n## 0.", 1)[0]  # the header line says it too
-
-
-def test_no_new_prose_carries_a_gregorian_date_without_its_hijri_date() -> None:
-    for number in NEW_STEPS:
-        for match in re.finditer(r"\b\d{4}-\d{2}-\d{2}\b", _step(number)):
-            line = next(line for line in _step(number).splitlines() if match[0] in line)
-            assert "هـ" in line, (number, match[0])
 
 
 # --- commands that must work on the server as written -----------------------------------------------
@@ -558,7 +567,7 @@ RESTORE_FAILED = (
     "the baseline's owner row was removed, so file 3 can be re-run once the cause is fixed)\""
 )
 TABLE_ONLY = r"""sed -n 's/^pg_restore: error: COPY failed for table "\([a-z_][a-z0-9_]*\)": .*/\1/p' /tmp/restore.err | head -1"""
-CLEAN_17 = "docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt'"
+CLEAN_17 = "docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt /tmp/admin_pw'"
 DROP_TARGET = (
     """docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d raqib -c 'DROP DATABASE yawmi'"""
 )
@@ -825,7 +834,7 @@ def test_step_17_removes_the_key_and_the_plaintext_inside_the_container_on_every
         assert cleanups, part[:80]
         for path in wrote:
             assert all(path in line for line in cleanups), (path, cleanups)
-    assert "/tmp/toc.txt" in CLEAN_17
+    assert "/tmp/toc.txt" in CLEAN_17 and "/tmp/admin_pw" in CLEAN_17  # (b) item 1, C-13
     four = b.split("\n4. ", 1)[1].split("\n5. ", 1)[0]
     assert four.index(CLEAN_17) < four.index("YAWMI_DB_NAME=<القاعدة الجديدة>")
     failed = body.split("- **إن فشل (ب):**", 1)[1].split("\n- **", 1)[0]

@@ -32,7 +32,7 @@ async function openBreath(page: Page): Promise<void> {
 test('a one-minute session on a fast clock, then «أهدأ», reaches the server inside the limits', async ({ paired: page, api }) => {
   const before = (await sessionsOf(api)).filter((s) => s.feeling === 'calmer' && s.pattern === 'calm').length;
   await openBreath(page);
-  await expect(page.getByText('هذا الأسبوع', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'هذا الأسبوع', exact: true })).toBeVisible();
   await expect(page.getByText(/يُوقَف التمرين عند الدوار/)).toBeVisible();
 
   await page.getByRole('radio', { name: 'تهدئة' }).click();
@@ -75,16 +75,18 @@ test('a one-minute session on a fast clock, then «أهدأ», reaches the serve
   await shot(page, 'breath-week');
 });
 
-test('the exhale test and the hold test: two taps each, the hold test stopped by its cap at 30', async ({ paired: page, api }) => {
+test('no exhale test; the hold test: two taps, stopped by its cap at 30; the chosen style shows its two lines', async ({ paired: page, api }) => {
   const count = async (pattern: string): Promise<number> => (await sessionsOf(api)).filter((s) => s.pattern === pattern).length;
   const exhaleBefore = await count('exhale_test');
   const holdBefore = await count('hold_test');
   await openBreath(page);
 
-  await page.getByRole('button', { name: 'بدء الزفير' }).click();
-  await page.clock.fastForward(18_000);
-  await page.getByRole('button', { name: 'انتهاء الزفير' }).click();
-  await expect(page.getByText(/^18 ث · /)).toBeVisible();
+  // The exhale test is gone from the page, and nothing of it is recorded.
+  await expect(page.getByRole('button', { name: 'بدء الزفير' })).toHaveCount(0);
+  await expect(page.getByText('اختبار طول الزفير')).toHaveCount(0);
+  // The chosen style shows when it fits and what it may help with.
+  await page.getByRole('radio', { name: 'تهيئة للنوم' }).click();
+  await expect(page.locator('.breath-copy-line')).toHaveText(['متى: مساءً، قبل النوم.', 'قد يساعد على: تهيئة الجسم للهدوء قبل النوم.']);
 
   // The hold test is in a disclosure that is closed.
   const details = page.locator('details', { hasText: 'اختبار اختياري' });
@@ -99,12 +101,10 @@ test('the exhale test and the hold test: two taps each, the hold test stopped by
   await shot(page, 'breath-tests');
 
   await page.clock.fastForward(6_000);
-  await expect.poll(() => count('exhale_test'), { timeout: SYNC_TIMEOUT }).toBe(exhaleBefore + 1);
   await expect.poll(() => count('hold_test'), { timeout: SYNC_TIMEOUT }).toBe(holdBefore + 1);
   const hold = (await sessionsOf(api)).filter((s) => s.pattern === 'hold_test').at(-1);
   expect(hold?.duration_seconds).toBe(30);
-  const exhale = (await sessionsOf(api)).filter((s) => s.pattern === 'exhale_test').at(-1);
-  expect(exhale?.duration_seconds).toBe(18);
+  expect(await count('exhale_test')).toBe(exhaleBefore);
 });
 
 test('with reduced motion the phase is words and the bubble stays still', async ({ paired: page }) => {

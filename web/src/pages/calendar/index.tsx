@@ -2,7 +2,7 @@
 // (for the stylesheet import below: the test tsconfig does not load vite client types itself)
 
 import { useLocation } from 'preact-iso';
-import { useEffect, useId, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import type { TargetedKeyboardEvent } from 'preact';
 
@@ -10,17 +10,24 @@ import { fmt } from '../../lib/format';
 import { useToday } from '../../lib/use-today';
 import { useCalendar } from '../../settings/calendar';
 import { useDigits } from '../../settings/digits';
-import { applyHijri, useHijriState } from '../../settings/hijri';
 import { useMedia, WIDE } from '../../shell/useMedia';
 import { Badge } from '../../ui/Badge';
 import { rowStep } from '../../ui/direction';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
+import { Toast } from '../../ui/Toast';
 import type { Day } from '../../domain/types';
 import { Agenda } from './Agenda';
 import { type CalendarItem, useCalendarItems, useSavedCopy } from './data';
 import { DayPanel } from './DayPanel';
 import { Grid } from './Grid';
+import { isTime } from './alerts';
+import { flush } from '../../sync/outbox';
+import type { components } from '../../api/schema';
+import { uuidv7 } from '../../domain/uuidv7';
+import { DELETE_WORDS, DeleteAppointment } from './DeleteAppointment';
+import { loadAppointment, restoreAppointment } from './edit-appointment';
+import { EDIT_WORDS, NewSheet } from './NewSheet';
 import {
   AGENDA_DAYS,
   addDays,
@@ -41,6 +48,11 @@ import { BUSY, daySentence, EMPTY_PERIOD, monthName, SAVED_COPY, TITLE, yearOf }
 import './calendar.css';
 
 const NO_ITEMS: readonly CalendarItem[] = [];
+
+type AppointmentOut = components['schemas']['AppointmentOut'];
+/** An appointment the page holds: the calendar's row, and the stored appointment once it is read. */
+type Held = { item: CalendarItem; stored?: AppointmentOut };
+type Undo = { copy: AppointmentOut; id: string };
 
 /** The Gregorian label of the period on screen, from `fmt` alone: «نوفمبر 2026»,
  *  «8 نوفمبر – 14 نوفمبر 2026», «من 10 نوفمبر إلى 23 نوفمبر 2026». */
@@ -70,15 +82,30 @@ function CalendarSkeleton({ view }: { view: CalView }) {
 }
 
 /** `/calendar`: what is in front of the person this week, this month or in the next two weeks, in one
- *  place: habits, tasks due, milestones, sessions and journal days, from `GET /v1/calendar`. Gregorian with
- *  the Hijri (Umm al-Qura) date beside it. Read-only. The view and the day are in the address
- *  (`?view=week|month|agenda&day=YYYY-MM-DD`), so a link, a reload and Back keep them. */
+ *  place: habits, tasks due, milestones, sessions and journal days, from `GET /v1/calendar`. Gregorian
+ *  dates alone (D-159). The view and the day are in the address
+ *  (`?view=week|month|agenda&day=YYYY-MM-DD`), so a link, a reload and Back keep them. «+» and an hour of
+ *  the day open «جديد» (an appointment or a task, V2-P10), and so does `?new=event`. */
 export default function CalendarPage() {
   const location = useLocation();
   useDigits();
-  const { weekStart } = useCalendar();
+  const { weekStart, timeZone } = useCalendar();
+  const [note, setNote] = useState('');
+  /** A deleted appointment the toast's «تراجع» puts back, with the id it comes back under (made once, so a
+   *  retry after a lost reply finds the first try's row instead of making a second). Kept until it is back. */
+  const [undo, setUndo] = useState<Undo | null>(null);
+  // a second press while a restore is out does nothing
+  const restoring = useRef(false);
+  // the toast's live region is there from the first «جديد» on, empty, so its sentence is read when it comes
+  // (and the page alone keeps its one live region, the sentence under the grid)
+  const [toastOn, setToastOn] = useState(false);
+  /** The appointment whose «حذف الموعد» was pressed: the question is open. */
+  const [deleting, setDeleting] = useState<Held | null>(null);
+  /** The appointment open in the sheet («تعديل الموعد»). */
+  const [editing, setEditing] = useState<Required<Held> | null>(null);
+  // a second press while the first appointment is being read does nothing
+  const opening = useRef(false);
   const today = useToday();
-  const { on: hijriOn, settled } = useHijriState();
   const wide = useMedia(WIDE);
 
   const view = parseView(location.query?.view, wide);
@@ -100,11 +127,56 @@ export default function CalendarPage() {
   /** The day whose cell takes the focus once it is drawn (a key or a click moved the day there). */
   const wantFocus = useRef<Day | null>(null);
 
-  const go = (next: Day, view_: CalView = view, focus = false): void => {
+  const go = (next: Day, view_: CalView = view, focus = false, extra = ''): void => {
     // nothing moves when the day and the view stay: the focus is where it was, and nothing is left waiting
     wantFocus.current = focus && (next !== day || view_ !== view) ? next : null;
-    const query = [`view=${view_}`, next === today ? '' : `day=${next}`].filter(Boolean).join('&');
+    const query = [`view=${view_}`, next === today ? '' : `day=${next}`, extra].filter(Boolean).join('&');
     location.route(`/calendar?${query}`, true);
+  };
+
+  // «جديد» is in the address too (`?new=event|task&time=HH:MM`): the quick actions link to `?new=event`.
+  const asked = location.query?.new;
+  if ((typeof asked === 'string' || deleting !== null || editing !== null) && !toastOn) setToastOn(true);
+  const say = (message: string, back: Undo | null = null): void => {
+    setNote(message);
+    setUndo(back);
+  };
+  const askedTime = location.query?.time;
+  const openNew = (time?: string): void => go(day, view, false, ['new=event', time === undefined ? '' : `time=${time}`].filter(Boolean).join('&'));
+  const closeNew = (): void => go(day, view);
+  // A task saved from «جديد» is in the outbox: send it, then ask the calendar again. A send already out
+  // reads the queue again after each batch, so it takes the task; the second flush is for a task saved
+  // after that send's last (empty) read and before it settled, when flush() still returns its promise.
+  const reloadRef = useRef(read.reload);
+  reloadRef.current = read.reload;
+  const sendThenReload = (): void => {
+    const quiet = (): Promise<unknown> => flush().catch(() => undefined);
+    void quiet()
+      .then(quiet)
+      .finally(() => reloadRef.current());
+  };
+
+  // A press on an appointment reads it (the calendar's row holds no note, alerts or zone), then opens the sheet.
+  const openAppointment = (item: CalendarItem): void => {
+    if (opening.current) return;
+    opening.current = true;
+    if (!toastOn) setToastOn(true);
+    void loadAppointment(item).then((stored) => {
+      opening.current = false;
+      if (stored) setEditing({ item, stored });
+      else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
+    });
+  };
+  const putBack = (back: Undo): void => {
+    if (restoring.current) return;
+    restoring.current = true;
+    void restoreAppointment(back.copy, timeZone, back.id).then((done) => {
+      restoring.current = false;
+      if (done === 'back') {
+        read.reload();
+        say(`${EDIT_WORDS.restored}: ${back.copy.title}`);
+      } else say(done === 'refused' ? EDIT_WORDS.restoreRefused : EDIT_WORDS.restoreLost, back);
+    });
   };
 
   // After a key moved the day, the new cell takes the focus (the cell that had it may be gone). An effect
@@ -135,7 +207,6 @@ export default function CalendarPage() {
   };
 
   const period = periodDays(view, day, weekStart);
-  const hijriPeriod = hijriOn ? fmt.hijriRange(period.first, period.last) : null;
   const rows = view === 'month' ? monthWeeks(day, weekStart) : view === 'week' ? [weekDays(day, weekStart)] : [];
   const agendaDays = Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(day, i));
 
@@ -154,7 +225,7 @@ export default function CalendarPage() {
         {!loading && items.length === 0 && <p class="cal-none">{EMPTY_PERIOD}</p>}
         <div class={view === 'agenda' ? 'cal-main' : 'cal-main cal-main-panel'}>
           {view === 'agenda' ? (
-            <Agenda days={agendaDays} today={today} hijriOn={hijriOn} summaryOf={summaryOf} itemsOf={itemsOf} headingPrefix={`${ids}-ag`} />
+            <Agenda days={agendaDays} today={today} summaryOf={summaryOf} itemsOf={itemsOf} headingPrefix={`${ids}-ag`} onOpen={openAppointment} />
           ) : (
             <div class="cal-gridwrap">
               <Grid
@@ -163,7 +234,6 @@ export default function CalendarPage() {
                 weekStart={weekStart}
                 day={day}
                 month={day}
-                hijriOn={hijriOn}
                 summaryOf={summaryOf}
                 itemsOf={itemsOf}
                 labelledBy={periodId}
@@ -171,18 +241,18 @@ export default function CalendarPage() {
                 busy={loading}
                 gridRef={gridRef}
                 onSelect={(d) => go(d, view, true)}
+                onOpen={openAppointment}
                 onKeyDown={onKeyDown}
               />
               <p class="cal-sel" aria-live="polite">
-                <b>{fmt.day(day)}</b>
-                {hijriOn && <span class="cal-hj-line"> ({fmt.hijri(day)})</span>}: {loading ? '…' : daySentence(selected)}
+                <b>{fmt.day(day)}</b>: {loading ? '…' : daySentence(selected)}
               </p>
               <p id={keysId} class="cal-keys">
                 الأسهم للتنقل بين الأيام، وPageUp وPageDown {view === 'month' ? 'بين الشهور' : 'بين الأسابيع'}، وHome وEnd لأول الأسبوع وآخره.
               </p>
             </div>
           )}
-          {view !== 'agenda' && <DayPanel day={day} today={today} hijriOn={hijriOn} items={itemsOf(day)} headingId={panelId} />}
+          {view !== 'agenda' && <DayPanel day={day} today={today} items={itemsOf(day)} headingId={panelId} onAdd={openNew} onOpen={openAppointment} onDelete={(item) => setDeleting({ item })} />}
         </div>
       </>
     );
@@ -190,42 +260,25 @@ export default function CalendarPage() {
 
   const loading = read.state === 'loading';
 
-  // The saved choice of the Hijri date is read from the device a moment after the first frame. Until then
-  // the page shows its title and its shape, and no date: nothing is drawn with the Hijri date and taken
-  // back once the choice is known.
-  if (!settled) {
-    return (
-      <>
-        <div class="cal-head">
-          <h1>{TITLE}</h1>
-        </div>
-        <CalendarSkeleton view={view} />
-      </>
-    );
-  }
-
   return (
     <>
       <div class="cal-head">
         <h1>{TITLE}</h1>
         <p class="cal-meta">
           اليوم: {fmt.day(today)}
-          {hijriOn && ` (${fmt.hijri(today)})`}
         </p>
       </div>
       <Toolbar
         view={view}
         period={periodLabel(view, period.first, period.last)}
-        hijriPeriod={hijriPeriod}
         periodId={periodId}
         onToday={day === today}
-        hijriOn={hijriOn}
         onStep={(direction) => go(stepDay(view, day, direction), view)}
         onGoToday={() => go(today, view)}
         onView={(next) => go(day, next)}
-        onHijri={(on) => applyHijri(on)}
+        onNew={() => openNew()}
       />
-      <Legend hijriOn={hijriOn} />
+      <Legend />
       <StateFrame state={frame} stale={read.stale} onRetry={read.reload} emptyText={EMPTY_PERIOD} skeleton={<CalendarSkeleton view={view} />}>
         {body(read.items, loading)}
       </StateFrame>
@@ -234,6 +287,60 @@ export default function CalendarPage() {
           <Badge>{SAVED_COPY}</Badge>
           {body(saved, false)}
         </section>
+      )}
+      {typeof asked === 'string' && (
+        <NewSheet
+          day={day}
+          time={typeof askedTime === 'string' && isTime(askedTime) ? askedTime : null}
+          kind={asked === 'task' ? 'task' : 'appointment'}
+          tz={timeZone}
+          onClose={closeNew}
+          onSaved={(kind, said) => {
+            closeNew();
+            if (kind === 'task') sendThenReload();
+            else read.reload();
+            say(said);
+          }}
+        />
+      )}
+      {editing !== null && (
+        <NewSheet
+          key={editing.stored.id}
+          day={editing.item.day}
+          time={null}
+          kind="appointment"
+          tz={timeZone}
+          editing={editing.stored}
+          onDelete={(stored) => {
+            setEditing(null);
+            setDeleting({ item: editing.item, stored });
+          }}
+          onClose={() => setEditing(null)}
+          onSaved={(_kind, said) => {
+            setEditing(null);
+            read.reload();
+            if (said !== '') say(said);
+          }}
+        />
+      )}
+      {deleting !== null && (
+        <DeleteAppointment
+          item={deleting.item}
+          stored={deleting.stored}
+          onClose={() => setDeleting(null)}
+          onDeleted={(title, copy) => {
+            setDeleting(null);
+            read.reload();
+            say(`${DELETE_WORDS.deleted}: ${title}`, copy ? { copy, id: uuidv7() } : null);
+          }}
+        />
+      )}
+      {toastOn && (
+        <Toast
+          message={note}
+          action={undo === null ? undefined : { label: EDIT_WORDS.undo, onAction: () => putBack(undo) }}
+          onDismiss={note === '' ? undefined : () => say('')}
+        />
       )}
     </>
   );

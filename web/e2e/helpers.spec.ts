@@ -15,7 +15,7 @@ async function open(page: import('@playwright/test').Page, html: string): Promis
   await page.keyboard.press('Tab');
 }
 
-const RING = 'outline: 3px solid #197469; outline-offset: 2px;';
+const RING = 'outline: 3px solid #266595; outline-offset: 2px;';
 
 test.describe('expectFocusRing', () => {
   test('passes on an opaque ring that stands out from its surface', async ({ page }) => {
@@ -24,22 +24,22 @@ test.describe('expectFocusRing', () => {
   });
 
   test('fails on a transparent ring', async ({ page }) => {
-    await open(page, '<style>button:focus-visible { outline: 3px solid transparent; box-shadow: 0 0 0 3px #197469; }</style><button>حفظ</button>');
+    await open(page, '<style>button:focus-visible { outline: 3px solid transparent; box-shadow: 0 0 0 3px #266595; }</style><button>حفظ</button>');
     await expect(expectFocusRing(page)).rejects.toThrow(/transparent|ring/);
   });
 
   test('fails on no outline, even with a shadow', async ({ page }) => {
-    await open(page, '<style>button:focus-visible { outline: none; box-shadow: 0 0 0 3px #197469; }</style><button>حفظ</button>');
+    await open(page, '<style>button:focus-visible { outline: none; box-shadow: 0 0 0 3px #266595; }</style><button>حفظ</button>');
     await expect(expectFocusRing(page)).rejects.toThrow(/no outline/);
   });
 
   test('fails on a ring that is the colour of its surface', async ({ page }) => {
-    await open(page, '<style>button:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }</style><div style="padding:8px"><button>حفظ</button></div>');
+    await open(page, '<style>button:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 2px; }</style><div style="padding:8px"><button>حفظ</button></div>');
     await expect(expectFocusRing(page)).rejects.toThrow(/3:1/);
   });
 
   test('fails on a ring that is too thin', async ({ page }) => {
-    await open(page, '<style>button:focus-visible { outline: 1px solid #197469; }</style><button>حفظ</button>');
+    await open(page, '<style>button:focus-visible { outline: 1px solid #266595; }</style><button>حفظ</button>');
     await expect(expectFocusRing(page)).rejects.toThrow(/thinner/);
   });
 

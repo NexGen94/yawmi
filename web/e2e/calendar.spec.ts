@@ -77,22 +77,23 @@ test('enter_selects_and_keeps_focus', async ({ paired: page }) => {
   }
 });
 
-test('the three views are in the address and the Hijri date can be turned off and stays off', async ({ paired: page }) => {
+test('the three views are in the address, and the dates are Gregorian alone with no Hijri switch (D-159)', async ({ paired: page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/calendar?view=agenda&day=2026-11-11');
   await expect(page.getByRole('heading', { level: 1, name: 'التقويم' })).toBeVisible();
   // the 14 day sections (the period above them is a heading too)
   await expect(page.locator('.cal-ag').getByRole('heading', { level: 2 })).toHaveCount(14);
   await expect(page.getByRole('grid')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('هـ');
   await page.getByRole('radio', { name: 'أسبوع', exact: true }).click();
   await expect(page).toHaveURL(/view=week/);
-  await expect(page.getByRole('switch', { name: 'الهجري بجانب الميلادي' })).toBeChecked();
-  await expect(page.getByRole('group', { name: 'التنقل في التقويم' })).toContainText('هـ');
-  await page.getByRole('switch', { name: 'الهجري بجانب الميلادي' }).click();
+  await expect(page.getByRole('group', { name: 'التنقل في التقويم' })).toContainText('نوفمبر');
   await expect(page.getByRole('group', { name: 'التنقل في التقويم' })).not.toContainText('هـ');
+  await expect(page.getByRole('switch', { name: /الهجري/ })).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole('grid')).toBeVisible();
-  await expect(page.getByRole('switch', { name: 'الهجري بجانب الميلادي' })).not.toBeChecked();
+  await expect(page.locator('main')).not.toContainText('هـ');
+  await expect(page.getByRole('switch', { name: /الهجري/ })).toHaveCount(0);
 });
 
 // The sweeps (pages.spec, a11y.spec) look at the day the seed fills: this proves they are not looking at an
@@ -121,13 +122,13 @@ test('the seeded day shows its items in the panel, the week, the month and the a
 
 // W12 fix round 1 (MUST): the calendar is not on the bottom bar, so on a phone the switch of the day tab is
 // the way to it, as in the approved mock («اليوم · التقويم», «الرئيسية» stays out of it).
-// The walk starts on the calendar and goes to the day and back.
+// The walk starts on the calendar and goes to the day and back. V2-P4 (D-158 م3): «هذا الأسبوع» sits between.
 test('on a phone the switch of the day tab leads to the calendar, and back', async ({ paired: page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '?view=week&day=2026-11-11');
   const section = page.getByRole('navigation', { name: 'أقسام يومي' });
   await expect(section).toBeVisible();
-  await expect(section.getByRole('link')).toHaveText(['اليوم', 'التقويم']);
+  await expect(section.getByRole('link')).toHaveText(['اليوم', 'هذا الأسبوع', 'التقويم']);
   await expect(section.getByRole('link', { name: 'التقويم' })).toHaveAttribute('aria-current', 'page');
   await expect(section.getByRole('link', { name: 'التقويم' })).toHaveAttribute('href', '/calendar');
 
@@ -135,8 +136,8 @@ test('on a phone the switch of the day tab leads to the calendar, and back', asy
   await expect(page).toHaveURL(/\/day\/(morning|evening)$/);
   await expect(page.locator('main h1').first()).toBeVisible();
   await expect(section.getByRole('link', { name: 'اليوم' })).toHaveAttribute('aria-current', 'page');
-  // the switch is on the day page too, and its second link is the way to the calendar
-  await expect(section.getByRole('link')).toHaveText(['اليوم', 'التقويم']);
+  // the switch is on the day page too, and its last link is the way to the calendar
+  await expect(section.getByRole('link')).toHaveText(['اليوم', 'هذا الأسبوع', 'التقويم']);
 
   await section.getByRole('link', { name: 'التقويم' }).click();
   await expect(page).toHaveURL(/\/calendar$/);

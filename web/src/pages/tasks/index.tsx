@@ -2,9 +2,11 @@ import { useLocation } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { scopeTicket, ticketHolds } from '../../data/cache';
+import { useSyncFavorites } from '../../data/favorites';
 import type { Day } from '../../domain/types';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { fmt } from '../../lib/format';
+import { escapeOnNotice } from '../../lib/notice-key';
 import { useCalendar } from '../../settings/calendar';
 import { ScopeHeldError } from '../../sync/outbox';
 import { Badge } from '../../ui/Badge';
@@ -24,14 +26,15 @@ import { useTasks } from '../../tasks/useTasks';
 import {
   EMPTY_TEXT,
   EMPTY_TITLE,
-  ERROR_NOTE,
   lateCount,
   lateWord,
   OFFLINE_NOTE,
   openWord,
+  REFRESH_FAILED,
   SAVE_FAILED,
   SCOPES,
   scopeEmpty,
+  WRITES_NOTE,
 } from '../../tasks/words';
 import { type Handoff, neighbourOf, partOf, settle, todayHeading } from './handoff';
 import { QuickAdd } from './QuickAdd';
@@ -41,6 +44,8 @@ import './tasks.css';
 
 interface Note {
   message: string;
+  /** What a person called the thing the message is about (a task's title): drawn after the message, isolated. */
+  subject?: string;
   action?: { label: string; onAction(): void };
 }
 
@@ -88,15 +93,25 @@ export default function TasksPage() {
       : undefined;
   const goalName = (ref: string | null): string | null => (ref === null ? null : (goalTitle(goals, ref) ?? null));
 
+  // The stars of the side panel follow the tasks this page holds: a task that is gone or done leaves them,
+  // a renamed one is renamed there. Only on a fresh, whole reading (not a saved copy, not a failed one).
+  const liveTasks = useMemo(() => {
+    if (tasks.state !== 'ready' || !tasks.fresh || tasks.stale || tasks.failed) return null;
+    const titles = new Map(tasks.items.filter((t) => !t.done).map((t) => [t.id, t.title]));
+    return (ref: string): string | undefined => titles.get(ref);
+  }, [tasks.state, tasks.fresh, tasks.stale, tasks.failed, tasks.items]);
+  useSyncFavorites('task', liveTasks);
+
   const itemsRef = useRef(tasks.items);
   itemsRef.current = tasks.items;
   const latest = (id: string): TaskItem | undefined => itemsRef.current.find((t) => t.id === id);
 
   /* ---------- the note at the bottom (a calm line, «تراجع» when the change can be taken back) ---------- */
   const [note, setNote] = useState<Note | null>(null);
-  const say = (message: string, undo?: Undo[]): void =>
+  const say = (message: string, undo?: Undo[], subject?: string): void =>
     setNote({
       message,
+      subject,
       action:
         undo === undefined || undo.length === 0
           ? undefined
@@ -126,7 +141,7 @@ export default function TasksPage() {
   useEffect(() => {
     if (note === null) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('.layer') !== null) return;
+      if (!escapeOnNotice(event) || document.querySelector('.layer') !== null) return;
       setNote(null);
     };
     document.addEventListener('keydown', onKey);
@@ -143,14 +158,14 @@ export default function TasksPage() {
   };
   const openForm = (key: 'new' | 'task', value: string): void => {
     pushed.current = true;
-    location.route(href({ ...query, new: undefined, task: undefined, [key]: value }));
+    location.route(href({ ...query, new: undefined, task: undefined, due: undefined, [key]: value }));
   };
   const closeForm = (): void => {
     if (pushed.current) {
       pushed.current = false;
       history.back();
     } else {
-      location.route(href({ ...query, new: undefined, task: undefined }), true);
+      location.route(href({ ...query, new: undefined, task: undefined, due: undefined }), true);
     }
   };
   const editing = query.task === undefined ? undefined : tasks.items.find((t) => t.id === query.task);
@@ -238,9 +253,7 @@ export default function TasksPage() {
       keep(task);
       const done = !task.done;
       const eventId = await tasks.tick(task, done);
-      say(done ? `أُنجزت: ${task.title}` : `أُعيدت إلى المفتوحة: ${task.title}`, [
-        { eventId, revert: () => tasks.tick(latest(task.id) ?? task, !done) },
-      ]);
+      say(done ? 'أُنجزت' : 'أُعيدت إلى المفتوحة', [{ eventId, revert: () => tasks.tick(latest(task.id) ?? task, !done) }], task.title);
     });
 
   const moveTo = (task: TaskItem, due: Day | null): Promise<{ eventId: string }> =>
@@ -252,7 +265,7 @@ export default function TasksPage() {
     handoff.current = { pick: () => partOf(next, '.task-act') ?? partOf(task.id, '.task-title'), afterForm: false };
     return guard(async () => {
       const { eventId } = await moveTo(task, today);
-      say(`نُقلت إلى اليوم: ${task.title}`, [{ eventId, revert: () => tasks.save({ ...stateOf(latest(task.id) ?? task), due_day: task.due_day }) }]);
+      say('نُقلت إلى اليوم', [{ eventId, revert: () => tasks.save({ ...stateOf(latest(task.id) ?? task), due_day: task.due_day }) }], task.title);
     });
   };
 
@@ -278,23 +291,19 @@ export default function TasksPage() {
       const goal_ref = goalFilter !== undefined && goalFilter !== 'free' ? goalFilter : null;
       const made = { title: task.title, due_day: task.due_day, goal_ref, note: null };
       const { id, eventId } = await tasks.add(made);
-      say(`أُضيفت مهمة إلى «${SCOPE_WORD(task.due_day, today)}»: ${task.title}`, [
-        { eventId, revert: () => tasks.save({ id, ...made, done: false, archived: true }) },
-      ]);
+      say(`أُضيفت مهمة إلى «${SCOPE_WORD(task.due_day, today)}»`, [{ eventId, revert: () => tasks.save({ id, ...made, done: false, archived: true }) }], task.title);
     });
 
   const saveForm = async (values: TaskFormValues): Promise<void> => {
     if (editing === undefined) {
       const { id, eventId } = await tasks.add(values);
-      say(`أُضيفت مهمة إلى «${SCOPE_WORD(values.due_day, today)}»: ${values.title}`, [
-        { eventId, revert: () => tasks.save({ id, ...values, done: false, archived: true }) },
-      ]);
+      say(`أُضيفت مهمة إلى «${SCOPE_WORD(values.due_day, today)}»`, [{ eventId, revert: () => tasks.save({ id, ...values, done: false, archived: true }) }], values.title);
     } else {
       const before = stateOf(editing);
       // the row may leave this scope with its new day: on to the next row, read before the change
       const next = neighbourOf(before.id, '.task-title');
       const { eventId } = await tasks.save({ ...before, ...values });
-      say(`حُفظت المهمة: ${values.title}`, [{ eventId, revert: () => tasks.save(before) }]);
+      say('حُفظت المهمة', [{ eventId, revert: () => tasks.save(before) }], values.title);
       handoff.current = { pick: () => partOf(before.id, '.task-title') ?? partOf(next, '.task-title'), afterForm: true };
     }
     closeForm();
@@ -306,7 +315,7 @@ export default function TasksPage() {
     // the row the focus came from is gone: the next row's title, else the page heading, once the dialog has closed
     const next = neighbourOf(before.id, '.task-title');
     const { eventId } = await tasks.save({ ...before, archived: true });
-    say(`أُرشفت المهمة: ${before.title}`, [{ eventId, revert: () => tasks.save({ ...before, archived: false }) }]);
+    say('أُرشفت المهمة', [{ eventId, revert: () => tasks.save({ ...before, archived: false }) }], before.title);
     handoff.current = { pick: () => partOf(next, '.task-title'), afterForm: true };
     closeForm();
   };
@@ -316,7 +325,8 @@ export default function TasksPage() {
   const meta = all.overdue.length > 0 ? `${openWord(open)} · ${lateWord(all.overdue.length)}` : openWord(open);
   const none = tasks.items.length === 0;
   const chipsNow = dueChips(today, weekStart);
-  const defaultDue = chipsNow.find((c) => c.id === DEFAULT_CHIP[scope])?.due ?? null;
+  // «في التقويم» of the quick rail (`?new=1&due=today`) opens the form on today, whatever scope is open
+  const defaultDue = query.due === 'today' ? today : (chipsNow.find((c) => c.id === DEFAULT_CHIP[scope])?.due ?? null);
 
   const bulk = (
     <Button class="task-bulk-btn" onClick={() => void allToToday()} aria-label={`نقل الكل إلى اليوم: ${fmt.count(late.length, 'task')}`}>
@@ -390,10 +400,12 @@ export default function TasksPage() {
           مهمة جديدة
         </Button>
       </div>
-      <p class="tasks-meta">{(tasks.state === 'ready' || tasks.state === 'offline') && !none ? meta : ''}</p>
+      <p class="tasks-meta">{(tasks.state === 'ready' || tasks.state === 'offline' || tasks.failed) && !none ? meta : ''}</p>
       <StateFrame
         state={tasks.state}
         stale={tasks.stale}
+        cachedAt={tasks.cachedAt}
+        failedText={REFRESH_FAILED}
         empty={none}
         emptyText={EMPTY_TITLE}
         emptyAction={
@@ -405,11 +417,7 @@ export default function TasksPage() {
         onRetry={tasks.reload}
         skeleton={<ListSkeleton />}
       >
-        {tasks.failed && (
-          <p class="tasks-note" role="alert">
-            {ERROR_NOTE}
-          </p>
-        )}
+        {tasks.failed && <p class="tasks-note">{WRITES_NOTE}</p>}
         {(tasks.state === 'offline' || !online) && <p class="tasks-note">{OFFLINE_NOTE}</p>}
         <div class="tasks-filters" role="group" aria-label="ترشيح المهام">
           <Segmented
@@ -454,7 +462,7 @@ export default function TasksPage() {
           onClose={closeForm}
         />
       )}
-      <Toast message={note?.message ?? ''} action={note?.action} onDismiss={note === null ? undefined : () => setNote(null)} />
+      <Toast message={note?.message ?? ''} subject={note?.subject} action={note?.action} onDismiss={note === null ? undefined : () => setNote(null)} />
     </>
   );
 }

@@ -1,13 +1,5 @@
-/* The home page (task 7). Colors only through the tokens; logical properties only. Two columns on the
-   desktop (the shell's .page-cols), one under 900px in the same order. */
-
-.page .home-head h1 {
-  margin-block-end: var(--sp-1);
-}
-
-.home-head {
-  margin-block-end: var(--sp-6);
-}
+/* The cards of the home page (task 7). Colors only through the tokens; logical properties only. How the cards
+   are laid out (the board, the strip, the sheet) is in board.css. */
 
 .home-date,
 .home-cycle {
@@ -16,58 +8,9 @@
   font-size: var(--fs-body);
 }
 
-.home-date span + span::before {
-  content: '·';
-  margin-inline: var(--sp-2);
-}
-
-.home-main,
-.home-side {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-  min-inline-size: 0;
-}
-
 /* Links that look like buttons keep the button's look, not the link's underline. */
 .btn[href] {
   text-decoration: none;
-}
-
-/* ---------- The ink card ---------- */
-
-.hero-body {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-6);
-}
-
-.hero-body .ring {
-  flex: none;
-  inline-size: 120px;
-  block-size: 120px;
-}
-
-.hero-figures {
-  min-inline-size: 0;
-}
-
-.hero-count {
-  margin: 0;
-  font-size: var(--fs-num-lg);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-.hero-note {
-  margin: var(--sp-1) 0 0;
-  color: var(--c-ink-2);
-  font-size: var(--fs-body);
-}
-
-.today-hero .state-text {
-  color: var(--c-ink-2);
 }
 
 /* ---------- Morning and evening ---------- */
@@ -138,30 +81,6 @@ p.summary-note {
 .summary-line {
   margin: 0 0 var(--sp-2);
   font-size: var(--fs-body);
-}
-
-/* ---------- Narrow windows ---------- */
-
-@media (width < 900px) {
-  .home-main,
-  .home-side {
-    gap: var(--sp-5);
-  }
-}
-
-@media (width < 560px) {
-  .hero-body {
-    gap: var(--sp-4);
-  }
-
-  .hero-body .ring {
-    inline-size: 88px;
-    block-size: 88px;
-  }
-
-  .hero-count {
-    font-size: calc(var(--fs-num-lg) * 0.75);
-  }
 }
 
 /* ---------- «المتأخر وغير المنجز» ---------- */
@@ -299,62 +218,6 @@ p.summary-note {
 .due-habits .habit-row[data-done] .check-label,
 .due-habits .habit-row[data-done] .check-note {
   color: var(--c-ink-2);
-}
-
-/* Under 1200px the page is ONE column. Its sections are rendered in their reading order (index.tsx), so
-   the order the eye follows is the order Tab and a screen reader follow (WCAG 1.3.2, 2.4.3): no CSS
-   `order`, no `display: contents`. From 1200px the two columns are .home-main and .home-side. */
-.home-flat,
-.home-skeleton.page-cols {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-6);
-}
-
-@media (width < 900px) {
-  .home-flat,
-  .home-skeleton.page-cols {
-    gap: var(--sp-5);
-  }
-}
-
-@media (width >= 1200px) {
-  .home-skeleton.page-cols {
-    display: grid;
-    gap: var(--sp-4);
-  }
-}
-
-/* On a desk the first screen holds the ring, the next step and the habits (IA 4: what now, at a glance):
-   a smaller ring and tighter gaps, so four rows of the current group are whole above the fold at 1440x900.
-   IA 4 asks for five; a row here is about 90px (name, strength line, quick actions at 44px), so the fifth
-   does not fit whole. A denser desk row would close that gap; it is recorded as an open decision, not hidden. */
-@media (width >= 1200px) {
-  /* The title and the date share a line; the cycle line goes under them. */
-  .home-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    column-gap: var(--sp-4);
-    margin-block-end: var(--sp-4);
-  }
-
-  .page .home-head h1 {
-    margin-block-end: 0;
-  }
-
-  .home-head .home-cycle {
-    flex-basis: 100%;
-  }
-
-  .home-main {
-    gap: var(--sp-4);
-  }
-
-  .home-main .hero-body .ring {
-    inline-size: 80px;
-    block-size: 80px;
-  }
 }
 
 /* The slot of the install card is empty until it is offered: it takes no room (and no gap) then. */

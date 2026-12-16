@@ -200,9 +200,15 @@ def row9_problems(p11: str, counts: str) -> list[str]:
     return problems
 
 
+# L2, L3 and L4 run `yawmi-admin link-user` once each, and every `yawmi-admin` command stores one
+# row in `yawmi.admin_audit` (0022, applied to `yawmi` at S17m)
+LINK_USER_RUNS = 3
+
+
 def l5_problems(printed: str) -> list[str]:
     """L5 (c5 vs c4e): users equal in count and different in hash, devices one more and different
-    in hash, every other table without a diff line."""
+    in hash, `admin_audit` one row more per link-user run (L2..L4) and different in hash, every
+    other table without a diff line."""
     seen = {(t, q): (int(b) if b.isdigit() else b, int(a) if a.isdigit() else a)
             for t, q, b, a in DIFF.findall(printed)}  # fmt: skip
     problems = []
@@ -215,6 +221,17 @@ def l5_problems(printed: str) -> list[str]:
         problems.append(f"devices count is not +1: {devices}")
     if ("yawmi.devices", "q6") not in seen:
         problems.append("devices Q6 is unchanged")
-    expected = {("yawmi.users", "q6"), ("yawmi.devices", "q1"), ("yawmi.devices", "q6")}
+    audit = seen.get(("yawmi.admin_audit", "q1"))
+    if not audit or audit[1] - audit[0] != LINK_USER_RUNS:
+        problems.append(f"admin_audit count is not +{LINK_USER_RUNS}: {audit}")
+    if ("yawmi.admin_audit", "q6") not in seen:
+        problems.append("admin_audit Q6 is unchanged")
+    expected = {
+        ("yawmi.users", "q6"),
+        ("yawmi.devices", "q1"),
+        ("yawmi.devices", "q6"),
+        ("yawmi.admin_audit", "q1"),
+        ("yawmi.admin_audit", "q6"),
+    }
     problems += [f"unexpected diff {key}" for key in sorted(set(seen) - expected)]
     return problems

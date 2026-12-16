@@ -9,6 +9,9 @@
 - أي تغيير في `expect` لمعرّف ملتزَم يرفع `RULES_VERSION` هنا، وإلا رفض المولّد الكتابة.
 - `RULES_VERSION` 2 أضاف عادة الامتناع (`habit.polarity = "abstain"`) دون تغيير أي توقع من الـ312
   الملتزَمة في الإصدار 1 (يثبته `test_rules_v2_keeps_every_v1_expectation`).
+- `RULES_VERSION` 3 أضاف الدالة `kept_streak` (يوم الراحة بتاريخ سريان، ويوما السماح، والمعالم)
+  دون تغيير أي توقع من الـ356 الملتزَمة في الإصدار 2 (يثبته `test_rules_v3_keeps_every_v2_expectation`).
+  ومدخلاتها `habit` و`logs` و`today` و`rest` (مصفوفة `{weekday, from}`، و`weekday` قد يكون `null`).
 - `pin`: قيمة معلنة في المواصفة أو المهمة 8 (مع هامشها) يتحقق المولّد والاختبار أن الناتج يطابقها،
   ولا تُكتب في الملف. `tol` يُكتب في الملف ويخفف مقارنة المستهلكين لهذه الحالة وحدها.
 
@@ -25,7 +28,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-RULES_VERSION = 2
+RULES_VERSION = 3
 
 FUNCTIONS: tuple[str, ...] = (
     "day_key",
@@ -42,6 +45,7 @@ FUNCTIONS: tuple[str, ...] = (
     "recovery",
     "trimp",
     "strain",
+    "kept_streak",
 )
 
 
@@ -1411,6 +1415,233 @@ STREAK += _abstain_cases("streak")
 CHALLENGE_PROGRESS += _abstain_cases("challenge_progress")
 ADHERENCE += _abstain_cases("adherence")
 
+# ---------------------------------------------------------------- kept_streak (rulesVersion 3)
+# تقويم 2026-11: الأحد 11-01، والجمعة 11-06 و11-13 و11-20 و11-27. والراحة الجمعة ما لم يُغيَّر.
+
+NOV1 = date(2026, 11, 1)
+NO_REST = [{"weekday": None, "from": "2000-01-01"}]
+
+
+def nov(day: int, month: int = 11) -> str:
+    return iso(date(2026, month, day))
+
+
+def days_done(first: str, last: str, *, but: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    out = []
+    day, end = date.fromisoformat(first), date.fromisoformat(last)
+    while day <= end:
+        if iso(day) not in but:
+            out.append(done(iso(day)))
+        day += timedelta(days=1)
+    return out
+
+
+def kept(
+    spec: dict[str, Any], logs: list[dict[str, Any]], today: str, rest: list[dict[str, Any]]
+) -> dict[str, Any]:
+    return {"habit": spec, "logs": logs, "today": today, "rest": rest}
+
+
+_K = habit(start_day=iso(NOV1))
+_FRIDAYS = (nov(6), nov(13), nov(20), nov(27))
+_SAT_FROM_10 = [{"weekday": SAT, "from": nov(10)}]
+
+KEPT_STREAK = _numbered(
+    "kept_streak",
+    [
+        (
+            1,
+            kept(_K, days_done(nov(1), nov(7), but=_FRIDAYS), nov(8), []),
+            "يوم الراحة الافتراضي الجمعة لا يكسر السلسلة ولا يُحسب",
+        ),
+        (2, kept(_K, days_done(nov(1), nov(7)), nov(8), []), "يوم راحة مُنجز يُحسب"),
+        (
+            3,
+            kept(
+                _K,
+                days_done(nov(1), nov(12), but=_FRIDAYS) + [done(nov(15))],
+                nov(16),
+                _SAT_FROM_10,
+            ),
+            "الراحة صارت السبت من 11-10: جمعة 11-06 تبقى راحة، وجمعة 11-13 يوم سماح",
+        ),
+        (
+            4,
+            kept(_K, days_done(nov(1), nov(12), but=_FRIDAYS) + [done(nov(15))], nov(16), []),
+            "السجلات نفسها بلا تغيير: الجمعة راحة والسبت 11-14 يوم سماح",
+        ),
+        (
+            5,
+            kept(_K, days_done(nov(1), nov(7), but=_FRIDAYS), nov(8), NO_REST),
+            "بلا يوم راحة: الجمعة فوات يغطيه السماح",
+        ),
+        (
+            6,
+            kept(_K, days_done(nov(1), nov(11), but=(nov(2), nov(4), nov(9))), nov(12), NO_REST),
+            "يوما سماح في الشهر الأقدم أولاً، والفوات الثالث يبدأ سلسلة جديدة",
+        ),
+        (
+            7,
+            kept(
+                habit(start_day=nov(20)),
+                days_done(nov(20), nov(3, 12), but=(nov(25), nov(27), nov(2, 12))),
+                nov(4, 12),
+                NO_REST,
+            ),
+            "السماح يتجدد مع الشهر التقويمي",
+        ),
+        (8, kept(_K, [done(nov(1)), done(nov(2))], nov(3), NO_REST), "اليوم مفتوح حتى يُسجَّل"),
+        (
+            9,
+            kept(
+                count(3.0, "day", start_day=iso(NOV1)),
+                [done(nov(1), 3.0), done(nov(2), 1.0)],
+                nov(2),
+                NO_REST,
+            ),
+            "إنجاز جزئي اليوم لا يُعد فواتاً بعد",
+        ),
+        (
+            10,
+            kept(
+                _K, days_done(nov(1), nov(30), but=(nov(9), nov(10), nov(11))), nov(1, 12), NO_REST
+            ),
+            "معلم الأسبوع مؤرخ ولا يتكرر مع سلسلة ثانية",
+        ),
+        (
+            11,
+            kept(_K, days_done(nov(1), nov(10, 12)), nov(11, 12), NO_REST),
+            "معلما الأسبوع والشهر",
+        ),
+        (
+            12,
+            kept(_K, [done(nov(1)), done(nov(9)), done(nov(20))], nov(21), NO_REST),
+            "عودة بعد كل انقطاع من 7 أيام فائتة أو أكثر: انقطاعان فعودتان",
+        ),
+        (
+            13,
+            kept(habit(start_day=iso(NOV1), polarity="abstain"), [done(nov(6), None)], nov(8), []),
+            "الامتناع: الراحة لا تسري عليه، والانزلاق فوات، واليوم يُحسم في الغد",
+        ),
+        (
+            14,
+            kept(habit(start_day=iso(NOV1), polarity="abstain"), [], nov(8), []),
+            "الامتناع بلا سجلات: سبعة أيام محفوظة ومعلم الأسبوع",
+        ),
+        (
+            15,
+            kept(
+                _K,
+                [
+                    *days_done(nov(1), nov(3)),
+                    status(nov(4), "skip"),
+                    status(nov(5), "vacation"),
+                    done(nov(6)),
+                ],
+                nov(7),
+                [],
+            ),
+            "التخطي والإجازة محايدان، والجمعة المنجزة تُحسب",
+        ),
+        (
+            16,
+            kept(
+                habit(start_day=iso(NOV1), schedule_kind="weekdays", weekday_mask=mask(MON, WED)),
+                [done(nov(2)), done(nov(9)), done(nov(16))],
+                nov(17),
+                [],
+            ),
+            "جدولة أيام الأسبوع: الأربعاء الفائت يوم سماح",
+        ),
+        (
+            17,
+            kept(
+                habit(
+                    start_day=iso(NOV1),
+                    schedule_kind="every_n_days",
+                    every_n=2,
+                    anchor_day=iso(NOV1),
+                ),
+                [done(nov(n)) for n in (1, 3, 5, 7, 9, 11, 15)],
+                nov(16),
+                [],
+            ),
+            "كل يومين: لا راحة لجدول كل n يوم، فموعد الجمعة 11-13 الفائت يغطيه يوم سماح",
+        ),
+        (
+            18,
+            kept(
+                habit(start_day=iso(NOV1), end_day=nov(5)),
+                days_done(nov(1), nov(5)),
+                nov(20),
+                NO_REST,
+            ),
+            "تحدٍّ انتهى قبل اليوم: لا فوات بعد نهايته",
+        ),
+        (
+            19,
+            kept(
+                _K,
+                days_done(nov(1), nov(19), but=_FRIDAYS),
+                nov(21),
+                [{"weekday": None, "from": nov(14)}],
+            ),
+            "إلغاء الراحة من 11-14: جمعة 11-06 راحة وجمعة 11-13 راحة، و11-20 يوم سماح",
+        ),
+        (
+            20,
+            kept(
+                duration(30.0, start_day=iso(NOV1)),
+                [done(nov(1), 30.0), done(nov(2), 10.0), done(nov(3), 45.0)],
+                nov(4),
+                NO_REST,
+            ),
+            "مدة دون الهدف فوات",
+        ),
+        (
+            21,
+            kept(habit(start_day="2026-08-01"), days_done("2026-08-01", nov(10)), nov(10), NO_REST),
+            "مئة يوم متصلة",
+        ),
+        (
+            22,
+            kept(
+                _K,
+                days_done(nov(1), nov(9), but=_FRIDAYS),
+                nov(10),
+                [{"weekday": TUE, "from": nov(10)}, {"weekday": SAT, "from": nov(3)}],
+            ),
+            "تغييران قبل اليوم: الأحدث سريانه هو الساري",
+        ),
+        (
+            23,
+            kept(_K, [done(nov(9)), done(nov(10))], nov(11), NO_REST),
+            "أول بداية بعد ثمانية أيام فائتة ليست عودة: العودة بعد يوم محسوب سبقها",
+        ),
+        (
+            24,
+            kept(_K, [done(nov(1)), *days_done(nov(9), nov(12))], nov(13), NO_REST),
+            "انقطاع واحد فعودة واحدة، والأيام المحسوبة بعدها لا تعيدها",
+        ),
+        (
+            25,
+            kept(
+                habit(start_day=iso(NOV1), schedule_kind="weekdays", weekday_mask=mask(FRI)),
+                [done(nov(6))],
+                nov(28),
+                [],
+            ),
+            "عادة الجمعة وحدها: الراحة الافتراضية لا تسري على جدول أيام، فالجمعة الفائتة فوات",
+        ),
+        (
+            26,
+            kept(_K, [], nov(4), NO_REST),
+            "بلا سلسلة لا يُصرف يوم سماح: الفوات فوات، ويبقى اليومان",
+        ),
+    ],
+)
+
+
 CASES: dict[str, list[Case]] = {
     "day_key": DAY_KEY,
     "period_bounds": PERIOD_BOUNDS,
@@ -1426,6 +1657,7 @@ CASES: dict[str, list[Case]] = {
     "recovery": RECOVERY,
     "trimp": TRIMP,
     "strain": STRAIN,
+    "kept_streak": KEPT_STREAK,
 }
 
 if tuple(CASES) != FUNCTIONS:

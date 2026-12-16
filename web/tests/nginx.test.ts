@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -476,5 +476,66 @@ describe('deploy wiring', () => {
     expect(workflow).toContain('gzip');
     expect(workflow).toContain('nosniff');
     expect(workflow).toContain('no-referrer');
+  });
+});
+
+// C-48: the error tracker's ingest origin, written at build into /etc/yawmi/error-origin from the build's
+// DSN (Dockerfile). Absent or empty: the policy is byte for byte the built-in one. Set: that one origin
+// joins connect-src (after the Supabase origin when both are set), checked like the Supabase origin.
+describe('the error tracker origin in the policy rendered at start', () => {
+  const script = join(webRoot, 'docker', '40-yawmi-csp.sh');
+  const builtIn = readFileSync(join(webRoot, 'security-headers.conf'), 'utf8');
+  let dir = '';
+
+  const render = (errorOrigin: string | undefined, supabase = ''): { status: number | null; text: string | null; stderr: string } => {
+    dir = mkdtempSync(join(tmpdir(), 'yawmi-csp-error-'));
+    const target = join(dir, 'out', 'security-headers.conf');
+    const originFile = join(dir, 'error-origin');
+    if (errorOrigin !== undefined) writeFileSync(originFile, errorOrigin);
+    const env: Record<string, string> = { ...(process.env as Record<string, string>), YAWMI_SUPABASE_ORIGIN: supabase };
+    delete env.YAWMI_AUTH_CAPTCHA;
+    const run = spawnSync('sh', ['-eu', script, join(webRoot, 'security-headers.conf'), target, originFile], { env, encoding: 'utf8' });
+    if (run.error) throw run.error;
+    return { status: run.status, text: existsSync(target) ? readFileSync(target, 'utf8') : null, stderr: run.stderr };
+  };
+  const connectSrc = (text: string | null): string => /connect-src ([^;]*);/.exec(text ?? '')?.[1] ?? '';
+
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = '';
+  });
+
+  it.each([undefined, '', '\n'])('absent or empty (%j): exactly the built-in policy', (errorOrigin) => {
+    const { status, text } = render(errorOrigin);
+    expect(status).toBe(0);
+    expect(text).toBe(builtIn);
+  });
+
+  it('set: \'self\' plus that one origin, and nothing else changes', () => {
+    const { status, text } = render('https://o1.ingest.example.com\n');
+    expect(status).toBe(0);
+    expect(connectSrc(text)).toBe("'self' https://o1.ingest.example.com");
+    expect(text?.replace(/connect-src [^;]*;/, "connect-src 'self';")).toBe(builtIn);
+  });
+
+  it('set with the Supabase origin: both, the Supabase origin first', () => {
+    const { status, text } = render('https://o1.ingest.example.com', 'https://abcd.supabase.co');
+    expect(status).toBe(0);
+    expect(connectSrc(text)).toBe("'self' https://abcd.supabase.co https://o1.ingest.example.com");
+  });
+
+  it.each([
+    'https://publickey@o1.ingest.example.com/1', // a DSN the build could not turn into an origin
+    'http://o1.ingest.example.com',
+    'https://*.ingest.example.com',
+    'https://o1.ingest.example.com/api',
+    "https://o1.ingest.example.com; script-src *",
+    'https://o1.ingest.example.com https://other.example.com',
+    `https://${['192', '0', '2', '7'].join('.')}`,
+  ])('refuses %j: the container does not start and nothing is rendered', (errorOrigin) => {
+    const { status, text, stderr } = render(errorOrigin);
+    expect(status).not.toBe(0);
+    expect(text).toBeNull();
+    expect(stderr).toContain('yawmi-csp: the error-origin file');
   });
 });

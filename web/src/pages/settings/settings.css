@@ -67,38 +67,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.shortcuts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  margin: 0;
-}
-
-.shortcut {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-4);
-}
-
-/* What it does at the start, the keys at the end: a row reads from the label to its keys. */
-.shortcut dt {
-  flex: none;
-  order: 2;
-}
-
-/* The keyboard means nothing on a phone or a tablet without one (R-handover m-3). */
-@media (max-width: 899px), (hover: none) {
-  .settings-page .settings-shortcuts {
-    display: none;
-  }
-}
-
-.shortcut dd {
-  margin: 0;
-  font-size: var(--fs-body);
-}
-
 kbd {
   display: inline-block;
   padding: 2px var(--sp-2);

@@ -10,15 +10,16 @@ offline before a direct edit never overrides it. An edit holds the row's lock (`
 for its whole read-merge-write.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any, Literal, Protocol
 from uuid import UUID, uuid4
 
 import asyncpg
 
 from yawmi import caps, limits
+from yawmi.appointments.alerts import as_clock, as_time
 from yawmi.events import models as event_models
 from yawmi.goals.models import GoalTaskOut
 from yawmi.paging import (
@@ -30,7 +31,9 @@ from yawmi.paging import (
 )
 from yawmi.prefs.calendar import read_calendar
 
-_COLUMNS = "id, goal_ref, title, due_day, note, done_at, position, archived_at"
+_COLUMNS = (
+    "id, goal_ref, title, due_day, note, done_at, position, archived_at, due_time, alert_minutes"
+)
 TaskStatusFilter = Literal["open", "done", "all"]
 
 
@@ -88,6 +91,8 @@ class GoalTaskStore(Protocol):
         due_day: date | None,
         now: datetime,
         note: str | None = None,
+        due_time: str | None = None,
+        alert_minutes: Sequence[int] = (),
     ) -> GoalTaskOut:
         """A new open task after the group's last one."""
         ...
@@ -96,7 +101,7 @@ class GoalTaskStore(Protocol):
         self, task_id: UUID, changes: Mapping[str, Any], now: datetime
     ) -> GoalTaskOut | None:
         """Apply `changes` (among `title`, `due_day`, `goal_ref`, `note`, `done`, `archived`,
-        `position`).
+        `position`, `due_time`, `alert_minutes`; see `merged_schedule`).
 
         `done` writes `done_at` (`now` or cleared) and `done_logged_at = now`; `archived` writes
         `archived_at`. `None` if there is no such task.
@@ -198,12 +203,13 @@ NEXT_POSITION = """(
 
 INSERT_TASK = f"""
 INSERT INTO yawmi.goal_tasks (
-  id, goal_ref, title, due_day, note, saved_logged_at, position, created_at, updated_at
+  id, goal_ref, title, due_day, note, saved_logged_at, position, created_at, updated_at,
+  due_time, alert_minutes
 )
 VALUES (
   $1, $2, $3, $4, $5, $6,
   {NEXT_POSITION},
-  $6, $6
+  $6, $6, $7, $8
 )
 RETURNING {_COLUMNS}
 """
@@ -221,6 +227,8 @@ SET goal_ref = $2,
     saved_logged_at = $8,
     position = $9,
     archived_at = $10,
+    due_time = $11,
+    alert_minutes = $12,
     updated_at = $8
 WHERE id = $1
 RETURNING {_COLUMNS}
@@ -268,6 +276,26 @@ def _page_of(
     return Page([task_out(r, today) for r in page], key(page[-1]) if more else None)
 
 
+class TimeWithoutDay(Exception):
+    """A patch would give a task a time or an alert while it has no due day."""
+
+
+def merged_schedule(
+    due_day: date | None, due_time: time | None, alerts: Sequence[int], changes: Mapping[str, Any]
+) -> tuple[date | None, time | None, list[int]]:
+    """The due day, time and alerts after `changes` (V2-P10). A task without a due day has no
+    time and no alert: clearing the day clears them, and setting one on a dayless task is
+    `TimeWithoutDay`."""
+    day = changes.get("due_day", due_day)
+    at = as_time(changes["due_time"]) if "due_time" in changes else due_time
+    alert_list = list(changes["alert_minutes"]) if "alert_minutes" in changes else list(alerts)
+    if day is not None:
+        return day, at, alert_list
+    if ("due_time" in changes and at is not None) or ("alert_minutes" in changes and alert_list):
+        raise TimeWithoutDay
+    return None, None, []
+
+
 def is_open(r: "asyncpg.Record | Mapping[str, Any]") -> bool:
     """Whether a task row is open: neither done nor archived (what the cap counts)."""
     return r["done_at"] is None and r["archived_at"] is None
@@ -285,6 +313,8 @@ def task_out(r: asyncpg.Record, day: date) -> GoalTaskOut:
         archived=r["archived_at"] is not None,
         note=r["note"],
         overdue_days=overdue_days_for(r["due_day"], r["done_at"], day),
+        due_time=as_clock(r["due_time"]),
+        alert_minutes=list(r["alert_minutes"]),
     )
 
 
@@ -372,10 +402,22 @@ class AsyncpgGoalTaskStore:
         due_day: date | None,
         now: datetime,
         note: str | None = None,
+        due_time: str | None = None,
+        alert_minutes: Sequence[int] = (),
     ) -> GoalTaskOut:
         async with caps.user_gate(self._pool), self._pool.acquire() as conn, conn.transaction():
             await caps.check_cap(conn, COUNT_OPEN_TASKS, limits.MAX_OPEN_TASKS, "task")
-            row = await conn.fetchrow(INSERT_TASK, uuid4(), goal_ref, title, due_day, note, now)
+            row = await conn.fetchrow(
+                INSERT_TASK,
+                uuid4(),
+                goal_ref,
+                title,
+                due_day,
+                note,
+                now,
+                as_time(due_time),
+                list(alert_minutes),
+            )
             calendar = await read_calendar(conn)  # on `conn`: a second pool call would pin two
         assert row is not None
         return task_out(row, calendar.day(now))
@@ -405,18 +447,23 @@ class AsyncpgGoalTaskStore:
             if done_at is None and archived_at is None and not is_open(row):
                 # a done or archived task that comes back is a new open task for the cap
                 await caps.check_cap(conn, COUNT_OPEN_TASKS, limits.MAX_OPEN_TASKS, "task")
+            due_day, due_time, alerts = merged_schedule(
+                row["due_day"], row["due_time"], row["alert_minutes"], changes
+            )
             saved = await conn.fetchrow(
                 UPDATE_TASK,
                 task_id,
                 changes["goal_ref"] if "goal_ref" in changes else row["goal_ref"],
                 changes.get("title", row["title"]),
-                changes["due_day"] if "due_day" in changes else row["due_day"],
+                due_day,
                 changes["note"] if "note" in changes else row["note"],
                 done_at,
                 done_logged,
                 now,
                 changes.get("position", row["position"]),
                 archived_at,
+                due_time,
+                alerts,
             )
             calendar = await read_calendar(conn)
         assert saved is not None

@@ -6,6 +6,8 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fmt } from '../../src/lib/format';
+import { ENTHUSIASM, type Level, wordOf } from '../../src/pages/day/enthusiasm';
+import { LIMITS } from '../../src/pages/day/limits';
 import { clearOutbox, closeDb, listPending, openDb } from '../../src/sync/outbox';
 import {
   click,
@@ -152,8 +154,16 @@ describe('free text has the limits of the server (I-1, M-1)', () => {
     await screen.findByRole('button', { name: 'حفظ الصباح' });
     const max = (label: string): string | null => screen.getByLabelText(label).getAttribute('maxlength');
     expect(max('الأولوية 1')).toBe('120');
-    expect(max('سطر الحماس')).toBe('200');
+    // V2-P5 (2أ): enthusiasm is five points, saved as a fixed word within the 200 of the server; no free field.
+    expect(screen.queryByLabelText('سطر الحماس')).toBeNull();
+    const points = within(screen.getByRole('radiogroup', { name: 'الحماس' })).getAllByRole('radio');
+    expect(points).toHaveLength(5);
+    // what is saved is each point's word, and each word fits the server's limit
+    for (const { level } of ENTHUSIASM) expect([...wordOf(level)].length).toBeLessThanOrEqual(LIMITS.enthusiasm);
+    for (const [i, point] of points.entries()) expect(point.textContent).toContain(wordOf((i + 1) as Level));
     expect(max('الامتنان 1')).toBe('200');
+    click('سطر آخر');
+    click('سطر آخر');
     expect(max('الامتنان 3')).toBe('200');
     expect(max('اليومية')).toBe('2000');
   });
@@ -165,6 +175,7 @@ describe('free text has the limits of the server (I-1, M-1)', () => {
     const max = (label: string): string | null => screen.getByLabelText(label).getAttribute('maxlength');
     expect(max('إنجاز اليوم')).toBe('300');
     expect(max('تعلّمت')).toBe('300');
+    click('سطر آخر');
     expect(max('الامتنان 2')).toBe('200');
     expect(max('اليومية')).toBe('2000');
   });

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccessToken } from '../../../src/api/auth';
 import { fmt } from '../../../src/lib/format';
 import { resetMeditateStore, useMeditateStore } from '../../../src/meditate/local';
+import { liveRun, resetSession } from '../../../src/shell/session';
 import MeditatePage from '../../../src/pages/meditate';
 import { closeDb } from '../../../src/sync/outbox';
 import { endScope, setCurrentUser, syncScope, userDbName } from '../../../src/sync/scope';
@@ -60,6 +61,7 @@ let rejections: unknown[];
 const onRejection = (reason: unknown): void => void rejections.push(reason);
 
 beforeEach(() => {
+  resetSession();
   freshDevice();
   resetMeditateStore();
   beforeEvent = afterEvent = undefined;
@@ -74,6 +76,7 @@ beforeEach(() => {
   process.on('unhandledRejection', onRejection);
 });
 afterEach(async () => {
+  resetSession();
   process.off('unhandledRejection', onRejection);
   await act(async () => {
     cleanup();
@@ -102,7 +105,8 @@ async function beginSession(minutes: number): Promise<void> {
     </LocationProvider>,
   );
   await screen.findByRole('heading', { level: 1, name: 'التأمل' });
-  fireEvent.click(screen.getByRole('radio', { name: fmt.num(minutes) }));
+  if ([5, 10, 15, 20].includes(minutes)) fireEvent.click(screen.getByRole('radio', { name: fmt.num(minutes) }));
+  else fireEvent.input(screen.getByLabelText('مدة أخرى بالدقائق'), { target: { value: String(minutes) } });
   press('بدء التأمل');
   await screen.findByText(/تبدأ الجلسة بعد/);
   await at(SETTLE_MS);
@@ -117,11 +121,14 @@ async function finishAndPass(): Promise<void> {
   press('تجاوز السؤال');
 }
 
-describe('a session of a page that no longer belongs to its person (M1 b)', () => {
-  it('after this tab signed out, leaving the page records nothing: no saved line, no session, no queued event', async () => {
+/** The page is left in the middle of the minutes: the shell holds the run, and the person it belongs to is the
+ *  one that is decided when it is recorded. */
+describe('a run of a person who is no longer in force (M1 b)', () => {
+  it('after this tab signed out mid-run, the run is dropped: leaving the page records nothing, shows nothing, queues nothing', async () => {
     await beginSession(5);
     await at(SETTLE_MS + 60_000);
     endScope();
+    expect(liveRun()).toBeNull();
 
     await act(async () => cleanup());
     await settle();
@@ -133,10 +140,11 @@ describe('a session of a page that no longer belongs to its person (M1 b)', () =
     expect(await keysNamed(SIGNED_OUT, 'outbox')).toEqual([]);
   });
 
-  it('after the page followed another tab to B, leaving it records nothing, queues nothing for B, and rejects nothing', async () => {
+  it('after the page followed another tab to B, the run is dropped: nothing for B, nothing rejected, and A has no run left', async () => {
     await beginSession(5);
     await at(SETTLE_MS + 60_000);
     followB();
+    expect(liveRun()).toBeNull();
 
     await act(async () => cleanup());
     await settle();
@@ -146,6 +154,35 @@ describe('a session of a page that no longer belongs to its person (M1 b)', () =
     expect(endCalls).toBe(0);
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
     expect(rejections).toEqual([]);
+  });
+
+  it('a run left aside and then dropped by a change of person is not recorded when its time comes, for anyone', async () => {
+    await beginSession(1);
+    await at(SETTLE_MS + 59_900);
+    await act(async () => cleanup());
+    expect(liveRun()?.kind).toBe('meditate');
+    followB();
+    expect(liveRun()).toBeNull();
+    // the time would have come 100 ms later on the real clock
+    await at(SETTLE_MS + 60_100);
+    await settle();
+    expect(endCalls).toBe(0);
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('control: a run left aside by A and ended by its time is queued once, for A', async () => {
+    await beginSession(1);
+    await at(SETTLE_MS + 59_900);
+    await act(async () => cleanup());
+    await at(SETTLE_MS + 60_100);
+    await waitFor(() => expect(endCalls).toBe(1));
+    await settle();
+    expect(endCalls).toBe(1);
+    expect(await keysNamed(A_DB, 'outbox')).toHaveLength(1);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(liveRun()).toBeNull();
   });
 });
 

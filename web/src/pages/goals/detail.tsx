@@ -10,7 +10,6 @@ import { useGoalTasks } from '../../goals/tasks';
 import { habitHref, milestonesOf, resolveGoal, titleOf, titlesOf, type GoalTarget } from '../../goals/target';
 import type { CardFull, CardPatch, GoalChangeOut, MilestoneFull, OutcomePatch, PaceOut } from '../../goals/types';
 import { FIRST_DAY, LAST_DAY } from '../../goals/span';
-import { dayWithHijri } from '../../habits/dates';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
 import { useIndicators } from '../../indicators/data';
@@ -20,6 +19,7 @@ import { goalIndicatorView } from '../../progress/indicator';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { FavoriteToggle } from '../../ui/FavoriteToggle';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -64,7 +64,7 @@ function PaceCard({ pace }: { pace: PaceOut }) {
         <Fact name="المتوقع اليوم">{`${num(pace.expected_today)}${unit}`}</Fact>
         {pace.projected_end !== null && <Fact name="المتوقع عند الموعد">{`${num(shownEnd(pace.projected_end, pace.target_value))} من ${num(pace.target_value)}${unit}`}</Fact>}
         <Fact name="الموعد">
-          <bdi>{dayWithHijri(pace.due_day)}</bdi>
+          <bdi>{fmt.day(pace.due_day)}</bdi>
         </Fact>
       </Facts>
       {pace.on_pace === true && <Badge>على الوتيرة</Badge>}
@@ -302,6 +302,8 @@ function GoalDetail({ params }: GoalDetailProps) {
                   بطاقة جديدة
                 </Button>
               )}
+              {/* the last of the header's actions, so the primary action keeps the first Tab stop */}
+              <FavoriteToggle kind="goal" itemRef={ref} title={title} />
             </div>
             <div class="page-cols">
               <div class="gd-col">
