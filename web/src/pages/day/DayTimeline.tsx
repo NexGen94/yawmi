@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import type { Day } from '../../domain/types';
@@ -31,13 +32,16 @@ export interface DayTimelineProps {
   day: Day;
   /** The current minute of the day on the person's clock. */
   minute: number;
+  /** What is read between «الآن والتالي» and the hours (the board's tasks and habits): the DOM order is the
+   *  phone's drawn order. */
+  between?: ComponentChildren;
 }
 
 /** «خط اليوم»: the legend of shapes, «الآن · التالي», the «طوال اليوم» group, and the hours of the day with the
  *  timed items on them (each a link to itself) and «الآن» drawn in the warm colour. An hour with nothing on it is
  *  a link to «جديد» of the calendar with that hour filled in. Read from `GET /v1/calendar` for today (the
  *  calendar's own saved copy, so the line is there offline too). */
-export function DayTimeline({ day, minute }: DayTimelineProps) {
+export function DayTimeline({ day, minute, between }: DayTimelineProps) {
   const titleId = useId();
   const span = useMemo(() => ({ from: day, to: day, days: 1 }), [day]);
   const read = useCalendarItems(span);
@@ -46,6 +50,15 @@ export function DayTimeline({ day, minute }: DayTimelineProps) {
   const { from, to } = hourRange(blocks);
   const live = liveLine(blocks, minute);
   const placed = useMemo(() => lanesOf(blocks), [blocks]);
+  // each block under the hour it starts in (within the hours drawn)
+  const byHour = useMemo(() => {
+    const out = new Map<number, Block[]>();
+    for (const b of blocks) {
+      const hour = Math.min(Math.max(Math.floor(b.start / 60), from), to - 1);
+      out.set(hour, [...(out.get(hour) ?? []), b]);
+    }
+    return out;
+  }, [blocks, from, to]);
   const hours = Array.from({ length: to - from }, (_, i) => from + i);
   // an hour a block is drawn over (a short block is drawn taller than it lasts) has no «+» under it
   const taken = (hour: number): boolean => blocks.some((b) => b.start < (hour + 1) * 60 && drawnEnd(b) > hour * 60);
@@ -94,6 +107,7 @@ export function DayTimeline({ day, minute }: DayTimelineProps) {
           )}
         </div>
       </section>
+      {between}
       <section class={hoursOpen ? 'card tl-card' : 'card tl-card tl-closed'} aria-labelledby={titleId}>
         <div class="board-card-head">
           <h2 id={titleId} class="card-title">
@@ -141,35 +155,38 @@ export function DayTimeline({ day, minute }: DayTimelineProps) {
                       </span>
                     </a>
                   )}
+                  {/* the items that start in this hour, read after its label (GPT review r1 #4) */}
+                  {(byHour.get(hour) ?? []).length > 0 && (
+                    <ul class="tl-hour-evs">
+                      {(byHour.get(hour) ?? []).map((b) => {
+                        const lane = placed.get(b.id) ?? { lane: 0, of: 1 };
+                        const short = b.end - b.start < 40;
+                        const cls = ['tl-ev', `tl-ev-${b.shape}`, short ? 'tl-ev-short' : '', b.done ? 'tl-ev-done' : '', live.next === b ? 'tl-ev-next' : '', live.now === b ? 'tl-ev-now' : '']
+                          .filter(Boolean)
+                          .join(' ');
+                        return (
+                          <li
+                            key={b.id}
+                            class="tl-ev-slot"
+                            style={{ '--s': b.start - hour * 60, '--d': b.end - b.start, '--lane': lane.lane, '--lanes': lane.of } as Record<string, number>}
+                          >
+                            <a class={cls} href={b.href} aria-label={`${b.title} · ${KIND_WORD[b.kind] ?? ''} · ${hhmm(b.start)}–${hhmm(b.end)}${b.done ? ' · أُنجز' : ''}`}>
+                              <Icon icon={SHAPES[b.shape]} size={16} />
+                              <span class="tl-ev-body">
+                                <span class="tl-ev-t" dir="auto">
+                                  {b.title}
+                                </span>
+                                {!short && <span class="tl-ev-m">{`${hhmm(b.start)} – ${hhmm(b.end)}`}</span>}
+                              </span>
+                            </a>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ol>
-            <ul class="tl-blocks">
-              {blocks.map((b) => {
-                const lane = placed.get(b.id) ?? { lane: 0, of: 1 };
-                const short = b.end - b.start < 40;
-                const cls = ['tl-ev', `tl-ev-${b.shape}`, short ? 'tl-ev-short' : '', b.done ? 'tl-ev-done' : '', live.next === b ? 'tl-ev-next' : '', live.now === b ? 'tl-ev-now' : '']
-                  .filter(Boolean)
-                  .join(' ');
-                return (
-                  <li
-                    key={b.id}
-                    class="tl-ev-slot"
-                    style={{ '--s': b.start - from * 60, '--d': b.end - b.start, '--lane': lane.lane, '--lanes': lane.of } as Record<string, number>}
-                  >
-                    <a class={cls} href={b.href} aria-label={`${b.title} · ${KIND_WORD[b.kind] ?? ''} · ${hhmm(b.start)}–${hhmm(b.end)}${b.done ? ' · أُنجز' : ''}`}>
-                      <Icon icon={SHAPES[b.shape]} size={16} />
-                      <span class="tl-ev-body">
-                        <span class="tl-ev-t" dir="auto">
-                          {b.title}
-                        </span>
-                        {!short && <span class="tl-ev-m">{`${hhmm(b.start)} – ${hhmm(b.end)}`}</span>}
-                      </span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
             {nowShown && (
               <div class="tl-now" style={{ '--s': minute - from * 60 } as Record<string, number>} aria-hidden="true">
                 <span class="tl-now-t">{hhmm(minute)}</span>

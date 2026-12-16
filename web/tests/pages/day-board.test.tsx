@@ -302,6 +302,27 @@ describe('«خط اليوم»', () => {
     expect(within(line).queryByRole('link', { name: /يوم وطني/ })).toBeNull();
   });
 
+  // GPT review r1 #4: the reading order is the visual one: on a phone the parts come «الآن والتالي», the tasks,
+  // the habits, then the hours, and the DOM says them in that order; in the hours, each hour then its items
+  it('says its parts in the order they are drawn on a phone', async () => {
+    serve({ tasks: [task('t1', 'مراجعة الميزانية')], habits: [habit('walk', 'المشي')] });
+    await openBoard();
+    const parts = [await region('الآن والتالي'), await region(/^مهام اليوم/), await region(/^عادات اليوم/), await region('خط اليوم')];
+    for (let i = 1; i < parts.length; i += 1) {
+      expect(parts[i - 1]!.compareDocumentPosition(parts[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it('puts each item in the hour it starts in, after that hour\'s label', async () => {
+    serve({ calendar: [cal({ title: 'اجتماع الربع', start: '13:30', end: '14:30', id: 'c2' })] });
+    await openBoard();
+    const line = await region('خط اليوم');
+    const meeting = await within(line).findByRole('link', { name: /اجتماع الربع/ });
+    const hour = meeting.closest('li.tl-hour') as HTMLElement;
+    expect(hour?.dataset.hour).toBe('13');
+    expect(within(hour).getByText('13:00').compareDocumentPosition(meeting) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('says what is now and what is next', async () => {
     serve({ calendar: [cal({ title: 'اجتماع الربع', start: '13:30', end: '14:30' })] });
     await openBoard();

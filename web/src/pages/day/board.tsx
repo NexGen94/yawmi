@@ -489,11 +489,10 @@ export default function DayBoard() {
       {loading ? (
         <BoardSkeleton />
       ) : (
+        // The parts in reading order, which is the phone's drawn order: «الآن والتالي», the tasks and habits, the
+        // hours. On a wide screen the grid puts the first and the last in the side column (GPT review r1 #4).
         <div class="board-grid">
-          <div class="board-col board-main">{empty ? emptyCard : [tasksCard, habitsCard]}</div>
-          <div class="board-col board-side">
-            <DayTimeline day={today} minute={minute} />
-          </div>
+          <DayTimeline day={today} minute={minute} between={<div class="board-col board-main">{empty ? emptyCard : [tasksCard, habitsCard]}</div>} />
         </div>
       )}
       <Toast

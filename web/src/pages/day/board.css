@@ -108,12 +108,29 @@
   font-size: var(--fs-note);
 }
 
-/* the two columns */
+/* the two columns: the tasks and habits on the start side, «الآن والتالي» then the hours on the other. The DOM
+   order is «الآن والتالي», the tasks and habits, the hours (the phone's drawn order). */
 .board-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.35fr) minmax(360px, 1fr);
+  grid-template-rows: auto 1fr;
   align-items: start;
   gap: var(--sp-4);
+}
+
+.board-grid > .board-main {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+}
+
+.board-grid > .tl-live-card {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.board-grid > .tl-card {
+  grid-column: 2;
+  grid-row: 2;
 }
 
 .board-col {
@@ -432,9 +449,11 @@ a.tl-live-t {
   opacity: 1;
 }
 
-.tl-blocks {
+/* the items of an hour, drawn from its top line over the hours below (above their lines and labels) */
+.tl-hour-evs {
   position: absolute;
-  inset-block-start: var(--sp-3);
+  z-index: 1;
+  inset-block-start: 0;
   inset-inline: var(--tl-gutter) 0;
   margin: 0;
   padding: 0;
@@ -580,31 +599,22 @@ a.tl-live-t {
 
 /* ---------- one column: the parts in the order the plan gives (390 to 1099px) ---------- */
 @media (width < 1100px) {
+  /* one column in DOM order, every card the full width (GPT review r1 #4: they shrank to their content) */
   .board-grid {
-    display: flex;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
   }
 
-  .board-col {
-    display: contents;
-  }
-
-  .tl-live-card {
-    order: 1;
-  }
-
-  .board-main > .board-card:first-child {
-    order: 2;
-  }
-
-  .board-main > .board-card:nth-child(2) {
-    order: 3;
+  .board-grid > .board-main,
+  .board-grid > .tl-live-card,
+  .board-grid > .tl-card {
+    grid-column: 1;
+    grid-row: auto;
   }
 
   .tl-card {
     position: relative;
     inset-block-start: auto;
-    order: 4;
   }
 
   .tl-toggle {

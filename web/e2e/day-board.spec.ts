@@ -14,20 +14,21 @@ const ROUTES: readonly { path: string; heading: string }[] = [
   { path: '/day/log', heading: 'الحماس والامتنان' },
 ];
 
-/** The empty band between `main`'s inner edges and the blocks inside it, on the left and on the right. */
-async function sideGaps(page: Page): Promise<{ left: number; right: number }> {
+/** The empty band between `main`'s inner edges and the cards inside it, on the left and on the right. The cards
+ *  are measured, not the route's wrapper (GPT review r1: a full-width wrapper around narrow cards passed). */
+async function sideGaps(page: Page): Promise<{ left: number; right: number; cards: number }> {
   return page.evaluate(() => {
     const main = document.querySelector('main') as HTMLElement;
     const box = main.getBoundingClientRect();
     const style = getComputedStyle(main);
     const inner = { left: box.left + parseFloat(style.paddingLeft), right: box.right - parseFloat(style.paddingRight) };
-    const blocks = [...main.children].filter((el) => {
+    const cards = [...main.querySelectorAll<HTMLElement>('.card')].filter((el) => {
       const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && getComputedStyle(el).position !== 'fixed';
+      return r.width > 0 && r.height > 0 && el.closest('dialog, [role="dialog"]') === null && getComputedStyle(el).position !== 'fixed';
     });
-    const left = Math.min(...blocks.map((el) => el.getBoundingClientRect().left));
-    const right = Math.max(...blocks.map((el) => el.getBoundingClientRect().right));
-    return { left: Math.round(left - inner.left), right: Math.round(inner.right - right) };
+    const left = Math.min(...cards.map((el) => el.getBoundingClientRect().left));
+    const right = Math.max(...cards.map((el) => el.getBoundingClientRect().right));
+    return { left: Math.round(left - inner.left), right: Math.round(inner.right - right), cards: cards.length };
   });
 }
 
@@ -52,9 +53,30 @@ for (const width of [1440, 1920]) {
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: SYNC_TIMEOUT });
       await expect(page.locator('main .skeleton, main [aria-busy="true"]')).toHaveCount(0, { timeout: SYNC_TIMEOUT });
       const gaps = await sideGaps(page);
+      expect(gaps.cards, `cards measured on ${path}`).toBeGreaterThan(0);
       expect(gaps.left, `left band of ${path} at ${width}`).toBeLessThanOrEqual(1);
       expect(gaps.right, `right band of ${path} at ${width}`).toBeLessThanOrEqual(1);
       await shot(page, `v3-05${path.replaceAll('/', '-')}-${width}`);
     });
   }
 }
+
+// GPT review r1 #4: on a phone every part of the board is the full width of the column (they shrank to their
+// content: 202, 224 and 295 of 343px), and they come in the reading order.
+test('/day at 390: every part of the board is the full width, in reading order', async ({ paired: page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/day');
+  await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible({ timeout: SYNC_TIMEOUT });
+  await expect(page.locator('main .skeleton, main [aria-busy="true"]')).toHaveCount(0, { timeout: SYNC_TIMEOUT });
+  const parts = await page.evaluate(() => {
+    const grid = document.querySelector('.board-grid') as HTMLElement;
+    const width = grid.getBoundingClientRect().width;
+    const cards = [...grid.querySelectorAll<HTMLElement>(':scope > .card, :scope > .board-main > .card')];
+    return { width, cards: cards.map((c) => ({ w: c.getBoundingClientRect().width, top: c.getBoundingClientRect().top })) };
+  });
+  expect(parts.cards.length).toBeGreaterThanOrEqual(3);
+  for (const card of parts.cards) expect(Math.abs(card.w - parts.width)).toBeLessThanOrEqual(1);
+  const tops = parts.cards.map((c) => c.top);
+  expect(tops).toEqual([...tops].sort((a, b) => a - b));
+  await expectNoHorizontalScroll(page);
+});
