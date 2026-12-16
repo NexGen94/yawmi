@@ -249,3 +249,38 @@ describe('«تنفّس أولاً»: the focus after the breath', () => {
     await waitFor(() => expect(barOf()?.getAttribute('data-kind')).toBe('focus'));
   });
 });
+
+// D-175: a pause across midnight. The bar's resume moves the run's clock on by the time it stood, but the start the
+// server is told is the real one, so the session stays on the day it began and counts its active seconds only.
+describe('a pause across midnight', () => {
+  it('keeps the real start (the day it began on) and records the active seconds only', async () => {
+    // Riyadh: it begins 23:58 on the 10th, runs a minute, stands still three minutes across midnight, ends at 00:03
+    const begun = Date.parse('2026-11-10T23:58:00+03:00');
+    const clock = (ms: number): void => {
+      vi.setSystemTime(begun + ms);
+    };
+    clock(0);
+    const view = await openAndStart(5);
+    clock(60_000);
+    view.rerender(<Shell open={false} />);
+    await pause();
+    press('إيقاف الجلسة مؤقتاً');
+    clock(240_000);
+    press('استئناف الجلسة');
+    await pause();
+    clock(300_000);
+    view.rerender(<Shell open />);
+    await bubble();
+    press('إنهاء');
+    await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
+    press('أهدأ');
+    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
+    const [event] = await breathEvents();
+    expect(event).toMatchObject({
+      started_at: new Date(begun).toISOString(),
+      ended_at: new Date(begun + 300_000).toISOString(),
+      duration_seconds: 120,
+      completed: false,
+    });
+  });
+});

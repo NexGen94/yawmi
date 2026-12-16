@@ -16,7 +16,10 @@ import { clearPlan, noteSaved, peekPlan, rememberSession, type StartPlan } from 
 /** A finished session waiting for its question: it is queued when the question is answered or passed over, and
  *  with no answer if the page is left first. One event, once. */
 export interface Finished {
+  /** The real start of the minutes. */
   startedMs: number;
+  /** The time it stood in pauses. */
+  stoodMs?: number;
   seconds: number;
   completed: boolean;
 }
@@ -45,6 +48,7 @@ export function recordMeditation(plan: StartPlan, finished: Finished, feeling: F
   if (!mayAct()) return;
   const payload = meditationPayload({
     startedMs: finished.startedMs,
+    stoodMs: finished.stoodMs,
     elapsedMs: finished.seconds * 1000,
     plannedSeconds: plan.minutes * 60,
     feeling,
@@ -91,7 +95,8 @@ export function beginMeditationRun(plan: StartPlan, startedMs: number): boolean 
           endRun({ kind: 'meditate' });
           return;
         }
-        const finished: Finished = { startedMs: plan.beganMs, seconds: plan.minutes * 60, completed: true };
+        const first = plan.firstMs ?? plan.beganMs;
+        const finished: Finished = { startedMs: first, stoodMs: plan.beganMs - first, seconds: plan.minutes * 60, completed: true };
         endRun({ kind: 'meditate' });
         recordMeditation(plan, finished, null);
         closeBell(plan, true);
@@ -108,6 +113,9 @@ export function beginMeditationRun(plan: StartPlan, startedMs: number): boolean 
       },
     },
   );
-  if (started) plan.beganMs = startedMs;
+  if (started) {
+    plan.beganMs = startedMs;
+    plan.firstMs = startedMs;
+  }
   return started;
 }

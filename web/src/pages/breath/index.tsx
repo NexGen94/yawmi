@@ -37,7 +37,10 @@ interface CheckinStage {
   kind: 'checkin';
   pattern: PatternCode;
   rate: number;
+  /** The real start (the day of the session), not the clock moved on by the pauses. */
   startedMs: number;
+  /** The time it stood in pauses. */
+  stoodMs: number;
   elapsedMs: number;
   plannedSeconds: number;
 }
@@ -187,7 +190,8 @@ export default function BreathPage() {
       kind: 'checkin',
       pattern: current.pattern,
       rate: current.rate,
-      startedMs: current.startedMs,
+      startedMs: current.beganMs,
+      stoodMs: current.startedMs - current.beganMs,
       elapsedMs,
       plannedSeconds: current.minutes * 60,
     };

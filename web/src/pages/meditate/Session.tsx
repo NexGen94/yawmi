@@ -96,7 +96,9 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
       toIdle();
       return;
     }
-    const finished: Finished = { startedMs, seconds, completed: seconds >= plannedSeconds };
+    // the real start is told, not the clock moved on by the pauses: the session stays on the day it began (D-175)
+    const first = plan.firstMs ?? startedMs;
+    const finished: Finished = { startedMs: first, stoodMs: startedMs - first, seconds, completed: seconds >= plannedSeconds };
     if (finished.completed) natural.current = true;
     else bellRef.current?.cancel();
     waiting.current = finished;

@@ -21,7 +21,9 @@ export type SessionKind = 'focus' | 'breath' | 'meditate';
 
 export interface ShellSession {
   kind: SessionKind;
-  /** The ISO instant it began (moved forward by a pause that was resumed, so the clock needs no other fact). */
+  /** The ISO instant its clock starts from: the real start moved forward by the pauses that were resumed, so the clock
+   *  needs no other fact. Not the start a record is made with: the run keeps its real start itself (a pause across
+   *  midnight leaves the session on the day it began, D-175). */
   startedAt: string;
   /** The planned length in minutes, or null for a session with no end set. */
   plannedMinutes: number | null;
