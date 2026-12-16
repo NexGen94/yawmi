@@ -118,7 +118,7 @@ export function MissedDayCard({ habit, today, inForce, onLog, onLogged }: Missed
     const chosen = days.includes(day) ? day : (days[0] as string);
     const amount = Number(value);
     if (counted && !(Number.isFinite(amount) && amount > 0)) {
-      setError('اكتب مقداراً أكبر من صفر.');
+      setError('المقدار مطلوب، وأكبر من صفر.');
       return;
     }
     setError('');

@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { HABIT_TEMPLATES } from './templates';
 import './empty-start.css';
 
-/** The smallest template, one tap a day, a minute at most: what «عادتك الأولى» (`/habits/first`, V3-08) starts on
+/** The smallest template, one tap a day, a minute at most: what «العادة الأولى» (`/habits/first`, V3-08) starts on
  *  and takes when its small step is skipped. «بداية صغيرة» opens that three-step wizard. */
 export const START_SMALL = 'screens';
 

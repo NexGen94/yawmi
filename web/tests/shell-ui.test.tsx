@@ -171,7 +171,7 @@ describe('the app shell', () => {
     ['/day/evening', 'اليوم'],
     ['/habits', 'العادات'],
     ['/habits/new', 'عادة جديدة'],
-    ['/habits/first', 'عادتك الأولى'],
+    ['/habits/first', 'العادة الأولى'],
     ['/habits/water', 'تفاصيل العادة'],
     ['/habits/water/edit', 'تعديل العادة'],
     ['/tasks', 'المهام'],

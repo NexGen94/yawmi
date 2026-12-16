@@ -40,7 +40,7 @@ function firstChoice(area: string | null): string {
 /** The minutes of one go, said as the editor's library says them. */
 const minutesWord = (t: HabitTemplate): string => (t.minutes <= 1 ? 'لمسة واحدة' : `${t.minutes} دقائق أو أقل`);
 
-/** `/habits/first` «عادتك الأولى» (V3-08): a habit in three steps (the area, one small step, a reminder if wanted),
+/** `/habits/first` «العادة الأولى» (V3-08): a habit in three steps (the area, one small step, a reminder if wanted),
  *  each with «تخطّي». It is saved by the editor's own save (the same checks, the same request), then its page opens.
  *  Nothing is saved before the last step. */
 export default function FirstHabitPage() {
@@ -77,7 +77,7 @@ export default function FirstHabitPage() {
     if (skip) {
       setChoice(START_SMALL);
     } else if (choice === FREE && title.trim() === '') {
-      setError('اكتب اسم العادة، أو اختر خطوة من القائمة.');
+      setError('اسم العادة مطلوب، أو خطوة من القائمة.');
       return;
     }
     setError('');
@@ -110,7 +110,7 @@ export default function FirstHabitPage() {
   return (
     <div class="first-page">
       <div class="habits-head">
-        <h1>عادتك الأولى</h1>
+        <h1>العادة الأولى</h1>
       </div>
       <Card class="first-card">
         <p class="first-count">{`الخطوة ${step} من 3`}</p>

@@ -20,7 +20,7 @@ describe('the empty start', () => {
     expect(create.getAttribute('href')).toBe('/habits/new');
     expect(create.className).toContain('btn-primary');
     const small = screen.getByRole('link', { name: 'بداية صغيرة' });
-    // V3-08: «بداية صغيرة» opens the three-step «عادتك الأولى», which starts on START_SMALL
+    // V3-08: «بداية صغيرة» opens the three-step «العادة الأولى», which starts on START_SMALL
     expect(small.getAttribute('href')).toBe('/habits/first');
     expect(small.className).not.toContain('btn-primary');
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);

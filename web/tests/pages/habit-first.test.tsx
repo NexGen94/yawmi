@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// V3-08 «عادتك الأولى» on /habits/first: three steps (the area, a small step, an optional reminder), «تخطّي» in each,
+// V3-08 «العادة الأولى» on /habits/first: three steps (the area, a small step, an optional reminder), «تخطّي» in each,
 // and the habit is saved by the editor's own save (POST /v1/habits), then its page opens.
 import 'fake-indexeddb/auto';
 
@@ -66,10 +66,10 @@ const next = (): void => {
   fireEvent.click(screen.getByRole('button', { name: 'التالي' }));
 };
 
-describe('«عادتك الأولى»: three steps', () => {
+describe('«العادة الأولى»: three steps', () => {
   it('area, then a small step from its templates, then a reminder, and the habit is saved and opened', async () => {
     mount();
-    expect(await screen.findByRole('heading', { level: 1, name: 'عادتك الأولى' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'العادة الأولى' })).toBeTruthy();
     expect(screen.getByText('الخطوة 1 من 3')).toBeTruthy();
     const areas = screen.getByRole('radiogroup', { name: 'المجال' });
     fireEvent.click(within(areas).getByRole('radio', { name: 'النوم والراحة' }));
@@ -94,7 +94,7 @@ describe('«عادتك الأولى»: three steps', () => {
 
   it('a free wording makes a yes/no daily habit, and «تخطّي» leaves the reminder out', async () => {
     mount();
-    await screen.findByRole('heading', { level: 1, name: 'عادتك الأولى' });
+    await screen.findByRole('heading', { level: 1, name: 'العادة الأولى' });
     fireEvent.click(screen.getByRole('button', { name: 'تخطّي' }));
     expect(await screen.findByText('الخطوة 2 من 3')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'صياغة حرة' }));
@@ -108,7 +108,7 @@ describe('«عادتك الأولى»: three steps', () => {
 
   it('«تخطّي» at the small step takes the smallest template', async () => {
     mount();
-    await screen.findByRole('heading', { level: 1, name: 'عادتك الأولى' });
+    await screen.findByRole('heading', { level: 1, name: 'العادة الأولى' });
     next();
     await screen.findByText('الخطوة 2 من 3');
     fireEvent.click(screen.getByRole('button', { name: 'تخطّي' }));
@@ -120,19 +120,19 @@ describe('«عادتك الأولى»: three steps', () => {
 
   it('a free wording with no name says so and saves nothing', async () => {
     mount();
-    await screen.findByRole('heading', { level: 1, name: 'عادتك الأولى' });
+    await screen.findByRole('heading', { level: 1, name: 'العادة الأولى' });
     next();
     await screen.findByText('الخطوة 2 من 3');
     fireEvent.click(screen.getByRole('radio', { name: 'صياغة حرة' }));
     next();
-    expect((await screen.findByRole('alert')).textContent).toContain('اكتب اسم العادة');
+    expect((await screen.findByRole('alert')).textContent).toContain('اسم العادة مطلوب');
     expect(screen.getByText('الخطوة 2 من 3')).toBeTruthy();
     expect(posted).toHaveLength(0);
   });
 
   it('«السابق» goes back a step and keeps the choice', async () => {
     mount();
-    await screen.findByRole('heading', { level: 1, name: 'عادتك الأولى' });
+    await screen.findByRole('heading', { level: 1, name: 'العادة الأولى' });
     fireEvent.click(screen.getByRole('radio', { name: 'التعلّم' }));
     next();
     await screen.findByText('الخطوة 2 من 3');
@@ -144,7 +144,7 @@ describe('«عادتك الأولى»: three steps', () => {
   it('offline it says the habit was not saved and stays on the last step', async () => {
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     mount();
-    await screen.findByRole('heading', { level: 1, name: 'عادتك الأولى' });
+    await screen.findByRole('heading', { level: 1, name: 'العادة الأولى' });
     next();
     await screen.findByText('الخطوة 2 من 3');
     next();
@@ -157,7 +157,7 @@ describe('«عادتك الأولى»: three steps', () => {
 
   it('nothing is saved before the last step', async () => {
     mount();
-    await screen.findByRole('heading', { level: 1, name: 'عادتك الأولى' });
+    await screen.findByRole('heading', { level: 1, name: 'العادة الأولى' });
     next();
     await screen.findByText('الخطوة 2 من 3');
     next();

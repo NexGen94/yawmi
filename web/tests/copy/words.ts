@@ -82,6 +82,8 @@ export const NOT_IMPERATIVE: readonly { file: string; text: string }[] = [
   { file: 'habits/HabitRow.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/detail.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/PeriodMarks.tsx', text: 'تحقق' },
+  // «ما تحقق»: «what was reached», the heading of the reached milestones of «إنجازاتي» (V3-08).
+  { file: 'pages/habits/achievements.tsx', text: 'ما تحقق' },
   { file: 'pages/goals/detail.tsx', text: 'سجل التعديلات' },
   // The exact D-106 string of the focus page (م10): an imperative, allowed as the one D-106 exception. It is an
   // optional link to the breathing page, never a gate.
