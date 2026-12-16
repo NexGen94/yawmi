@@ -1,0 +1,101 @@
+import { expectNoSeriousA11y } from './a11y';
+import { expect, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
+import { expectNoHorizontalScroll, shot } from './shots';
+
+// V3-07 (plan 3.7, criteria 1 and 3; section 7 criterion 3): a big goal is created from «جديد», an existing habit is
+// linked to a goal from «تحت هذا الهدف», and no view of the goals page scrolls sideways. The database is shared by the
+// two projects, so every row made here carries a name of its own and nothing of the seed is changed.
+
+interface StoredOutcome {
+  code: string;
+  title: string;
+}
+interface StoredHabit {
+  code: string;
+  title_ar: string;
+  outcome: string | null;
+}
+
+function plusDays(day: string, n: number): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+
+const stamp = (): string => Date.now().toString(36);
+
+test('a big goal is created from «جديد» and its page opens', async ({ paired: page, api, projectName }) => {
+  const title = `هدف كبير ${projectName} ${stamp()}`;
+  await page.goto('/goals');
+  await expect(page.getByRole('heading', { level: 1, name: 'الأهداف' })).toBeVisible({ timeout: SYNC_TIMEOUT });
+  await page.getByRole('button', { name: 'جديد' }).click();
+  await page.getByRole('button', { name: 'هدف كبير جديد' }).click();
+  const dialog = page.getByRole('dialog', { name: 'هدف كبير جديد' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('textbox', { name: /العنوان/ }).fill(title);
+  await dialog.getByLabel(/الموعد المستهدف/).fill(plusDays(riyadhToday(), 180));
+  await dialog.getByRole('combobox', { name: /المجال/ }).selectOption('health');
+  await dialog.getByRole('button', { name: 'حفظ' }).click();
+  await expect(dialog).toBeHidden({ timeout: SYNC_TIMEOUT });
+
+  const made = (await api.get<{ outcomes: StoredOutcome[] }>('/v1/goals')).outcomes.find((o) => o.title === title);
+  expect(made?.code).toMatch(/^G-[0-9a-f]{8}$/);
+  await page.goto(`/goals/${made?.code ?? ''}`);
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible({ timeout: SYNC_TIMEOUT });
+  await expectNoHorizontalScroll(page);
+  await expectNoSeriousA11y(page);
+});
+
+test('an existing habit is linked to a goal from «تحت هذا الهدف»', async ({ paired: page, api, projectName }) => {
+  const today = riyadhToday();
+  const goal = await api.send<StoredOutcome>('POST', '/v1/outcomes', {
+    title: `هدف للربط ${projectName} ${stamp()}`,
+    target_date: plusDays(today, 120),
+  });
+  const habitTitle = `عادة للربط ${projectName} ${stamp()}`;
+  const habit = await api.send<{ code: string }>('POST', '/v1/habits', {
+    title_ar: habitTitle,
+    kind: 'boolean',
+    unit: '',
+    period: 'day',
+    target_per_period: 1,
+    schedule_kind: 'every_day',
+    anchor: 'free',
+    polarity: 'build',
+    start_day: plusDays(today, -7),
+    // ended yesterday: never due today, so no other spec on the shared database finds it among today's habits
+    end_day: plusDays(today, -1),
+  });
+
+  await page.goto(`/goals/${goal.code}`);
+  await expect(page.getByRole('heading', { level: 1, name: goal.title })).toBeVisible({ timeout: SYNC_TIMEOUT });
+  const under = page.getByRole('region', { name: 'تحت هذا الهدف' });
+  await under.getByRole('button', { name: 'إضافة' }).click();
+  await page.getByRole('button', { name: 'ربط عادة قائمة' }).click();
+  const dialog = page.getByRole('dialog', { name: 'ربط عادة قائمة' });
+  await dialog.getByRole('radio', { name: habitTitle }).check();
+  await dialog.getByRole('button', { name: 'ربط' }).click();
+  await expect(dialog).toBeHidden({ timeout: SYNC_TIMEOUT });
+
+  await expect.poll(async () => (await api.get<StoredHabit[]>('/v1/habits')).find((h) => h.code === habit.code)?.outcome, { timeout: SYNC_TIMEOUT }).toBe(goal.code);
+  await expect(under.getByRole('region', { name: 'العادات المرتبطة' }).getByText(habitTitle)).toBeVisible({ timeout: SYNC_TIMEOUT });
+  await expectNoSeriousA11y(page);
+  await shot(page, `goal-under-${projectName}`);
+});
+
+test('no view of the goals page, nor the tasks and mission pages, scrolls sideways', async ({ paired: page }) => {
+  for (const view of ['tree', 'timeline', 'table', 'horizons', 'due']) {
+    await page.goto(`/goals?view=${view}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'الأهداف' })).toBeVisible({ timeout: SYNC_TIMEOUT });
+    await expect(page.locator('main .skeleton')).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+  }
+  for (const [path, name] of [
+    ['/tasks', 'المهام'],
+    ['/mission', 'رسالتي ورؤيتي'],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible({ timeout: SYNC_TIMEOUT });
+    await expectNoHorizontalScroll(page);
+    await expectNoSeriousA11y(page);
+  }
+});
