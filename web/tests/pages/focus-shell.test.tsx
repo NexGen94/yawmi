@@ -7,9 +7,11 @@ import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearFollowUp, peekFollowUp } from '../../src/focus/start';
-import { loadSession } from '../../src/focus/timer';
+import { scopeTicket } from '../../src/data/cache';
+import { loadSession, saveSession } from '../../src/focus/timer';
 import FocusPage from '../../src/pages/focus/index';
-import { resetSession } from '../../src/shell/session';
+import { pauseSession, resetSession } from '../../src/shell/session';
+import { FOCUS_KEY } from '../../src/shell/tabs';
 import { SessionBar } from '../../src/shell/SessionBar';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { routeFocus } from '../helpers/focus-fixtures';
@@ -131,7 +133,8 @@ describe('a pause across midnight', () => {
     view.rerender(<Shell open={false} />);
     await waitFor(() => expect(barOf()).not.toBeNull());
     press('إيقاف الجلسة مؤقتاً');
-    await waitFor(async () => expect((await loadSession())?.pausedAt).toBeDefined());
+    // the bar says it stands once it has read the pause: the button it shows is the one pressed next
+    await screen.findByRole('button', { name: 'استئناف الجلسة' });
     await clock(5);
     press('استئناف الجلسة');
     await waitFor(async () => expect((await loadSession())?.pausedAt).toBeUndefined());
@@ -160,5 +163,55 @@ describe('«تنفّس أولاً»', () => {
     fireEvent.click(link, { preventDefault: () => undefined });
     expect(peekFollowUp()).toMatchObject({ minutes: 25 });
     expect(await loadSession()).toBeNull();
+  });
+});
+
+// D-175: a pause made in another tab (its own session bar) reaches this tab's page: the clock stands here too, and
+// what is saved here is read from the stored session, so the minutes it stood are never counted as active.
+describe('a pause from another tab', () => {
+  /** What the other tab does: it writes the pause to the shared store (no listener of this tab hears that). */
+  async function pauseElsewhere(minutes: number): Promise<void> {
+    const stored = await loadSession();
+    if (stored === null) throw new Error('no session');
+    await saveSession({ ...stored, pausedAt: new Date(start0 + minutes * 60_000).toISOString() }, scopeTicket());
+  }
+  const ended = async () => (await listPending()).filter((e) => e.type === 'focus_ended').map((e) => e.payload as Record<string, unknown>);
+
+  it('the page follows the signal of the other tab: the clock stands and «استئناف» is offered', async () => {
+    await startSession();
+    await at(10);
+    await pauseElsewhere(10);
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: FOCUS_KEY, newValue: 'other-tab' }));
+    });
+    await screen.findByRole('button', { name: 'استئناف' });
+    await at(30);
+    expect(screen.getByRole('timer').textContent).toBe('15:00');
+  });
+
+  it('saves from the stored session even when no signal arrived: the minutes it stood are not active minutes', async () => {
+    await startSession();
+    await at(10);
+    await pauseElsewhere(10);
+    await at(30);
+    press('إنهاء');
+    fireEvent.click(await screen.findByRole('button', { name: 'حفظ الجلسة' }));
+    await waitFor(async () => expect(await ended()).toHaveLength(1));
+    const [event] = await ended();
+    // ten minutes ran, twenty stood still in the other tab's pause
+    expect(event).toMatchObject({ started_at: new Date(start0).toISOString(), actual_minutes: 10 });
+  });
+
+  it('a pause from this tab\'s bar tells the other tabs (a storage write they hear)', async () => {
+    const view = await startSession();
+    await at(5);
+    view.rerender(<Shell open={false} />);
+    await waitFor(() => expect(barOf()).not.toBeNull());
+    const before = localStorage.getItem(FOCUS_KEY);
+    await act(async () => {
+      await pauseSession();
+    });
+    expect(localStorage.getItem(FOCUS_KEY)).not.toBe(before);
+    expect(localStorage.getItem(FOCUS_KEY)).not.toBeNull();
   });
 });

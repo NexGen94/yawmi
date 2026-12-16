@@ -15,7 +15,7 @@ import { useEffect, useState } from 'preact/hooks';
 
 import { activeStartMs, loadEnding, loadSession, notifyStoredSessionChange, onStoredSessionChange, pauseStored, resumeStored } from '../focus/timer';
 import { onPersonChange } from '../sync/scope';
-import { claimRun, HEARTBEAT_MS, releaseRun, remoteRun, RUN_KEY, useRemoteRun } from './tabs';
+import { claimRun, HEARTBEAT_MS, onFocusSignal, releaseRun, remoteRun, RUN_KEY, signalFocus, useRemoteRun } from './tabs';
 
 export type SessionKind = 'focus' | 'breath' | 'meditate';
 
@@ -191,6 +191,10 @@ export function resetSession(): void {
 // Nothing of one person's runs on for the next: the sound is let go of, nothing is recorded.
 onPersonChange(resetSession);
 
+// Another tab paused, resumed or otherwise changed the stored focus session: whoever shows it here (the bar, the focus
+// page) reads it again now, not at the next poll (D-175).
+onFocusSignal(notifyStoredSessionChange);
+
 /** A running session paused: the clock stands, the sound is silenced. Pausing is the bar's. */
 export async function pauseSession(): Promise<void> {
   if (live !== null) {
@@ -201,7 +205,7 @@ export async function pauseSession(): Promise<void> {
     publish();
     return;
   }
-  await pauseStored();
+  if (await pauseStored()) signalFocus();
 }
 
 /** Resumed: the start moves forward by the time it stood, so every reading is as if it had not stopped. */
@@ -216,7 +220,7 @@ export async function resumeRun(): Promise<void> {
     publish();
     return;
   }
-  await resumeStored();
+  if (await resumeStored()) signalFocus();
 }
 
 /** The focus session on this device, running (not frozen at its end), or null. Read on mount, on every page the

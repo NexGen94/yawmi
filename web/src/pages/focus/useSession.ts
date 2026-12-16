@@ -28,6 +28,7 @@ import {
 } from '../../focus/timer';
 import { fmt } from '../../lib/format';
 import { userToday } from '../../lib/today';
+import { signalFocus } from '../../shell/tabs';
 
 type FocusEndedPayload = components['schemas']['FocusEndedPayload'];
 
@@ -209,10 +210,17 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         if (session === null) return;
         const ticket = scopeTicket();
         if (!mayAct()) return;
-        const next = { ...session, plannedMinutes: session.plannedMinutes + EXTEND_MINUTES };
+        // from the stored session, not this page's copy: another tab may have paused it since (D-175)
+        const current = await loadSession();
+        if (current === null) {
+          setSession(null);
+          return;
+        }
+        const next = { ...current, plannedMinutes: current.plannedMinutes + EXTEND_MINUTES };
         if (!(await saveSession(next, ticket))) return;
         setSession(next);
         setNow(new Date());
+        signalFocus();
       }),
     [once, session],
   );
@@ -225,7 +233,11 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         if (!mayAct()) return;
         const at = new Date();
         if (!(await saveEnding(at.toISOString(), ticket))) return;
+        // the stored session as it is now (a pause from another tab is in it), frozen at this moment
+        const current = await loadSession();
+        if (current !== null) setSession(current);
         setEndedAt(at);
+        signalFocus();
       }),
     [once, session, endedAt],
   );
@@ -264,23 +276,32 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         if (session === null) return;
         const ticket = scopeTicket();
         if (!mayAct()) return;
+        // What is saved is the stored session, read now: a pause made from another tab's bar is in it even when this
+        // page never heard of it, so the time it stood is not counted as active (D-175). Gone from the store: another
+        // tab saved or discarded it, and nothing is saved twice.
+        const stored = await loadSession();
+        if (stored === null) {
+          setSession(null);
+          setEndedAt(null);
+          return;
+        }
         // The start the server is told is the real one (and the habit day is its day); the end by the plan and the
         // minutes are read from the active start, which is the real one moved on by the pauses.
-        const started = Date.parse(session.startedAt);
-        const active = activeStartMs(session);
+        const started = Date.parse(stored.startedAt);
+        const active = activeStartMs(stored);
         // A clock set back before the start must not make an end before the start.
         const end = options?.atPlanned
-          ? new Date(active + session.plannedMinutes * 60_000)
+          ? new Date(active + stored.plannedMinutes * 60_000)
           : new Date(Math.max((endedAt ?? new Date()).getTime(), active));
-        const elapsed = elapsedMinutes(session, end);
+        const elapsed = elapsedMinutes(stored, end);
         const minutes = recordedMinutes(elapsed);
         const step = wrapup.nextStep.trim();
-        const goalRef = fit(session.goalRef);
-        const habitCode = fit(session.habitCode);
+        const goalRef = fit(stored.goalRef);
+        const habitCode = fit(stored.habitCode);
         const payload = {
-          started_at: session.startedAt,
+          started_at: stored.startedAt,
           ended_at: end.toISOString(),
-          planned_minutes: session.plannedMinutes,
+          planned_minutes: stored.plannedMinutes,
           actual_minutes: minutes,
           ...(goalRef ? { goal_ref: goalRef } : {}),
           ...(habitCode ? { habit_code: habitCode } : {}),
@@ -303,7 +324,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
             habit = HABIT_NOT_LOGGED;
           }
         }
-        setSaved({ minutes, planned: session.plannedMinutes, stage: plantStage(elapsed, session.plannedMinutes), habit });
+        setSaved({ minutes, planned: stored.plannedMinutes, stage: plantStage(elapsed, stored.plannedMinutes), habit });
         await changedRef.current();
       }),
     [once, session, endedAt],
