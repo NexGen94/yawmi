@@ -1,12 +1,14 @@
 import { useLocation } from 'preact-iso';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { useSyncFavorites } from '../../data/favorites';
 import { useGoals } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { restCandidates } from '../../habits/rest-day';
 import { EmptyStart } from '../../habits/EmptyStart';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
+import { escapeOnNotice } from '../../lib/notice-key';
 import { countByFilter, matchesFilter, type StatusFilterValue } from '../../progress/state';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
@@ -98,6 +100,14 @@ function HabitsBoard() {
   const scope = parseScope(location.query?.scope);
   const note = useLogNote(habits);
   const goals = useGoals();
+  // The habits starred in the side panel follow the habits this page holds: one that is gone or archived
+  // leaves them, a renamed one is renamed there. Only on a fresh, whole reading of the day.
+  const liveHabits = useMemo(() => {
+    if (habits.state !== 'ready' || habits.stale || !habits.loaded) return null;
+    const titles = new Map(habits.items.filter((i) => i.state !== 'archived').map((i) => [i.habit.code, i.habit.title_ar]));
+    return (ref: string): string | undefined => titles.get(ref);
+  }, [habits.state, habits.stale, habits.loaded, habits.items]);
+  useSyncFavorites('habit', liveHabits);
   const [restOpen, setRestOpen] = useState(false);
   const [restNote, setRestNote] = useState<RestNote | null>(null);
   // After a rest day every habit that qualified is resting, so the button that opened the dialog is gone and
@@ -157,14 +167,14 @@ function HabitsBoard() {
     for (const code of restNote.codes) all = (await habits.release(code)) && all;
     setRestNote(all ? null : { ...restNote, message: REST_SENT, undoable: false });
   };
-  // Another log replaces the rest note (as it replaces any note); Escape closes it from anywhere.
+  // Another log replaces the rest note (as it replaces any note); Escape on it closes it.
   useEffect(() => {
     if (note.message) setRestNote(null);
   }, [note.message]);
   useEffect(() => {
     if (restNote === null) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) setRestNote(null);
+      if (escapeOnNotice(event)) setRestNote(null);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -181,6 +191,9 @@ function HabitsBoard() {
             {candidates.length > 0 && <Button onClick={() => setRestOpen(true)}>يوم راحة</Button>}
             <a class="btn btn-quiet" href="/habits?library=1">
               مكتبة القوالب
+            </a>
+            <a class="btn btn-quiet" href="/habits/achievements">
+              إنجازاتي
             </a>
             <AddLink variant="primary" />
           </div>

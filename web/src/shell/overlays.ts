@@ -1,6 +1,5 @@
-// One entry point for each overlay of the shell, as `openAsk()` is for «سؤال» (ask/controller.ts): the
-// round «+», the «تسجيل عادة» button and the `N` shortcut call openQuickLog(); the foot of the side panel
-// and the `?` shortcut call openShortcuts(). The host component (QuickLogHost, ShortcutsDialog) subscribes.
+// One entry point for the quick log, as `openAsk()` is for «سؤال» (ask/controller.ts): the round «+» of the
+// mobile bar, the «جديد» menu and «تسجيل عادة» call openQuickLog(). The host component (QuickLogHost) subscribes.
 
 import { useEffect, useState } from 'preact/hooks';
 
@@ -21,15 +20,10 @@ function channel(): { fire(): void; on(cb: () => void): () => void } {
 }
 
 const quickLog = channel();
-const shortcuts = channel();
 
 export const openQuickLog = (): void => quickLog.fire();
 /** Calls cb on every openQuickLog(). Returns the unsubscribe function. */
 export const onQuickLogOpen = (cb: () => void): (() => void) => quickLog.on(cb);
-
-export const openShortcuts = (): void => shortcuts.fire();
-/** Calls cb on every openShortcuts(). Returns the unsubscribe function. */
-export const onShortcutsOpen = (cb: () => void): (() => void) => shortcuts.on(cb);
 
 // Whether the quick log is open. A page that shares its habits with it (shell/habits-share.ts) holds the
 // same «تراجع» note as the quick log; while the quick log is open the note shows there only, so the

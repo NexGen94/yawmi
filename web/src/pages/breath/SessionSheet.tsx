@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'preact/hooks';
 
 import { MAX_MINUTES, MIN_MINUTES, type PatternCode, RATES } from '../../breath/patterns';
-import type { Cue } from '../../breath/sound';
 import { cycle, phaseAt } from '../../breath/timing';
 import { useNow, useReducedMotion } from '../../breath/useClock';
 import { BreathBubble } from '../../charts/BreathBubble';
 import { fmt } from '../../lib/format';
 import { OFFLINE_NOTE } from '../../lib/notes';
+import { PausedLine } from '../../shell/PausedLine';
 import { Button } from '../../ui/Button';
 import { Switch } from '../../ui/Switch';
 import { Segmented } from '../../ui/Segmented';
@@ -77,8 +77,8 @@ export interface SessionRunProps {
   minutes: number;
   /** When the session began, by the clock. */
   startedMs: number;
-  /** Plays a tone at each change of phase; absent while the sound is off. */
-  cue: Cue | null;
+  /** The ISO instant the session was paused from the session bar, or null while it runs: the clock stands. */
+  pausedAt?: string | null;
   /** The session is over: the planned length is reached, or the end was asked for. `elapsedMs` is the
    *  time measured from the start. */
   onEnd(elapsedMs: number): void;
@@ -87,9 +87,13 @@ export interface SessionRunProps {
 /** A session in progress: the bubble, the phase in words, what is left. Every number is computed
  *  from `startedMs` and the clock, so a tab that slept reads the right phase when it wakes, and a
  *  session never lasts longer than it was planned. */
-export function SessionRun({ pattern, rate, minutes, startedMs, cue, onEnd }: SessionRunProps) {
-  const now = useNow(true);
-  const reduced = useReducedMotion();
+// The tones are not played here: the pacing is the shell's (breath/run.ts), so it goes on when this page is not open.
+export function SessionRun({ pattern, rate, minutes, startedMs, pausedAt = null, onEnd }: SessionRunProps) {
+  const paused = pausedAt !== null;
+  const ticking = useNow(!paused);
+  // paused, the clock reads the moment it stood, and the bubble stops moving
+  const now = paused ? Math.min(ticking, Date.parse(pausedAt)) : ticking;
+  const reduced = useReducedMotion() || paused;
   const phases = cycle(pattern, rate);
   const plannedMs = minutes * 60_000;
   const elapsedMs = now - startedMs;
@@ -106,14 +110,6 @@ export function SessionRun({ pattern, rate, minutes, startedMs, cue, onEnd }: Se
     if (over) finish(elapsedMs);
   });
 
-  const phaseKey = `${position.breaths}:${position.phase}`;
-  const lastKey = useRef('');
-  useEffect(() => {
-    if (lastKey.current === phaseKey) return;
-    lastKey.current = phaseKey;
-    if (!ended.current) cue?.play(position.phase);
-  }, [phaseKey, cue, position.phase]);
-
   return (
     <div class="session-run">
       <BreathBubble
@@ -124,7 +120,8 @@ export function SessionRun({ pattern, rate, minutes, startedMs, cue, onEnd }: Se
         reduced={reduced}
       />
       <p class="breath-left num">{`المتبقي ${clock(plannedMs - elapsedMs)}`}</p>
-      <Button onClick={() => finish(Date.now() - startedMs)}>إنهاء</Button>
+      {paused && <PausedLine />}
+      <Button onClick={() => finish((paused ? now : Date.now()) - startedMs)}>إنهاء</Button>
     </div>
   );
 }

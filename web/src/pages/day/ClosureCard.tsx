@@ -17,7 +17,7 @@ export function ClosureCard({ day, closed, summary }: ClosureCardProps) {
     <section class="closure-card" aria-label="إغلاق اليوم">
       <p class="closure-title">أُغلق اليوم</p>
       <time class="closure-day" dateTime={day}>
-        {fmt.day(day)} · <span dir="auto">{fmt.hijri(day)}</span>
+        {fmt.day(day)}
       </time>
       {summary}
     </section>

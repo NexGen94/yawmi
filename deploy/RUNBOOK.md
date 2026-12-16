@@ -14,7 +14,7 @@
 - **الـvolume `yawmi_secrets`:** خارجي (`external: true`) في الملفات الثلاثة، ويُنشأ بأمر يدوي في الخطوة 3 قبل أي مشروع. السبب: ما يعرّفه compose بنفسه يمكن أن يُعاد إنشاؤه عند تغيير تعريفه أو يُحذف بـ`down -v`، فتضيع كلمة المرور وتنفصل عن الدور في القاعدة؛ أما الخارجي فلا يلمسه compose أبداً. وإن نُسي إنشاؤه فشل المحمّل 1 عند البدء برسالة «volume غير موجود» دون أن يُغيّر شيئاً.
 - **مشروع المحمّلات `yawmi-loader`:** يبقى متوقفاً بعد كل خطوة ولا يُحذف بخيار «حذف الـvolumes». حذف الـvolume `yawmi_secrets` يدوياً يُضيع كلمة المرور (التفاصيل في ملحق ج، التعافي).
 - **ترتيب لا يتبدل:** النسخة الاحتياطية (1) ← جدولا W9 (2) ← محمّل 1 (3) ← محمّل 2 (4). محمّل 2 **لا يُشغَّل قبل جدولَي W9**: ملف `0002` يمنح `yawmi_api` القراءة على `raqib.notion_milestones` و`raqib.notion_cards`، وهما من محمّل W9 الأول، فإن غابا توقف محمّل 2 قبل أي تغيير. المطلوب من W9 هنا جدولاه وحدهما (محمّل `W9-loader-1-tables`)؛ أما بقية العمل عليه (Credential Notion وworkflow المزامنة) فخطوة لاحقة منفصلة لا يعتمد عليها هذا الدليل. ومحمّل 1 لا يمسّ جداول W9، فيصح قبلها أو بعدها، لكن الترتيب أعلاه هو المعتمد.
-- **إبطال الرموز:** رمز وصول الجهاز المقرون عديم الحالة (15 دقيقة، ولا يقرأ الخادم القاعدة عند فحصه)، فيُقطع عند التحديث التالي. أما رمز الخدمة فيُفحص صف جهازه مع كل طلب، فـ`yawmi-admin revoke` يقطعه فوراً؛ ولا يُصدَر إلا عند الحاجة وبصلاحية ساعة واحدة (الخطوة 10). وتدوير `YAWMI_JWT_SECRET` لتسريب السر نفسه، ويُسقط رموز كل الأجهزة والخدمات فتُقرن من جديد (ملحق ج). أما إبطال جهاز مقرون فبالأداة `yawmi-admin revoke` (الخطوة 9أ)، بلا رمز خدمة.
+- **إبطال الرموز:** رمز وصول الجهاز المقرون يعيش 15 دقيقة، لكن الخادم يقرأ صف جهازه وصف مستخدمه من القاعدة مع كل طلب يمسّ بيانات حساب (`api/yawmi/auth/tenant.py`)، فجهاز يُبطَل أو يُنقل إلى مستخدم آخر، أو مستخدم يُعطَّل أو يُحذف، يُرفض طلبه التالي بـ401 فوراً لا عند التحديث التالي. والمسار الوحيد الذي يكتفي بالتوقيع والصلاحية هو `GET /v1/push/vapid-public-key` (مفتاح عام لا بيانات فيه). ورمز الخدمة يُفحص صف جهازه مع كل طلب أيضاً، فـ`yawmi-admin revoke` يقطعه فوراً؛ ولا يُصدَر إلا عند الحاجة وبصلاحية ساعة واحدة (الخطوة 10). وتدوير `YAWMI_JWT_SECRET` لتسريب السر نفسه، ويُسقط رموز كل الأجهزة والخدمات فتُقرن من جديد (ملحق ج). أما إبطال جهاز مقرون فبالأداة `yawmi-admin revoke` (الخطوة 9أ)، بلا رمز خدمة.
 - **جلسة جديدة تستبدل جهاز المتصفح (Issue #77):** المتصفح يُقرن عبر `POST /v1/auth/pair` لا `/v1/devices/pair`، لأن كوكي `yawmi_rt` محصور في المسار `/v1/auth` فلا يصل إلى الثاني، والمساران بالجسم والرد وحد Traefik نفسه، ويبقى `/v1/devices/pair` للعملاء غير المتصفحات كما كان. فإذا وصل `POST /v1/auth/pair` أو `POST /v1/auth/session` ومعه كوكي لجهاز حي غير جهاز خدمة، أبطل الخادم ذلك الجهاز وحذف اشتراكات إشعاراته في المعاملة نفسها التي تُنشئ الجهاز الجديد، أياً كان مستخدمه، وإن فشل الطلب لم يُمسّ؛ والكوكي الذي لا يُتحقق منه يُهمَل والرد نفسه.
 - **حد ملف compose:** 8192 حرفاً، بنهايات LF، بلا وسم `latest`. يفحصها `python -I deploy/tools/check_compose.py deploy/compose`.
 - **المحمّلات لا تطبع إلا أعداداً وبصمات:** أسطر `yawmi-verify` و`yawmi-loader` ونتيجة `sha256sum`، ولا تطبع قيمة سرية.
@@ -33,12 +33,12 @@
 | `YAWMI_ANTHROPIC_API_KEY` | `yawmi-api` | **سر** اختياري: مفتاح Anthropic الخاص بالخدمة. من دونه (أو فارغاً) يتوقف الذكاء لكل حساب مزوّده Anthropic وحده، وتجيب مساراته له بـ503 `ai_not_configured` ولا تتوقف الحاوية. ومع `YAWMI_AI_PROVIDER=groq` و`YAWMI_AI_OWNER_PROVIDER=anthropic` يعني ذلك حساب المالك وحده |
 | `YAWMI_AI_ENABLED`، `YAWMI_AI_GLOBAL_DAILY_REQUESTS` | `yawmi-api` | اختياريان: الأول مفتاح إيقاف الذكاء (`false` يوقفه لكل الحسابات ومنها المالك، بـ503 `ai_disabled`)، والثاني سقف طلبات المزوّد في اليوم UTC لكل غير المالك معاً (فارغ: الافتراضي 300؛ عند بلوغه 503 `ai_global_limit`). يُحسب السقف في ذاكرة الحاوية فيبدأ من جديد عند إعادة تشغيلها |
 | `YAWMI_GROQ_API_KEY` | `yawmi-api` | **سر** اختياري: مفتاح Groq الخاص بالخدمة (D-134)، يكتبه المالك بيده في متغيرات مشروع `yawmi-api` في واجهة Hostinger ثم تحديث المشروع بموافقة؛ إعادة تشغيل الحاوية لا تعيد قراءة البيئة. في ملفي الـconnector يُضاف سطره تحت `environment` كما في تعليق رأسهما. من دونه يجيب الذكاء لكل حساب مزوّده Groq بـ503 `ai_not_configured` ولا تتوقف الحاوية |
-| `YAWMI_AI_PROVIDER`، `YAWMI_AI_OWNER_PROVIDER` | `yawmi-api` | اختياريان، وقيمتهما `anthropic` أو `groq` أو `deepseek`، وأي قيمة أخرى تمنع الحاوية من الإقلاع. و`deepseek` لا يُستعمل في الإنتاج ما لم يُحدَّث نص الخصوصية أولاً ليسمّيه، فالنص يسمّي Anthropic وGroq وحدهما. الأول مزوّد كل الحسابات (فارغ: `anthropic`)، والثاني مزوّد حساب المالك وحده (فارغ: كالأول). المقصود في الإنتاج `groq` ثم `anthropic`. الموافقة على الذكاء لكل مزوّد على حدة، فتغيير مزوّد حساب يطلب موافقته من جديد. ليسا سراً |
+| `YAWMI_AI_PROVIDER`، `YAWMI_AI_OWNER_PROVIDER` | `yawmi-api` | اختياريان، وقيمتهما `anthropic` أو `groq` أو `deepseek`، وأي قيمة أخرى تمنع الحاوية من الإقلاع. ونص الخصوصية يسمّي المزوّدين الثلاثة (C-41)، لكن `deepseek` لا يُستعمل في الإنتاج قبل قرار المالك بعد المراجعة القانونية لنقل البيانات خارج المنطقة (C-44)، لأن خوادمه في بلد آخر غير بلدي المزوّدَين الآخرين. الأول مزوّد كل الحسابات (فارغ: `anthropic`)، والثاني مزوّد حساب المالك وحده (فارغ: كالأول). المقصود في الإنتاج `groq` ثم `anthropic`. الموافقة على الذكاء لكل مزوّد على حدة، فتغيير مزوّد حساب يطلب موافقته من جديد. ليسا سراً |
 | `YAWMI_GROQ_MODEL_DAILY`، `YAWMI_GROQ_MODEL_WEEKLY`، `YAWMI_DEEPSEEK_MODEL_DAILY`، `YAWMI_DEEPSEEK_MODEL_WEEKLY` | `yawmi-api` | نماذج المزوّدين لطلبات اليوم والأسبوع. لا يمرّ أيٌّ منها في ملفات compose لضيق حجمها، فيُستعمل افتراض الكود، والفارغ يعني الافتراضي. Groq: `openai/gpt-oss-120b` افتراضاً، ولا يُقبل غيره و`openai/gpt-oss-20b` (غيرهما يمنع الحاوية من الإقلاع). DeepSeek: `deepseek-chat` افتراضاً. ونموذجا Anthropic هما `YAWMI_MODEL_DAILY` و`YAWMI_MODEL_WEEKLY` كما كانا. ليست سراً |
 | `YAWMI_DB_NAME`، `RAQIB_NETWORK` | اختياري | الافتراضيان `yawmi` و`raqib_internal` (كان الأول `raqib` قبل W16). **حتى تنتهي الخطوة 16 يُكتب `YAWMI_DB_NAME=raqib` صراحةً** في كل مشروع يلمس القاعدة، لأن قاعدة `yawmi` لا وجود لها قبل الانتقال. وافتراضي `api/docker/entrypoint.sh` باقٍ `raqib` عن قصد: الصورة تُشغَّل خارج compose على القاعدة القائمة |
 | `YAWMI_RATE_IP_PER_MIN`، `YAWMI_RATE_USER_PER_MIN` | `yawmi-api` | اختياريان: سقف طلبات الدقيقة لكل عنوان عميل ولكل مستخدم موثَّق داخل التطبيق (الافتراضي 120 لكل منهما، وفارغ يعني الافتراضي). يكمّلان حد Traefik (60 في الدقيقة بدفعة 20) ولا يحلان محله. فوقهما يُجاب بـ429 ومعه `Retry-After`. يُعفى منهما `GET /v1/health/live` و`GET /v1/health/ready` وحدهما. والعدّاد في ذاكرة الحاوية فيبدأ من جديد عند إعادة تشغيلها |
 | `YAWMI_ALERT_WEBHOOK_FILE`، `YAWMI_ALERT_ERRORS_PER_5MIN` | `yawmi-api` و`yawmi-backup` | اختياريان: الأول مسار ملف فيه رابط الإنذار (الرابط يحمل رمزاً فهو ملف لا متغير)، وفارغ يعني أن الإنذار سطر خطأ `alert=<نوع>` في السجل فقط. والثاني عدد الاستثناءات غير المعالجة في خمس دقائق الذي يُطلق `error_rate` (الافتراضي 20). كل نوع يُطلق مرة كل خمس دقائق على الأكثر (الخطوة 18) |
-| `YAWMI_ERROR_DSN_FILE` | `yawmi-api` | **يبقى غير مضبوط**: لا مرسل أخطاء خارجياً بعد، فإن ضُبط رفضت الحاوية الإقلاع برسالة واضحة ولا تتجاهله (الخطوة 18) |
+| `YAWMI_ERROR_DSN_FILE` | `yawmi-api` | اختياري: مسار ملف فيه DSN مشروع Sentry (C-48). فارغ يعني أن لا شيء يُرسل، وملف لا يُقرأ أو فارغ يرفض الإقلاع برسالة واضحة ولا يُتجاهل (الخطوة 18) |
 | `YAWMI_BACKUP_AGE_RECIPIENT`، `YAWMI_BACKUP_AT`، `YAWMI_BACKUP_KEEP`، `YAWMI_BACKUP_REMOTE`، `YAWMI_BACKUP_REMOTE_KEEP_DAYS` | `yawmi-backup` | الأول **مطلوب** وهو مفتاح age **العام** (ليس سراً، ومفتاحه الخاص عند المالك وحده). والثاني ساعة التشغيل بتوقيت مكة (الافتراضي `03:30`)، والثالث عدد النسخ المحفوظة على الخادم (14 بحسب التاريخ والوقت في الاسم، و1 على الأقل: الصفر يُرفض)، والرابع وجهة `rclone` للنسخة خارج الخادم بصيغة `remote:path` (فارغ يُطلق `alert=offsite_missing` كل تشغيل)، والخامس أيام الاحتفاظ خارج الخادم (56، ويوم على الأقل: الصفر يُرفض) (الخطوتان 12 و13) |
 | `YAWMI_BACKUP_FILE`، `YAWMI_BACKUP_SHA256`، `YAWMI_MIGRATE_ARGS` | `yawmi-migrate` | يكتبها المالك لكل تشغيل: اسم ملف النسخة تحت `/backups` وبصمته كما طبعتهما الخطوة 13، وخيارات الأمر (`--to NNNN` أو `--dry-run` أو `--baseline`). الأولان بلا افتراضي، والثالث فارغ افتراضياً فيطبّق الأمر كل ما هو معلّق (الخطوة 14) |
 | `YAWMI_SOURCE_DB`، `YAWMI_TARGET_DB`، `YAWMI_MOVE_DUMP`، `YAWMI_MOVE_SHA256`، `YAWMI_MOVE_COMPARE_ONLY` | `yawmi-move` | ملفا الانتقال (الخطوة 15): قاعدة المصدر (`raqib`) والهدف (`yawmi`)، واسم ملف النسخة وبصمته كما طبعهما الملف الأول، و`1` للمقارنة وحدها بلا استرجاع |
@@ -64,7 +64,7 @@
 **سر الرموز في ملفَي Hostinger (`yawmi-api.hostinger-api.yml` و`yawmi-api.hostinger-regexp.yml`):** لا متغير مشروع باسم `YAWMI_JWT_SECRET` فيهما؛ تقرأ الحاوية السر عند كل إقلاع من الملف `/run/yawmi/yawmi_jwt_secret` في volume `yawmi_secrets`، فلا يقوم الملفان إن غاب. يُنشأ الملف مرة واحدة قبل نشر المشروع (بعد الخطوة 3 وسحب الصورة في الخطوة 6)، بموافقة مستقلة، ولا يطبع الأمر السر بل طوله وحده، فلا يمرّ في المحادثة ولا في سجل:
 
 ```sh
-docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint /bin/sh ghcr.io/nexgen94/yawmi-api:0.4.0 \
+docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint /bin/sh ghcr.io/nexgen94/yawmi-api:0.4.3 \
   -c 'set -e; f=/run/yawmi/yawmi_jwt_secret; if [ ! -s "$f" ]; then umask 077; head -c 48 /dev/urandom | base64 | tr -d "\n=" > "$f"; fi; chown 0:10001 "$f"; chmod 0640 "$f"; wc -c < "$f"'
 ```
 
@@ -89,11 +89,11 @@ docker run --rm --network none --user 0 -v yawmi_secrets:/run/yawmi --entrypoint
 | 9 | كود إقران، ثم فحص بـ`curl` يقرن جهازاً ويقرأ ويكتب ثم يُبطله (9أ) | — | نعم |
 | 10 | رمز خدمة عند الحاجة فقط، صالح ساعة واحدة | — | نعم |
 | 11 | الويب: وسم `web-vX.Y.Z` وصورة `yawmi-web` وخدمتها في المشروع نفسه (11أ و11ب **قبل** الخطوة 7) | `web/Dockerfile`، `web-image.yml`، `yawmi-api.api.yml` | نعم، لكل عملية |
-| 12 | صورة النسخ الاحتياطي (`age` و`rclone`) ومشروع `yawmi-backup`، بـ`YAWMI_DB_NAME=raqib` حتى الخطوة 16 | `deploy/backup/Dockerfile`، `yawmi-backup.yml` | نعم، لكل عملية |
+| 12 | صورة النسخ الاحتياطي (`age` و`rclone`) ومشروع `yawmi-backup`، بـ`YAWMI_DB_NAME=raqib` حتى الخطوة 16 | `deploy/backup/Dockerfile`، `yawmi-backup.pre-0021.yml` (و`yawmi-backup.yml` بعد الملحق و) | نعم، لكل عملية |
 | 13 | نسخة احتياطية يدوية وبصمتها (تُعطى للخطوة 14) | `deploy/backup/backup.sh` | نعم |
 | 14 | `yawmi-admin migrate` بالحراس (a) إلى (e): على القاعدة القديمة `--to 0009` ثم تحويل المرآة ثم `--to 0020` | `yawmi-migrate.yml` | نعم، لكل تشغيل |
 | 15 | الانتقال من `raqib` إلى قاعدة `yawmi`: نسخ، فأساس، فاسترجاع بأعداد مطابقة | `yawmi-db-move-1-dump.yml`، `yawmi-migrate.yml` (`--baseline`)، `yawmi-db-move-2-restore.yml` | نعم، لكل ملف |
-| 16 | تحويل `YAWMI_DB_NAME` إلى `yawmi` في `yawmi-api` ثم `yawmi-backup` | `yawmi-api.api.yml`، `yawmi-backup.yml` | نعم، لكل مشروع |
+| 16 | تحويل `YAWMI_DB_NAME` إلى `yawmi` في `yawmi-api` ثم `yawmi-backup` | `yawmi-api.api.yml`، `yawmi-backup.pre-0021.yml` | نعم، لكل مشروع |
 | 17 | الاسترجاع بـ`age -d`، واختبار كل ثلاثة أشهر | — | نعم |
 | 18 | الإنذارات (`YAWMI_ALERT_WEBHOOK_FILE`) والمراقب الخارجي | — | نعم |
 
@@ -305,7 +305,7 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
 - **التراجع** (موافقة مستقلة، ولا يصحّ إلا ما دام المالك وحده صاحب الصفوف): (1) إيقاف الصورة الجديدة؛ (2) تطبيق `api/db/migrations/down/0005_down.sql` بصلاحية المشرف، مثلاً بحاوية `postgres:16-alpine` على الشبكة `raqib_internal` تقرأ كلمة مرور `raqib_admin` من `raqib_secrets` وتشغّل `psql -v ON_ERROR_STOP=1 -f 0005_down.sql`. يرفض الملف ولا يغيّر شيئاً إن وُجد صف لمستخدم غير المالك، أو أكثر من صف في `users`، أو عادة تسمّي مخرجاً من التطبيق (`G-…`)، وإلا أعاد المفاتيح والفهارس القديمة بأسمائها ومنح `yawmi_api` القديمة، وأسقط `user_id` والسياسات و`users` و`owner_claims` والأدوار الثلاثة، وحذف `0005` من الدفتر؛ (3) إعادة الصورة السابقة.
 - **الملاذ الأخير: الاسترجاع من النسخة المسبقة** (موافقة مستقلة؛ يفقد كل ما كُتب بعد النسخة). الـAPI موقوف، وبحاوية `postgres:16-alpine` على الشبكة `raqib_internal` تركّب `raqib_secrets` للقراءة و`yawmi_backups`:
   1. مطابقة البصمة: `sha256sum /backups/yawmi-pre-0005-<التاريخ>.dump` يساوي البصمة المسجلة في سجل التشغيل.
-  2. تفريغ ما خلّفه `0005` خارج النسخة، في معاملة واحدة بـ`psql -v ON_ERROR_STOP=1 -1`: `DROP SCHEMA yawmi CASCADE;` (المخطط كله، ومعه `users` و`owner_claims` والدالتان والسياسات)، ثم دور `0015` أولاً إن وُجد (أحدث الأدوار، ولا يوجد على قاعدة لم يُطبَّق فيها `0015`): `DO $drop$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'yawmi_account_delete') THEN DROP OWNED BY yawmi_account_delete; END IF; END $drop$;` و`DROP ROLE IF EXISTS yawmi_account_delete;`، ثم `DROP OWNED BY yawmi_user, yawmi_owner, yawmi_push_release;` و`DROP ROLE yawmi_owner;` و`DROP ROLE yawmi_user;` و`DROP ROLE yawmi_push_release;` (الأدوار ليست في النسخة، وبقاؤها يمنع إعادة تطبيق `0005` لاحقاً). ويبقى `yawmi_api`: منح النسخة المسترجعة تسمّيه. وتُمرَّر هذه الأوامر كلها إلى `psql` من ملف بـ`-f`، أو من heredoc فاصله مقتبس (`psql -v ON_ERROR_STOP=1 -1 <<'SQL'`، ثم الأوامر، ثم سطر `SQL` وحده)، لا بـ`-c` ونصه بين علامتي تنصيص مزدوجتين: هناك تستبدل الصدفة كل علامتي دولار متتاليتين برقم عمليتها، فيفسد الأمر.
+  2. تفريغ ما خلّفه `0005` خارج النسخة، في معاملة واحدة بـ`psql -v ON_ERROR_STOP=1 -1`: `DROP SCHEMA yawmi CASCADE;` (المخطط كله، ومعه `users` و`owner_claims` والدالتان والسياسات)، ثم دور `0021` إن وُجد (أحدث الأدوار، ولا يوجد إلا بعد الملحق و): `DO $drop$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'yawmi_backup') THEN DROP OWNED BY yawmi_backup; END IF; END $drop$;` و`DROP ROLE IF EXISTS yawmi_backup;`، ثم دور `0015` إن وُجد (ولا يوجد على قاعدة لم يُطبَّق فيها `0015`): `DO $drop$ BEGIN IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'yawmi_account_delete') THEN DROP OWNED BY yawmi_account_delete; END IF; END $drop$;` و`DROP ROLE IF EXISTS yawmi_account_delete;`، ثم `DROP OWNED BY yawmi_user, yawmi_owner, yawmi_push_release;` و`DROP ROLE yawmi_owner;` و`DROP ROLE yawmi_user;` و`DROP ROLE yawmi_push_release;` (الأدوار ليست في النسخة، وبقاؤها يمنع إعادة تطبيق `0005` لاحقاً). ويبقى `yawmi_api`: منح النسخة المسترجعة تسمّيه. وتُمرَّر هذه الأوامر كلها إلى `psql` من ملف بـ`-f`، أو من heredoc فاصله مقتبس (`psql -v ON_ERROR_STOP=1 -1 <<'SQL'`، ثم الأوامر، ثم سطر `SQL` وحده)، لا بـ`-c` ونصه بين علامتي تنصيص مزدوجتين: هناك تستبدل الصدفة كل علامتي دولار متتاليتين برقم عمليتها، فيفسد الأمر.
   3. الاسترجاع كاملاً أو لا شيء، بمخرجات مكتومة (صف يرفضه Postgres يُطبع بنصه): `pg_restore --single-transaction --exit-on-error -d "$PGDATABASE" /backups/yawmi-pre-0005-<التاريخ>.dump > /dev/null 2>&1 || echo "yawmi-restore: the restore failed (nothing restored; schema yawmi stays dropped)"`، فيعود المخطط كما كان قبل `0005` بمنحه، وبدفتر ينتهي بـ`0004`. وإن فشل فالمعاملة الواحدة لا تُبقي شيئاً من النسخة، لكن القاعدة ليست كما كانت: مخطط `yawmi` والأدوار محذوفة منذ البند 2، فلا تقلع أي صورة حتى ينجح الاسترجاع؛ ويُعاد البند 3 بعد معرفة السبب (البصمة، أو مساحة القرص، أو إصدار `pg_restore`)، لا من السجل.
   4. التحقق: `SELECT string_agg(filename, ',' ORDER BY filename) FROM yawmi.schema_migrations;` ينتهي بـ`0004_local_goals.sql`، و`SELECT count(*) FROM yawmi.habits;` يساوي ما كان قبل الترحيل.
   5. إعادة منح المحمّلات بالترتيب 2 ثم 3 ثم 4، ثم إعادة الصورة السابقة.
@@ -364,15 +364,15 @@ docker volume inspect yawmi_secrets --format '{{.Name}} {{.Driver}}'
 **يحتاج موافقة المالك المستقلة** (دفع وسم إلى GitHub، وفق قاعدة «لا push دون موافقة»).
 
 ```sh
-git tag api-v0.4.0
-git push origin api-v0.4.0
+git tag api-v0.4.3
+git push origin api-v0.4.3
 ```
 
-الوسم يوضع على commit مدموج في `main`، ويرفض سير العمل غيره قبل البناء. يبني `.github/workflows/api-image.yml` الصورة ويدفعها إلى `ghcr.io/nexgen94/yawmi-api:0.4.0` (خاصة، لأن المستودع خاص). وفيها شيفرة الإشعارات أصلاً، فلا وسم ثانٍ لها (11هـ). وقبل الدفع يتحقق من أن المستخدم داخل الصورة uid 10001، وأن `yawmi.main` يُستورد، وأن `yawmi-admin --help` يعمل.
+الوسم يوضع على commit مدموج في `main`، ويرفض سير العمل غيره قبل البناء. يبني `.github/workflows/api-image.yml` الصورة ويدفعها إلى `ghcr.io/nexgen94/yawmi-api:0.4.3` (خاصة، لأن المستودع خاص). وفيها شيفرة الإشعارات أصلاً، فلا وسم ثانٍ لها (11هـ). وقبل الدفع يتحقق من أن المستخدم داخل الصورة uid 10001، وأن `yawmi.main` يُستورد، وأن `yawmi-admin --help` يعمل.
 
-- **المطبوع المتوقع:** مهمة `image` خضراء في تبويب Actions، وظهور الحزمة `yawmi-api` بوسم `0.4.0` في صفحة حزم المستودع.
+- **المطبوع المتوقع:** مهمة `image` خضراء في تبويب Actions، وظهور الحزمة `yawmi-api` بوسم `0.4.3` في صفحة حزم المستودع.
 - **قيد قائم (Issue #5):** GitHub Actions معطّل على مستوى الحساب (`startup_failure`)، ولا Docker على جهاز التطوير. فإلى أن يُحل لا تُبنى الصورة، وتتوقف الخطوات 6–10. بديل يحتاج موافقة مستقلة: بناء الصورة على الخادم نفسه من نسخة من مجلد `api/`، ووسمها باسم الصورة نفسه.
-- **التراجع:** حذف الحزمة من صفحة الحزم، وحذف الوسم: `git push origin :refs/tags/api-v0.4.0` (موافقة مستقلة).
+- **التراجع:** حذف الحزمة من صفحة الحزم، وحذف الوسم: `git push origin :refs/tags/api-v0.4.3` (موافقة مستقلة).
 
 ## الخطوة 6 · تسجيل GHCR من طرفية الخادم
 
@@ -383,8 +383,8 @@ git push origin api-v0.4.0
 3. سحب الصورة يدوياً، فلا يحتاج مدير Docker إلى بيانات الدخول بعد ذلك: الخدمتان في الملف عليهما `pull_policy: never`، فلا يحاول compose السحب أبداً، ويفشل المشروع برسالة واضحة إن غابت صورة محلياً:
 
    ```sh
-   docker pull ghcr.io/nexgen94/yawmi-api:0.4.0
-   docker image inspect ghcr.io/nexgen94/yawmi-api:0.4.0 --format '{{.Config.User}}'
+   docker pull ghcr.io/nexgen94/yawmi-api:0.4.3
+   docker image inspect ghcr.io/nexgen94/yawmi-api:0.4.3 --format '{{.Config.User}}'
    docker pull ghcr.io/nexgen94/yawmi-web:0.4.0
    docker image inspect ghcr.io/nexgen94/yawmi-web:0.4.0 --format '{{.Config.User}}'
    ```
@@ -393,8 +393,8 @@ git push origin api-v0.4.0
 
 4. **آخر خطوة فرعية، تسجيل الخروج فور السحب:** `docker logout ghcr.io`. الرمز يبقى بعد `docker login` في `config.json` للمستخدم على الخادم إلى أن يُخرَج، وبعد السحب لا حاجة إليه. ثم يلغيه المالك من إعدادات GitHub إن لم يكن سيُعاد الاستعمال قريباً.
 
-- **المطبوع المتوقع:** `Login Succeeded` (مع تنبيه أن بيانات الدخول تُحفظ في `config.json` للمستخدم)، ثم `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-api:0.4.0`، ثم `10001:10001`، وأخيراً `Removing login credentials for ghcr.io`. وللويب: `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-web:0.4.0` ثم `101`.
-- **التراجع:** إن تعذّر إكمال السحب فيُنفَّذ تسجيل الخروج مع ذلك (الخطوة 4 أعلاه) قبل أي شيء. وإلغاء الرمز من إعدادات GitHub، و`docker rmi ghcr.io/nexgen94/yawmi-api:0.4.0 ghcr.io/nexgen94/yawmi-web:0.4.0`.
+- **المطبوع المتوقع:** `Login Succeeded` (مع تنبيه أن بيانات الدخول تُحفظ في `config.json` للمستخدم)، ثم `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-api:0.4.3`، ثم `10001:10001`، وأخيراً `Removing login credentials for ghcr.io`. وللويب: `Status: Downloaded newer image for ghcr.io/nexgen94/yawmi-web:0.4.0` ثم `101`.
+- **التراجع:** إن تعذّر إكمال السحب فيُنفَّذ تسجيل الخروج مع ذلك (الخطوة 4 أعلاه) قبل أي شيء. وإلغاء الرمز من إعدادات GitHub، و`docker rmi ghcr.io/nexgen94/yawmi-api:0.4.3 ghcr.io/nexgen94/yawmi-web:0.4.0`.
 
 ## الخطوة 7 · مشروع `yawmi-api`
 
@@ -599,7 +599,7 @@ curl -sS  "https://$YAWMI_API_HOST/v1/health/live"
    **نوع الوجهة:** وجهة بمفتاح ثابت (S3 أو B2 أو R2 مثلاً)، لا وجهة OAuth تتجدد رموزها: ملف `rclone.conf` مركّب للقراءة فقط بنمط `0400`، فلا يقدر `rclone` على حفظ رمز متجدد فيه، فتفشل النسخ خارج الخادم بعد انتهاء الرمز. وذاكرة `rclone` المؤقتة في `/tmp` (`RCLONE_CACHE_DIR=/tmp/rclone` في ملف المشروع) لا في الـvolume. **ما يخرج من الخادم غير مشفّر:** ملف `.counts` (عدد صفوف كل جدول) يخرج من الخادم غير مشفّر مع `.dump.age` و`.sha256`؛ هو أعداد لا محتوى، لكنه يكشف حجم كل جدول لمن يقرأ الوجهة.
 
    اسم الـremote الذي ينشئه المالك هو ما يُكتب في `YAWMI_BACKUP_REMOTE` بالصيغة `<الاسم>:<المسار>`. وإلى أن يُضبط تنجح النسخة محلياً ويُطبع في كل تشغيل `alert=offsite_missing`. وملف رابط الإنذار `alert_webhook` يوضع في الـvolume نفسه في الخطوة 18. وإن بقي `/backups` لغير `70:70` رفض التشغيل بسطر `is not a folder this user can write` و`alert=backup_failed` قبل أي عمل.
-4. **المشروع:** إنشاء `yawmi-backup` في واجهة Hostinger من `deploy/compose/yawmi-backup.yml`، بالمتغيرات `YAWMI_DB_HOST` و`YAWMI_BACKUP_AGE_RECIPIENT` وما يلزم من `YAWMI_BACKUP_AT` و`YAWMI_BACKUP_KEEP` و`YAWMI_BACKUP_REMOTE` و`YAWMI_BACKUP_REMOTE_KEEP_DAYS` و`RAQIB_NETWORK`، و**`YAWMI_DB_NAME=raqib` صراحةً حتى الخطوة 16**: افتراضيه `yawmi` ولا وجود لتلك القاعدة قبل الانتقال، فيفشل أول تشغيل.
+4. **المشروع:** إنشاء `yawmi-backup` في واجهة Hostinger من `deploy/compose/yawmi-backup.pre-0021.yml` (يدخل بالمدير؛ و`deploy/compose/yawmi-backup.yml` يحل محله في الملحق و، فالدور `yawmi_backup` لا يوجد قبل `0021`)، بالمتغيرات `YAWMI_DB_HOST` و`YAWMI_BACKUP_AGE_RECIPIENT` وما يلزم من `YAWMI_BACKUP_AT` و`YAWMI_BACKUP_KEEP` و`YAWMI_BACKUP_REMOTE` و`YAWMI_BACKUP_REMOTE_KEEP_DAYS` و`RAQIB_NETWORK`، و**`YAWMI_DB_NAME=raqib` صراحةً حتى الخطوة 16**: افتراضيه `yawmi` ولا وجود لتلك القاعدة قبل الانتقال، فيفشل أول تشغيل.
 5. **فحص الخروج، الشطر الأول (الإنذار):** الحاوية تصل إلى رابط الإنذار من شبكتها الثانية. إنذار تجريبي `{"kind":"test"}`: الرابط يُقرأ داخل الحاوية من الملف إلى `curl` من مدخله القياسي فلا يظهر في سطر أمر ولا سجل، ولا يُطبع إلا رمز HTTP (`200` أو ما في معناه من `2xx`؛ و`000` ← لا خروج):
 
    ```sh
@@ -609,7 +609,7 @@ curl -sS  "https://$YAWMI_API_HOST/v1/health/live"
    يُجرى متى وُضع ملف `alert_webhook` (أمره في الخطوة 18)، ويُعاد في آخر الخطوة 18. والشطر الثاني (الوجهة) في الخطوة 13 بعد أول نسخة، لأن وجهة صحيحة تكون فارغة قبلها. ولا تُعدّ الخطوة 13 منتهية وأحد الشطرين مضبوط ولم يجتز فحصه.
 
 - **المطبوع المتوقع:** `docker ps --filter name=yawmi-backup --format '{{.Names}} {{.Status}}'` يطبع `yawmi-backup Up …`، وفي `docker logs yawmi-backup` سطر `yawmi-backup: scheduler started, daily at 03:30 Mecca time` (أو الساعة المضبوطة). `YAWMI_BACKUP_AT must look like 03:30` ← قيمة الساعة معطوبة.
-- **ما تحمله الحاوية:** كلمة مرور `raqib_admin` (مدير) طوال تشغيلها، تقرؤها يومياً من الـvolume كما تفعل المحمّلات. دور أضيق للنسخ وحده أفضل، وهو سؤال مفتوح للمالك (أسفل الخطوة 17). والحاوية تعمل بالمستخدم `70:70` (لا جذراً أبداً) مع إسقاط كل القدرات، وعلى `read_only`، وبحد 256 ميغابايت ونصف معالج.
+- **ما تحمله الحاوية:** في هذه الخطوة كلمة مرور `raqib_admin` (مدير) طوال تشغيلها، تقرؤها يومياً من الـvolume كما تفعل المحمّلات. وقرر المالك دوراً أضيق (D-151، C-13): الدور `yawmi_backup` من الترحيل `0021`، يقرأ مخطط `yawmi` ولا يكتب فيه، ويُنقل إليه المشروع بالملحق و بعد الانتقال إلى قاعدة `yawmi`، فلا يبقى `raqib_secrets` مركّباً فيها. والحاوية تعمل بالمستخدم `70:70` (لا جذراً أبداً) مع إسقاط كل القدرات، وعلى `read_only`، وبحد 256 ميغابايت ونصف معالج.
 - **سقف حجم النسخة:** الـdump غير المشفّر يُكتب في `/tmp`، وهو tmpfs بحد 128 ميغابايت تُحسب صفحاته من ذاكرة الحاوية (`mem_limit` 256 ميغابايت)، ويبقى الباقي لـ`pg_dump` و`age` و`rclone` (و`/var/lib/postgresql/data` tmpfs بحد 8 ميغابايت لا يُكتب فيه). والحد يُحسب على نسختين غير مشفّرتين معاً: النسخة اليومية عند `YAWMI_BACKUP_AT` تكتب واحدة، واختبار الاسترجاع (الخطوة 17) يفك أخرى في `/tmp` نفسه؛ فتُجرى الخطوة 17 بعيداً عن `YAWMI_BACKUP_AT` ويُنهى تنظيفها قبله، ومع ذلك يبقى الحد لنسختين احتياطاً لتشغيل يدوي أو متأخر. فإن قارب حجم `.dump.age` في `/backups` 50 ميغابايت (`docker exec yawmi-backup ls -l /backups`) يُرفع حد `/tmp` و`mem_limit` معاً في ملف المشروع بقرار مكتوب سببه، قبل أن يفشل تشغيل بنقص المساحة.
 - **التراجع:** إيقاف المشروع `yawmi-backup` وحذفه (دون خيار حذف الـvolumes)، وما في `yawmi_backup_daily` يبقى. ثم `docker network rm yawmi_backup_egress` بعد حذف المشروع، و`docker rmi` للصورة إن لزم. و`yawmi_backup_cfg` (فيه مفتاح الوجهة) ومفتاح الوجهة عند المزوّد يبقيان صراحةً ما دام النسخ خارج الخادم مقصوداً؛ فإن قرر المالك إنهاءه: `docker volume rm yawmi_backup_cfg` بموافقة مستقلة، ثم يُلغي المفتاح عند المزوّد بنفسه. لا شيء في القاعدة تغيّر.
 
@@ -699,7 +699,7 @@ docker exec yawmi-backup sh -c 'ls -1 /backups | grep -E "^yawmi-[0-9]{8}T[0-9]{
 **المستخدم والـvolume (D-132):** الملفان `yawmi-db-move-1-dump.yml` و`yawmi-db-move-2-restore.yml` (وكذلك `yawmi-dump.yml` و`yawmi-restore-dump.yml` لملف النسخ اليدوي بنمط `0400` والاسم `yawmi-<db>-<UTC>.dump`) يعملان بالمستخدم `70:70` مع إسقاط كل القدرات و`no-new-privileges` و`read_only`، لأنهما يقرآن `/run/raqib/admin_pw` (مالكه `70:70` بنمط `0400`، الخطوة 12) والجذر دون `DAC_OVERRIDE` لا يقرؤه. ولا `cap_add` ولا نسخة مقروءة من السر ولا حاوية جذر وسيطة، ولا يُخفَّف نمط الملف. ولذلك يكتب الأول ملف الانتقال في `yawmi_backup_daily` (مالكه `70:70`، الخطوة 12) لا في `yawmi_backups` (مالكه الجذر)، ويقرؤه الثاني منه للقراءة فقط. وهو ملف **غير مشفّر** في volume النسخ اليومية مؤقتاً: نمط الإبقاء في `backup.sh` لا يطابق `yawmi-move-*.dump` ولا `yawmi-<db>-<UTC>.dump` فلا يحذفهما، و`rclone copy` لا ينسخ إلا ملفات التشغيل نفسه (`--include "$name.*"`) فلا يخرج من الخادم، ويُحذف ملف الانتقال باسمه في البند 4 أدناه حال المطابقة.
 
 1. **`deploy/compose/yawmi-db-move-1-dump.yml`** (صورة `postgres:16-alpine`، مشروع `yawmi-move`؛ المتغيرات `YAWMI_DB_HOST` و`YAWMI_SOURCE_DB=raqib` و`YAWMI_TARGET_DB=yawmi`): يرفض والخدمة تعمل (الحارس (a))، ويرفض ما لم تكن ملفات الدفتر في المصدر هي ملفات الأساس بالضبط، وإن غاب مخطط `yawmi` من المصدر قال ذلك ولم ينقل شيئاً. ثم `pg_dump -n yawmi -Fc` إلى `yawmi_backup_daily`، ويُنشئ القاعدة `yawmi` إن غابت.
-2. **`deploy/compose/yawmi-migrate.yml` بـ`--baseline` على `yawmi`:** `YAWMI_DB_NAME=yawmi` و`YAWMI_MIGRATE_ARGS=--baseline`، و`YAWMI_BACKUP_FILE` و`YAWMI_BACKUP_SHA256` هما اسم أحدث ملف مشفّر من الخطوة 13 (`yawmi-<التاريخ والوقت>.dump.age` في `yawmi_backup_daily`) وأول حقل في الملف المجاور `yawmi-<التاريخ والوقت>.sha256`، كما في الخطوة 17 للاسترجاع. **ليس ملف الانتقال من الملف الأول**، وإن كان في الـvolume الذي يقرؤه هذا المشروع: ذاك غير مشفّر ويُحذف بعد الانتقال، والحارس (b) يبصم نقطة الرجوع، وهي ملف الخطوة 13 المشفّر الذي اجتاز الاسترجاع التجريبي. يبني الأساس كله ويسجّل سطراً لكل ترحيل يغطيه ويحصر `CONNECT` في أدوار التطبيق على هذه القاعدة. ولا يقبل `--baseline` على قاعدة فيها مخطط `yawmi` أو `raqib`.
+2. **`deploy/compose/yawmi-migrate.yml` بـ`--baseline` على `yawmi`:** `YAWMI_DB_NAME=yawmi` و`YAWMI_MIGRATE_ARGS=--baseline --to 0020` (`--to` لأن صورة تحمل ملفاً بعد `0020`، كـ`0021`، تطبّقه مع الأساس، فيرفض الملف الثالث القاعدة: مجموعتها غير مجموعة الأساس)، و`YAWMI_BACKUP_FILE` و`YAWMI_BACKUP_SHA256` هما اسم أحدث ملف مشفّر من الخطوة 13 (`yawmi-<التاريخ والوقت>.dump.age` في `yawmi_backup_daily`) وأول حقل في الملف المجاور `yawmi-<التاريخ والوقت>.sha256`، كما في الخطوة 17 للاسترجاع. **ليس ملف الانتقال من الملف الأول**، وإن كان في الـvolume الذي يقرؤه هذا المشروع: ذاك غير مشفّر ويُحذف بعد الانتقال، والحارس (b) يبصم نقطة الرجوع، وهي ملف الخطوة 13 المشفّر الذي اجتاز الاسترجاع التجريبي. يبني الأساس كله ويسجّل سطراً لكل ترحيل يغطيه ويحصر `CONNECT` في أدوار التطبيق على هذه القاعدة. ولا يقبل `--baseline` على قاعدة فيها مخطط `yawmi` أو `raqib`.
 3. **`deploy/compose/yawmi-db-move-2-restore.yml`** (`YAWMI_MOVE_DUMP` و`YAWMI_MOVE_SHA256` من الملف الأول): يرفض والخدمة تعمل، ويتحقق من بصمة الملف ومن أن الهدف يحمل ملفات الأساس نفسها وأنه فارغ إلا صف المالك الذي كتبه الأساس، ثم استرجاع **بيانات فقط** بصلاحية `raqib_admin` مع تعطيل المحفِّزات في معاملة واحدة، **بلا `yawmi.schema_migrations`** (كتبها الأساس). ومخرجات الاسترجاع كلها مكتومة: صف يرفضه الهدف يجعل Postgres يطبع الصف نفسه (`Failing row contains …`)، فلا يُطبع منه إلا اسم الجدول في سطر `yawmi-move: the data restore failed in table <جدول> (no data row was restored; the baseline's owner row was removed, so file 3 can be re-run once the cause is fixed)` والخروج 1. والاسم وحده يُستخرج من رسالة الخطأ بنمط صارم إلى ملف في tmpfs يحذفه الفخ، ولا يُطبع شيء آخر منها. وصف المالك الذي كتبه الأساس حُذف قبل الاسترجاع بأمر مستقل، فالهدف ليس كما كان تماماً لكنه فارغ من البيانات. ثم يقارن أعداد كل جدول بين المصدر والهدف، **وأي اختلاف يُخرجه بـ1**، ولا يطبع إلا أعداداً وبصمات. `YAWMI_MOVE_COMPARE_ONLY=1` يقارن من جديد دون استرجاع (والملف ما زال موجوداً). **يُطبَّق بتحديث لمشروع `yawmi-move` القائم** (من الملف الأول): يُستبدل ملف compose بهذا ويُضاف إلى متغيراته `YAWMI_MOVE_DUMP` و`YAWMI_MOVE_SHA256`، لا مشروع جديد.
 4. **حذف ملف الانتقال حال المطابقة:** بعد أن يطبع الثالث `counts equal`، يُحذف الملف غير المشفّر بالاسم الذي طبعه الأول، بحاوية `yawmi-backup` (مالكه `70:70` مثلها)، ضمن موافقة هذه الخطوة:
 
@@ -760,22 +760,26 @@ docker exec yawmi-backup sh -c 'ls -1 /backups | grep -E "^yawmi-[0-9]{8}T[0-9]{
 docker exec yawmi-backup sh -c 'cd /backups && sha256sum -c yawmi-<التاريخ والوقت>.sha256'
 docker exec -i yawmi-backup sh -c 'umask 077; cat > /tmp/age.key'
 docker exec yawmi-backup sh -c 'age -d -i /tmp/age.key -o /tmp/restore.dump /backups/yawmi-<التاريخ والوقت>.dump.age && pg_restore --list /tmp/restore.dump | head -3'
-docker exec yawmi-backup sh -c 'export PGPASSWORD="$(cat /run/raqib/admin_pw)"; createdb yawmi_restore && psql -d yawmi_restore -c "REVOKE CONNECT ON DATABASE yawmi_restore FROM PUBLIC" && (pg_restore --no-owner --exit-on-error -d yawmi_restore /tmp/restore.dump > /dev/null 2>&1 || { echo "yawmi-restore: the restore failed (no row is printed)"; exit 1; }) && for t in $(cut -d" " -f1 /backups/yawmi-<التاريخ والوقت>.counts); do echo "$t $(psql -d yawmi_restore -Atc "SELECT count(*) FROM yawmi.$t")"; done | diff - /backups/yawmi-<التاريخ والوقت>.counts && echo counts equal'
-docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGPASSWORD="$(cat /run/raqib/admin_pw)"; dropdb yawmi_restore'
+docker exec yawmi-backup sh -c 'export PGPASSWORD="$(cat "${YAWMI_ADMIN_PW_FILE:-/run/raqib/admin_pw}")"; createdb yawmi_restore && psql -d yawmi_restore -c "REVOKE CONNECT ON DATABASE yawmi_restore FROM PUBLIC" && (pg_restore --no-owner --exit-on-error -d yawmi_restore /tmp/restore.dump > /dev/null 2>&1 || { echo "yawmi-restore: the restore failed (no row is printed)"; exit 1; }) && for t in $(cut -d" " -f1 /backups/yawmi-<التاريخ والوقت>.counts); do echo "$t $(psql -d yawmi_restore -Atc "SELECT count(*) FROM yawmi.$t")"; done | diff - /backups/yawmi-<التاريخ والوقت>.counts && echo counts equal'
+docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGPASSWORD="$(cat "${YAWMI_ADMIN_PW_FILE:-/run/raqib/admin_pw}")"; dropdb yawmi_restore'
 ```
 
-الأمر الثالث يقرأ المفتاح من لوحة مفاتيح المالك (لصق ثم Ctrl-D). والمطبوع المتوقع: `yawmi-<التاريخ والوقت>.dump.age: OK`، ثم ثلاثة أسطر من قائمة الاسترجاع، ثم `counts equal`، وأي سطر آخر من `diff` اختلاف يُوقف الاعتماد على تلك النسخة. وبعد الاختبار يُحذف المفتاح والنسخة المفكوكة في الأمر الأخير نفسه (الحاوية تحتفظ بهما في الذاكرة فقط، ويزولان بإعادة تشغيلها). ويُغلق الاتصال بالقاعدة المؤقتة على الجميع قبل الاسترجاع (`REVOKE CONNECT … FROM PUBLIC`): دوال `SECURITY DEFINER` في النسخة تصير ملكاً لمدير الخادم بخيار `--no-owner`، فلا يصلها أي دخول آخر في العنقود ما دامت القاعدة موجودة.
+الأمر الثالث يقرأ المفتاح من لوحة مفاتيح المالك (لصق ثم Ctrl-D). والأمران الخامس والأخير يدخلان بدور الحاوية نفسه وملف كلمة مروره (`PGUSER` و`YAWMI_ADMIN_PW_FILE` في ملفها): بعد الملحق و هو `yawmi_backup`، وله `CREATEDB` فينشئ القاعدة المؤقتة ويملكها ويحذفها. والمطبوع المتوقع: `yawmi-<التاريخ والوقت>.dump.age: OK`، ثم ثلاثة أسطر من قائمة الاسترجاع، ثم `counts equal`، وأي سطر آخر من `diff` اختلاف يُوقف الاعتماد على تلك النسخة. وبعد الاختبار يُحذف المفتاح والنسخة المفكوكة في الأمر الأخير نفسه (الحاوية تحتفظ بهما في الذاكرة فقط، ويزولان بإعادة تشغيلها). ويُغلق الاتصال بالقاعدة المؤقتة على الجميع قبل الاسترجاع (`REVOKE CONNECT … FROM PUBLIC`): دوال `SECURITY DEFINER` في النسخة تصير ملكاً لمن يسترجع بخيار `--no-owner` (المدير، أو `yawmi_backup` بعد الملحق و)، فلا يصلها أي دخول آخر في العنقود ما دامت القاعدة موجودة.
 
 **ب · استرجاع فعلي (كارثة أو تلف):**
 
-1. إيقاف `yawmi-api`، واختيار أحدث نسخة سليمة البصمة، وفك تشفيرها كما في (أ) بلا حذف المفتاح بعد.
+1. إيقاف `yawmi-api`، واختيار أحدث نسخة سليمة البصمة، وفك تشفيرها كما في (أ) بلا حذف المفتاح بعد. ثم كلمة مرور المدير إلى ذاكرة الحاوية وحدها، كالمفتاح: القاعدة الجديدة ملك المدير، واسترجاع البيانات بتعطيل المحفِّزات يحتاجه، والحاوية بعد الملحق و لا تحمل `raqib_secrets` (الحاوية المؤقتة تعمل بـ`70:70` مالك الملف، ولا سجل لها):
+
+   ```sh
+   docker run --rm --log-driver none -v raqib_secrets:/s:ro --entrypoint cat ghcr.io/nexgen94/yawmi-backup:0.1.0 /s/admin_pw | docker exec -i yawmi-backup sh -c 'umask 077; cat > /tmp/admin_pw'
+   ```
 2. **قاعدة جديدة:** ينشئها المالك بموافقة مستقلة، باسم لم يُستعمل أو `yawmi` بعد حذف السابقة بموافقة مستقلة:
 
    ```sh
-   docker exec yawmi-backup sh -c 'export PGPASSWORD="$(cat /run/raqib/admin_pw)"; createdb <القاعدة الجديدة>'
+   docker exec yawmi-backup sh -c 'export PGUSER=raqib_admin PGPASSWORD="$(cat /tmp/admin_pw)"; createdb <القاعدة الجديدة>'
    ```
 
-   ثم يُبنى فيها الأساس بملف `yawmi-migrate.yml` و`YAWMI_MIGRATE_ARGS=--baseline` و`YAWMI_DB_NAME=<القاعدة الجديدة>` (الخطوة 15، البند 2)، فتحصر `CONNECT` وتضبط المنح. ولا ملف انتقال في الاسترجاع، فحارس البصمة (b) يأخذ ملف النسخة المشفّرة نفسه: `YAWMI_BACKUP_FILE=yawmi-<التاريخ والوقت>.dump.age`، و`YAWMI_BACKUP_SHA256` هو أول حقل في الملف المجاور `yawmi-<التاريخ والوقت>.sha256`. ولا يصلح (ب) إلا لنسخة يبلغ دفترها `BASELINE_UPTO`: نقطة أقدم (نسخة الخطوة 13 قبل الترحيلات مثلاً، ودفترها عند `0006`) تُسترجع من نسخة `raqib` الكاملة من الخطوة 1 لا من هنا. ثم يُرفع المخطط إلى آخر ترحيل في دفتر النسخة قبل البيانات، فالأساس يبني حتى `BASELINE_UPTO` (اليوم `0020`، وهو آخر ملف الآن، فهذا لا يغيّر شيئاً إلى أن يأتي ترحيل بعده) ونسخة أُخذت بعد ترحيل لاحق تحمل أعمدته. آخر ملف في الدفتر يُقرأ من النسخة المفكوكة (أسماء ملفات فقط):
+   ثم يُبنى فيها الأساس بملف `yawmi-migrate.yml` و`YAWMI_MIGRATE_ARGS=--baseline --to 0020` و`YAWMI_DB_NAME=<القاعدة الجديدة>` (الخطوة 15، البند 2)، فتحصر `CONNECT` وتضبط المنح. ولا ملف انتقال في الاسترجاع، فحارس البصمة (b) يأخذ ملف النسخة المشفّرة نفسه: `YAWMI_BACKUP_FILE=yawmi-<التاريخ والوقت>.dump.age`، و`YAWMI_BACKUP_SHA256` هو أول حقل في الملف المجاور `yawmi-<التاريخ والوقت>.sha256`. ولا يصلح (ب) إلا لنسخة يبلغ دفترها `BASELINE_UPTO`: نقطة أقدم (نسخة الخطوة 13 قبل الترحيلات مثلاً، ودفترها عند `0006`) تُسترجع من نسخة `raqib` الكاملة من الخطوة 1 لا من هنا. ثم يُرفع المخطط إلى آخر ترحيل في دفتر النسخة قبل البيانات، فالأساس يبني حتى `BASELINE_UPTO` (اليوم `0020`، وبعده `0021` دور النسخ) ونسخة أُخذت بعد ترحيل لاحق تحمل أعمدته. آخر ملف في الدفتر يُقرأ من النسخة المفكوكة (أسماء ملفات فقط):
 
    ```sh
    docker exec yawmi-backup sh -c 'pg_restore --data-only -n yawmi -t schema_migrations -f - /tmp/restore.dump | grep -o "^[0-9]\{4\}_[a-z0-9_]*\.sql" | sort | tail -1'
@@ -785,17 +789,17 @@ docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGP
 3. استرجاع بيانات فقط بلا `schema_migrations` وبعد حذف صف المالك الذي كتبه الأساس، كما يفعل الملف الثاني في الخطوة 15:
 
    ```sh
-   docker exec yawmi-backup sh -c 'export PGPASSWORD="$(cat /run/raqib/admin_pw)"; psql -d <القاعدة الجديدة> -c "DELETE FROM yawmi.users" && pg_restore --list /tmp/restore.dump | grep -v " TABLE DATA yawmi schema_migrations " > /tmp/toc.txt && (pg_restore -L /tmp/toc.txt --data-only --disable-triggers --exit-on-error --single-transaction --no-owner -d <القاعدة الجديدة> /tmp/restore.dump > /dev/null 2>&1 || { echo "yawmi-restore: the data restore failed (no data row was restored; the owner row written by the baseline was removed; no row is printed)"; exit 1; })'
+   docker exec yawmi-backup sh -c 'export PGUSER=raqib_admin PGPASSWORD="$(cat /tmp/admin_pw)"; psql -d <القاعدة الجديدة> -c "DELETE FROM yawmi.users" && pg_restore --list /tmp/restore.dump | grep -v " TABLE DATA yawmi schema_migrations " > /tmp/toc.txt && (pg_restore -L /tmp/toc.txt --data-only --disable-triggers --exit-on-error --single-transaction --no-owner -d <القاعدة الجديدة> /tmp/restore.dump > /dev/null 2>&1 || { echo "yawmi-restore: the data restore failed (no data row was restored; the owner row written by the baseline was removed; no row is printed)"; exit 1; })'
    ```
 
-4. مقارنة الأعداد بـ`.counts` كما في (أ)، ثم حذف المفتاح والملف المفكوك وقائمة الاسترجاع **داخل الحاوية** (أمر بلا `docker exec` في طرفية الخادم لا يحذف شيئاً منها) قبل تحديث أي مشروع: `docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt'`، ثم `YAWMI_DB_NAME=<القاعدة الجديدة>` وتحديث `yawmi-api` و`yawmi-backup` (الخطوة 16).
+4. مقارنة الأعداد بـ`.counts` كما في (أ)، ثم حذف المفتاح والملف المفكوك وقائمة الاسترجاع **داخل الحاوية** (أمر بلا `docker exec` في طرفية الخادم لا يحذف شيئاً منها) قبل تحديث أي مشروع: `docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt /tmp/admin_pw'`، ثم `YAWMI_DB_NAME=<القاعدة الجديدة>` وتحديث `yawmi-api` و`yawmi-backup` (الخطوة 16).
 5. **الحسابات المحذوفة بعد تاريخ النسخة:** الاسترجاع يُعيد كل حساب كان موجوداً وقت النسخة، ومنه حساب حُذف بعدها بالمسار `finish-deletions` (الملحق د). **لا سجل حذف يُعاد تشغيله:** حذف الحساب (W15) يترك علامة `deleting` وأمر `finish-deletions`، ولا دفتراً دائماً بمن حُذف ومتى. فلا إعادة تلقائية، وهذا **سؤال مفتوح للمالك**، ولا يُبنى سجل قبل جوابه. وإلى جوابه: يُوقَف فتح التسجيل (`YAWMI_SIGNUP_OPEN`) بعد أي استرجاع فعلي، ويُحصى ما طُلب حذفه منذ تاريخ النسخة من رسائل الدعم يدوياً.
 
 - **الأهداف وقياسها:** نقطة الاسترجاع (RPO) حتى يوم واحد لأن النسخة يومية، ومدة الاسترجاع (RTO) غير مقاسة بعد ولا هدف مقرَّر لها: يسجّل المالك في كل اختبار الزمن من أول أمر إلى `counts equal` ليُبنى الهدف على قياس. وحماية الكتابة (object lock) على الوجهة خارج الخادم خيار عند مزوّدها، وبدونها يقدر من يملك حساب الوجهة على حذف النسخ؛ فتُنظر عند اختيار المزوّد.
 - **المطبوع المتوقع:** ما في (أ) و(ب)، وأعداد متطابقة مع `.counts`.
-- **إن فشل (ب):** `the data restore failed` أو أعداد مختلفة ← لا يُحدَّث أي مشروع، ويُحذف المفتاح والملف المفكوك وقائمة الاسترجاع في الحال: `docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt'`، ثم يُحقَّق في السبب قبل فك التشفير من جديد.
-- **التراجع:** في (أ) حذف القاعدة المؤقتة والمفتاح والملف المفكوك (الأمر الأخير). وفي (ب) تبقى القاعدة السابقة كما هي (لا تُحذف)، فالعودة أن يرجع `YAWMI_DB_NAME` إلى اسمها، ويُحذف المفتاح والملف المفكوك وقائمة الاسترجاع إن بقيت: `docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt'`.
-- **سؤال مفتوح 4:** حاوية النسخ تحمل كلمة مرور `raqib_admin` (مدير) وتعمل كل يوم. دور مخصص بما يحتاجه `pg_dump` وفحص الاسترجاع وحده أضيق. الافتراضي الحالي `raqib_admin` كالمحمّلات، ولا يتغير قبل جواب المالك.
+- **إن فشل (ب):** في أي بند منه (`createdb` أو الأساس أو `--to` أو `the data restore failed` أو أعداد مختلفة) ← لا يُحدَّث أي مشروع، ويُحذف المفتاح والملف المفكوك وقائمة الاسترجاع في الحال: `docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt /tmp/admin_pw'`، ثم يُحقَّق في السبب قبل فك التشفير من جديد.
+- **التراجع:** في (أ) حذف القاعدة المؤقتة والمفتاح والملف المفكوك (الأمر الأخير). وفي (ب) تبقى القاعدة السابقة كما هي (لا تُحذف)، فالعودة أن يرجع `YAWMI_DB_NAME` إلى اسمها، ويُحذف المفتاح والملف المفكوك وقائمة الاسترجاع إن بقيت: `docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump /tmp/toc.txt /tmp/admin_pw'`.
+- **سؤال مفتوح 4 (أُجيب، D-151):** حاوية النسخ تحمل كلمة مرور `raqib_admin` إلى أن يُطبَّق الملحق و، فتدخل بعده بالدور `yawmi_backup` (الترحيل `0021`) ولا يُركَّب فيها `raqib_secrets`. والاسترجاع الفعلي (ب) وحده يُدخل كلمة مرور المدير إلى ذاكرتها مؤقتاً كما في البند 1.
 
 ## الخطوة 18 · الإنذارات والمراقبة
 
@@ -821,7 +825,24 @@ docker exec yawmi-backup sh -c 'rm -f /tmp/age.key /tmp/restore.dump; export PGP
   ```
 
   ثم يُضبط متغير المشروع `YAWMI_ALERT_WEBHOOK_FILE=/run/yawmi/alert_webhook`. الواجهة تعمل بالمستخدم 10001، فإن لم تقرأ الملف سجّلت `alert webhook not used: the file is unreadable or does not hold an https URL` وبقي الإنذار سطراً في السجل فقط، دون إيقاف شيء. المرسَل `{"kind","time"}` وحدهما، ولا يُطبع الرابط في سجل.
-- **تتبع الأخطاء:** يبقى `YAWMI_ERROR_DSN_FILE` **غير مضبوط**. لا مرسل لأخطاء خارجي بعد، فإن ضُبط ولا مرسل **يرفض الإقلاع** برسالة واضحة ولا يتجاهله. والسجل الهيكلي سطر JSON لكل استثناء غير معالج: صنف الاستثناء وقالب المسار والحالة ومعرّف الطلب والوقت، بلا جسم ولا استعلام ولا رؤوس ولا معرّف مستخدم.
+- **تتبع الأخطاء (C-48، D-151: Sentry بخطته المجانية):** بلا ضبط لا يُرسل شيء، ويبقى السجل الهيكلي وحده: سطر JSON لكل استثناء غير معالج فيه صنف الاستثناء وقالب المسار والحالة ومعرّف الطلب والوقت، بلا جسم ولا استعلام ولا رؤوس ولا معرّف مستخدم. والتشغيل بموافقة المالك المستقلة، وبعد أن يذكر نص الخصوصية Sentry جهةً تستقبل الأخطاء:
+  1. ينشئ المالك بنفسه مشروع Sentry (منصة Python) في حسابه، ويأخذ الـDSN من إعدادات المشروع. لا يُلصق في محادثة ولا في ملف بالمستودع.
+  2. يكتبه المالك في ملف السر بطرفية الخادم، بنمط ملف رابط الإنذار (مالكه الجذر ومجموعته 10001 ونمطه 0640):
+
+     ```sh
+     docker run --rm -i --log-driver none --user 0 -v yawmi_secrets:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'umask 077; cat > /cfg/error_dsn; chown 0:10001 /cfg/error_dsn; chmod 0640 /cfg/error_dsn'
+     ```
+
+  3. يُضبط متغير المشروع `YAWMI_ERROR_DSN_FILE=/run/yawmi/error_dsn` ويُحدَّث المشروع. ملف لا تقرؤه الواجهة أو فارغ **يرفض الإقلاع** بسطر `YAWMI_ERROR_DSN_FILE is set but the file cannot be read` أو `... is empty`، فلا يبدو التتبع مفعّلاً وهو لا يرسل.
+  4. حدث تجريبي واحد بلا بيانات، فيظهر في المشروع بعنوان `yawmi error tracking test`:
+
+     ```sh
+     docker exec yawmi-api python -c 'import pathlib, sentry_sdk; sentry_sdk.init(dsn=pathlib.Path("/run/yawmi/error_dsn").read_text().strip(), default_integrations=False, server_name="yawmi-api"); sentry_sdk.capture_message("yawmi error tracking test"); sentry_sdk.flush(10)'
+     ```
+
+  5. **الواجهة (اختياري):** مشروع Sentry ثانٍ (منصة Browser JavaScript)، وDSN الواجهة عام بطبيعته (يرسله المتصفح)، فيُكتب متغيراً للمستودع `YAWMI_ERROR_DSN`، ويُمرَّر في بناء صورة الواجهة (`.github/workflows/web-image.yml`) إلى `VITE_ERROR_DSN`، ثم تُبنى صورة جديدة. وما دام سير العمل لا يمرّره تبقى الصورة بلا تتبع ولو ضُبط المتغير. بلا هذا المتغير لا تحمل الصورة شيئاً من Sentry. ومعه يُضاف مصدر الاستقبال وحده إلى `connect-src`، ولا تُحمَّل الحزمة إلا عند أول خطأ في الصفحة، فلا تمس ميزانية التحميل الأول.
+  - **ما يُرسل:** صنف الاستثناء ومكدّسه وحدهما (`yawmi/error_tracking.py`): لا جسم ولا رؤوس ولا كعكات ولا استعلام ولا مستخدم ولا متغيرات محلية ولا نص رسالة الاستثناء، وكل بريد باقٍ يُستبدل. والخيار `send_default_pii` حُذف من sentry-sdk 3، فيقوم مقامه `data_collection` بأضيق قيمه ومعه مُنقٍّ `before_send`.
+  - **التراجع:** حذف الملف بحاوية مؤقتة: `docker run --rm --user 0 -v yawmi_secrets:/cfg --entrypoint rm ghcr.io/nexgen94/yawmi-backup:0.1.0 /cfg/error_dsn`، ثم تفريغ `YAWMI_ERROR_DSN_FILE` من متغيرات المشروع وتحديثه.
 - **حدود الطلبات:** `YAWMI_RATE_IP_PER_MIN` و`YAWMI_RATE_USER_PER_MIN` (افتراضيهما 120)، تكمّلان حد Traefik ولا تحلان محله، فوقهما 429 برسالة عربية و`Retry-After`.
 - **مراقب خارجي (المالك يختار الخدمة):** يُوجَّه إلى `https://<المضيف>/v1/health/live` (حياة الواجهة: لا يُخرجها عطل قاعدة مؤقت من توجيه Traefik). و`/v1/health/ready` يخبر عن القاعدة (503 حين لا تجيب). ولا يحمل أي منهما بيانات.
 - **مراقب ثانٍ على الجاهزية (الخدمة نفسها والموافقة نفسها):** يُوجَّه إلى `https://<المضيف>/v1/health/ready`. فنبضات الصحة في compose والصورة تسأل `/v1/health/live` وحدها، فلا يطلب `/v1/health/ready` شيء داخل الخادم، و`ready_failed` لا يُطلق إلا حين يطلبه أحد: بلا هذا المراقب لا يصل هذا الإنذار أبداً.
@@ -989,3 +1010,85 @@ verify=ok
 - **المحمّلات 2 إلى 4:** `class=other` كلمة غلاف النسخة، والمرجّح (استنتاج) أنها أسطر `NOTICE` لفحوصها التي تذهب إلى stderr. وفي الإنتاج لا سطر `class` أصلاً: يُحكم بأسطر المحمّل نفسه كما في 4 و4ب و4ج، وخروجه بـ0 (أي مجسّ غير مرفوض يوقف المحمّل).
 - **الخطوة 5 في W20 يدوية:** ملف الملاذ الأخير في البروفة (`deploy/rehearsal/yawmi-rehearsal-lastresort.yml`) تمريني وحده، وأسطره `lastresort …` لا تُطبع في الإنتاج. وفي W20 تُنفَّذ بنود 4د «الملاذ الأخير» 1 إلى 4 كما هي، ويُحكم بالتحقق في بندها 4 (الدفتر ينتهي بـ`0004_local_goals.sql`، وعدد العادات يساوي ما قبل الترحيل)، وبأن لا يبقى دور `yawmi_account_delete`.
 - **قاعدة `0013_down`:** الخطوة 3 تشمل `0013`، فقبلها عدّ `meditation=<n>` على `raqib`، ونص الموافقة يسمّي الفقد. وعلى النسخة كان `0`.
+
+## ملحق و · دور النسخ `yawmi_backup` بدل المدير (C-13، D-151)
+
+**يحتاج موافقة المالك المستقلة لكل عملية على حدة.** الغاية: ألا تحمل حاوية النسخ كلمة مرور المدير. الترحيل `api/db/migrations/0021_backup_role.sql` ينشئ الدور `yawmi_backup`: يدخل، ويقرأ كل جداول `yawmi` وتسلسلاته متجاوزاً سياسات الصفوف (`BYPASSRLS`، لأن `pg_dump` يرفض جدولاً تخفي سياسته صفوفاً عنه)، ولا يكتب فيه شيئاً، ولا يقرأ مخططاً غيره، وحد اتصالاته 3. وله `CREATEDB` وحده زيادةً على ما يحتاجه `pg_dump`: فحص الاسترجاع ينشئ القاعدة المؤقتة `yawmi_restore_check` ويملكها ويحذفها، ولا يمنحه ذلك شيئاً على أي قاعدة قائمة. وهذا أثر باقٍ مقبول، يُذكر عند المراجعة. يثبت الاختباران `api/tests/test_migrations.py::test_0021_backup_role_is_refused_every_write_and_reads_with_row_security_off` و`api/tests/test_backup_job.py::test_backup_run_writes_an_encrypted_file_its_fingerprint_and_counts` أنه يُرفض كل كتابة وأن `backup.sh` كله يعمل به. ولا تتغير صورة النسخ (`0.1.0`): يتغير ملف compose وحده.
+
+**الشرط المسبق:** انتهت الخطوتان 15 و16 (المشاريع على `YAWMI_DB_NAME=yawmi`). ملف الانتقال الأول يرفض قاعدة مصدر دفترها غير ملفات الأساس (`is not the baseline's`)، فتطبيق `0021` على `raqib` قبل الانتقال يوقفه. وصورة الواجهة التي يُشغَّل بها `yawmi-migrate.yml` تحمل `0021` (أول إصدار بعد هذا التغيير، ورفع وسمه ينتظر المالك كما في الملحق أ).
+
+**الترتيب لا يتبدل** (ملف `yawmi-backup.yml` الجديد لا يصل إلى الخادم قبل البند 4: من دونه لا يدخل الدور فتفشل كل نسخة بـ`alert=backup_failed`):
+
+1. **نسخة بالإعداد الحالي وبصمتها** كما في الخطوة 13 (الحاوية ما زالت تدخل بالمدير). منها `YAWMI_BACKUP_FILE` و`YAWMI_BACKUP_SHA256` للبند 3.
+2. **كلمة مرور الدور:** تُولَّد على الخادم في `yawmi_backup_cfg` بملف مالكه `70:70` بنمط `0400`، ولا تُطبع ولا تمر بمحادثة ولا بمتغير:
+
+   ```sh
+   docker run --rm --log-driver none --user 0 -v yawmi_backup_cfg:/cfg --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c 'umask 077; [ ! -e /cfg/backup_pw ] || { echo "backup_pw exists: kept"; exit 0; }; head -c 48 /dev/urandom | base64 | tr -d "\n/+=" | head -c 40 > /cfg/backup_pw; chown 70:70 /cfg/backup_pw; chmod 0400 /cfg/backup_pw; wc -c < /cfg/backup_pw'
+   ```
+
+   المطبوع المتوقع: `40` (عدد الحروف وحده)، أو `backup_pw exists: kept` في تشغيل ثانٍ. والأمر بـ`--user 0` لا بـ`70:70`: ملفات `yawmi_backup_cfg` لـ`70:70` أما جذره فللجذر، فالمستخدم 70 لا ينشئ فيه ملفاً (`can't create /cfg/backup_pw: Permission denied`، D-166). ومن حاوية جذر أُسقطت قدراتها يلزم `--cap-add CHOWN`، ويُعدّ الملف قبل `chown` (الجذر بلا `DAC_READ_SEARCH` لا يقرأ ملفاً `0400` لغيره).
+
+   **من واجهة Docker Manager:** لا تشغّل `docker run` ولا `docker exec`، فتُنفَّذ أوامر البندين 2 و3 بمشروع مساعد لمرة واحدة، خدماته متتالية بـ`depends_on: condition: service_completed_successfully`، وخدمة ضبط كلمة المرور فيه بـ`logging: driver: none`. كذلك نُفّذ في الإنتاج (`yawmi-backup-role` ثم `yawmi-pg-hba`، D-166 وD-167). ولا يُحذف المشروعان: الأول يركّب `yawmi_backup_cfg` وفيه النسخة الوحيدة من كلمة المرور، والثاني يركّب `raqib_pgdata`، وحذف الـvolumes معه يمحو قاعدة رقيب كلها.
+3. **الترحيل ثم كلمة المرور:** `yawmi-migrate.yml` كما في الخطوة 14 بـ`YAWMI_DB_NAME=yawmi` وملف البند 1 وبصمته، بلا وسائط. المطبوع المتوقع: `applied 0021_backup_role.sql` ثم `verify=ok` (والدور بلا كلمة مرور بعدُ فلا يدخل). وقبل كلمة المرور: `docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SHOW shared_preload_libraries"` لا يحوي `pg_stat_statements`، فهذه الوحدة إن حُمِّلت تحفظ نص الجملة ومعه كلمة المرور لكل قواعد الخادم، ولا يوقفها تعطيل السجل. وإن حواها فلا يُكمل البند إلا إن طبع `SHOW pg_stat_statements.track_utility` القيمة `off`، وإلا يتوقف ويُسأل المالك. ثم تُضبط كلمة المرور على الدور بحاوية مؤقتة تقرأ الملفين للقراءة فقط، في معاملة تعطّل تسجيل الجمل (لا تمر كلمة المرور بوسيط أوامر ولا متغير ولا سجل):
+
+   ```sh
+   docker run --rm -i --log-driver none --network raqib_internal -e PGHOST="$YAWMI_DB_HOST" -e PGUSER=raqib_admin -e PGDATABASE=yawmi -v raqib_secrets:/run/raqib:ro -v yawmi_backup_cfg:/run/yawmi-backup:ro --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -c '[ "$(wc -c < /run/yawmi-backup/backup_pw)" -eq 40 ] || { echo "backup_pw is not 40 characters: run item 2"; exit 1; }; export PGPASSWORD="$(cat /run/raqib/admin_pw)"; psql -v ON_ERROR_STOP=1 -v VERBOSITY=terse --no-psqlrc -q && echo rotated' <<'SQL'
+   BEGIN;
+   SET LOCAL log_statement = 'none';
+   SET LOCAL log_min_error_statement = 'panic';
+   SET LOCAL log_min_duration_statement = -1;
+   \set pw `cat /run/yawmi-backup/backup_pw`
+   ALTER ROLE yawmi_backup PASSWORD :'pw';
+   COMMIT;
+   SQL
+   ```
+
+   المطبوع المتوقع: `rotated`. ثم يُقرأ الدور (أعلام فقط):
+
+   ```sh
+   docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SELECT rolcanlogin, rolbypassrls, rolcreatedb, rolsuper, rolconnlimit, rolpassword IS NOT NULL FROM pg_authid WHERE rolname = 'yawmi_backup'"
+   ```
+
+   المطبوع المتوقع: `t|t|t|f|3|t`. ثم القواعد التي يصلها الدور (`LOGIN` و`BYPASSRLS` على العنقود كله، وما يُمنح لـ`PUBLIC` في قاعدة يصله):
+
+   ```sh
+   docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE datallowconn AND has_database_privilege('yawmi_backup', datname, 'CONNECT')"
+   ```
+
+   المطبوع المتوقع `yawmi` وحدها. وأي اسم آخر (`raqib` أو `postgres` أو `template1` بمنحة `PUBLIC` الافتراضية، وهو ما طبعه الإنتاج في D-166: `postgres raqib template1 yawmi`) معناه أن الدور يدخلها ويقرأ فيها ما مُنح لـ`PUBLIC` متجاوزاً سياسات الصفوف. فيُقصر بأسطر في `pg_hba.conf` (إعداد خادم، بموافقة المالك المستقلة، D-167) قبل البند 4، ولا يُسحب `CONNECT` من `PUBLIC` بدلاً منها (يمس أدوار رقيب). ودفتر الترحيلات `SELECT count(*) FROM yawmi.schema_migrations` يطبع `18` بعد `0021` مباشرة، ويزيد واحداً بكل ترحيل بعده (`23` عند `0026`).
+
+   **أسطر `pg_hba.conf`:** ثلاثة، قبل السطر العام `host all all all scram-sha-256` (آخر سطر في ملف صورة `postgres`؛ أسطر `trust` قبله للاتصال من داخل الحاوية وحدها). الثاني لازم: `backup.sh` يسترجع النسخة في قاعدته المؤقتة `yawmi_restore_check` ويدخلها، فسطر الرفض وحده يُفشل كل نسخة بـ`restore_check_failed`. والدور ينشئ تلك القاعدة ويحذفها بنفسه، فلا يفتح السطر قاعدة قائمة:
+
+   ```
+   host  yawmi                yawmi_backup  all  scram-sha-256
+   host  yawmi_restore_check  yawmi_backup  all  scram-sha-256
+   host  all                  yawmi_backup  all  reject
+   ```
+
+   تُكتب بحاوية مؤقتة بالمستخدم `70:70` (مالك مجلد البيانات وملفه بنمط `0600`) بلا شبكة، بعد نسخة من الملف بجانبه، ولا تتغير إن وُجدت:
+
+   ```sh
+   docker run --rm -i --user 70:70 --network none --cap-drop ALL -v raqib_pgdata:/pgdata --entrypoint sh ghcr.io/nexgen94/yawmi-backup:0.1.0 -s <<'SH'
+   set -e
+   f=/pgdata/pg_hba.conf; b=/pgdata/pg_hba.conf.bak-before-yawmi-backup
+   if grep -q yawmi_backup "$f"; then echo "hba=already"; exit 0; fi
+   [ -e "$b" ] || cp -p "$f" "$b"
+   awk '!d && $1=="host" && $2=="all" && $3=="all" && $4=="all" && $5=="scram-sha-256" {print "host yawmi yawmi_backup all scram-sha-256"; print "host yawmi_restore_check yawmi_backup all scram-sha-256"; print "host all yawmi_backup all reject"; d=1} {print} END{if(!d) exit 7}' "$b" > /tmp/hba.new
+   cat /tmp/hba.new > "$f"
+   echo "hba=edited lines=$(wc -l < "$b")->$(wc -l < "$f")"
+   SH
+   docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL"
+   docker exec "$YAWMI_DB_HOST" psql -U raqib_admin -d yawmi -Atc "SELECT pg_reload_conf()"
+   ```
+
+   المطبوع المتوقع: `hba=edited lines=N->N+3`، ثم `0` (الملف المكتوب بلا خطأ؛ يُقرأ قبل إعادة التحميل، فغير `0` يوقف البند وتُعاد النسخة)، ثم `t`. ولا إعادة تشغيل لـPostgres. والخروج بـ`7` معناه أن السطر العام غير موجود بهذه الصيغة: لا يُكتب شيء، ويُسأل المالك. وهذا الاستعلام يقرأ المنح وحدها فيبقى مطبوعه كما هو بعد الأسطر، فيُثبَت القصر بدخول الدور (من حاوية مؤقتة بكلمة مروره كأمر البند 3) إلى `yawmi` (يطبع `yawmi_backup`)، وإلى `yawmi_restore_check` (المتوقع `database "yawmi_restore_check" does not exist`، أي أن السطر سمح)، وإلى `raqib` و`postgres` و`template1` (المتوقع `pg_hba.conf rejects connection`).
+4. **تحديث مشروع `yawmi-backup`** بملف `deploy/compose/yawmi-backup.yml` من `main`: `PGUSER: yawmi_backup` و`YAWMI_ADMIN_PW_FILE: /run/yawmi-backup/backup_pw`، ولا `raqib_secrets` فيه. ثم تشغيل يدوي واحد:
+
+   ```sh
+   docker exec yawmi-backup /bin/sh /opt/yawmi-backup/backup.sh
+   docker exec yawmi-backup sh -c 'ls /run/raqib 2>&1 | head -1'
+   ```
+
+   المطبوع المتوقع: سطر `yawmi-backup: ok file=… sha256=… tables=…`، ثم `ls: /run/raqib: No such file or directory` (لا سر للمدير في الحاوية). و`the operator password file is unreadable` ← ملف `backup_pw` ليس لـ`70:70` أو غائب (البند 2). و`password authentication failed` ← أمر كلمة المرور في البند 3 لم يُشغَّل بعد آخر توليد للملف. و`restore_check_failed` مع `pg_hba.conf rejects connection` لقاعدة `yawmi_restore_check` ← سطرها الثاني غائب من `pg_hba.conf` (البند 3). و`restore_check_failed` في كل تشغيل بلا ذلك ← قاعدة `yawmi_restore_check` بقيت من تشغيل قُتل أيام الدخول بالمدير فهي ملكه: تُحذف بالمدير (`DROP DATABASE yawmi_restore_check`). و`pg_dump failed` مع `permission denied` ← جدول بلا منحة: يُعاد `yawmi-migrate.yml` بلا وسائط فتُعاد المنح كلها.
+- **تدوير كلمة المرور:** حذف `backup_pw` بحاوية مؤقتة (`docker run --rm --user 0 -v yawmi_backup_cfg:/cfg --entrypoint rm ghcr.io/nexgen94/yawmi-backup:0.1.0 /cfg/backup_pw`)، ثم البند 2، ثم أمر ضبط كلمة المرور في البند 3 (المطبوع `rotated`)، ثم التشغيل اليدوي في البند 4.
+- **التراجع:** ملف `deploy/compose/yawmi-backup.pre-0021.yml` (`PGUSER: raqib_admin` و`raqib_secrets` مركّب) وتحديث المشروع، ثم إن لزم `api/db/migrations/down/0021_down.sql` بصلاحية المدير (يسحب صلاحيات الدور في القاعدة ويحذفه، ويبقيه بتحذير إن بقيت له قاعدة مؤقتة `yawmi_restore_check` من تشغيل قُتل: تُحذف أولاً)، وحذف `backup_pw` بالأمر أعلاه. وأسطر `pg_hba.conf` تُرفع بإعادة النسخة التي بجانبه فوقه (بالحاوية المؤقتة نفسها: `cat "$b" > "$f"`) ثم `SELECT pg_reload_conf()`؛ وفي الإنتاج اسم النسخة `pg_hba.conf.bak-20261214` (D-167).

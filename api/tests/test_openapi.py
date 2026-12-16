@@ -259,11 +259,12 @@ def test_health_bodies_refuse_unknown_fields(exporter: ModuleType) -> None:
 def test_event_types_and_named_payload_schemas_in_components(exporter: ModuleType) -> None:
     schemas = exporter.build_spec()["components"]["schemas"]
     event_in = schemas["EventIn"]["properties"]
-    assert event_in["type"]["enum"][-4:] == [
+    assert event_in["type"]["enum"][-5:] == [
         "journal_saved",
         "goal_task_set",
         "task_saved",
         "meditation_ended",
+        "prefs_saved",
     ]
     assert event_in["payload"]["type"] == "object"
     for name in (
@@ -377,3 +378,15 @@ def test_the_capped_routes_document_409_and_events_document_429() -> None:
     events = spec["paths"]["/v1/events"]["post"]["responses"]
     assert "429" in events
     assert "Retry-After" in events["429"]["headers"]
+
+
+def test_an_appointment_patch_shows_null_only_where_it_clears(exporter: ModuleType) -> None:
+    """Like `TaskPatch`: a field left out keeps its value, so only `note` admits null (V2-P10)."""
+    props = exporter.build_spec()["components"]["schemas"]["AppointmentPatch"]["properties"]
+
+    def nullable(prop: dict) -> bool:
+        return prop.get("type") == "null" or any(
+            alt.get("type") == "null" for alt in prop.get("anyOf", [])
+        )
+
+    assert {name for name, prop in props.items() if nullable(prop)} == {"note"}

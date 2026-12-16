@@ -82,6 +82,7 @@ def test_the_event_types() -> None:
         "goal_task_set",
         "task_saved",
         "meditation_ended",
+        "prefs_saved",
     }
 
 

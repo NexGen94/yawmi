@@ -22,7 +22,7 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
       : await page.evaluate(
           (limit) =>
             [...document.querySelectorAll<HTMLElement>('body *')]
-              .filter((el) => el.getBoundingClientRect().right > limit + 1 && !el.closest('[data-scroller], .timeline-scroll, .table-scroll'))
+              .filter((el) => el.getBoundingClientRect().right > limit + 1 && !el.closest('[data-scroller], .table-scroll'))
               .slice(0, 6)
               .map((el) => `${el.tagName.toLowerCase()}.${String(el.className).split(' ')[0]} right=${Math.round(el.getBoundingClientRect().right)}`),
           clientWidth,
@@ -76,7 +76,7 @@ export async function expectTargets44(page: Page): Promise<void> {
       const label = el.closest('label');
       const hit = label ? label.getBoundingClientRect() : box;
       // a link inside a sentence is as big as the words around it
-      if (el.tagName === 'A' && !el.classList.contains('btn') && !el.classList.contains('nav-link') && getComputedStyle(el).display === 'inline') {
+      if (el.tagName === 'A' && !el.classList.contains('btn') && !el.classList.contains('nav-item') && getComputedStyle(el).display === 'inline') {
         let own = 0;
         for (const node of el.parentElement?.childNodes ?? []) if (node.nodeType === Node.TEXT_NODE) own += (node.textContent ?? '').trim().length;
         if (own >= 6) continue;

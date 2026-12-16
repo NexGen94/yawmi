@@ -4,7 +4,6 @@
 import { toOrdinal } from '../domain/days';
 import { fmt } from '../lib/format';
 import { amount } from './amount';
-import { dayWithHijri } from './dates';
 import type { HabitForm } from './form';
 import type { HabitUnit } from './types';
 import { roundUpNeed } from './useHabitsToday';
@@ -24,10 +23,10 @@ function parse(day: string | null): number | null {
 /** When the habit starts, ends and how long it runs. An empty start is the day the server will use. */
 export function spanLines(f: HabitForm, today: string): string[] {
   const start = f.start_day ?? today;
-  const lines = [`تبدأ في ${dayWithHijri(start)}`];
+  const lines = [`تبدأ في ${fmt.day(start)}`];
   const end = f.end_day;
   if (end === null) return [...lines, 'مستمرة بلا نهاية'];
-  lines.push(`تنتهي في ${dayWithHijri(end)}`);
+  lines.push(`تنتهي في ${fmt.day(end)}`);
   const from = parse(start);
   const to = parse(end);
   if (from !== null && to !== null && to >= from) lines.push(`المدة: ${fmt.count(to - from + 1, 'day')}`);

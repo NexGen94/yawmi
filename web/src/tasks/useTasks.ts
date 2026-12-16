@@ -24,11 +24,21 @@ export const TASKS_KEY = 'tasks:all';
 export const pollTimeouts = { pendingMs: 2000 };
 
 export interface UseTasks {
+  /** `error` while the last reading failed, with or without a copy to show (`failed` says which). */
   state: QueryState;
-  /** The tasks shown are a saved copy, not the server's answer. */
+  /** The tasks shown are a copy, not the server's latest answer: a saved copy offline, or the last good one after a
+   *  failed reading. */
   stale: boolean;
-  /** The last reading failed, and the tasks shown are the last good copy. */
+  /** The last reading failed and the tasks shown are the last good copy (or the one saved on this device). It stays
+   *  true while the retry runs, so the page keeps its banner and its «إعادة المحاولة» until an answer comes. */
   failed: boolean;
+  /** A reading is out (the first one, or a retry or refresh) while tasks are shown. */
+  refreshing: boolean;
+  /** The tasks shown come from a reading that succeeded: not a saved copy, not a failed one. */
+  fresh: boolean;
+  /** When the tasks shown were read (the last good reading, or when the saved copy was saved): kept through a
+   *  failed refresh, so the page can say how old the copy is. */
+  cachedAt: string | undefined;
   items: TaskItem[];
   /** Queues a new task; resolves with its id and the id of its event. */
   add(task: NewTask): Promise<{ id: string; eventId: string }>;
@@ -41,24 +51,31 @@ export interface UseTasks {
   reload(): void;
 }
 
+// Events taken back on this page, by any reader of the tasks: they left the outbox, but were never sent. Shared, so a
+// reader drawn while an event waited (the evening's form is drawn anew when it folds) does not take another reader's
+// take-back for a send and lay it over the tasks (V2-P5, S1). Event ids are unique, so one set serves every person.
+const takenBack = new Set<string>();
+
 export function useTasks(): UseTasks {
-  const query = useQuery<GoalTaskOut[]>(TASKS_KEY, (signal) =>
-    readAllPages(
-      (cursor) => api.GET('/v1/tasks', { params: { query: { status: 'all', ...(cursor ? { cursor } : {}) } }, signal }).then(unwrap),
-      undefined,
-      signal,
-    ),
+  // A failing reading (HTTP 500) keeps the last good tasks, or the copy saved on this device on a fresh visit.
+  const query = useQuery<GoalTaskOut[]>(
+    TASKS_KEY,
+    (signal) =>
+      readAllPages(
+        (cursor) => api.GET('/v1/tasks', { params: { query: { status: 'all', ...(cursor ? { cursor } : {}) } }, signal }).then(unwrap),
+        undefined,
+        signal,
+      ),
+    { keepOnError: true },
   );
 
-  // The last good reading: a failing one (HTTP 500) clears `query.data`, and the page keeps showing this.
-  const good = useRef<GoalTaskOut[] | undefined>(undefined);
-  if (query.data !== undefined) good.current = query.data;
+  // How the last reading that ended went: a retry in flight does not change what the tasks shown came from.
+  const settled = useRef<QueryState>('loading');
+  if (query.state !== 'loading') settled.current = query.state;
 
   const [pending, setPending] = useState<OutboxEvent[]>([]);
   const [sent, setSent] = useState<OutboxEvent[]>([]);
   const pendingRef = useRef<OutboxEvent[]>([]);
-  // Events this page took back itself: they left the outbox, but were never sent.
-  const taken = useRef(new Set<string>());
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -73,7 +90,7 @@ export function useTasks(): UseTasks {
     const now = await listPending();
     if (!alive.current) return;
     const ids = new Set(now.map((e) => e.id));
-    const gone = pendingRef.current.filter((e) => !ids.has(e.id) && !taken.current.has(e.id));
+    const gone = pendingRef.current.filter((e) => !ids.has(e.id) && !takenBack.has(e.id));
     pendingRef.current = now;
     setPending(now);
     if (gone.length > 0) {
@@ -103,14 +120,16 @@ export function useTasks(): UseTasks {
     }
   }, [query.data]);
 
-  const server = query.data ?? good.current;
+  const server = query.data;
   const items = useMemo(() => {
     if (server === undefined) return [];
     return applyOverlay(server, [...sent, ...pending], new Set(pending.map((e) => e.id)));
   }, [server, sent, pending]);
 
-  const failed = query.state === 'error' && good.current !== undefined;
-  const state: QueryState = failed || (query.state === 'loading' && server !== undefined) ? 'ready' : query.state;
+  const refreshing = query.state === 'loading' && server !== undefined;
+  const failed = server !== undefined && (query.state === 'error' || (refreshing && settled.current === 'error'));
+  const fresh = settled.current === 'ready';
+  const state: QueryState = failed ? 'error' : refreshing ? 'ready' : query.state;
 
   const add = useCallback(
     async (task: NewTask) => {
@@ -140,9 +159,9 @@ export function useTasks(): UseTasks {
     async (eventIds: readonly string[]) => {
       const left: string[] = [];
       for (const id of eventIds) {
-        taken.current.add(id);
+        takenBack.add(id);
         if (!(await discard(id))) {
-          taken.current.delete(id);
+          takenBack.delete(id);
           left.push(id);
         }
       }
@@ -152,5 +171,5 @@ export function useTasks(): UseTasks {
     [refreshPending],
   );
 
-  return { state, stale: query.stale && !failed, failed, items, add, save, tick, takeBack, reload };
+  return { state, stale: query.stale || failed, failed, refreshing, fresh, cachedAt: query.cachedAt, items, add, save, tick, takeBack, reload };
 }

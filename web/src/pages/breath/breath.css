@@ -79,6 +79,24 @@
   color: var(--c-ink-2);
 }
 
+.breath-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.breath-copy-line {
+  margin: 0;
+  font-size: var(--fs-note);
+  line-height: var(--lh);
+  color: var(--c-ink-2);
+}
+
+.breath-copy-label {
+  font-weight: 600;
+  color: var(--c-ink);
+}
+
 .hero-card :is(.breath-note, .breath-hint, .breath-left) {
   color: var(--c-ink-2);
 }

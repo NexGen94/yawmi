@@ -85,6 +85,10 @@
   gap: var(--sp-3);
 }
 
+.focus-custom {
+  inline-size: min(100%, 12rem);
+}
+
 .focus-favorites,
 .focus-templates {
   display: flex;

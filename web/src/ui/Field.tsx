@@ -108,8 +108,9 @@ function useTypedText(value: string, kind: TypedKind | null, onInput: (value: st
 /** From this share of the limit the count shows: before it, it would only be noise. */
 const COUNT_FROM = 0.8;
 
-/** A labelled field. Its border is the neutral --c-line at rest and --c-blue while it is typed in
- *  (R-handover m-1), and --c-signal when it is invalid. */
+/** A labelled field. Its border is the control border at rest and the ring colour with a soft halo while it is
+ *  typed in (R-handover m-1), and the error ink when it is invalid. Free text (a line or a note) says
+ *  dir="auto": it reads from the side its first word is written from. */
 export function Field(props: FieldProps) {
   const { label, value, onInput, type = 'text', multiline, hint, error, maxLength, ...rest } = props;
   const id = useId();
@@ -118,8 +119,9 @@ export function Field(props: FieldProps) {
   const typed = useTypedText(value, textual ? (type as TypedKind) : null, onInput);
   const problem = error || typed.unfinished || undefined;
   const counted = maxLength !== undefined && value.length >= maxLength * COUNT_FROM ? maxLength : null;
+  const echo = type === 'date' && value !== '' && entered('date', value) !== '' ? fmt.day(value) : null;
   const described =
-    [hint && `${id}-hint`, counted !== null && `${id}-count`, problem && `${id}-error`].filter(Boolean).join(' ') || undefined;
+    [echo !== null && `${id}-echo`, hint && `${id}-hint`, counted !== null && `${id}-count`, problem && `${id}-error`].filter(Boolean).join(' ') || undefined;
   const take = (el: HTMLInputElement | HTMLTextAreaElement): void => {
     if (maxLength !== undefined && el.value.length > maxLength) el.value = el.value.slice(0, maxLength);
     onInput(el.value);
@@ -139,11 +141,11 @@ export function Field(props: FieldProps) {
     type: textual ? 'text' : type,
     class: textual ? 'field-input field-typed' : 'field-input',
     inputMode: rest.inputMode ?? defaultInputMode(type),
-    ...(type === 'email' ? { dir: 'ltr', spellcheck: false, autoCapitalize: 'off' } : {}),
+    // free text starts where its first word does; an address, a number, a date and a time are not free text
+    ...(type === 'email' ? { dir: 'ltr', spellcheck: false, autoCapitalize: 'off' } : type === 'text' ? { dir: 'auto' } : {}),
     onInput: (event: Event) => take(event.currentTarget as HTMLInputElement),
     ...(textual ? typed.props(type === 'time' ? 'ساعة:دقيقة' : 'سنة-شهر-يوم', rest.placeholder) : {}),
   } as InputHTMLAttributes<HTMLInputElement>;
-  const echo = type === 'date' && value !== '' && entered('date', value) !== '' ? fmt.day(value) : null;
   return (
     <div class="field">
       <label class="field-label" for={id}>
@@ -153,13 +155,18 @@ export function Field(props: FieldProps) {
         <textarea
           {...shared}
           class="field-input field-textarea"
+          dir="auto"
           rows={4}
           onInput={(event) => take(event.currentTarget)}
         />
       ) : (
         <input {...inputProps} />
       )}
-      {echo !== null && <p class="field-hint field-echo">{echo}</p>}
+      {echo !== null && (
+        <p id={`${id}-echo`} class="field-hint field-echo">
+          {echo}
+        </p>
+      )}
       {hint && (
         <p id={`${id}-hint`} class="field-hint">
           {hint}

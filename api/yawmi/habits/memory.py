@@ -91,6 +91,9 @@ class InMemoryHabitStore:
     async def logs(self, code: str, first: date, last: date) -> list[LogRow]:
         return [log for log in self.log_rows if log.habit_code == code and first <= log.day <= last]
 
+    async def logs_between(self, first: date, last: date) -> list[LogRow]:
+        return [log for log in self.log_rows if first <= log.day <= last]
+
 
 @dataclass
 class InMemoryGoalLookup:

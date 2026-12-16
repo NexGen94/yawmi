@@ -96,7 +96,7 @@ export function Heatmap({ days, label }: HeatmapProps) {
           const cy = Math.floor(i / COLS) * slot + CELL / 2;
           return (
             <g key={d.day} data-state={d.state} data-x={cx} data-y={cy}>
-              <title>{`${fmt.day(d.day)} (${fmt.hijri(d.day)}): ${d.note ?? WORDS[d.state]}`}</title>
+              <title>{`${fmt.day(d.day)}: ${d.note ?? WORDS[d.state]}`}</title>
               <DaySymbol state={d.state} cx={cx} cy={cy} size={CELL} hatch={hatch} />
               {d.current && (
                 <rect class="heat-today" fill="none" x={cx - CELL / 2 - 2} y={cy - CELL / 2 - 2} width={CELL + 4} height={CELL + 4} rx="6" />

@@ -23,12 +23,14 @@ enum VectorLoader {
     static let directory = "contracts/domain-vectors/v1"
 
     /// The rules version the files must carry (`RULES_VERSION` in `api/tools/vector_cases.py`).
-    static let rulesVersion = 2
+    static let rulesVersion = 3
 
-    /// The fourteen functions with a vector file, one file each (see the directory's README).
+    /// The fifteen functions with a vector file, one file each (see the directory's README);
+    /// `kept_streak` came with rulesVersion 3 (V2-P9).
     static let functions = [
         "day_key", "period_bounds", "is_scheduled", "end_day", "period_progress", "strength", "streak",
         "challenge_progress", "adherence", "goal_prefill", "baseline", "recovery", "trimp", "strain",
+        "kept_streak",
     ]
 
     /// The cases of `<fn>.json`, or `[]` when the directory or the file does not exist yet (the

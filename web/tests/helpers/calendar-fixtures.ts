@@ -14,7 +14,6 @@ import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { setDigits } from '../../src/lib/format';
 import { fromOrdinal, toOrdinal } from '../../src/domain/days';
 import type { WeekStart } from '../../src/domain/types';
-import { resetHijriMemory } from '../../src/settings/hijri';
 import { closeDb } from '../../src/sync/outbox';
 
 export type CalendarItem = components['schemas']['CalendarItem'];
@@ -113,7 +112,6 @@ export function useCalendarHarness(): Harness {
     closeDb();
     Object.assign(globalThis, { indexedDB: new IDBFactory() });
     localStorage.clear();
-    resetHijriMemory();
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(NOW));
     setCalendar({ timeZone: 'Asia/Riyadh', weekStart: 'sun' });
@@ -138,7 +136,6 @@ export function useCalendarHarness(): Harness {
   afterEach(() => {
     setDigits('latn');
     resetCalendar();
-    resetHijriMemory();
     closeDb();
     vi.useRealTimers();
     vi.unstubAllGlobals();

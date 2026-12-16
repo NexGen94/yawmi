@@ -339,7 +339,8 @@ describe('the morning: one automatic call per visit, and «اقتراح أولو
     const s = serve({ 'POST /v1/insights/morning': () => json(proposed) }, { journal: [] });
     await openDay('/day/morning');
     await screen.findByText('مراجعة الفصل');
-    fireEvent.input(screen.getByLabelText('سطر الحماس'), { target: { value: 'يوم جيد' } });
+    // V2-P5: the enthusiasm is a scale of five now; choosing a point is the log of this test.
+    fireEvent.click(screen.getByRole('radio', { name: 'عالٍ' }));
     window.dispatchEvent(new Event('online'));
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(s.of('POST', '/v1/insights/morning')).toHaveLength(1);

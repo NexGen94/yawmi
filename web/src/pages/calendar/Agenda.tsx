@@ -10,16 +10,17 @@ import { dayNumber, EMPTY_AGENDA_DAY, habitsSentence, monthName, weekdayName } f
 export interface AgendaProps {
   days: readonly Day[];
   today: Day;
-  hijriOn: boolean;
   summaryOf(day: Day): DaySummary;
   itemsOf(day: Day): readonly CalendarItem[];
   headingPrefix: string;
+  /** A press on an appointment's row opens it («تعديل الموعد»). */
+  onOpen?(item: CalendarItem): void;
 }
 
-/** The agenda: the next 14 days from the selected one, a section each (weekday, Gregorian and Hijri date,
+/** The agenda: the next 14 days from the selected one, a section each (weekday and Gregorian date,
  *  then its items as a list). Not a grid: nothing to move through by arrow keys, just a list to read.
  *  The habits of a day are one line (they can be many); every other item has its own row. */
-export function Agenda({ days, today, hijriOn, summaryOf, itemsOf, headingPrefix }: AgendaProps) {
+export function Agenda({ days, today, summaryOf, itemsOf, headingPrefix, onOpen }: AgendaProps) {
   return (
     <div class="cal-agenda">
       {days.map((d) => {
@@ -38,7 +39,6 @@ export function Agenda({ days, today, hijriOn, summaryOf, itemsOf, headingPrefix
               <span class="cal-agw">
                 <span class="visually-hidden">{fmt.dayShort(d)}، </span>
                 {weekdayName(d)}
-                {hijriOn && <small class="cal-hj-line">{fmt.hijri(d)}</small>}
               </span>
               {tag !== null && <Badge>{tag}</Badge>}
             </h2>
@@ -55,7 +55,7 @@ export function Agenda({ days, today, hijriOn, summaryOf, itemsOf, headingPrefix
                   </li>
                 )}
                 {others.map((item) => (
-                  <ItemRow key={item.id} item={item} today={today} />
+                  <ItemRow key={item.id} item={item} today={today} onOpen={onOpen} />
                 ))}
               </ul>
             )}

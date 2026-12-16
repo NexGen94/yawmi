@@ -54,7 +54,7 @@ OUT = ROOT / "deploy" / "rehearsal"
 RC_API_TAG = "0.3.3-rc.1"
 RC_WEB_TAG = "web-0.3.3-rc.1"
 IMAGE_REPO = "ghcr.io/nexgen94/yawmi-api"
-API_IMAGE = f"{IMAGE_REPO}:0.4.0"
+API_IMAGE = f"{IMAGE_REPO}:0.4.3"
 RC_API_IMAGE = f"{IMAGE_REPO}:{RC_API_TAG}"
 PROD_TAGS = ("0.3.1", "web-0.3.2")  # the production tags the old-version files run
 RC_FORMS = {
@@ -124,6 +124,22 @@ CLASSIFY = """      c() {
       }
 """
 EXIT_LINE = 'rc=$$?; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc'
+# C-50: `yawmi-admin` writes one audit line per command to stderr. A wrapper that sends that
+# stderr to $ERR prints those lines (so the record reaches the job's output) and strips them before
+# `c()` reads $ERR, so they are never taken for an error. The pattern is the whole line, field by
+# field (a basic regex, `$$` is compose's `$`; `stored` is 0022's), so a line that only begins like
+# one stays in $ERR and is classified. $ERR is replaced only when `grep -v` did not fail. One
+# text, the same in every source that runs `yawmi-admin` into $ERR (test_admin_audit_wrappers).
+AUDIT_TAG = (
+    '^{"event":"yawmi-admin-audit","command":"[a-z0-9-]*","at":"[0-9T:+-]*",'
+    '"outcome":"[a-z]*"\\(,"exit_code":-\\{0,1\\}[0-9]*\\)\\{0,1\\}'
+    '\\(,"stored":[a-z]*\\)\\{0,1\\}}$$'
+)
+AUDIT_OUT = (
+    f"grep '{AUDIT_TAG}' \"$$ERR\"; grep -v '{AUDIT_TAG}' \"$$ERR\" >\"$$ERR.au\"; "
+    '[ $$? -le 1 ] && mv "$$ERR.au" "$$ERR"'
+)
+ADMIN_EXIT_LINE = f'rc=$$?; {AUDIT_OUT}; echo "exit=$$rc class=$$(c "$$ERR")"; exit $$rc'
 # main's read_only form (W16): `entrypoint: ["/bin/sh", "-c"]` and the script as one block item
 INLINE = re.compile(r"\n    command:\n( *)- \|\n((?:\1  .*\n|\n)*)")
 
@@ -290,7 +306,7 @@ def _pairs(name: str, text: str) -> list[tuple[str, str]]:
     else:  # W16's migrate: the one inline command becomes a block with the classifier in it
         (call,) = re.findall(r"^      - exec (yawmi-admin migrate .*)\n", text, re.MULTILINE)
         block = f"      - |\n        {clear}\n{_indented(CLASSIFY, 2)}        {API_GUARD}\n"
-        block += f'        {call} 2>>"$$ERR"; {EXIT_LINE}\n'
+        block += f'        {call} 2>>"$$ERR"; {ADMIN_EXIT_LINE}\n'
         pairs.append((f"      - exec {call}\n", block))
     return pairs
 

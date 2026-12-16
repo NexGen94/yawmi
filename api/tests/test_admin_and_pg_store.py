@@ -15,7 +15,7 @@ import pytest
 from yawmi import admin
 from yawmi.auth.memory_store import InMemoryDeviceStore
 from yawmi.auth.pg_store import AsyncpgDeviceStore, affected_rows, device_from_row
-from yawmi.auth.tokens import AuthError, verify_access
+from yawmi.auth.tokens import REFRESH_REUSE_GRACE, AuthError, verify_access
 from yawmi.auth.users import InMemoryUsersStore
 from yawmi.db.tenant import OWNER_ID
 from yawmi.settings import Settings
@@ -188,6 +188,10 @@ class FakePool:
         self.calls.append(("fetchrow", sql, args))
         return self._fetchrow
 
+    async def fetchval(self, sql: str, *args: Any) -> Any:
+        self.calls.append(("fetchval", sql, args))
+        return None if self._fetchrow is None else next(iter(self._fetchrow.values()))
+
     def acquire(self) -> "FakePool":
         """`async with pool.acquire() as conn`: the fake is its own connection."""
         return self
@@ -213,10 +217,19 @@ async def test_pg_rotate_refresh_reports_whether_a_row_changed() -> None:
     assert hit.calls[0][2] == (device_id, "old", "new", ttl)
     assert "refresh_rotated_at > now() - $4::interval" in hit.calls[0][1]
     assert "refresh_rotated_at = now()" in hit.calls[0][1]
+    assert "prev_refresh_hash = refresh_hash" in hit.calls[0][1]  # the replaced hash is kept
     miss = FakePool(execute="UPDATE 0")
     assert (
         await AsyncpgDeviceStore(miss).rotate_refresh(device_id, "old", "new", max_age=ttl) is False
     )  # type: ignore[arg-type]
+    # a miss then checks for reuse (C-27): the presented hash and the grace, in a transaction
+    kinds = [c[0] for c in miss.calls]
+    assert kinds == ["execute", "begin", "begin", "fetchval", "end", "end"]  # no push delete
+    _, sql, args = miss.calls[3]
+    assert args == (device_id, "old", REFRESH_REUSE_GRACE)
+    assert "prev_refresh_hash = $2" in sql  # exactly the rotated token, never any wrong one
+    assert "refresh_hash <> $2" not in sql
+    assert "kind <> 'service'" in sql
 
 
 async def test_pg_revoke_reports_whether_the_device_exists() -> None:
