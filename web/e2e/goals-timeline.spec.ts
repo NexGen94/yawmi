@@ -3,6 +3,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { pairFreshUser } from './account';
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop, settleAnimations } from './a11y';
 import { expect, riyadhToday, test } from './fixtures';
+import { collisions, type LabelBox } from './labels';
 import { expectActiveChoiceVisible, expectNoDefaultLinks, expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // «الخارطة» of the goals page (V2-P6) against the real server. A brand-new person with the goals this spec gives
@@ -72,21 +73,17 @@ async function expectTodayInSight(board: Locator): Promise<void> {
 /** The labels of the axis, as drawn, never run into each other: within each row (the unit labels, their context, the
  *  cycles' numbers) no two boxes overlap, and the label of today overlaps no other text of the axis. */
 async function expectLabelsApart(board: Locator, scale: string): Promise<void> {
-  const boxes = await board.locator('.rm-axis text, .rm-today-label').evaluateAll((els) =>
+  const boxes = await board.locator('.rm-axis text, .rm-today-label').evaluateAll((els): LabelBox[] =>
     els.map((el) => {
       const r = el.getBoundingClientRect();
       return { row: el.getAttribute('class') ?? '', text: el.textContent ?? '', left: r.left, right: r.right, top: r.top, bottom: r.bottom };
     }),
   );
-  const meet = (a: (typeof boxes)[number], b: (typeof boxes)[number]): boolean =>
-    a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
-  for (let i = 0; i < boxes.length; i++) {
-    for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i]!;
-      const b = boxes[j]!;
-      expect(meet(a, b), `${scale}: «${a.text}» and «${b.text}» run into each other`).toBe(false);
-    }
-  }
+  expect(boxes.length, `${scale}: the axis has labels`).toBeGreaterThan(0);
+  // one expect for all the pairs: the day scale draws some 2300 labels, and an expect a pair held the worker for
+  // minutes in one synchronous loop (e2e/labels.ts)
+  const met = collisions(boxes).map(([a, b]) => `«${a.text}» and «${b.text}»`);
+  expect(met, `${scale}: labels that run into each other`).toEqual([]);
 }
 
 /** A shot in the light scheme and one in the dark one, each after the checks of the page sweep (pages.spec.ts):
