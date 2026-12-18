@@ -22,8 +22,8 @@ export interface SegmentedProps<T extends string> {
    *  («5» «5.5» «6»): the group is named by that text. */
   showLabel?: boolean;
   /** Every enabled option is its own Tab stop, chosen by Enter or Space (D-171: no key beyond Tab, Enter, Space and
-   *  Esc is needed). Off by default: the group is then one stop, as the WAI radio group pattern has it. The arrows,
-   *  Home and End still work either way. */
+   *  Esc is needed). Off by default: the group is then one stop, as the WAI radio group pattern has it. The arrows
+   *  still work either way (the radio group's own navigation); Home and End are not bound (D-171). */
   tabEach?: boolean;
 }
 
@@ -32,8 +32,8 @@ export interface SegmentedProps<T extends string> {
 const MAX_TRACK = 4;
 
 /** One choice among a few, as a radio group: one Tab stop, arrow keys move and select (in the
- *  visual direction: ArrowLeft goes forward in RTL), Home and End jump to the ends. The selected
- *  segment is white with a blue border. */
+ *  visual direction: ArrowLeft goes forward in RTL). Home and End are not bound (D-171: a radio group needs only its
+ *  arrows). The selected segment is white with a blue border. */
 export function Segmented<T extends string>({ label, options, value, onChange, disabled = false, showLabel = false, tabEach = false }: SegmentedProps<T>) {
   const labelId = useId();
   const selected = Math.max(
@@ -44,21 +44,12 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
   const onKeyDown = (event: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void => {
     if (disabled) return;
     const n = options.length;
-    let next: number;
-    if (event.key === 'Home' || event.key === 'End') {
-      // The ends of the enabled options: a disabled one is never where the keys land.
-      const enabled = options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
-      const end = event.key === 'Home' ? enabled[0] : enabled[enabled.length - 1];
-      if (end === undefined) return;
-      next = end;
-    } else {
-      const step = rowStep(event.key, event.currentTarget);
-      if (step === 0) return;
-      next = (index + step + n) % n;
-      // A disabled option is not a stop: go on to the next enabled one (or stay when there is none).
-      for (let tries = 0; options[next]?.disabled && tries < n; tries++) next = (next + step + n) % n;
-      if (options[next]?.disabled) return;
-    }
+    const step = rowStep(event.key, event.currentTarget);
+    if (step === 0) return;
+    let next = (index + step + n) % n;
+    // A disabled option is not a stop: go on to the next enabled one (or stay when there is none).
+    for (let tries = 0; options[next]?.disabled && tries < n; tries++) next = (next + step + n) % n;
+    if (options[next]?.disabled) return;
     event.preventDefault();
     const option = options[next];
     if (!option) return;

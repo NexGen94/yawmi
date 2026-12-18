@@ -133,8 +133,8 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await expect(page.getByRole('radio', { name: 'سنوي' })).toHaveAttribute('aria-checked', 'true');
   await expect(board).toHaveAttribute('data-scale', 'year');
 
-  // Every goal is a Tab stop (D-171): Tab from the scale lands on the first, Tab again on the second; the arrows also
-  // move, Enter opens.
+  // Every goal is a Tab stop (D-171): Tab from the scale lands on the first, Tab again on the second, Tab walks to the
+  // last; no arrow, Home or End is bound; Enter opens.
   await page.getByRole('radio', { name: 'سنوي' }).focus();
   await page.keyboard.press('Tab');
   await expect(board.locator('[data-goal]').first()).toBeFocused();
@@ -143,14 +143,17 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await expect(board.locator('[data-goal]').nth(1)).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(board.locator('[data-goal]').first()).toBeFocused();
+  for (const key of ['ArrowDown', 'End', 'Home']) {
+    await page.keyboard.press(key);
+    await expect(board.locator('[data-goal]').first()).toBeFocused();
+  }
   // the ring of the last row, at the panel's bottom edge, is drawn whole: one shot to look at
-  await page.keyboard.press('End');
+  const goals = await board.locator('[data-goal]').count();
+  for (let i = 1; i < goals; i++) await page.keyboard.press('Tab');
   await expect(board.locator('[data-goal]').last()).toBeFocused();
   await expectFocusRing(page);
   await shot(page, `goals-roadmap-${size}-focus-last`);
-  await page.keyboard.press('Home');
-  await expect(board.locator('[data-goal]').first()).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  for (let i = goals - 1; i > 1; i--) await page.keyboard.press('Shift+Tab');
   await expect(board.locator('[data-goal]').nth(1)).toBeFocused();
   await expectFocusRing(page);
   const target = await board.locator('[data-goal]').nth(1).getAttribute('href');

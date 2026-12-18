@@ -109,11 +109,14 @@ describe('a goal reached by the keyboard', () => {
     expect(spies.reveal).toHaveBeenCalledTimes(1);
   });
 
-  it('an arrow onto the next goal brings that one out, once', () => {
+  it('Tab onto the next goal brings that one out, once; an arrow neither moves nor brings anything out (D-171)', () => {
     open();
     bars()[0]!.focus();
     spies.reveal.mockClear();
     fireEvent.keyDown(bars()[0]!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(bars()[0]);
+    expect(spies.reveal).not.toHaveBeenCalled();
+    bars()[1]!.focus();
     expect(spies.reveal).toHaveBeenCalledTimes(1);
     expect(spies.reveal).toHaveBeenCalledWith(board(), document.querySelector('.rm-side'), bars()[1]);
   });
@@ -139,8 +142,8 @@ describe('the axis', () => {
     const drawn = spies.axisRenders;
     expect(drawn).toBeGreaterThan(0);
     bars()[0]!.focus();
-    fireEvent.keyDown(bars()[0]!, { key: 'ArrowDown' });
-    fireEvent.keyDown(bars()[1]!, { key: 'ArrowUp' });
+    bars()[1]!.focus();
+    bars()[0]!.focus();
     expect(document.activeElement).toBe(bars()[0]);
     expect(spies.axisRenders).toBe(drawn);
   });
