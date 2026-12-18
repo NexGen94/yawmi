@@ -312,7 +312,10 @@ describe('closing the day: the summary of the AI', () => {
   });
 });
 
-describe('the morning: one automatic call per visit, and «اقتراح أولويات»', () => {
+// D-171 #15 (V3-05): the morning insight is asked for by «اقتراح أولويات» only; a visit makes no call. This block
+// replaced «the morning: one automatic call per visit, and «اقتراح أولويات»»: its visit-call tests now say no call,
+// and the rest press the button where the visit used to call.
+describe('the morning: no call by itself, and «اقتراح أولويات»', () => {
   const proposed = insightOut({
     kind: 'morning',
     lines: ['G-00000005 هي الأقرب موعداً.'],
@@ -325,9 +328,13 @@ describe('the morning: one automatic call per visit, and «اقتراح أولو
   });
   const none = insightOut({ kind: 'morning', lines: ['لا أولويات مقترحة.'], priorities: [], source_ids: [], cards: [], days: [] });
 
-  it('a visit makes one call, with the day, and the proposals fill the slots', async () => {
+  it('a visit makes no call; «اقتراح أولويات» makes one, with the day, and the proposals fill the slots', async () => {
     const s = serve({ 'POST /v1/insights/morning': () => json(proposed) }, { journal: [] });
     await openDay('/day/morning');
+    await screen.findByRole('button', { name: 'اقتراح أولويات' });
+    await settled(s);
+    expect(s.of('POST', '/v1/insights/morning')).toHaveLength(0);
+    click('اقتراح أولويات');
     expect(await screen.findByText('مراجعة الفصل')).toBeTruthy();
     expect(screen.getByText('تمرين المشي')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'قبول' })).toHaveLength(2);
@@ -335,9 +342,11 @@ describe('the morning: one automatic call per visit, and «اقتراح أولو
     expect(s.of('POST', '/v1/insights/morning')[0]?.body).toEqual({ day: DAY, regenerate: false });
   });
 
-  it('a log, a reading of the queue or a second render of the same visit adds no call', async () => {
+  it('a log, a reading of the queue or a second render adds no call', async () => {
     const s = serve({ 'POST /v1/insights/morning': () => json(proposed) }, { journal: [] });
     await openDay('/day/morning');
+    await screen.findByRole('button', { name: 'اقتراح أولويات' });
+    click('اقتراح أولويات');
     await screen.findByText('مراجعة الفصل');
     // V2-P5: the enthusiasm is a scale of five now; choosing a point is the log of this test.
     fireEvent.click(screen.getByRole('radio', { name: 'عالٍ' }));
@@ -362,9 +371,11 @@ describe('the morning: one automatic call per visit, and «اقتراح أولو
     expect(saved.of('POST', '/v1/insights/morning')).toHaveLength(0);
   });
 
-  it('«اقتراح أولويات» adds exactly one more call', async () => {
+  it('each press of «اقتراح أولويات» makes exactly one call', async () => {
     const s = serve({ 'POST /v1/insights/morning': () => json(proposed) }, { journal: [] });
     await openDay('/day/morning');
+    await screen.findByRole('button', { name: 'اقتراح أولويات' });
+    click('اقتراح أولويات');
     await screen.findByText('مراجعة الفصل');
     click('اقتراح أولويات');
     await waitFor(() => expect(s.of('POST', '/v1/insights/morning')).toHaveLength(2));
@@ -377,6 +388,7 @@ describe('the morning: one automatic call per visit, and «اقتراح أولو
     const s = serve({ 'POST /v1/insights/morning': () => json(++calls === 1 ? none : proposed) }, { journal: [] });
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'اقتراح أولويات' });
+    click('اقتراح أولويات');
     await waitFor(() => expect(s.of('POST', '/v1/insights/morning')).toHaveLength(1));
     fireEvent.input(screen.getByLabelText('الأولوية 1'), { target: { value: 'كتابتي أنا' } });
     click('اقتراح أولويات');
@@ -384,36 +396,37 @@ describe('the morning: one automatic call per visit, and «اقتراح أولو
     expect((screen.getByLabelText('الأولوية 1') as HTMLInputElement).value).toBe('كتابتي أنا');
   });
 
-  it('a failed provider says nothing on the visit, and «تعذّر التحليل اليوم» when it is asked for', async () => {
+  it('a failed provider says «تعذّر التحليل اليوم» when it is asked for, and the save stays', async () => {
     const s = serve({ 'POST /v1/insights/morning': () => coded(502, 'x', 'ai_unavailable') }, { journal: [] });
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'اقتراح أولويات' });
-    await waitFor(() => expect(s.of('POST', '/v1/insights/morning')).toHaveLength(1));
     expect(screen.queryByText('تعذّر التحليل اليوم')).toBeNull();
     click('اقتراح أولويات');
     expect(await screen.findByText('تعذّر التحليل اليوم')).toBeTruthy();
+    expect(s.of('POST', '/v1/insights/morning')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'حفظ الصباح' })).toBeTruthy();
   });
 
-  it('a 429 of the AI meter says nothing on the visit, and shows the exact text when the button asks', async () => {
+  it('a 429 of the AI meter shows the exact text when the button asks', async () => {
     const text = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
     const s = serve({ 'POST /v1/insights/morning': () => coded(429, text, 'ai_quota_exceeded') }, { journal: [] });
     await openDay('/day/morning');
     await screen.findByRole('button', { name: 'اقتراح أولويات' });
-    await waitFor(() => expect(s.of('POST', '/v1/insights/morning')).toHaveLength(1));
-    expect(screen.queryByText(text)).toBeNull(); // the visit's own call stays silent (guard)
-    expect(screen.queryByText('تعذّر التحليل اليوم')).toBeNull();
+    expect(screen.queryByText(text)).toBeNull();
     click('اقتراح أولويات');
     expect(await screen.findByText(text)).toBeTruthy();
+    expect(s.of('POST', '/v1/insights/morning')).toHaveLength(1);
+    expect(screen.queryByText('تعذّر التحليل اليوم')).toBeNull();
     expect(screen.getByRole('button', { name: 'حفظ الصباح' })).toBeTruthy();
   });
 
-  it('without a consent the visit shows the notice and no dialog; the button opens it', async () => {
+  it('without a consent a visit asks nothing and shows no dialog; the button opens the consent dialog', async () => {
     const s = serve({ 'POST /v1/insights/morning': () => consentRequired(), 'GET /v1/ai/consent': () => json(consent()) }, { journal: [] });
     await openDay('/day/morning');
-    expect(await screen.findByText('الذكاء الاصطناعي متوقف حتى الموافقة')).toBeTruthy();
+    await screen.findByRole('button', { name: 'اقتراح أولويات' });
+    await settled(s);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(s.of('GET', '/v1/ai/consent')).toHaveLength(0);
+    expect(s.of('POST', '/v1/insights/morning')).toHaveLength(0);
     click('اقتراح أولويات');
     expect(await screen.findByRole('dialog', { name: /Anthropic/ })).toBeTruthy();
   });

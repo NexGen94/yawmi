@@ -32,13 +32,14 @@ export function Roadmap({ goals, today }: RoadmapProps) {
   const room = usePlotRoom(panel, side, drawn);
   const map = useMemo(() => (room > base.width ? buildRoadmap(goals, today, scale, room) : base), [base, goals, today, scale, room]);
   const notes = hiddenNote(map.undated, map.hiddenMilestones);
-  // The view is written again: the switch of views keeps no other parameter.
-  const choose = (next: Scale): void => location.route(`/goals?view=timeline&scale=${next}`, true);
+  // The view is written again, and «الجارية» (`active=1`) kept: a change of scale never drops the filter.
+  const choose = (next: Scale): void =>
+    location.route(`/goals?view=timeline&scale=${next}${location.query?.active === '1' ? '&active=1' : ''}`, true);
 
   return (
     <div class="rm">
       <div class="rm-controls">
-        <Segmented label="المقياس" options={SCALES} value={scale} onChange={choose} />
+        <Segmented label="المقياس" tabEach options={SCALES} value={scale} onChange={choose} />
       </div>
       {drawn ? <Board map={map} today={today} scale={scale} panel={panel} side={side} /> : <p class="rm-empty">لا أهداف لها موعد تظهر به على الخارطة بعد.</p>}
       {drawn && <RoadmapKey />}

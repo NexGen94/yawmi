@@ -108,26 +108,18 @@ describe('the bars', () => {
 });
 
 describe('the keyboard', () => {
-  it('one stop: the first goal; the arrows move between the goals, Home and End jump, Enter opens', async () => {
+  it('every goal is a Tab stop and Tab alone walks them (D-171): no arrow, Home or End is bound, Enter opens', async () => {
     open();
-    expect(bars().map((b) => b.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+    expect(bars().map((b) => b.getAttribute('tabindex'))).toEqual(['0', '0', '0', '0']);
+    bars()[1]!.focus();
+    for (const key of ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+      // the key is left to the browser: not taken, and the focus stays on its goal
+      expect(fireEvent.keyDown(bars()[1]!, { key })).toBe(true);
+      expect(document.activeElement).toBe(bars()[1]);
+    }
+    fireEvent.keyDown(bars()[1]!, { key: 'Enter' });
+    await waitFor(() => expect(location.pathname).toBe('/goals/c-1'));
     bars()[0]!.focus();
-    fireEvent.keyDown(bars()[0]!, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(bars()[1]);
-    expect(bars().map((b) => b.getAttribute('tabindex'))).toEqual(['-1', '0', '-1', '-1']);
-    // in a right-to-left page ArrowLeft goes forward, ArrowRight back
-    fireEvent.keyDown(bars()[1]!, { key: 'ArrowLeft' });
-    expect(document.activeElement).toBe(bars()[2]);
-    fireEvent.keyDown(bars()[2]!, { key: 'ArrowRight' });
-    expect(document.activeElement).toBe(bars()[1]);
-    fireEvent.keyDown(bars()[1]!, { key: 'End' });
-    expect(document.activeElement).toBe(bars()[3]);
-    fireEvent.keyDown(bars()[3]!, { key: 'ArrowDown' });
-    expect(document.activeElement).toBe(bars()[3]);
-    fireEvent.keyDown(bars()[3]!, { key: 'Home' });
-    expect(document.activeElement).toBe(bars()[0]);
-    fireEvent.keyDown(bars()[0]!, { key: 'ArrowUp' });
-    expect(document.activeElement).toBe(bars()[0]);
     fireEvent.keyDown(bars()[0]!, { key: 'Enter' });
     await waitFor(() => expect(location.pathname).toBe('/goals/G-00000001'));
   });

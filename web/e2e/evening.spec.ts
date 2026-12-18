@@ -3,6 +3,9 @@ import { expect, openEveningForm, PROJECT_DATA, riyadhToday, SYNC_TIMEOUT, test 
 import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, shot } from './shots';
 
+/** The words of the five mood faces, from 1 to 5 (V3-05). */
+const MOOD_WORDS = ['صعب', 'منخفض', 'متوسط', 'جيد', 'رائع'] as const;
+
 interface MoodList {
   logs: { day: string; score: number }[];
 }
@@ -32,12 +35,13 @@ test('the evening logs the mood of the project and closes the day', async ({ pai
   // Open day: «إغلاق اليوم». A day that is already closed (the e2e day may be) offers «تعديل الإغلاق» once, in the card above the habits.
   await page.getByRole('link', { name: /إغلاق اليوم|تعديل الإغلاق/ }).click();
   await expect(page).toHaveURL(/\/day\/evening$/);
-  await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'يومية المساء' })).toBeVisible();
   await openEveningForm(page);
 
-  // The mood scale is one radio group; a step is named by its numeral.
-  await page.getByRole('radio', { name: String(mood), exact: true }).check();
-  await expect(page.getByRole('radio', { name: String(mood), exact: true })).toBeChecked();
+  // The mood is one radio group of five faces; V3-05 names a face by its word (was: by its numeral).
+  const face = page.getByRole('radiogroup', { name: 'المزاج' }).getByRole('radio', { name: MOOD_WORDS[mood - 1] ?? String(mood), exact: true });
+  await face.check();
+  await expect(face).toBeChecked();
 
   await page.getByLabel('إنجاز اليوم').fill(marker);
 

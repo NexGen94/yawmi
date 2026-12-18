@@ -6,11 +6,12 @@ import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CHANGED_SINCE } from '../../src/goals/edits';
 import { fmt, setDigits } from '../../src/lib/format';
 import GoalDetailPage from '../../src/pages/goals/detail';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
 import { aggregate, NOON_RIYADH } from '../helpers/goals-fixtures';
-import { habit } from '../helpers/today-fixtures';
+import { habit, type HabitOut } from '../helpers/today-fixtures';
 import {
   change,
   detailGoals,
@@ -749,3 +750,156 @@ describe('goal detail: the big goal rolls up its small goals (L-10 Q2, Q3, Q4)',
     expect(screen.queryByRole('region', { name: 'تقدّم الهدف' })).toBeNull();
   });
 });
+
+describe('«تحت هذا الهدف»: the habits and tasks of a goal in one place (V3-07)', () => {
+  const READ = habit('read', 'القراءة اليومية', {});
+  const under = (): HTMLElement => screen.getByRole('region', { name: 'تحت هذا الهدف' });
+
+  it('holds the linked habits and the tasks, with a switch «الكل | عادات | مهام»', async () => {
+    await open();
+    const box = under();
+    expect(within(box).getByRole('region', { name: 'العادات المرتبطة' })).toBeTruthy();
+    expect(within(box).getByRole('region', { name: 'المهام' })).toBeTruthy();
+    const tabs = within(box).getByRole('radiogroup', { name: 'عرض ما تحت الهدف' });
+    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['الكل', 'عادات', 'مهام']);
+    fireEvent.click(within(tabs).getByRole('radio', { name: 'عادات' }));
+    await waitFor(() => expect(within(under()).queryByRole('region', { name: 'المهام' })).toBeNull());
+    expect(within(under()).getByRole('region', { name: 'العادات المرتبطة' })).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole('radio', { name: 'مهام' }));
+    await waitFor(() => expect(within(under()).queryByRole('region', { name: 'العادات المرتبطة' })).toBeNull());
+  });
+
+  it('«إضافة» offers three: link an existing habit, a new habit that comes back here, a new task', async () => {
+    await open();
+    const toggle = within(under()).getByRole('button', { name: 'إضافة' });
+    fireEvent.click(toggle);
+    const list = document.getElementById(toggle.getAttribute('aria-controls') ?? '') as HTMLElement;
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toContain('ربط عادة قائمة');
+    expect(within(list).getByRole('button', { name: 'مهمة جديدة' })).toBeTruthy();
+    const fresh = within(list).getByRole('link', { name: 'عادة جديدة' });
+    const url = new URL(fresh.getAttribute('href') ?? '', 'http://x');
+    expect(url.pathname).toBe('/habits/new');
+    expect(url.searchParams.get('return')).toBe('/goals/G-00000001');
+  });
+
+  it('«مهمة جديدة» puts the focus in the title of a new task', async () => {
+    await open();
+    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'مهمة جديدة' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(under()).getByRole('textbox', { name: 'عنوان المهمة' })));
+  });
+
+  it('linking an existing habit to a big goal sends its outcome with one PATCH and reads the plan again', async () => {
+    await open('G-00000001', { habits: [...HABITS, READ] });
+    const before = server.called('GET', '/v1/goals').length;
+    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
+    // the habits already under this goal are not offered again
+    await waitFor(() => expect(within(dialog).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['القراءة اليومية']));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'القراءة اليومية' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    // a move: the other link field is cleared, so the habit never stays under two goals
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/read').map((c) => c.body)).toEqual([{ outcome: 'G-00000001', goal_ref: null }]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(server.called('GET', '/v1/goals').length).toBeGreaterThan(before));
+  });
+
+  it('on a card the habit is linked by goal_ref', async () => {
+    await open('c-health', { habits: [...HABITS, READ] }, 'خطة اللياقة');
+    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
+    await waitFor(() => expect(within(dialog).getAllByRole('radio').length).toBeGreaterThan(0));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'القراءة اليومية' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/read').map((c) => c.body)).toEqual([{ goal_ref: 'c-health', outcome: null }]));
+  });
+
+  const pick = async (ref: string, list: ReturnType<typeof habit>[], heading?: string): Promise<HTMLElement> => {
+    await open(ref, { habits: list }, heading);
+    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
+    await waitFor(() => expect(within(dialog).getAllByRole('radio').length).toBeGreaterThan(0));
+    return dialog;
+  };
+
+  it('a habit under another big goal is moved: «تُنقل من …» names it, both fields go, and «تراجع» puts it back', async () => {
+    const MIND = habit('calm', 'التأمل', { outcome: 'G-00000002' });
+    const dialog = await pick('G-00000001', [...HABITS, MIND]);
+    const option = within(dialog).getByRole('radio', { name: /التأمل/ }).closest('label') as HTMLElement;
+    expect(option.textContent).toContain('تُنقل من');
+    expect(option.textContent).toContain('الصحة النفسية');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /التأمل/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/calm').map((c) => c.body)).toEqual([{ outcome: 'G-00000001', goal_ref: null }]));
+    const status = await screen.findByText(/نُقلت العادة إلى هذا الهدف/);
+    expect(status.closest('.toast')?.textContent).toContain('التأمل');
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(() =>
+      expect(server.called('PATCH', '/v1/habits/calm').map((c) => c.body)).toEqual([
+        { outcome: 'G-00000001', goal_ref: null },
+        { outcome: 'G-00000002', goal_ref: null },
+      ]),
+    );
+  });
+
+  it('«تراجع» of a link changed since (the habit moved again elsewhere) writes nothing and says so', async () => {
+    const MIND = habit('calm', 'التأمل', { outcome: 'G-00000002' });
+    const dialog = await pick('G-00000001', [...HABITS, MIND]);
+    fireEvent.click(within(dialog).getByRole('radio', { name: /التأمل/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    await screen.findByText(/نُقلت العادة إلى هذا الهدف/);
+    // another tab ties the habit to a card meanwhile
+    const at = server.habits.findIndex((h) => h.code === 'calm');
+    server.habits[at] = { ...(server.habits[at] as HabitOut), outcome: null, goal_ref: 'c-english' };
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(CHANGED_SINCE)).toBeTruthy();
+    expect(server.called('PATCH', '/v1/habits/calm')).toHaveLength(1);
+  });
+
+  it('a habit under a card is moved to a big goal: its goal_ref is cleared, and «تراجع» gives it back', async () => {
+    const CARDED = habit('stretch', 'الإطالة', { goal_ref: 'c-english' });
+    const dialog = await pick('G-00000001', [...HABITS, CARDED]);
+    const option = within(dialog).getByRole('radio', { name: /الإطالة/ }).closest('label') as HTMLElement;
+    expect(option.textContent).toContain('تُنقل من');
+    expect(option.textContent).toContain('مسار الإنجليزية');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /الإطالة/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/stretch').map((c) => c.body)).toEqual([{ outcome: 'G-00000001', goal_ref: null }]));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(() => expect(server.called('PATCH', '/v1/habits/stretch').map((c) => c.body)[1]).toEqual({ goal_ref: 'c-english', outcome: null }));
+  });
+
+  it('every habit in the picker is its own Tab stop (D-171): no arrow is needed to reach one', async () => {
+    const dialog = await pick('G-00000001', [...HABITS, habit('read', 'القراءة اليومية', {}), habit('calm', 'التأمل', { outcome: 'G-00000002' })]);
+    const radios = within(dialog).getAllByRole('radio') as HTMLInputElement[];
+    expect(radios.length).toBe(2);
+    expect(new Set(radios.map((r) => r.name)).size).toBe(radios.length);
+  });
+
+  it('the switch «الكل | عادات | مهام» is a Tab stop per option', async () => {
+    await open();
+    const tabs = within(under()).getByRole('radiogroup', { name: 'عرض ما تحت الهدف' });
+    expect(within(tabs).getAllByRole('radio').map((r) => r.getAttribute('tabindex'))).toEqual(['0', '0', '0']);
+  });
+
+  it('a habit under no goal is linked, not moved: no «تُنقل من», and the note says it was linked', async () => {
+    const dialog = await pick('G-00000001', [...HABITS, READ]);
+    expect(within(dialog).getByRole('radio', { name: /القراءة اليومية/ }).closest('label')?.textContent).not.toContain('تُنقل من');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /القراءة اليومية/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    expect(await screen.findByText(/رُبطت العادة بالهدف/)).toBeTruthy();
+  });
+
+  it('a system habit is never offered for linking', async () => {
+    await open('G-00000001', { habits: [...HABITS, READ, habit('sys', 'عادة النظام', { system: true })] });
+    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
+    await waitFor(() => expect(within(dialog).getAllByRole('radio').length).toBe(1));
+    expect(within(dialog).queryByText('عادة النظام')).toBeNull();
+  });
+});
+

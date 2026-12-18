@@ -54,12 +54,13 @@ test('the log shows the enthusiasm and the gratitude of the day, and filters the
   }
   await page.emulateMedia({ colorScheme: 'light' });
 
-  // The filter is written in the address and keeps only the gratitude; the line belongs to the enthusiasm.
+  // The filter is written in the address and keeps only the gratitude in the day-by-day list. V3-05 (plan 3.2):
+  // the thirty-day card stays above the list under every filter (was: hidden under «الامتنان»).
   await page.getByRole('radio', { name: 'الامتنان', exact: true }).click();
   await expect(page).toHaveURL(/\/day\/log\?show=grat$/);
   await expect(page.getByText(thanks)).toBeVisible();
   await expect(page.getByText('متوسط (3 من 5)')).toHaveCount(0);
-  await expect(page.getByRole('img', { name: /الحماس في آخر ثلاثين يوماً/ })).toHaveCount(0);
+  await expect(page.getByRole('img', { name: /الحماس في آخر ثلاثين يوماً/ })).toBeVisible();
 
   // A reload keeps it.
   await page.reload();
