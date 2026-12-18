@@ -9,6 +9,7 @@ import * as enable from '../src/push/enable';
 import * as push from '../src/push/subscribe';
 import * as session from '../src/data/session';
 import * as sessionCore from '../src/data/session-core';
+import * as synced from '../src/settings/synced';
 import * as dueWord from '../src/tasks/due-word';
 import * as words from '../src/tasks/words';
 
@@ -33,6 +34,11 @@ describe('the small modules of the first load', () => {
     expect(session.SessionUnresolved).toBe(sessionCore.SessionUnresolved);
     expect(session.SwitchNotCompleted).toBe(sessionCore.SwitchNotCompleted);
     expect(session.SESSION_UNRESOLVED).toBe(sessionCore.SESSION_UNRESOLVED);
+  });
+
+  it('carry no export that only a lazy page uses (it would ride in the first load)', () => {
+    // the store the settings page's nudges build on: settings/synced-store.ts
+    expect(Object.keys(synced)).not.toContain('syncedStore');
   });
 
   it('keep the push subscription flow apart from what the home page and the session use', () => {
