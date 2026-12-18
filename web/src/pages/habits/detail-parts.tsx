@@ -4,6 +4,7 @@
 
 import { useId, useState } from 'preact/hooks';
 
+import { Ring } from '../../charts/Ring';
 import type { LogHabitInput } from '../../data/events';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
 import { isScheduled } from '../../domain/periods';
@@ -46,29 +47,35 @@ export function TodayCard({ item, live, canRest, restLine, onTick, onAdd, onUnti
   const quick = habit.kind === 'boolean' || habit.polarity === 'abstain' ? undefined : STEP[habit.unit];
   const done = item.statusToday === 'done';
   const tickWord = habit.polarity === 'abstain' ? 'تسجيل انزلاق' : 'تسجيل اليوم';
+  const ringLabel = habit.period === 'week' ? 'تقدّم الأسبوع' : habit.period === 'month' ? 'تقدّم الشهر' : 'تقدّم اليوم';
   return (
     <Card title="اليوم">
-      <div class="detail-actions">
-        {!done && (
-          <Button disabled={!live || item.statusToday !== null} onClick={onTick}>
-            {tickWord}
-          </Button>
-        )}
-        {quick && (
-          <Button disabled={!live || (item.statusToday !== null && !done)} onClick={() => onAdd(quick.step)}>
-            {`+${fmt.num(quick.step)} ${quick.noun}`}
-          </Button>
-        )}
-        {done && <Button onClick={onUntick}>إلغاء تسجيل اليوم</Button>}
-        <Button disabled={!live} onClick={onSkip}>
-          تخطي اليوم
-        </Button>
-        <Button disabled={!canRest} onClick={onRest}>
-          يوم راحة
-        </Button>
+      <div class="today-ring-row">
+        <Ring value={item.progress.completion} label={ringLabel} size={88} />
+        <div class="today-ring-actions">
+          <div class="detail-actions">
+            {!done && (
+              <Button disabled={!live || item.statusToday !== null} onClick={onTick}>
+                {tickWord}
+              </Button>
+            )}
+            {quick && (
+              <Button disabled={!live || (item.statusToday !== null && !done)} onClick={() => onAdd(quick.step)}>
+                {`+${fmt.num(quick.step)} ${quick.noun}`}
+              </Button>
+            )}
+            {done && <Button onClick={onUntick}>إلغاء تسجيل اليوم</Button>}
+            <Button disabled={!live} onClick={onSkip}>
+              تخطي اليوم
+            </Button>
+            <Button disabled={!canRest} onClick={onRest}>
+              يوم راحة
+            </Button>
+          </div>
+          {restLine && <p class="detail-note">{restLine}</p>}
+          {live && !canRest && !restLine && <p class="detail-note">يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.</p>}
+        </div>
       </div>
-      {restLine && <p class="detail-note">{restLine}</p>}
-      {live && !canRest && !restLine && <p class="detail-note">يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.</p>}
     </Card>
   );
 }

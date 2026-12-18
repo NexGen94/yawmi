@@ -1117,3 +1117,16 @@ li.goal-item.goal-off {
 .week-note-line + .week-note-line {
   margin-block-start: var(--sp-2);
 }
+
+/* «اليوم» on a habit's page (V3-08, prototype V3-00): the ring of the day beside its actions */
+.today-ring-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.today-ring-actions {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}

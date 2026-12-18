@@ -152,6 +152,12 @@ describe('habit detail v3: logging from the page', () => {
     await waitFor(async () => expect(await listPending()).toHaveLength(0));
   });
 
+  it('«اليوم» shows a progress ring of the day (prototype V3-00): 10 of 45 minutes is 22%', async () => {
+    await open([ENGLISH], 'english', [{ habit_code: 'english', day: DAY, status: 'done', value: 10 }]);
+    const today = screen.getByRole('region', { name: 'اليوم' });
+    expect(within(today).getByRole('img', { name: 'تقدّم اليوم: 22%' })).toBeTruthy();
+  });
+
   it('«+5 دقائق» adds to the day’s value of a duration habit', async () => {
     await open([ENGLISH], 'english', [{ habit_code: 'english', day: DAY, status: 'done', value: 10 }]);
     const today = screen.getByRole('region', { name: 'اليوم' });
