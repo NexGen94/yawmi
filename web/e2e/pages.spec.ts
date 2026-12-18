@@ -349,9 +349,10 @@ test('breath-session: the running breath passes the checks, and its start page i
   await page.getByRole('button', { name: 'بدء', exact: true }).click();
   await expect(page).toHaveURL(/\/breath\/session$/);
   await inspect(page, 'breath-session-running');
-  // under a second nothing happened (no session, no question), and the checks may take less: the clock is let show
-  // one second gone, so ending it is a session, and its question is on the session's page too
-  await expect(page.getByText(/^المتبقي 4:5\d$/)).toBeVisible();
+  // under a second nothing happened (no session, no question), and the checks may take less. The plan is whole minutes
+  // (the saved one of this account, which another spec may have changed) and the clock rounds up, so a time left that
+  // is not a whole minute means a second is gone: ending it then is a session, and its question is on its page too
+  await expect(page.getByText(/^المتبقي \d+:(?!00)\d\d$/)).toBeVisible();
   await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
   await expect(page.getByRole('group', { name: 'الشعور بعد الجلسة' })).toBeVisible();
   await expect(page).toHaveURL(/\/breath\/session$/);
