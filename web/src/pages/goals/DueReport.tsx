@@ -505,6 +505,20 @@ export function DueReport({
   const shown = upcoming.slice(0, UPCOMING_SHOWN);
   return (
     <div class="due" ref={box} tabIndex={-1} role="group" aria-label="الأقرب استحقاقاً">
+      {unread && (
+        // what is late is not known, whether milestones are listed or not: said above the list, with a retry
+        <div class="due-unread">
+          <p>تعذّرت قراءة المهام أو العادات الآن.</p>
+          <Button
+            onClick={() => {
+              tasks.reload();
+              habits.reload();
+            }}
+          >
+            إعادة المحاولة
+          </Button>
+        </div>
+      )}
       {overdue.length > 0 && (
         <section aria-labelledby="due-late">
           <h3 id="due-late" class="due-heading" tabIndex={-1}>{`متأخرة (${fmt.num(overdue.length)})`}</h3>
@@ -532,23 +546,10 @@ export function DueReport({
           )}
         </section>
       )}
-      {overdue.length === 0 && upcoming.length === 0 && late.length === 0 && lateHabits.length === 0 &&
-        (unread ? (
-          // what is late is not known: never «لا شيء مستحق» over tasks or habits that could not be read
-          <div class="due-unread">
-            <p>تعذّرت قراءة المهام أو العادات الآن.</p>
-            <Button
-              onClick={() => {
-                tasks.reload();
-                habits.reload();
-              }}
-            >
-              إعادة المحاولة
-            </Button>
-          </div>
-        ) : (
-          !reading && <p class="due-none">{NOTHING_DUE}</p>
-        ))}
+      {/* never «لا شيء مستحق» over tasks or habits that could not be read, or are still being read */}
+      {overdue.length === 0 && upcoming.length === 0 && late.length === 0 && lateHabits.length === 0 && !unread && !reading && (
+        <p class="due-none">{NOTHING_DUE}</p>
+      )}
       {extras}
     </div>
   );

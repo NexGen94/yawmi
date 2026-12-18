@@ -1151,6 +1151,23 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     );
   });
 
+  it('milestones listed but the tasks could not be read: the notice with a retry stands above the list', async () => {
+    await open('/goals?view=due', { habits: [], tasksFail: true });
+    const notice = (await screen.findByText('تعذّرت قراءة المهام أو العادات الآن.')).closest('.due-unread') as HTMLElement;
+    const report = document.querySelector('.due') as HTMLElement;
+    const firstSection = report.querySelector('section') as HTMLElement;
+    expect(firstSection).toBeTruthy();
+    // above the list: the notice comes before the first section of milestones
+    expect(notice.compareDocumentPosition(firstSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(notice).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+    expect(document.querySelector('.due-none')).toBeNull();
+    const reads = fetchMock.mock.calls.filter(([input]) => new URL((input as Request).url).pathname === '/v1/tasks').length;
+    fireEvent.click(within(notice).getByRole('button', { name: 'إعادة المحاولة' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([input]) => new URL((input as Request).url).pathname === '/v1/tasks').length).toBeGreaterThan(reads),
+    );
+  });
+
   it('with late tasks and no milestone the report does not say that nothing is due', async () => {
     const LATE = serverTask({ n: 1, title: 'إرسال التقرير', due_day: '2026-11-05', goal_ref: 'G-00000008' });
     await open('/goals?view=due', { goals: { ...goals(), milestones: [] }, tasks: [LATE] });
