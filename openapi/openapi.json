@@ -5175,11 +5175,15 @@
                 "quick",
                 "entries",
                 "summary",
-                "domains"
+                "domains",
+                "review",
+                "closed",
+                "plan",
+                "goals"
               ],
               "type": "string"
             },
-            "maxItems": 9,
+            "maxItems": 13,
             "title": "Hidden",
             "type": "array"
           },
@@ -5194,11 +5198,15 @@
                 "quick",
                 "entries",
                 "summary",
-                "domains"
+                "domains",
+                "review",
+                "closed",
+                "plan",
+                "goals"
               ],
               "type": "string"
             },
-            "maxItems": 9,
+            "maxItems": 13,
             "title": "Order",
             "type": "array"
           }

@@ -1,4 +1,4 @@
-// What the strip of indicators reads beyond the day of the habits: the minutes of breathing and meditation
+// What the strip of indicators reads beyond the day of the habits: the minutes of breathing and of meditation
 // this week, and today's mood. Each is a read of its own with a key of its own (the breathing page keeps a
 // year under `breath-sessions`; this is one week), and each fails alone: the tile shows a dash, the page
 // stays whole.
@@ -11,19 +11,29 @@ import { type QueryResult, useQuery } from '../../data/query';
 import { periodBounds } from '../../domain/periods';
 import type { Day, WeekStart } from '../../domain/types';
 
-/** The minutes of breathing (the six styles) and meditation completed in the week of `day`. */
-export function useMindfulWeek(day: Day, weekStart: WeekStart): QueryResult<number> {
+export interface MindfulWeek {
+  /** Minutes of the six breathing styles this week: what the breathing page counts against its weekly target. */
+  breath: number;
+  /** Minutes of meditation this week: it has no target of its own. */
+  meditation: number;
+}
+
+/** The minutes of breathing (the six styles, the rule of `weekMinutes` in breath/calc.ts, which stays out of the first
+ *  load) and of meditation completed in the week of `day` (the rows are read from the start of that week). */
+export function useMindfulWeek(day: Day, weekStart: WeekStart): QueryResult<MindfulWeek> {
   const { start } = periodBounds(day, 'week', weekStart);
-  return useQuery<number>(`home-mindful:${start}`, async (signal) => {
+  return useQuery<MindfulWeek>(`home-mindful-v3:${start}:${day}`, async (signal) => {
     const rows = await readAllPages(
       (cursor) => api.GET('/v1/breath/sessions', { params: { query: { from: start, to: day, ...(cursor ? { cursor } : {}) } }, signal }).then(unwrap),
       undefined,
       signal,
     );
-    const seconds = rows
-      .filter((s) => s.completed && s.duration_seconds !== null && (s.kind === 'meditation' || isNamedStyle(s.pattern)))
-      .reduce((sum, s) => sum + (s.duration_seconds ?? 0), 0);
-    return Math.round(seconds / 60);
+    const done = rows.filter((s) => s.completed && s.duration_seconds !== null && s.day >= start && s.day <= day);
+    const seconds = (list: typeof done) => list.reduce((sum, s) => sum + (s.duration_seconds ?? 0), 0);
+    return {
+      breath: seconds(done.filter((s) => isNamedStyle(s.pattern))) / 60,
+      meditation: seconds(done.filter((s) => s.kind === 'meditation')) / 60,
+    };
   });
 }
 

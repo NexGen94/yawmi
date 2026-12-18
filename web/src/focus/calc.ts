@@ -4,7 +4,18 @@ import { offsetMsAt } from '../lib/calendar';
 import type { FocusSessionOut } from './today';
 
 // The calculations the home page also uses are in `today.ts` (first load); they are named here too.
-export { applyPendingFocus, type FocusPlanOut, focusScore, focusTarget, type FocusSessionOut, minutesOn } from './today';
+export {
+  applyPendingFocus,
+  clampCustom,
+  CUSTOM_MAX,
+  CUSTOM_MIN,
+  CUSTOM_STEP,
+  type FocusPlanOut,
+  focusScore,
+  focusTarget,
+  type FocusSessionOut,
+  minutesOn,
+} from './today';
 
 /** The two ready plans a person can create with one tap (design 4: «قوالب جاهزة»). */
 export const FOCUS_TEMPLATES = [
@@ -14,20 +25,6 @@ export const FOCUS_TEMPLATES = [
 
 /** The three durations offered as a preference, not a rule (design 4). */
 export const PRESET_MINUTES = [25, 50, 90] as const;
-
-/** The custom duration: from 5 to 180 minutes, in steps of 5. The server takes 5 to 240, so this is
- *  inside it. A favourite plan keeps its own minutes and is not held to these. */
-export const CUSTOM_MIN = 5;
-export const CUSTOM_MAX = 180;
-export const CUSTOM_STEP = 5;
-
-/** A typed duration brought into the limits: cut to them, then rounded to the nearest step. A value
- *  that is not finite gives the minimum. The limit is cut, never refused. */
-export function clampCustom(n: number): number {
-  if (!Number.isFinite(n)) return CUSTOM_MIN;
-  const stepped = Math.round(n / CUSTOM_STEP) * CUSTOM_STEP;
-  return Math.min(CUSTOM_MAX, Math.max(CUSTOM_MIN, stepped));
-}
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_HOUR = 3_600_000;

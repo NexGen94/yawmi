@@ -5,7 +5,7 @@ from typing import Any
 
 from yawmi.events import models as event_models
 from yawmi.prefs.models import SettingsOut, settings_from_stored, validated_changes
-from yawmi.prefs.synced import PrefsSaved
+from yawmi.prefs.synced import PrefsSaved, merged_home_layout
 
 
 class InMemoryPrefsStore:
@@ -28,8 +28,12 @@ class InMemoryPrefsStore:
         return self._zone_changed_at
 
     def save_synced(self, intent: PrefsSaved) -> None:
-        """What `UPSERT_SYNCED` does: the newest change wins, the later arrival on a tie."""
+        """What `UPSERT_SYNCED` does: the newest change wins, the later arrival on a tie; a home layout
+        is merged with the stored one (`merged_home_layout`), as the Postgres store does."""
         stamp = self._stamps.get(intent.key)
         if stamp is None or intent.logged_at >= stamp:
-            self._values[intent.key] = intent.value
+            value = intent.value
+            if intent.key == "home_layout":
+                value = merged_home_layout(self._values.get(intent.key), value)
+            self._values[intent.key] = value
             self._stamps[intent.key] = intent.logged_at

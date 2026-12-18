@@ -24,7 +24,7 @@ Two properties of `GET /v1/events?since=` follow from how `received_at` is assig
 
 import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 from uuid import UUID
@@ -45,7 +45,7 @@ from yawmi.events.project import (
     habit_codes,
 )
 from yawmi.goals.tasks_store import COUNT_OPEN_TASKS, NEXT_POSITION
-from yawmi.prefs.synced import UPSERT_SYNCED, PrefsSaved, synced_args
+from yawmi.prefs.synced import UPSERT_SYNCED, PrefsSaved, merged_home_layout, synced_args
 
 # two-key advisory lock: the first key ("YWME") is new, so it cannot collide with the single-key
 # lock of `yawmi.caps` (which takes only `hashtext(user)`) nor with the old global key, and the
@@ -586,6 +586,32 @@ async def _task_states(conn: asyncpg.Connection, ids: list[UUID]) -> dict[UUID, 
     return {r["id"]: TaskState(r["done"], r["archived"]) for r in rows}
 
 
+# the user's stored home layout (the tenant login sees only its own rows)
+_STORED_LAYOUT = (
+    "SELECT value::text AS value, updated_at FROM yawmi.user_settings WHERE key = 'home_layout'"
+)
+
+
+async def _merged_synced(conn: asyncpg.Connection, new: Sequence[Planned]) -> list[PrefsSaved]:
+    """The `prefs_saved` changes of a batch, in order, each home layout merged with the layout it
+    replaces (`merged_home_layout`): the stored one, then the one each earlier change of the batch
+    left. A change that does not win (older than what it would replace) is left as it is, and the
+    upsert keeps it out. Read under the ingest lock, so no other batch of the user writes between."""
+    saved = [i.intent for i in new if isinstance(i.intent, PrefsSaved)]
+    if not any(s.key == "home_layout" for s in saved):
+        return saved
+    row = await conn.fetchrow(_STORED_LAYOUT)
+    value = None if row is None else json.loads(row["value"])
+    stamp: datetime | None = None if row is None else row["updated_at"]
+    merged: list[PrefsSaved] = []
+    for change in saved:
+        if change.key == "home_layout" and (stamp is None or change.logged_at >= stamp):
+            change = replace(change, value=merged_home_layout(value, change.value))
+            value, stamp = change.value, change.logged_at
+        merged.append(change)
+    return merged
+
+
 async def _lock_task_cap(
     conn: asyncpg.Connection, new: Sequence[Planned]
 ) -> dict[UUID, TaskState] | None:
@@ -728,8 +754,7 @@ class AsyncpgEventStore:
                 [task_saved_args(i.intent) for i in new if isinstance(i.intent, TaskSaved)],
             )
             await conn.executemany(
-                UPSERT_SYNCED,
-                [synced_args(i.intent) for i in new if isinstance(i.intent, PrefsSaved)],
+                UPSERT_SYNCED, [synced_args(i) for i in await _merged_synced(conn, new)]
             )
             if before is not None:
                 await _enforce_task_cap(conn, new, before)

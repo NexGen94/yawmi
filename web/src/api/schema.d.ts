@@ -3350,9 +3350,9 @@ export interface components {
          */
         HomeLayoutIO: {
             /** Hidden */
-            hidden: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains")[];
+            hidden: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains" | "review" | "closed" | "plan" | "goals")[];
             /** Order */
-            order: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains")[];
+            order: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains" | "review" | "closed" | "plan" | "goals")[];
         };
         /** HomeLayoutOut */
         HomeLayoutOut: {
