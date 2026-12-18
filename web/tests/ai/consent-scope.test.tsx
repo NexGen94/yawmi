@@ -140,6 +140,24 @@ describe('a consent dialog left open on a page that outlived its person', () => 
     expect((within(dialog).getByRole('button', { name: 'موافقة' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("control: the same held read, with the person still in force, shows the provider (so the test above reads a drop)", async () => {
+    let release!: (r: Response) => void;
+    const held = new Promise<Response>((resolve) => (release = resolve));
+    serve({ 'GET /v1/ai/consent': () => held });
+    render(<Harness onResult={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await act(async () => {
+      release(json(consent()));
+      await held;
+      await new Promise((resolve) => setTimeout(resolve, 20)); // the same wait as the test above, and no longer
+    });
+
+    expect(within(dialog).queryAllByText(/Anthropic/).length).toBeGreaterThan(0);
+    expect((within(dialog).getByRole('button', { name: 'موافقة' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('control: with the person still in force «موافقة» puts the consent and repeats the question', async () => {
     let granted = false;
     const s = serve({
