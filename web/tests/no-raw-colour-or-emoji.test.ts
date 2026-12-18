@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 // emoji, spelled out or escaped (\u{1F514}, \uD83D\uDD14, &#x1F514;, &#128276;, a CSS \1F514).
 // A static scan cannot see a colour or an emoji that is computed at run time (String.fromCodePoint(n), a
 // string joined from parts): that is out of its reach, and the review of a change is where it is caught.
-// Three files still carry emoji and are cleaned by later tasks of the v3 plan. They are listed below, and
+// Two files still carry emoji and are cleaned by later tasks of the v3 plan (V3-06 cleaned the calendar's). They are listed below, and
 // the list may only shrink: a listed file with no emoji left fails, so whoever cleans it removes it.
 
 const webRoot = resolve(import.meta.dirname, '..');
@@ -18,11 +18,7 @@ const src = join(webRoot, 'src');
 const TOKENS = 'src/styles/tokens.css';
 const rel = (path: string): string => relative(webRoot, path).replaceAll('\\', '/');
 
-export const EMOJI_ALLOWLIST = [
-  'src/pages/mission/index.tsx',
-  'src/pages/calendar/calendar.css',
-  'src/pages/settings/sections/nudges.tsx',
-] as const;
+export const EMOJI_ALLOWLIST = ['src/pages/mission/index.tsx', 'src/pages/settings/sections/nudges.tsx'] as const;
 
 export const EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'css', 'svg', 'html', 'json'] as const;
 const SOURCE = new RegExp(`\\.(?:${EXTENSIONS.join('|')})$`);
@@ -413,14 +409,8 @@ describe('src/ writes no emoji, but the four files a later task cleans', () => {
     }
   });
 
-  it('lists exactly those three, and they exist', () => {
-    expect([...EMOJI_ALLOWLIST].sort()).toEqual(
-      [
-        'src/pages/calendar/calendar.css',
-        'src/pages/mission/index.tsx',
-        'src/pages/settings/sections/nudges.tsx',
-      ].sort(),
-    );
+  it('lists exactly those two, and they exist', () => {
+    expect([...EMOJI_ALLOWLIST].sort()).toEqual(['src/pages/mission/index.tsx', 'src/pages/settings/sections/nudges.tsx'].sort());
     for (const name of EMOJI_ALLOWLIST) expect(existsSync(join(webRoot, name)), name).toBe(true);
   });
 

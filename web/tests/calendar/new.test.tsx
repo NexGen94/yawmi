@@ -196,7 +196,8 @@ describe('calendar_new', () => {
     await open('?view=week&new=event');
     const box = await dialog();
     fireEvent.input(within(box).getByLabelText('العنوان'), { target: { value: 'طبيب' } });
-    fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: '10' } });
+    // V3-06: «قبل 10 دقائق» is no longer a ready choice; 15 stands in for it
+    fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: '15' } });
     fireEvent.change(within(box).getByLabelText('التنبيه الثاني'), { target: { value: '60' } });
     fireEvent.click(within(box).getByRole('button', { name: 'حفظ الموعد' }));
     expect(await screen.findByText('أُضيف الموعد: طبيب')).toBeTruthy();
@@ -282,7 +283,7 @@ describe('calendar_new', () => {
       return new Response(null, { status: 204 });
     });
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     const panel = within(document.querySelector('.cal-panel') as HTMLElement);
     fireEvent.click(await panel.findByRole('button', { name: 'حذف الموعد: طبيب' }));
     let ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
@@ -303,7 +304,7 @@ describe('calendar_new', () => {
     server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: 'a1', status: 'open', start: '09:00' }), end: '10:00' }];
     serve((_url, method) => (method === 'DELETE' ? json({ detail: 'خطأ' }, 500) : undefined));
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     const panel = within(document.querySelector('.cal-panel') as HTMLElement);
     fireEvent.click(await panel.findByRole('button', { name: 'حذف الموعد: طبيب' }));
     const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
@@ -323,7 +324,7 @@ describe('calendar_new', () => {
   it('the week cell and the day panel draw an appointment with its time', async () => {
     server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', status: 'open', start: '09:00' }), end: '10:00' }];
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     const cell = document.querySelector('[data-day="2026-11-10"]') as HTMLElement;
     expect(cell.textContent).toContain('09:00 طبيب');
     const panel = within(document.querySelector('.cal-panel') as HTMLElement);
