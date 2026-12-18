@@ -28,7 +28,7 @@ const wrap = (n: number): number => ((((n - 1) % 5) + 5) % 5) + 1;
 
 /** Five faces in one tap: a radio group, one tab stop. The score rises toward the inline end (the left in
  *  this page), so ArrowLeft and ArrowDown go to the next face, ArrowRight and ArrowUp to the one before, wrapping
- *  at the ends; Home is the first and End the last. The face is a line drawing in the text colour; the word names it. */
+ *  at the ends (no Home and no End, D-183). The face is a line drawing in the text colour; the word names it. */
 export function MoodScale({ value, onChange }: MoodScaleProps) {
   const name = useId();
   const go = (next: number): void => {
@@ -41,8 +41,7 @@ export function MoodScale({ value, onChange }: MoodScaleProps) {
     ArrowDown: () => move(1),
     ArrowRight: () => move(-1),
     ArrowUp: () => move(-1),
-    Home: () => go(1),
-    End: () => go(5),
+    // no Home and no End: a choice group answers the arrows only (D-171, D-183)
   };
   return (
     <div class="mood-faces" role="radiogroup" aria-label="المزاج">

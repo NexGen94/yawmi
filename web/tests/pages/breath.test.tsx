@@ -140,6 +140,16 @@ describe('the styles, the rates and the length', () => {
     expect(checked('الأسلوب')).toBe('تركيز');
   });
 
+  // V3-11 (D-171, D-183): a choice group answers no Home and no End (was: Home and End went to the first and the last)
+  it('the style cards answer no Home and no End', async () => {
+    serve();
+    await openPage();
+    const group = screen.getByRole('radiogroup', { name: 'الأسلوب' });
+    const chosen = within(group).getByRole('radio', { checked: true });
+    for (const key of ['Home', 'End']) expect(fireEvent.keyDown(chosen, { key }), key).toBe(true);
+    expect(checked('الأسلوب')).toBe('تركيز');
+  });
+
   it('the hour decides the style that is chosen at first: 22:00 is the sleep style at its own rate', async () => {
     vi.setSystemTime(Date.parse('2026-11-10T19:00:00Z')); // 22:00 in Riyadh
     serve();

@@ -79,7 +79,8 @@ describe('the evening in two columns', () => {
   });
 
   // GPT review r1 (minor): the arrows of a radio group wrap at its ends (WAI-ARIA radio group pattern)
-  it('the arrows move between the faces and wrap at the ends; Home and End go to the first and the last', async () => {
+  // V3-11 (D-171, D-183): a choice group answers no Home and no End (was: Home and End went to the first and the last)
+  it('the arrows move between the faces and wrap at the ends; Home and End are not taken', async () => {
     await openEvening();
     const group = screen.getByRole('radiogroup', { name: 'المزاج' });
     const face = (word: string) => within(group).getByRole('radio', { name: word });
@@ -91,7 +92,11 @@ describe('the evening in two columns', () => {
     expect(checked()).toBe('رائع');
     fireEvent.keyDown(face('رائع'), { key: 'ArrowUp' });
     expect(checked()).toBe('جيد');
-    fireEvent.keyDown(face('جيد'), { key: 'Home' });
+    expect(fireEvent.keyDown(face('جيد'), { key: 'Home' }), 'Home is left to the browser').toBe(true);
+    expect(fireEvent.keyDown(face('جيد'), { key: 'End' }), 'End is left to the browser').toBe(true);
+    expect(checked()).toBe('جيد');
+    fireEvent.keyDown(face('جيد'), { key: 'ArrowLeft' });
+    fireEvent.keyDown(face('رائع'), { key: 'ArrowLeft' });
     expect(checked()).toBe('صعب');
     fireEvent.keyDown(face('صعب'), { key: 'ArrowUp' });
     expect(checked()).toBe('رائع');
