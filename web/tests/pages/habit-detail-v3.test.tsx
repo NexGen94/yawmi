@@ -155,7 +155,10 @@ describe('habit detail v3: logging from the page', () => {
   it('«اليوم» shows a progress ring of the day (prototype V3-00): 10 of 45 minutes is 22%', async () => {
     await open([ENGLISH], 'english', [{ habit_code: 'english', day: DAY, status: 'done', value: 10 }]);
     const today = screen.getByRole('region', { name: 'اليوم' });
-    expect(within(today).getByRole('img', { name: 'تقدّم اليوم: 22%' })).toBeTruthy();
+    const ring = within(today).getByRole('img', { name: 'تقدّم اليوم: 22%' });
+    // the middle says the amount in its unit, not a second percentage (round 2: the «المؤشر» ring has the %)
+    expect(ring.textContent).not.toContain('%');
+    expect(today.querySelector('.today-ring-amount')?.textContent).toBe('10 من 45 دقيقة');
   });
 
   it('an abstain habit has no ring in «اليوم»: a clean day is not a share done (countsInRing)', async () => {

@@ -144,14 +144,19 @@
   min-inline-size: 0;
 }
 
-.strength-body {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-5);
+/* «درجة القوة»: a plain number over its bar (V3-08 round 2, prototype V3-00) */
+.strength-figure {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-ink);
+  font-size: var(--fs-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
 }
 
-.strength-body .ring {
-  flex: none;
+.strength-card .bar {
+  display: block;
+  margin-block-end: var(--sp-3);
 }
 
 .strength-note,
@@ -1129,4 +1134,26 @@ li.goal-item.goal-off {
 .today-ring-actions {
   flex: 1 1 14rem;
   min-inline-size: 0;
+}
+
+/* the ring of «اليوم» with the amount in its middle */
+.today-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.today-ring > .ring {
+  grid-area: 1 / 1;
+}
+
+.today-ring-amount {
+  grid-area: 1 / 1;
+  max-inline-size: 5.5rem;
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
 }

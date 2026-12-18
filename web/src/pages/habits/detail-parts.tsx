@@ -7,6 +7,7 @@ import { useState } from 'preact/hooks';
 import { Ring } from '../../charts/Ring';
 import type { GoalsOut } from '../../goals/types';
 import { resolveGoal, titleOf } from '../../goals/target';
+import { amount } from '../../habits/amount';
 import { STEP } from '../../habits/HabitRow';
 import { setHabitGoal } from '../../habits/save';
 import type { HabitOut } from '../../habits/types';
@@ -45,7 +46,15 @@ export function TodayCard({ item, live, canRest, restLine, onTick, onAdd, onUnti
   return (
     <Card title="اليوم">
       <div class="today-ring-row">
-        {countsInRing(habit) && <Ring value={item.progress.completion} label={ringLabel} size={88} />}
+        {countsInRing(habit) && (
+          // the ring keeps its share in its name; its middle says the amount in the habit's unit (prototype V3-00)
+          <div class="today-ring">
+            <Ring value={item.progress.completion} label={ringLabel} size={104} figure={false} />
+            <span class="today-ring-amount" aria-hidden="true">
+              {`${fmt.num(item.progress.done)} من ${amount(item.progress.target, habit.kind === 'boolean' ? '' : habit.unit, 'after')}`}
+            </span>
+          </div>
+        )}
         <div class="today-ring-actions">
           <div class="detail-actions">
             {!done && (

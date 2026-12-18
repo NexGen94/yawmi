@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { getWeekStart } from '../../lib/calendar';
 import { Heatmap } from '../../charts/Heatmap';
-import { Ring } from '../../charts/Ring';
+import { ProgressBar } from '../../charts/ProgressBar';
 import { WeekBars } from '../../charts/WeekBars';
 import { combine } from '../../data/combine';
 import { toDomainLogs } from '../../data/pending';
@@ -339,10 +339,10 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     }}
                   />
                   <Card title="درجة القوة" class="strength-card">
-                    <div class="strength-body">
-                      <Ring value={indicators.strength} label="درجة القوة" size={120} />
-                      <p class="strength-note">لا تُصفَّر: يوم فائت يخفضها قليلاً ولا يمحو ما بُني.</p>
-                    </div>
+                    {/* a plain number and a bar (prototype V3-00): the page's one ring is in «اليوم» */}
+                    <p class="strength-figure">{fmt.num(Math.round(indicators.strength * 100))}</p>
+                    <ProgressBar value={indicators.strength} label="درجة القوة" />
+                    <p class="strength-note">لا تُصفَّر: يوم فائت يخفضها قليلاً ولا يمحو ما بُني.</p>
                   </Card>
                   <Card title="التقدّم">
                     <dl class="facts">

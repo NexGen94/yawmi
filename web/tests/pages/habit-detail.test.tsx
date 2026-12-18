@@ -138,11 +138,14 @@ describe('habit detail: the notes', () => {
 });
 
 describe('habit detail: the strength', () => {
-  it('shows strength 0.756582 as 76, in a ring named «درجة القوة»', async () => {
+  it('shows strength 0.756582 as 76: a plain number and a bar named «درجة القوة» (V3-08 round 2, prototype V3-00)', async () => {
     await open();
-    const ring = screen.getByRole('img', { name: /درجة القوة/ });
-    expect(ring.getAttribute('aria-label')).toBe('درجة القوة: 76%');
-    expect(within(ring as unknown as HTMLElement).getByText('76%')).toBeTruthy();
+    const bar = screen.getByRole('img', { name: /درجة القوة/ });
+    expect(bar.getAttribute('aria-label')).toBe('درجة القوة: 76%');
+    expect(bar.classList.contains('bar')).toBe(true);
+    const card = screen.getByRole('region', { name: 'درجة القوة' });
+    expect(card.querySelector('.strength-figure')?.textContent).toBe('76');
+    expect(card.querySelector('.ring')).toBeNull();
   });
 
   it('says the score is not reset by a missed day: «لا تُصفَّر»', async () => {
@@ -154,7 +157,8 @@ describe('habit detail: the strength', () => {
     setDigits('arab');
     serve();
     mount();
-    expect(await screen.findByText('٧٦٪')).toBeTruthy();
+    // the score is a plain number now (round 2): no percent sign beside it
+    expect(await screen.findByText('٧٦', { selector: '.strength-figure' })).toBeTruthy();
   });
 });
 
