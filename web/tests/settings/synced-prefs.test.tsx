@@ -215,15 +215,37 @@ describe('the favorites across devices', () => {
   });
 });
 
+// V3-04: a layout is whole in v3 terms (the core cards first, the v3 cards named), so the copies below use a v3 order
+// with a change of the person in it (the goals above the plan).
 describe('the home layout across devices', () => {
   it('takes a newer server layout and keeps the density of this device', async () => {
     await kvSet('home-layout', { ...defaultLayout(), compact: true });
     await kvSet('home-layout.at', OLD);
-    const order = ['habits', 'tasks', 'indicators', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+    const order = ['indicators', 'tasks', 'habits', 'review', 'closed', 'goals', 'plan', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
     applySynced(server({ home_layout: { value: { order, hidden: ['late'] }, updated_at: NEW } }), scopeTicket());
     await waitFor(async () => expect((await loadLayout()).order).toEqual(order));
     expect(await loadLayout()).toEqual({ order, hidden: ['late'], compact: true });
     expect(await readNamed(A_DB, 'kv', 'home-layout.at')).toBe(NEW);
+    expect(await pending('home_layout')).toHaveLength(0);
+  });
+
+  // V3-04: what every account holds on the server today is a layout of nine cards from before v3, sometimes with the
+  // core cards moved. It is taken whole and read in v3 terms: the core cards first, the four v3 cards in their place,
+  // the late list off (its milestones are in the tasks card), and nothing queued back.
+  it('takes a pre-v3 server layout of nine cards and reads it in v3 terms, queuing nothing', async () => {
+    await kvSet('home-layout', { ...defaultLayout(), compact: true });
+    await kvSet('home-layout.at', OLD);
+    const old = ['habits', 'tasks', 'indicators', 'mission', 'late', 'quick', 'entries', 'summary', 'domains'];
+    applySynced(server({ home_layout: { value: { order: old, hidden: ['summary'] }, updated_at: NEW } }), scopeTicket());
+    await waitFor(async () => expect(await readNamed(A_DB, 'kv', 'home-layout.at')).toBe(NEW));
+    const taken = await loadLayout();
+    expect(taken.order.slice(0, 3)).toEqual(['indicators', 'tasks', 'habits']);
+    for (const card of ['review', 'closed', 'plan', 'goals']) expect(taken.order).toContain(card);
+    expect(taken.order.indexOf('mission')).toBeLessThan(taken.order.indexOf('late'));
+    expect(taken.hidden).toEqual(expect.arrayContaining(['summary', 'late']));
+    expect(taken.hidden).not.toContain('plan');
+    expect(taken.compact).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 60));
     expect(await pending('home_layout')).toHaveLength(0);
   });
 
@@ -246,7 +268,7 @@ describe('the home layout across devices', () => {
 });
 
 describe('the home layout after a layout taken from the server', () => {
-  const ORDER = ['habits', 'tasks', 'indicators', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+  const ORDER = ['indicators', 'tasks', 'habits', 'review', 'closed', 'goals', 'plan', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
 
   it('a change made after it is stamped after it, even when its moment is ahead of this clock', async () => {
     await kvSet('home-layout', defaultLayout());
@@ -306,7 +328,7 @@ describe('the home layout density', () => {
     await kvSet('home-layout', older);
     await kvSet('home-layout.at', OLD);
     const shown = await loadLayout(); // the page draws this
-    const order = ['habits', 'tasks', 'indicators', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+    const order = ['indicators', 'tasks', 'habits', 'review', 'closed', 'goals', 'plan', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
     applySynced(server({ home_layout: { value: { order, hidden: [] }, updated_at: NEW } }), scopeTicket());
     await waitFor(async () => expect((await readNamed<{ order: string[] }>(A_DB, 'kv', 'home-layout'))?.order).toEqual(order));
 
@@ -327,7 +349,7 @@ describe('the home layout density', () => {
     expect(await pending('home_layout')).toHaveLength(0);
     expect(await readNamed(B_DB, 'kv', 'home-layout')).toBeUndefined();
     // B's own layout from the server is taken: nothing of A's save counts as B's newer change
-    const order = ['tasks', 'indicators', 'habits', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+    const order = ['indicators', 'tasks', 'habits', 'review', 'closed', 'goals', 'plan', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
     applySynced(server({ home_layout: { value: { order, hidden: ['late'] }, updated_at: NEW } }), scopeTicket());
     await waitFor(async () => expect((await readNamed<{ order: string[] }>(B_DB, 'kv', 'home-layout'))?.order).toEqual(order));
   });

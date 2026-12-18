@@ -172,6 +172,9 @@ export function useModalLayer(isOpen: boolean, panel: RefObject<HTMLElement | nu
     const onKey = (event: KeyboardEvent): void => {
       if (!isTop(root)) return;
       if (event.key === 'Escape') {
+        // A control in the middle of its own operation (a card lifted by its grip) answers Escape itself: it cancels
+        // that operation, and the layer stays open.
+        if ((event.target as Element | null)?.closest?.('[data-escape-own="true"]')) return;
         event.preventDefault();
         event.stopPropagation();
         close.current();
