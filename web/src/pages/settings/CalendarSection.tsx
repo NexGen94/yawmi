@@ -55,7 +55,7 @@ export function CalendarSection({ settings, online, onSave }: CalendarSectionPro
   return (
     <Card title="اليوم والأسبوع" class="settings-card" id={sectionAnchor('calendar')}>
       <p class="settings-note">
-        تُحسب الأيام والتذكيرات وحدود الأسبوع بمنطقتك الزمنية هذه، لا بساعة الجهاز.
+        تُحسب الأيام والتذكيرات وحدود الأسبوع وفق المنطقة الزمنية المحددة، لا بساعة الجهاز.
       </p>
       <p class="settings-note">
         المنطقة الزمنية: <ZoneText zone={zone} />

@@ -137,8 +137,9 @@ test.describe('the session bar over the pages', () => {
     await expect(bar(page)).toBeVisible();
     await page.clock.fastForward(61_000);
     await expect(bar(page).locator('.sess-title')).toHaveText('التركيز');
+    await expect(bar(page).getByRole('link', { name: 'العودة إلى الجلسة' })).toHaveAttribute('href', '/focus/session');
     await bar(page).getByRole('link', { name: 'العودة إلى الجلسة' }).click();
-    await expect(page).toHaveURL(/\/focus$/);
+    await expect(page).toHaveURL(/\/focus\/session$/);
     await expect(page.getByRole('timer')).toBeVisible();
     await expect(bar(page)).toHaveCount(0);
     await page.getByRole('button', { name: 'إنهاء' }).click();

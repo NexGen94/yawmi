@@ -14,7 +14,7 @@ type Tab = 'week' | 'journal' | 'mood';
 
 const TABS: readonly { value: Tab; label: string }[] = [
   { value: 'week', label: 'الأسبوع' },
-  { value: 'journal', label: 'السجل' },
+  { value: 'journal', label: 'اليوميات' },
   { value: 'mood', label: 'المزاج' },
 ];
 

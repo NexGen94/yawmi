@@ -144,11 +144,11 @@ describe('the review page: the tabs', () => {
     serve();
     await openReview();
     const tabs = screen.getByRole('radiogroup', { name: 'القسم' });
-    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['الأسبوع', 'السجل', 'المزاج']);
+    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['الأسبوع', 'اليوميات', 'المزاج']);
     expect(within(tabs).getByRole('radio', { name: 'الأسبوع' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(within(tabs).getByRole('radio', { name: 'السجل' }));
+    fireEvent.click(within(tabs).getByRole('radio', { name: 'اليوميات' }));
     await waitFor(() => expect(location.search).toBe('?tab=journal'));
-    expect(within(tabs).getByRole('radio', { name: 'السجل' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(tabs).getByRole('radio', { name: 'اليوميات' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(tabs).getByRole('radio', { name: 'المزاج' }));
     await waitFor(() => expect(location.search).toBe('?tab=mood'));
   });
@@ -258,6 +258,116 @@ describe('the week tab: four numbers and three lists', () => {
     serve({ 'GET /v1/settings': () => json(settings({ digits: 'arab' })) });
     const figures = await openWeek();
     expect(within(figures).getAllByRole('listitem')[3]?.textContent).toContain('٢٨٥');
+  });
+});
+
+// V3-09 criterion 3 (plan 3.12): «أرقام الأسبوع الأربعة»: the habits in %, the focus in hours, the mood out of 5 and the
+// minutes of breathing and meditation, this week up to today (2026-11-14). Each figure fails alone, to a dash.
+describe('the week tab: the four figures of the plan', () => {
+  const focus = (minutes: number) => ({
+    id: `f-${minutes}`, day: '2026-11-14', started_at: '2026-11-14T08:00:00Z', ended_at: '2026-11-14T09:30:00Z',
+    actual_minutes: minutes, planned_minutes: 90, focus_rating: null, goal_ref: null, habit_code: null, next_step: null,
+  });
+  const breath = { id: 'b-1', kind: 'meditation', pattern: 'silent', completed: true, duration_seconds: 600, day: '2026-11-14',
+    started_at: '2026-11-14T10:00:00Z', ended_at: '2026-11-14T10:10:00Z', feeling: null, breaths_per_min: null };
+
+  it('shows the habits, the focus hours, the mood and the mindful minutes of the week', async () => {
+    serve({
+      'GET /v1/focus/sessions': () => json({ items: [focus(90)], next_cursor: null }),
+      'GET /v1/breath/sessions': () => json({ items: [breath], next_cursor: null }),
+      'GET /v1/mood': () => json({ logs: [{ day: '2026-11-14', score: 4, feelings: [], activities: [] }] }),
+    });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    // the label and the figure of this week (the week before is a line of its own, below)
+    const text = (): string[] =>
+      within(card)
+        .getAllByRole('listitem')
+        .map((li) => `${li.querySelector('.review-figure-label')?.textContent ?? ''} ${li.querySelector('.review-figure-num')?.textContent ?? ''}`.trim());
+    await waitFor(() => expect(text()[1]).toBe('التركيز 1.5 ساعة'));
+    expect(text()[0]).toMatch(/^العادات \d+(٪|%)$/);
+    await waitFor(() => expect(text()[2]).toBe('المزاج 4 من 5'));
+    await waitFor(() => expect(text()[3]).toBe('التنفّس والتأمل 10 دقائق'));
+  });
+
+  it('each figure says the week before, read for its own seven days (2026-11-01 to 2026-11-07)', async () => {
+    const before = (search: string): boolean => search.includes('from=2026-11-01');
+    serve({
+      'GET /v1/focus/sessions': (c) => json({ items: [focus(before(c.search) ? 120 : 90)], next_cursor: null }),
+      'GET /v1/breath/sessions': (c) => json({ items: [{ ...breath, duration_seconds: before(c.search) ? 300 : 600 }], next_cursor: null }),
+      'GET /v1/mood': (c) => json({ logs: [{ day: before(c.search) ? '2026-11-05' : '2026-11-14', score: before(c.search) ? 3 : 4, feelings: [], activities: [] }] }),
+    });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    const prev = (i: number): string => within(card).getAllByRole('listitem')[i]?.querySelector('.review-figure-prev')?.textContent ?? '';
+    await waitFor(() => expect(prev(1)).toBe('الأسبوع السابق: 2 ساعة'));
+    await waitFor(() => expect(prev(2)).toBe('الأسبوع السابق: 3 من 5'));
+    await waitFor(() => expect(prev(3)).toBe('الأسبوع السابق: 5 دقائق'));
+  });
+
+  it('mid-week, the week before is read for the same days only (Sunday to Wednesday against Sunday to Wednesday)', async () => {
+    vi.setSystemTime(new Date('2026-11-11T09:00:00Z')); // Wednesday, noon in Riyadh
+    const reads: string[] = [];
+    const keep = (path: string) => (c: { search: string }) => {
+      reads.push(`${path}?${c.search.replace(/^\?/, '')}`);
+      return path === '/v1/mood' ? json({ logs: [] }) : json({ items: [], next_cursor: null });
+    };
+    serve({
+      'GET /v1/focus/sessions': keep('/v1/focus/sessions'),
+      'GET /v1/breath/sessions': keep('/v1/breath/sessions'),
+      'GET /v1/mood': keep('/v1/mood'),
+    });
+    await openWeek();
+    await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    const before = (path: string): string[] =>
+      reads.filter((r) => r.startsWith(path) && r.includes('from=2026-11-01')).map((r) => new URLSearchParams(r.split('?')[1]).get('to') ?? '');
+    await waitFor(() => expect(before('/v1/focus/sessions')).toContain('2026-11-04'));
+    await waitFor(() => expect(before('/v1/mood')).toContain('2026-11-04'));
+    await waitFor(() => expect(before('/v1/breath/sessions')).toContain('2026-11-04'));
+    for (const path of ['/v1/focus/sessions', '/v1/mood', '/v1/breath/sessions']) expect(before(path)).not.toContain('2026-11-07');
+  });
+
+  it('a figure whose read fails is a dash, and the others stay', async () => {
+    serve({
+      'GET /v1/focus/sessions': () => json({ detail: 'خطأ' }, 500),
+      'GET /v1/breath/sessions': () => json({ items: [breath], next_cursor: null }),
+    });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    await waitFor(() => expect(within(card).getAllByRole('listitem')[1]?.textContent).toContain('—'));
+    await waitFor(() => expect(within(card).getAllByRole('listitem')[3]?.textContent).toContain('10'));
+  });
+});
+
+// V3-09 criterion 3 (plan 3.12): «وتيرة الدورة»: the milestones of the cycle done against those due by today, and the
+// days of the cycle gone. Today 2026-11-14 is day 15 of 57 of cycle 1; one milestone was due (2026-11-08), none done.
+describe('the week tab: the pace of the cycle', () => {
+  it('says the milestones done of those due, the days gone, and that it is behind by one', async () => {
+    serve();
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
+    expect(card.textContent).toContain('المنجز: 0 من 1 محطة مستحقة حتى اليوم، من 3 في الدورة 1');
+    expect(card.textContent).toContain('مضى من الدورة 15 من 57 يوماً');
+    expect(card.textContent).toContain('التأخر عن الوتيرة: محطة واحدة');
+  });
+
+  it('two behind is said as a count of milestones, with the noun of the state', async () => {
+    serve({
+      'GET /v1/goals': () =>
+        json(goals({ milestones: [milestone('a', 'مراجعة الميزانية', { due_date: '2026-11-08' }), milestone('b', 'خطة الادخار', { due_date: '2026-11-10' })] })),
+    });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
+    expect(card.textContent).toContain('التأخر عن الوتيرة: محطتان');
+  });
+
+  it('on pace when every milestone due is done', async () => {
+    serve({ 'GET /v1/goals': () => json(goals({ milestones: [milestone('late', 'مراجعة الميزانية', { due_date: '2026-11-08', done: true })] })) });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
+    expect(card.textContent).toContain('على الوتيرة');
+    expect(card.textContent).not.toContain('التأخر');
+    expect(card.textContent).not.toContain('متأخر');
   });
 });
 
@@ -522,10 +632,21 @@ describe('the week tab: the four states', () => {
   });
 
   it('empty: no habit and no journal says what is missing and where to add', async () => {
-    serve({ 'GET /v1/habits': () => json([]), 'GET /v1/journal': () => json({ entries: [] }), 'GET /v1/habit-logs': () => json({ logs: [] }) });
+    serve({
+      'GET /v1/habits': () => json([]),
+      'GET /v1/journal': () => json({ entries: [] }),
+      'GET /v1/habit-logs': () => json({ logs: [] }),
+      'GET /v1/focus/sessions': () => json({ items: [], next_cursor: null }),
+      'GET /v1/breath/sessions': () => json({ items: [], next_cursor: null }),
+    });
     await openReview();
     expect(await screen.findByText('لا عادات ولا يوميات هذا الأسبوع بعد')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'عادة جديدة' }).getAttribute('href')).toBe('/habits/new');
+    // the four figures stay, at zero where they count (plan 3.12): a week with nothing yet is still a week
+    const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    const num = (i: number): string => within(card).getAllByRole('listitem')[i]?.querySelector('.review-figure-num')?.textContent ?? '';
+    await waitFor(() => expect(num(1)).toBe('0 ساعة'));
+    await waitFor(() => expect(num(3)).toMatch(/^0 /));
   });
 
   it('error: «تعذّر التحميل» with «إعادة المحاولة», and no raw code', async () => {
@@ -827,6 +948,29 @@ describe('the mood tab', () => {
       'GET /v1/mood': () => json({ logs: storyMood }),
       ...over,
     });
+
+  // V3-09 criterion 3 (plan 3.12): «المزاج: 7 أيام / 30 يوماً», the average out of 5, the days with a mood and the
+  // days at the top grade, for the last 7 days and the last 30 days up to today (2026-11-14).
+  it('the 7 and 30 days card: the average, the days with a mood and the days at the top grade', async () => {
+    const at = (day: string, score: number) => ({ day, score, feelings: [], activities: [] });
+    const logs = [at('2026-11-14', 5), at('2026-11-13', 3), at('2026-11-08', 4), at('2026-11-04', 2), at('2026-10-10', 1)];
+    serveMood({ 'GET /v1/mood': () => json({ logs }) });
+    await openReview('/review?tab=mood');
+    const card = await screen.findByRole('region', { name: 'المزاج: 7 أيام / 30 يوماً' });
+    const span = within(card).getByRole('radiogroup', { name: 'مدة المزاج' });
+    expect(within(span).getByRole('radio', { name: '7 أيام' }).getAttribute('aria-checked')).toBe('true');
+    const figures = (): string[] => within(card).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+    expect(figures()).toEqual(['المتوسط 4 من 5', 'أيام التسجيل 3 من 7', 'أيام بأعلى درجة 1']);
+    fireEvent.click(within(span).getByRole('radio', { name: '30 يوماً' }));
+    expect(figures()).toEqual(['المتوسط 3.5 من 5', 'أيام التسجيل 4 من 30', 'أيام بأعلى درجة 1']);
+  });
+
+  it('the 7 and 30 days card without a mood in the span says so', async () => {
+    serveMood({ 'GET /v1/mood': () => json({ logs: [{ day: '2026-10-01', score: 4, feelings: [], activities: [] }] }) });
+    await openReview('/review?tab=mood');
+    const card = await screen.findByRole('region', { name: 'المزاج: 7 أيام / 30 يوماً' });
+    expect(card.textContent).toContain('لا مزاج مسجّل في هذه المدة');
+  });
 
   it('draws the year grid with a label that says the days with a mood and their average', async () => {
     serveMood();

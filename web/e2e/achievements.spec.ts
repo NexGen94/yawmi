@@ -108,16 +108,19 @@ test('«يوم الراحة» in the settings: a change is in force from today, 
   await page.clock.setFixedTime(clockStartInsideDay());
   await page.goto('/settings?section=rest-day');
   const card = page.getByRole('region', { name: 'يوم الراحة' });
-  const select = card.getByLabel('يوم الراحة الأسبوعي');
-  await expect(select).toHaveValue('5');
-  await select.selectOption('6');
+  // V3-09: the rest day is a strip of the seven days and «بلا يوم راحة», not a select
+  const strip = card.getByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+  await expect(strip.getByRole('radio', { name: 'الجمعة' })).toHaveAttribute('aria-checked', 'true');
+  await strip.getByRole('radio', { name: 'السبت' }).click();
   await card.getByRole('button', { name: 'حفظ يوم الراحة' }).click();
   await expect(card.getByText('تم الحفظ')).toBeVisible();
   await expect(card).toContainText('آخر تغيير يسري من');
   await expectNoSeriousA11y(page);
-  await select.selectOption('5');
+  await strip.getByRole('radio', { name: 'الجمعة' }).click();
   await card.getByRole('button', { name: 'حفظ يوم الراحة' }).click();
   await expect(card.getByText('تم الحفظ')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('region', { name: 'يوم الراحة' }).getByLabel('يوم الراحة الأسبوعي')).toHaveValue('5');
+  await expect(
+    page.getByRole('region', { name: 'يوم الراحة' }).getByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' }).getByRole('radio', { name: 'الجمعة' }),
+  ).toHaveAttribute('aria-checked', 'true');
 });
