@@ -392,7 +392,8 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     onAdd={(step) => void habits.add(habit.code, step)}
                     onUntick={() => note.untick(habit.code)}
                     onSkip={() => void habits.skip(habit.code)}
-                    onRest={() => void habits.vacation(habit.code)}
+                    // pinned to the day the page shows, as RestToday: a confirm just after midnight never lands on the next day
+                    onRest={() => void habits.vacation(habit.code, habits.day)}
                   />
                   <IndicatorPanel
                     subject={{ kind: 'habit', ref: habit.code, title: habit.title_ar }}

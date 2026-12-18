@@ -441,6 +441,16 @@ describe('habit detail: skip and vacation', () => {
     expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'vacation' });
   });
 
+  it('a rest confirmed just after midnight lands on the day the page shows (V3-08 round 3, as RestToday)', async () => {
+    await open();
+    // the page shows 10 November; the clock passes midnight in Riyadh before the click
+    vi.setSystemTime(new Date('2026-11-10T21:00:30Z'));
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'vacation', day: DAY });
+  });
+
   it('after a log today the rest button is off, with a line that says why, and nothing is queued', async () => {
     await open({ logs: [...LOGS, done(DAY, 25)] });
     const button = screen.getByRole('button', { name: 'يوم راحة' }) as HTMLButtonElement;
