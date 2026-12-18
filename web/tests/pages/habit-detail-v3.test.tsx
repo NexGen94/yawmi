@@ -347,6 +347,23 @@ describe('habit detail v3: «السجل» of the last seven days', () => {
     await waitFor(async () => expect(await listPending()).toHaveLength(0));
   });
 
+  it('the focus goes into the opened row and back to its «تعديل» when it closes or saves', async () => {
+    await open([ENGLISH], 'english', LOGS);
+    const log = screen.getByRole('region', { name: 'السجل' });
+    const name = /^تعديل .*7 نوفمبر/;
+    within(log).getByRole('button', { name }).focus();
+    fireEvent.click(within(log).getByRole('button', { name }));
+    await waitFor(() => expect(document.activeElement).toBe(within(log).getByRole('spinbutton', { name: 'المقدار (دقيقة)' })));
+    fireEvent.click(within(log).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(log).getByRole('button', { name })));
+    // and after a save
+    fireEvent.click(within(log).getByRole('button', { name }));
+    fireEvent.input(within(log).getByRole('spinbutton', { name: 'المقدار (دقيقة)' }), { target: { value: '30' } });
+    fireEvent.click(within(log).getByRole('button', { name: 'حفظ اليوم' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(log).getByRole('button', { name })));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it('a past day can be turned into a skip; today and the days off have no «تعديل»', async () => {
     await open([ENGLISH], 'english', LOGS);
     const log = screen.getByRole('region', { name: 'السجل' });

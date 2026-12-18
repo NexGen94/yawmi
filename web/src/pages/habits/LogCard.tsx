@@ -2,7 +2,7 @@
 // past scheduled day to put another amount or a skip in its place. The server keeps one log per habit and day, so a
 // new log replaces the old one; it takes a day up to a week back.
 
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import type { LogHabitInput } from '../../data/events';
 import type { HabitLogOut } from '../../data/pending';
@@ -58,12 +58,24 @@ export function dayWords(habit: HabitOut, log: HabitLogOut | undefined, day: str
 
 export function LogCard({ habit, logs, today, inForce, onLog, onLogged }: LogCardProps) {
   const [editing, setEditing] = useState<string | null>(null);
+  // The day whose «تعديل» takes the focus back when its editor closes (the button is gone while it is open).
+  const [back, setBack] = useState<string | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (back === null || editing !== null) return;
+    list.current?.querySelector<HTMLButtonElement>(`[data-day="${back}"]`)?.focus();
+    setBack(null);
+  }, [back, editing]);
+  const close = (day: string): void => {
+    setEditing(null);
+    setBack(day);
+  };
   const spec = habitSpecOf(habit, today);
   const byDay = new Map(logs.filter((l) => l.habit_code === habit.code).map((l) => [l.day, l]));
   const days = Array.from({ length: MISSED_DAYS }, (_, i) => fromOrdinal(toOrdinal(today) - i));
   return (
     <Card title="السجل">
-      <ul class="log-days">
+      <ul class="log-days" ref={list}>
         {days.map((day) => {
           const scheduled = day >= habit.start_day && isScheduled(day, spec);
           const editable = inForce && habit.polarity !== 'abstain' && day !== today && scheduled;
@@ -73,7 +85,7 @@ export function LogCard({ habit, logs, today, inForce, onLog, onLogged }: LogCar
                 <span class="log-day-name">{day === today ? 'اليوم' : `${weekdayOf(day)} ${fmt.dayShort(day)}`}</span>
                 <span class="log-day-what">{dayWords(habit, byDay.get(day), day, today, scheduled)}</span>
                 {editable && editing !== day && (
-                  <button type="button" class="btn btn-quiet log-day-edit" aria-label={`تعديل ${fmt.day(day)}`} onClick={() => setEditing(day)}>
+                  <button type="button" class="btn btn-quiet log-day-edit" data-day={day} aria-label={`تعديل ${fmt.day(day)}`} onClick={() => setEditing(day)}>
                     تعديل
                   </button>
                 )}
@@ -82,11 +94,11 @@ export function LogCard({ habit, logs, today, inForce, onLog, onLogged }: LogCar
                 <DayEdit
                   habit={habit}
                   day={day}
-                  onCancel={() => setEditing(null)}
+                  onCancel={() => close(day)}
                   onSave={async (input) => {
                     const eventId = await onLog({ ...input, day });
                     if (eventId === null) return;
-                    setEditing(null);
+                    close(day);
                     onLogged(day, eventId);
                   }}
                 />
@@ -105,6 +117,11 @@ function DayEdit(props: { habit: HabitOut; day: string; onSave(input: LogHabitIn
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const valueId = useId();
+  // opened from its row's «تعديل», which is gone now: the focus goes to the first field of the editor
+  const form = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>('input, button')?.focus();
+  }, []);
   const save = (): void => {
     if (!counted) {
       void onSave({ status: 'done' });
@@ -119,7 +136,7 @@ function DayEdit(props: { habit: HabitOut; day: string; onSave(input: LogHabitIn
     void onSave({ status: 'done', value: amount });
   };
   return (
-    <div class="log-day-edit-form" role="group" aria-label={`تعديل ${fmt.day(day)}`}>
+    <div class="log-day-edit-form" role="group" aria-label={`تعديل ${fmt.day(day)}`} ref={form}>
       {counted && (
         <div class="field">
           <label class="field-label" for={valueId}>
