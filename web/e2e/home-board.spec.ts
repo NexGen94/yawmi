@@ -88,19 +88,22 @@ async function shotBothSchemes(page: Page, name: string): Promise<void> {
 test.describe('1440 by 900', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
 
-  test('a long habit title stays on one line in the home card, so its row keeps within 72px', async ({ page, request }, testInfo) => {
+  // D-189 (V3-13): a title wraps to two lines instead of being cut on one; only a title longer than two lines is cut,
+  // at the end of the second, and its whole text is on the label and in the button's name.
+  test('a long habit title wraps to two lines in the home card, and its row keeps within 72px', async ({ page, request }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'a desk size: the desktop project');
-    const long = 'عادة باسم طويل جداً يتجاوز عرض العمود في بطاقة العادات على الرئيسية ولا يجوز أن يلتف إلى سطر ثانٍ أبداً';
+    const long = 'عادة باسم طويل جداً يتجاوز عرض العمود في بطاقة العادات على الرئيسية فيلتف إلى سطر ثانٍ ولا يُقطع إلا بعده إن طال أكثر من سطرين';
     await freshBoard(page, request, { groups: { after_wake: 0, free: 3, before_sleep: 0 }, tasks: 1, firstTitle: long });
     const row = page.locator('.home-habits .habit-row', { hasText: long.slice(0, 20) });
     await expect(row).toHaveCount(1);
     expect((await row.boundingBox())?.height ?? Infinity, 'the row of the long title is at most 72px').toBeLessThanOrEqual(72);
     const label = row.locator('.check-label');
-    // one line, cut: the text is wider than its box and the box is one line tall
-    const fit = await label.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, lines: el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight) }));
-    expect(fit.cut, 'the long title is cut with an ellipsis').toBe(true);
-    expect(fit.lines, 'the long title is one line').toBeLessThan(1.5);
-    // V3-13: the cut title is whole on hover, on the label itself
+    // two lines: the box is two lines tall and nothing runs out sideways; past two lines the rest is cut at the end
+    const fit = await label.evaluate((el) => ({ wide: el.scrollWidth > el.clientWidth + 1, lines: el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight) }));
+    expect(fit.wide, 'the long title does not run out of its box on one line').toBe(false);
+    expect(fit.lines, 'the long title is two lines').toBeGreaterThan(1.5);
+    expect(fit.lines, 'the long title is two lines').toBeLessThan(2.5);
+    // V3-13: the whole title is on the label itself
     await expect(label).toHaveAttribute('title', long);
     // the whole title is still the button's name
     await expect(row.getByRole('button', { name: long, exact: true })).toHaveCount(1);

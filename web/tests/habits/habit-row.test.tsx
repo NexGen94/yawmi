@@ -417,10 +417,17 @@ describe('HabitRow: a compact row (V2-P5)', () => {
     expect(block).toMatch(/\.home-habits \.habit-list > \.habit-row > \.habit-actions\s*\{[^}]*padding-inline-start:\s*0/);
   });
 
-  it('keeps a long title and its note to one line each in the home card, cut with an ellipsis (72px headroom)', () => {
+  // D-189 (V3-13): the title wraps to two lines instead of being cut on one; the note keeps its one line, cut.
+  it('wraps a long title to two lines in the home card, and keeps its note to one line cut with an ellipsis', () => {
     const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
     const cut = /\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/;
-    expect(block).toMatch(new RegExp(`\\.home-habits \\.habit-row :is\\(\\.check-label, \\.check-note\\)\\s*${cut.source}`));
+    expect(block).toMatch(new RegExp(`\\.home-habits \\.habit-row \\.check-note\\s*${cut.source}`));
+    const title = /\.home-habits \.habit-row \.check-label\s*\{([^}]*)\}/.exec(block)?.[1] ?? '';
+    expect(title).toMatch(/-webkit-line-clamp:\s*2;/);
+    expect(title).toMatch(/white-space:\s*normal;/);
+    expect(title).not.toMatch(/nowrap/);
+    // two lines set a little closer than a paragraph, so a row of a two-line title still keeps within 72px
+    expect(title).toMatch(/line-height:\s*1\.3;/);
   });
 
   it('stacks the areas in the one column of a habits card on a wide page, so no second column is made', () => {

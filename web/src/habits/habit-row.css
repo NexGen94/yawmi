@@ -273,9 +273,18 @@ a.habit-act {
     padding-inline-start: 0;
   }
 
-  /* Headroom for the 72 px: a long title or note stays on its line, cut with an ellipsis (the whole text is still the
-     button's name). */
-  .home-habits .habit-row :is(.check-label, .check-note) {
+  /* D-189 (V3-13): a title is not cut on one line; it wraps to two, and only one longer than that ends with an
+     ellipsis on the second (its whole text is the label's title and the button's name). The note keeps its line. */
+  .home-habits .habit-row .check-label {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    line-height: 1.3;
+    white-space: normal;
+  }
+
+  .home-habits .habit-row .check-note {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
