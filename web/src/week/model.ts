@@ -119,6 +119,24 @@ export interface HabitRow {
   due: number;
 }
 
+const LOGGED_STATUSES: ReadonlySet<string> = new Set(['done', 'skip', 'vacation', 'missed']);
+
+/**
+ * The calendar's habit items with the person's logs over them (V3-06 review): the logs with the outbox
+ * applied, the same reading the figures and /habits use, so a log not yet sent shows in the grid as it
+ * does in the figure. A day with no log keeps the server's status; the rest in force stays as the server
+ * named it.
+ */
+export function withLogs(items: readonly CalendarItem[], logs: readonly HabitLogOut[]): CalendarItem[] {
+  const byKey = new Map<string, string>();
+  for (const log of logs) if (LOGGED_STATUSES.has(log.status)) byKey.set(`${log.habit_code}|${log.day}`, log.status);
+  return items.map((item) => {
+    if (item.kind !== 'habit' || item.source_ref === null) return item;
+    const status = byKey.get(`${item.source_ref}|${item.day}`);
+    return status === undefined || status === item.status ? item : { ...item, status: status as CalendarItem['status'] };
+  });
+}
+
 export function habitGrid(items: readonly CalendarItem[], days: readonly Day[], today: Day): HabitRow[] {
   // one row per habit: by its code, or by its name when the item has no code (as the calendar does)
   const byKey = new Map<string, { code: string | null; title: string; states: Map<Day, HabitState> }>();
@@ -217,6 +235,19 @@ function anchorOf(days: readonly Day[], today: Day): Day {
  *  `/habits` (`periodProgress`), so the two pages give one figure. A daily habit is its days: done of
  *  the days due, where the rest day in force, a skip and a vacation are not due (`habitGrid`). An
  *  abstain habit counts its kept days: those gone by with no slip logged. */
+/** The period's target with the real rest days of the period taken out, as a clipped period is
+ *  (min(T, max(1, ceil(T·k/L)))): only for an every-day build habit, the one the rest day applies to
+ *  (`rest_applies` on the server). The rest days known are those of the week shown. */
+function withoutRest(target: number, habit: HabitOut, restDays: ReadonlySet<Day> | null, start: Day, end: Day): number {
+  if (restDays === null || habit.polarity === 'abstain' || habit.schedule_kind !== 'every_day') return target;
+  const first = toOrdinal(start);
+  const last = toOrdinal(end);
+  const resting = [...restDays].filter((day) => toOrdinal(day) >= first && toOrdinal(day) <= last).length;
+  if (resting === 0) return target;
+  const length = last - first + 1;
+  return Math.min(target, Math.max(1, Math.ceil((target * (length - resting)) / length - 1e-9)));
+}
+
 export function habitFigure(
   row: HabitRow,
   habit: HabitOut | undefined,
@@ -224,6 +255,7 @@ export function habitFigure(
   days: readonly Day[],
   today: Day,
   weekStart: WeekStart,
+  restDays: ReadonlySet<Day> | null = null,
 ): HabitFigure | null {
   if (habit === undefined) return null;
   if (habit.period === 'day') {
@@ -240,12 +272,13 @@ export function habitFigure(
   if (start < fromOrdinal(toOrdinal(today) - LOG_WINDOW_DAYS)) return null;
   try {
     const progress = periodProgress(habitSpecOf(habit, today), toDomainLogs([...logs], habit.code), anchor, weekStart);
+    const target = withoutRest(progress.target, habit, restDays, start, periodBounds(anchor, habit.period, weekStart).end);
     return {
       period: habit.period,
       unit: habit.unit,
       done: progress.done,
-      target: progress.target,
-      remaining: Math.max(0, progress.target - progress.done),
+      target,
+      remaining: Math.max(0, target - progress.done),
     };
   } catch (error) {
     if (error instanceof RangeError) return null;

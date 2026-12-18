@@ -21,7 +21,7 @@ import { fmt } from '../../lib/format';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
-import { addDay, dayStats, habitFigure, habitGrid, stepWeek, weekAddress, weekDaysFrom, weekFirst, weekGoals, weekTasks } from '../../week/model';
+import { addDay, dayStats, habitFigure, habitGrid, stepWeek, weekAddress, weekDaysFrom, weekFirst, weekGoals, weekTasks, withLogs } from '../../week/model';
 import {
   added,
   BACK,
@@ -150,16 +150,19 @@ export default function WeekPage() {
   const habitsKnown = calendar.state === 'ready' || (calendar.state === 'offline' && calendar.stale);
   const tasksKnown = tasks.state === 'ready' || ((tasks.state === 'offline' || tasks.state === 'error') && tasks.stale);
 
-  const stats = dayStats(days, calendar.items, tasks.items, today, calendar.restDays);
+  // one source for the grid, the strip and the figures: the calendar's items with the logs (outbox
+  // applied) over them, once those are read
+  const items = habits.loaded ? withLogs(calendar.items, habits.logs) : calendar.items;
+  const stats = dayStats(days, items, tasks.items, today, calendar.restDays);
   const grouped = weekTasks(tasks.items, days, today);
-  const rows = habitGrid(calendar.items, days, today);
+  const rows = habitGrid(items, days, today);
   const goalWeek = goals.data === undefined ? undefined : weekGoals(goals.data, days, today);
   const byCode = new Map(habits.allItems.map((i) => [i.habit.code, i.habit]));
   const figures = new Map<string, string>();
   if (habits.loaded) {
     for (const row of rows) {
       if (row.code === null) continue;
-      const figure = habitFigure(row, byCode.get(row.code), habits.logs, days, today, weekStart);
+      const figure = habitFigure(row, byCode.get(row.code), habits.logs, days, today, weekStart, calendar.restDays);
       if (figure !== null) figures.set(row.code, figureText(figure));
     }
   }

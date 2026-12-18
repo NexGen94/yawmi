@@ -14,6 +14,7 @@ import {
   weekTasks,
 } from '../../src/week/model';
 import { figureText } from '../../src/week/words';
+import { withLogs } from '../../src/week/model';
 import { habit, item } from '../helpers/calendar-fixtures';
 import { EMPTY_GOALS, milestone, outcome } from '../helpers/goals-fixtures';
 import { habit as habitOut, type HabitLogOut } from '../helpers/today-fixtures';
@@ -305,6 +306,40 @@ describe('goal_late_against_today', () => {
     // a week back: the same answer, the person's day decides
     expect(late('2026-11-01')).toEqual({ 'G-00000001': true, 'G-00000002': false, 'G-00000003': false });
   });
+});
+
+describe('grid_and_figures_one_source', () => {
+  // V3-06 review (MAJOR 3): the grid read the server's calendar items, the figures the logs with the
+  // outbox over them; a log still in the outbox showed in one and not the other. Both read the logs now.
+  const days = weekDaysFrom('2026-11-08');
+  const log = (code: string, day: string, status: string): HabitLogOut => ({ day, habit_code: code, status, value: null }) as HabitLogOut;
+
+  it('a log not yet sent shows in the grid as it does in the figure', () => {
+    const items = [habit(TODAY, 'none', 'ماء', 'water'), habit('2026-11-11', 'none', 'ماء', 'water')];
+    const [row] = habitGrid(withLogs(items, [log('water', TODAY, 'done')]), days, TODAY);
+    expect(row!.cells.find((c) => c.day === TODAY)?.state).toBe('done');
+    expect(row!.done).toBe(1);
+  });
+
+  it('keeps the server\'s status where no log says otherwise, and a rest stays a rest', () => {
+    const items = [habit('2026-11-09', 'done', 'ماء', 'water'), resting('2026-11-13', 'none')];
+    const out = withLogs(items, [log('other', '2026-11-09', 'skip')]);
+    expect(out.map((i) => i.status)).toEqual(['done', 'none']);
+    expect(out[1]!.rest).toBe(true);
+  });
+});
+
+describe('habit_figure_rest', () => {
+  const days = weekDaysFrom('2026-11-08');
+  const rest = new Set(['2026-11-13']);
+
+  it('takes the real rest day out of a weekly every-day build target', () => {
+    const daily7 = habitOut('steps', 'خطوات', { period: 'week', target_per_period: 7 });
+    const [row] = habitGrid([habit('2026-11-08', 'done', 'خطوات', 'steps')], days, TODAY);
+    expect(habitFigure(row!, daily7, [], days, TODAY, 'sun', rest)).toMatchObject({ target: 6, remaining: 6 });
+    expect(habitFigure(row!, daily7, [], days, TODAY, 'sun', null)).toMatchObject({ target: 7 });
+  });
+
 });
 
 describe('habit_figure', () => {
