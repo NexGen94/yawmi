@@ -36,6 +36,8 @@ export const ADD_DAY = 'يوم المهمة';
 export const ADD = 'إضافة';
 /** «تراجع» after a tick: puts the task back as it was. */
 export const UNDO = 'تراجع';
+/** «تراجع» after the task changed since the tick: nothing is set back. */
+export const UNDO_STALE = 'لم يُتراجع عن شيء: تغيّرت حالة المهمة منذ ذلك.';
 /** The «+» of a day in the strip: picks it as the day of the add. */
 export const pickDay = (title: string): string => `إضافة مهمة: ${title}`;
 export const WAITING = 'بانتظار الإرسال';

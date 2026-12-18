@@ -48,6 +48,7 @@ import {
   ticked,
   TITLE,
   UNDO,
+  UNDO_STALE,
 } from '../../week/words';
 import { useCalendarItems } from '../calendar/data';
 import { weekSpan } from '../calendar/model';
@@ -212,20 +213,26 @@ export default function WeekPage() {
     tasks.tick(task, done).then(
       () => {
         setNote(ticked(done, task.title));
-        setLastTick({ task: { ...task, done }, done });
+        setLastTick({ task, done });
       },
       () => setNote(SAVE_FAILED),
     );
   };
+  // «تراجع» sets «done» back, and only that, on the task as it is now (its title, note and day may have
+  // changed since, on this page or another): nothing when «done» is no longer what this page set.
   const untick = (): void => {
     if (lastTick === null) return;
     const { task, done } = lastTick;
     setLastTick(null);
-    tasks.tick(task, !done).then(
-      () => setNote(ticked(!done, task.title)),
+    const now = tasks.items.find((t) => t.id === task.id);
+    if (now === undefined || now.done !== done) {
+      setNote(UNDO_STALE);
+      return;
+    }
+    tasks.tick(now, !done).then(
+      () => setNote(ticked(!done, now.title)),
       () => setNote(SAVE_FAILED),
     );
-    // (the untick's own failure is said; nothing is left to take back)
   };
   const [pick, setPick] = useState<{ day: Day; n: number } | undefined>(undefined);
 

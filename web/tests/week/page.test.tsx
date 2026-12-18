@@ -10,7 +10,7 @@ import { calendarKey } from '../../src/pages/calendar/data';
 import WeekPage from '../../src/pages/week';
 import { enqueue, listPending } from '../../src/sync/outbox';
 import { dueWord, SAVE_FAILED } from '../../src/tasks/words';
-import { TITLE_EMPTY } from '../../src/tasks/save-task';
+import { saveTask, TITLE_EMPTY } from '../../src/tasks/save-task';
 import { TASKS_KEY } from '../../src/tasks/useTasks';
 import { calendarOut, habit, item } from '../helpers/calendar-fixtures';
 import { EMPTY_GOALS, milestone, outcome } from '../helpers/goals-fixtures';
@@ -211,6 +211,50 @@ describe('week_tasks', () => {
       expect(saves.at(-1)?.done).toBe(false);
     });
     expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+  });
+
+  // V3-06 review round 2 (MAJOR 2): «تراجع» kept the task as it was at the tick, and a task with a save
+  // still queued is ticked by a whole `task_saved`: the undo sent the old title back. It now sets only
+  // «done» on the task as it is now, and does nothing once «done» is no longer what this page set.
+  const state = (over: { title?: string; done?: boolean }) => ({
+    id: TUESDAY.id,
+    title: over.title ?? TUESDAY.title,
+    due_day: TUESDAY.due_day,
+    goal_ref: null,
+    note: null,
+    due_time: null,
+    alert_minutes: [],
+    done: over.done ?? false,
+    archived: false,
+  });
+  const saves = async () => (await listPending()).filter((e) => e.type === 'task_saved').map((e) => e.payload as { title: string; done: boolean });
+
+  it('«تراجع» sets only «done», on the task as it is now: an edit made since stays', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    await saveTask(state({}));
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    await saveTask(state({ title: 'شراء هدية كبيرة', done: true }));
+    await within(card).findByText('شراء هدية كبيرة');
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect((await saves()).at(-1)).toMatchObject({ title: 'شراء هدية كبيرة', done: false }));
+  });
+
+  it('«تراجع» does nothing once the task is no longer as this page left it', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    await saveTask(state({}));
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    await saveTask(state({ done: false }));
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'إنجاز: شراء هدية' }).getAttribute('aria-pressed')).toBe('false'));
+    const before = (await listPending()).length;
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
+    expect((await listPending()).length).toBe(before);
   });
 
   it('«تراجع» goes once an add says something else', async () => {
