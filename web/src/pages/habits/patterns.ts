@@ -41,8 +41,9 @@ export function weekdayName(weekday: number): string {
 export function patternWords(pattern: readonly WeekdayShare[]): string {
   const judged = pattern.filter((p): p is WeekdayShare & { rate: number } => p.rate !== null);
   if (judged.length === 0) return 'لا أيام تُقاس في هذه المدة.';
-  const strong = judged.reduce((a, b) => (b.rate > a.rate ? b : a));
-  const weak = judged.reduce((a, b) => (b.rate < a.rate ? b : a));
+  const [first] = judged as [WeekdayShare & { rate: number }];
+  const strong = judged.reduce((a, b) => (b.rate > a.rate ? b : a), first);
+  const weak = judged.reduce((a, b) => (b.rate < a.rate ? b : a), first);
   if (strong.rate === weak.rate) return 'لا فرق بين الأيام بعد.';
   return `أقوى يوم: ${weekdayName(strong.weekday)} (${fmt.pct(strong.rate)}) · أضعفه: ${weekdayName(weak.weekday)} (${fmt.pct(weak.rate)})`;
 }

@@ -693,7 +693,8 @@ describe('the type of a habit that has logs (task 13: only the polarity is fixed
     answers['PATCH /v1/habits/u_read'] = () => json({ ...logged, title_ar: 'x' });
     type('العنوان', 'x');
     fireEvent.click(saveButton());
-    await screen.findByRole('heading', { level: 1, name: /تفاصيل u_read/ });
+    expect(await screen.findByRole('heading', { level: 1, name: /تفاصيل u_read/ })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('an average habit comes back as an average after the 422, and the next save keeps its indicator (M-1)', async () => {

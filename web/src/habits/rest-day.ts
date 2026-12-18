@@ -43,18 +43,11 @@ export function restDaysOf(choice: Pick<RestChoice, 'start' | 'days'>, today: st
 export function restPlan(items: readonly HabitTodayItem[], logs: readonly HabitLogOut[], choice: RestChoice, today: string): { code: string; day: string }[] {
   const held = new Set(logs.map((l) => `${l.habit_code}:${l.day}`));
   const todays = new Set(restCandidates(items).map((i) => i.habit.code));
-  const plan: { code: string; day: string }[] = [];
-  for (const day of restDaysOf(choice, today)) {
-    for (const item of items) {
-      const { habit } = item;
-      if (day === today) {
-        if (todays.has(habit.code)) plan.push({ code: habit.code, day });
-        continue;
-      }
-      if (item.state === 'archived' || habit.polarity === 'abstain') continue;
-      if (held.has(`${habit.code}:${day}`)) continue;
-      if (isScheduled(day, habitSpecOf(habit, today))) plan.push({ code: habit.code, day });
-    }
-  }
-  return plan;
+  const covers = (item: HabitTodayItem, day: string): boolean => {
+    const { habit } = item;
+    if (day === today) return todays.has(habit.code);
+    if (item.state === 'archived' || habit.polarity === 'abstain') return false;
+    return !held.has(`${habit.code}:${day}`) && isScheduled(day, habitSpecOf(habit, today));
+  };
+  return restDaysOf(choice, today).flatMap((day) => items.filter((item) => covers(item, day)).map((item) => ({ code: item.habit.code, day })));
 }

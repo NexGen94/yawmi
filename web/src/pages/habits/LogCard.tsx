@@ -34,25 +34,33 @@ function weekdayOf(day: string): string {
   return WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()] ?? '';
 }
 
+/** A rest, with its reason when it has one. */
+function restWords(log: HabitLogOut): string {
+  const reason = log.note?.startsWith(REST_PREFIX) ? log.note.slice(REST_PREFIX.length) : '';
+  return reason ? `راحة · ${reason}` : 'راحة';
+}
+
+/** A day of an abstain habit: a slip, or clean. */
+function abstainWords(log: HabitLogOut | undefined, day: string, today: string, scheduled: boolean): string {
+  if (log?.status === 'done') return 'انزلاق';
+  if (!scheduled) return 'غير مجدول';
+  return day === today ? 'نظيف حتى الآن' : 'نظيف';
+}
+
+/** A day logged done: «أُنجزت», or the amount against the target («· جارية» today while short of it). */
+function doneWords(habit: HabitOut, log: HabitLogOut, day: string, today: string): string {
+  if (habit.kind === 'boolean') return 'أُنجزت';
+  const value = Number(log.value ?? 0);
+  const words = `${fmt.num(value)} من ${fmt.num(habit.target_per_period)} ${UNIT_WORD[habit.unit] ?? 'مرة'}`;
+  return day === today && value < habit.target_per_period ? `${words} · جارية` : words;
+}
+
 /** What a day holds, in words, without blame: a day with nothing logged is «لا تسجيل», never a miss. */
 export function dayWords(habit: HabitOut, log: HabitLogOut | undefined, day: string, today: string, scheduled: boolean): string {
-  const counted = habit.kind !== 'boolean' && habit.polarity !== 'abstain';
-  const unit = UNIT_WORD[habit.unit] ?? 'مرة';
   if (log?.status === 'skip') return 'تخطٍّ';
-  if (log?.status === 'vacation') {
-    const reason = log.note?.startsWith(REST_PREFIX) ? log.note.slice(REST_PREFIX.length) : '';
-    return reason ? `راحة · ${reason}` : 'راحة';
-  }
-  if (habit.polarity === 'abstain') {
-    if (log?.status === 'done') return 'انزلاق';
-    return !scheduled ? 'غير مجدول' : day === today ? 'نظيف حتى الآن' : 'نظيف';
-  }
-  if (log?.status === 'done') {
-    if (!counted) return 'أُنجزت';
-    const value = Number(log.value ?? 0);
-    const words = `${fmt.num(value)} من ${fmt.num(habit.target_per_period)} ${unit}`;
-    return day === today && value < habit.target_per_period ? `${words} · جارية` : words;
-  }
+  if (log?.status === 'vacation') return restWords(log);
+  if (habit.polarity === 'abstain') return abstainWords(log, day, today, scheduled);
+  if (log?.status === 'done') return doneWords(habit, log, day, today);
   if (!scheduled) return 'غير مجدول';
   return day === today ? 'لم يُسجَّل بعد' : 'لا تسجيل';
 }

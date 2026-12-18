@@ -479,7 +479,7 @@ describe('habit detail: skip and vacation', () => {
     await screen.findByText('سُجّل تخطّي اليوم: الإنجليزية');
     await clearOutbox();
     fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
-    await screen.findByText('أُرسل التسجيل؛ التصحيح بتخطي اليوم');
+    expect(await screen.findByText('أُرسل التسجيل؛ التصحيح بتخطي اليوم')).toBeTruthy();
   });
 
   it('on a day the habit is not scheduled the two buttons are off, as on the list', async () => {
@@ -520,7 +520,7 @@ describe('habit detail: the four states come from the route', () => {
     await screen.findByText('تعذّر التحميل');
     serve();
     fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
-    await screen.findByRole('img', { name: /درجة القوة/ });
+    expect(await screen.findByRole('img', { name: /درجة القوة/ })).toBeTruthy();
   });
 
   it('offline with a saved copy: the copy and «نسخة محفوظة · بلا اتصال»', async () => {
@@ -537,7 +537,7 @@ describe('habit detail: the four states come from the route', () => {
   it('offline without a copy: «لا نسخة محفوظة بعد»', async () => {
     serve({}, { fail: 'network' });
     mount();
-    await screen.findByText('لا نسخة محفوظة بعد');
+    expect(await screen.findByText('لا نسخة محفوظة بعد')).toBeTruthy();
   });
 });
 

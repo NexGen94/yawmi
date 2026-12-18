@@ -133,7 +133,7 @@ describe('«إنجازاتي»', () => {
     const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' });
     fail = false;
     fireEvent.click(retry);
-    await screen.findByRole('region', { name: 'ما تحقق' });
+    expect(await screen.findByRole('region', { name: 'ما تحقق' })).toBeTruthy();
   });
 
   it('a milestone reached yesterday is celebrated once a day on this device, calmly', async () => {
