@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useId, useRef } from 'preact/hooks';
+import { useEffect, useId, useRef } from 'preact/hooks';
 
 import { CloseButton } from './CloseButton';
 import { useModalLayer } from './layer';
@@ -23,6 +23,10 @@ export function Drawer({ open, title, onClose, children, actions, busy = false }
   const panel = useRef<HTMLDialogElement>(null);
   const id = useId();
   useModalLayer(open, panel, onClose);
+  // `inert` on the buttons drops the focus to <body>, out of the trap: the panel holds it while busy
+  useEffect(() => {
+    if (open && busy) panel.current?.focus();
+  }, [open, busy]);
   if (!open) return null;
   return (
     <div class="layer layer-drawer">
