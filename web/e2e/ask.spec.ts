@@ -15,11 +15,7 @@ interface MemoryList {
   items: { kind: string; text: string }[];
 }
 
-test('the ask panel: shortcut or button, the consent dialog, then the answer of the provider', async ({
-  paired: page,
-  api,
-  projectName,
-}) => {
+test('the ask panel: the button, the consent dialog, then the answer of the provider', async ({ paired: page, api }) => {
   await api.send('DELETE', '/v1/ai/consent');
   await api.send('DELETE', '/v1/ai/memory');
 
@@ -47,9 +43,8 @@ test('the ask panel: shortcut or button, the consent dialog, then the answer of 
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
 
-  // The shortcut on the desktop; the header button on the phone (it has no keyboard).
-  if (projectName === 'desktop') await page.keyboard.press('Control+K');
-  else await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
+  // The «سؤال» button of the header, on the desktop and on the phone (no key opens it, D-171).
+  await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
   const panel = page.getByRole('dialog', { name: 'سؤال' });
   await expect(panel).toBeVisible();
   const field = panel.getByLabel('السؤال');
@@ -105,7 +100,6 @@ test('the ask panel: shortcut or button, the consent dialog, then the answer of 
 test('a slow refresh after the reload: the app waits for the token, sends no 401 try, and the provider is still asked once', async ({
   paired: page,
   api,
-  projectName,
 }) => {
   await api.send('DELETE', '/v1/ai/consent');
   await page.addInitScript(() => {
@@ -127,8 +121,7 @@ test('a slow refresh after the reload: the app waits for the token, sends no 401
   });
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
-  if (projectName === 'desktop') await page.keyboard.press('Control+K');
-  else await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
   const panel = page.getByRole('dialog', { name: 'سؤال' });
   await panel.getByLabel('السؤال').fill(QUESTION);
   await panel.getByRole('button', { name: 'سؤال', exact: true }).click();

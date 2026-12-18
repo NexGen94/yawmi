@@ -120,11 +120,17 @@ export function WeeklyReview({ today }: { today: Day }) {
     >
       <div class="page-cols">
         <div class="review-main">
-          <Ritual start={start} end={end} draft={ritual} />
+          {settings.data?.weekly_review_enabled === false ? (
+            <p class="review-days" role="status">
+              المراجعة الأسبوعية متوقفة: لا طقس ولا تذكير، والصفحة تبقى متاحة للاطلاع.{' '}
+              <a href="/settings?section=weekly-review">تشغيلها من الإعدادات</a>
+            </p>
+          ) : (
+            <Ritual start={start} end={end} draft={ritual} />
+          )}
           <Card title="هذا الأسبوع">
             <p class="review-range">
-              <span>{`من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</span>{' '}
-              <span class="review-hijri" dir="auto">{`${fmt.hijri(start)} – ${fmt.hijri(end)}`}</span>
+              <span>{`من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</span>
             </p>
             <ul class="review-figures" aria-label="أرقام الأسبوع">
               {figures.map((f) => (

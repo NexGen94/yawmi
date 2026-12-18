@@ -1,27 +1,18 @@
 import { useLocation } from 'preact-iso';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
-import type { BreathSessionOut } from '../../breath/calc';
 import { useNow } from '../../breath/useClock';
-import { mayAct, scopeTicket, ticketHolds } from '../../data/cache';
-import { endMeditation } from '../../data/events';
-import { createBell, type Stroke } from '../../meditate/bell';
-import { type Feeling, meditationPayload, type MeditationEndedPayload, sessionSeconds } from '../../meditate/calc';
+import { createBell } from '../../meditate/bell';
+import { type Feeling, sessionSeconds } from '../../meditate/calc';
 import { ANSWERS, bellMarks, CHECKIN, CUE, MIN_RECORDED_SECONDS, POSTURE, SAFETY_TEXT, SETTLE_SECONDS } from '../../meditate/config';
-import { clearPlan, noteSaved, rememberSession, type StartPlan } from '../../meditate/local';
-import { userToday } from '../../lib/calendar';
+import { clearPlan, type StartPlan } from '../../meditate/local';
+import { beginMeditationRun, closeBell, type Finished, placeBell, recordMeditation } from '../../meditate/run';
 import { fmt } from '../../lib/format';
+import { PausedLine } from '../../shell/PausedLine';
+import { endRun, holdRun, liveRun, useRun } from '../../shell/session';
 import { Button } from '../../ui/Button';
 import { HeroCard } from '../../ui/HeroCard';
 import { StillLine } from './StillLine';
-
-/** A finished session waiting for its question: it is queued when the question is answered or passed
- *  over, and with no answer if the page is left first. One event, once. */
-interface Finished {
-  startedMs: number;
-  seconds: number;
-  completed: boolean;
-}
 
 type Stage = { kind: 'settle' } | { kind: 'run'; startedMs: number } | ({ kind: 'checkin' } & Finished);
 
@@ -31,91 +22,48 @@ const clock = (ms: number): string => {
   return `${fmt.num(Math.floor(total / 60))}:${fmt.num(total % 60, { minimumIntegerDigits: 2 })}`;
 };
 
-/** The session as the week of this visit holds it until the server does: its day is the person's own. */
-function localSession(id: string, payload: MeditationEndedPayload, startedMs: number): BreathSessionOut {
-  return {
-    id,
-    day: userToday(new Date(startedMs)),
-    started_at: payload.started_at ?? new Date(startedMs).toISOString(),
-    ended_at: payload.ended_at ?? null,
-    pattern: payload.practice,
-    breaths_per_min: null,
-    duration_seconds: payload.duration_seconds,
-    completed: payload.completed,
-    feeling: payload.feeling ?? null,
-    kind: 'meditation',
-  };
-}
-
 /** `/meditate/session`: the settle, the minutes, and the one question after them. Every number is computed
  *  from timestamps and the clock, so a tab that slept reads the right time when it wakes; a session never
- *  counts more than it was planned. There is no pause: «إنهاء» is always there. */
+ *  counts more than it was planned. «إنهاء» is always there. Leaving the page in the minutes puts the session aside
+ *  on the session bar (meditate/run.ts): it is found running when the page is opened again, and the shell records
+ *  it at its planned time if nobody is looking. The bar can pause it. */
 export function MeditateSession({ plan }: { plan: StartPlan }) {
   const location = useLocation();
-  const now = useNow(true);
+  const live = useRun('meditate');
+  const pausedMs = live?.pausedAt != null ? Date.parse(live.pausedAt) : null;
+  const ticking = useNow(pausedMs === null);
+  // paused, the clock reads the moment it stood
+  const now = pausedMs === null ? ticking : Math.min(ticking, pausedMs);
   const plannedSeconds = plan.minutes * 60;
   const plannedMs = plannedSeconds * 1000;
   const settleEnd = plan.createdMs + SETTLE_SECONDS * 1000;
   const marks = bellMarks(plan.minutes, plan.bell);
 
-  const [stage, setStageState] = useState<Stage>({ kind: 'settle' });
+  // Opened again after the session was put aside, the minutes are already running: the page finds its place by them.
+  const [stage, setStageState] = useState<Stage>(() => (plan.beganMs === undefined ? { kind: 'settle' } : { kind: 'run', startedMs: plan.beganMs }));
   const stageRef = useRef<Stage>(stage);
   const setStage = (next: Stage): void => {
     stageRef.current = next;
     setStageState(next);
   };
   const [sound, setSound] = useState(plan.sound);
-  const soundRef = useRef(plan.sound);
   const bellRef = useRef(plan.player);
   const natural = useRef(false);
   const waiting = useRef<Finished | null>(null);
   const [hard, setHard] = useState(false);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
-  const place = useCallback(
-    (startMs: number): void => {
-      const bell = bellRef.current;
-      if (bell === null || !soundRef.current) return;
-      const strokes: Stroke[] = [{ atMs: startMs, count: 1 }];
-      for (const t of marks) strokes.push({ atMs: startMs + t * 1000, count: 1 });
-      strokes.push({ atMs: startMs + plannedMs, count: 2 });
-      bell.schedule(strokes);
-    },
-    // the plan never changes during a session
-    [],
-  );
+  const place = (startMs: number): void => placeBell(plan, startMs);
 
   // The bell rings at the end of the settle unless the minutes begin sooner.
   useEffect(() => {
-    place(settleEnd);
+    if (plan.beganMs === undefined) place(settleEnd);
   }, []);
 
-  /** The session is queued; once it is, the person is told it was saved and it joins the week of this visit. */
-  const record = useCallback(
-    (finished: Finished, feeling: Feeling | null): void => {
-      // The person this session is recorded for is decided here (SEC-7): a page that no longer belongs to its
-      // person (this tab signed out, or it followed another tab) shows, queues and remembers nothing.
-      const ticket = scopeTicket();
-      if (!mayAct()) return;
-      const payload = meditationPayload({
-        startedMs: finished.startedMs,
-        elapsedMs: finished.seconds * 1000,
-        plannedSeconds,
-        feeling,
-      });
-      const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-      // The line and the week wait for the queue: a refused enqueue says nothing was saved, and the
-      // rejection ends here (a held page is reloaded by auth/tabs.ts).
-      void endMeditation(payload)
-        .then((id) => {
-          if (!ticketHolds(ticket)) return;
-          noteSaved({ offline });
-          rememberSession(localSession(id, payload, finished.startedMs));
-        })
-        .catch(() => undefined);
-    },
-    [plannedSeconds],
-  );
+  // The page holds the run while it is open; leaving it puts the run aside on the session bar.
+  useEffect(() => holdRun('meditate'), []);
+
+  const record = useCallback((finished: Finished, feeling: Feeling | null): void => recordMeditation(plan, finished, feeling), [plan]);
   const settle = useCallback(
     (feeling: Feeling | null): void => {
       const finished = waiting.current;
@@ -130,10 +78,17 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
 
   const begin = (startedMs: number): void => {
     if (stageRef.current.kind !== 'settle') return;
+    // another session running holds the bell and the bar: this one does not begin (the start page does not offer it)
+    if (!beginMeditationRun(plan, startedMs)) {
+      bellRef.current?.cancel();
+      toIdle();
+      return;
+    }
     setStage({ kind: 'run', startedMs });
   };
   const finish = (startedMs: number, elapsedMs: number): void => {
     if (stageRef.current.kind !== 'run') return;
+    endRun({ kind: 'meditate' });
     const seconds = sessionSeconds(elapsedMs, plannedSeconds);
     if (seconds < MIN_RECORDED_SECONDS) {
       // nothing happened in under a second: no session and no question
@@ -152,8 +107,11 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   useEffect(() => {
     const current = stageRef.current;
     if (current.kind === 'settle' && now >= settleEnd) begin(settleEnd);
-    else if (current.kind === 'run' && now - current.startedMs >= plannedMs) finish(current.startedMs, plannedMs);
+    else if (current.kind === 'run' && pausedMs === null && now - runStart(current) >= plannedMs) finish(runStart(current), plannedMs);
   });
+
+  /** Where the minutes began now: moved on by a pause that was resumed. */
+  const runStart = (current: { startedMs: number }): number => (live !== null ? Date.parse(live.startedAt) : current.startedMs);
 
   const stop = (): void => {
     const current = stageRef.current;
@@ -161,18 +119,18 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
       // nothing was practised: back to the start, nothing is written
       bellRef.current?.cancel();
       toIdle();
-    } else if (current.kind === 'run') finish(current.startedMs, Date.now() - current.startedMs);
+    } else if (current.kind === 'run') finish(runStart(current), (pausedMs ?? Date.now()) - runStart(current));
   };
 
   const beginNow = (): void => {
     const startedMs = Date.now();
     begin(startedMs);
-    place(startedMs);
+    if (stageRef.current.kind === 'run') place(startedMs);
   };
 
   const toggleSound = (): void => {
     const next = !sound;
-    soundRef.current = next;
+    plan.sound = next;
     setSound(next);
     if (!next) {
       bellRef.current?.cancel();
@@ -182,9 +140,10 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
     const bell = bellRef.current ?? createBell();
     bell.prime();
     bellRef.current = bell;
+    plan.player = bell;
     const current = stageRef.current;
     if (current.kind === 'settle') place(settleEnd);
-    else if (current.kind === 'run') place(current.startedMs);
+    else if (current.kind === 'run') place(runStart(current));
   };
 
   const answer = (feeling: Feeling | null): void => {
@@ -192,27 +151,23 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
     toIdle();
   };
 
-  // Leaving the page (a link, the back button) in the middle of a session records it as one that did not
-  // complete, with the seconds that passed and no feeling: the same as «إنهاء». A closed tab cannot be
-  // waited for: only a session already waiting for its question is saved then.
+  // Leaving the page (a link, the back button) in the middle of the minutes puts the session aside on the bar: nothing is
+  // recorded and the bell goes on. Leaving the settle (nothing was practised) or the question (the session is waiting
+  // for it) ends here: a session waiting for its question is saved with no answer. A closed tab cannot be waited
+  // for: only a session already waiting for its question is saved then.
   useEffect(() => {
     const leave = (): void => settle(null);
     window.addEventListener('pagehide', leave);
     return () => {
       window.removeEventListener('pagehide', leave);
       const current = stageRef.current;
-      if (current.kind === 'run') {
-        const elapsedMs = Date.now() - current.startedMs;
-        const seconds = sessionSeconds(elapsedMs, plannedSeconds);
-        if (seconds >= MIN_RECORDED_SECONDS) record({ startedMs: current.startedMs, seconds, completed: seconds >= plannedSeconds }, null);
-      } else settle(null);
+      if (current.kind === 'run' && liveRun()?.kind === 'meditate') return;
+      settle(null);
       // the session is over for good: the plan that opened it must not open another
       clearPlan();
       const bell = bellRef.current;
       if (bell === null) return;
-      // the last strokes of a session that ran out ring on for a few seconds
-      if (natural.current) setTimeout(() => bell.close(), 4000);
-      else bell.close();
+      closeBell(plan, natural.current);
     };
   }, [settle, record, plannedSeconds]);
 
@@ -278,6 +233,7 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
             <span class="num">{clock(elapsedMs)}</span>
           </p>
           <StillLine p={share} marks={fractions} label={`مضى ${fmt.pct(share)} من الجلسة`} />
+          {pausedMs !== null && <PausedLine />}
           <p class="med-cue">{CUE}</p>
           <div class="med-actions">
             <Button onClick={stop}>إنهاء</Button>

@@ -1,7 +1,6 @@
 import type { Day } from '../../domain/types';
 import { type DueItem, dueReport, relativeDays } from '../../goals/due';
 import { NOTHING_DUE } from '../../goals/horizons';
-import { dayWithHijri } from '../../habits/dates';
 import type { MilestoneFull } from '../../goals/types';
 import { fmt } from '../../lib/format';
 import { Badge } from '../../ui/Badge';
@@ -18,7 +17,7 @@ function Row({ item, titles }: { item: DueItem; titles: ReadonlyMap<string, stri
         {milestone.outcome_code !== null && titles.has(milestone.outcome_code) && <Badge>{titles.get(milestone.outcome_code)}</Badge>}
       </span>
       <span class="due-meta">
-        <span>{milestone.due_date === null ? '' : dayWithHijri(milestone.due_date)}</span>
+        <span>{milestone.due_date === null ? '' : fmt.day(milestone.due_date)}</span>
         <Badge tone={offset < 0 ? 'late' : 'neutral'}>{relativeDays(offset)}</Badge>
       </span>
     </li>

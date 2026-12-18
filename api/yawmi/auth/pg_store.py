@@ -54,28 +54,31 @@ WHERE id = $1
 """
 
 # The refresh token expires on the server too: a hash last rotated `$4` ago or earlier is dead.
+# The replaced hash is kept (the right-hand side reads the row as it was) for reuse detection.
 _ROTATE_REFRESH = """
 UPDATE yawmi.devices
-SET refresh_hash = $3, refresh_rotated_at = now()
+SET prev_refresh_hash = refresh_hash, refresh_hash = $3, refresh_rotated_at = now()
 WHERE id = $1 AND refresh_hash = $2 AND revoked_at IS NULL
   AND refresh_rotated_at > now() - $4::interval
 """
 
-# Reuse detection (C-27): the device the failed rotation named is live, holds another hash, and was
-# last rotated more than the grace `$3` ago (`REFRESH_REUSE_GRACE`): the token presented was
-# already rotated (or never issued), so the device is revoked. A matching hash that is merely too
-# old is no reuse and matches nothing here; a service device holds no hash.
+# Reuse detection (C-27): the token presented is exactly the one the device's last rotation
+# replaced (`prev_refresh_hash`, 0026), the device is live, and it was last rotated more than the
+# grace `$3` ago (`REFRESH_REUSE_GRACE`): a rotated token came back, so the device is revoked. Any
+# other wrong token (random text with a known device id, a token two rotations old) matches nothing
+# here and is a plain 401; so is a current hash that is merely too old. A service device holds no
+# hash. A revoked device keeps neither hash.
 _REVOKE_REUSED = """
 UPDATE yawmi.devices
-SET revoked_at = now(), refresh_hash = NULL
-WHERE id = $1 AND revoked_at IS NULL AND refresh_hash IS NOT NULL AND refresh_hash <> $2
+SET revoked_at = now(), refresh_hash = NULL, prev_refresh_hash = NULL
+WHERE id = $1 AND revoked_at IS NULL AND prev_refresh_hash = $2
   AND kind <> 'service' AND refresh_rotated_at <= now() - $3::interval
 RETURNING user_id
 """
 
 _REVOKE = """
 UPDATE yawmi.devices
-SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL
+SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL, prev_refresh_hash = NULL
 WHERE id = $1
 """
 
@@ -85,7 +88,7 @@ WHERE id = $1
 # unknown id; revoking across users is the operator's `yawmi-admin revoke` (no `by_owner`).
 _REVOKE_BY_OWNER = """
 UPDATE yawmi.devices
-SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL
+SET revoked_at = COALESCE(revoked_at, now()), refresh_hash = NULL, prev_refresh_hash = NULL
 WHERE id = $1 AND user_id = $2 AND EXISTS (SELECT 1 FROM yawmi.users WHERE id = $2 AND is_owner)
 """
 
@@ -110,7 +113,7 @@ _DROP_PUSH = "DELETE FROM yawmi.push_subscriptions WHERE device_id = $1"
 # then matches nothing, so a device is replaced once.
 _REPLACE_HELD = """
 UPDATE yawmi.devices
-SET revoked_at = now(), refresh_hash = NULL
+SET revoked_at = now(), refresh_hash = NULL, prev_refresh_hash = NULL
 WHERE id = $1 AND refresh_hash = $2 AND revoked_at IS NULL AND kind <> 'service'
   AND refresh_rotated_at > now() - $3::interval
 RETURNING user_id

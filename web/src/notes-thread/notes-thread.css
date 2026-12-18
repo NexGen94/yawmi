@@ -1,0 +1,77 @@
+/* The notes thread of a task or a habit (V2-P7). Tokens only, logical properties only. */
+
+.notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-inline-size: 65ch;
+  padding-block: 10px;
+  padding-inline: 12px;
+  border-radius: var(--r-row);
+  background: var(--surface-2);
+}
+
+/* A note the device has not sent yet: outlined, not filled, so it reads as «on its way». */
+.notes-pending {
+  border: 1px dashed var(--border-control);
+  background: transparent;
+}
+
+.notes-meta,
+.notes-quiet,
+.notes-said {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.notes-body {
+  max-inline-size: 65ch;
+  margin: 0;
+  color: var(--c-ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notes-pinned {
+  margin-block-end: var(--sp-3);
+}
+
+.notes-pending .notes-body {
+  color: var(--c-ink-2);
+}
+
+.notes-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.notes-edit,
+.notes-new {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.notes-new {
+  margin-block-start: var(--sp-3);
+}
+
+.notes-new .btn {
+  align-self: flex-start;
+}
+
+/* in the task dialog the thread follows the form: the same gap as between the form's own fields */
+.task-form + .notes-thread {
+  margin-block-start: var(--sp-3);
+}

@@ -124,6 +124,7 @@ def task_items(tasks: Iterable[GoalTaskOut]) -> list[CalendarItem]:
             task.due_day,
             task.title,
             "done" if task.done_at is not None else "open",
+            start=task.due_time,  # V2-P10: a timed task sits at its hour
             goal_ref=task.goal_ref,
         )
         for task in tasks

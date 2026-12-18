@@ -2,6 +2,7 @@ import type { SettingsOut, SettingsPatch } from '../../settings/data';
 import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
 import { Card } from '../../ui/Card';
 import { type Option, Segmented } from '../../ui/Segmented';
+import { sectionAnchor } from './sections';
 
 // Labels are nouns. The three values go to the server as they are: `ai_lines` and `ai_tone` enter
 // the context of every request (the style of the reply), and `ai_checkin` says where the summary
@@ -31,7 +32,7 @@ export function AiStyleSection({ settings, online, onSave }: AiStyleSectionProps
   const saving = useSaving();
   const off = !online || saving.busy;
   return (
-    <Card title="أسلوب الرد" class="settings-card">
+    <Card title="أسلوب الرد" class="settings-card" id={sectionAnchor('ai-style')}>
       <Segmented
         label="عدد السطور"
         showLabel

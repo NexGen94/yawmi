@@ -4,13 +4,14 @@ They apply the same rules as the SQL in `yawmi.goals.local_store` and `yawmi.goa
 the same API tests run against both.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid4
 
 from yawmi import limits
+from yawmi.appointments.alerts import as_clock, as_time
 from yawmi.caps import CapReached
 from yawmi.domain.calendar import UserCalendar
 from yawmi.events import models as event_models
@@ -28,6 +29,7 @@ from yawmi.goals.tasks_store import (
     DUE_LAST,
     TaskCounts,
     TaskStatusFilter,
+    merged_schedule,
     overdue_days_for,
 )
 from yawmi.paging import Page, decode_cursor, parse_day
@@ -90,6 +92,8 @@ class _Task:
     position: int
     archived_at: datetime | None
     seq: int
+    due_time: time | None = None
+    alert_minutes: list[int] = field(default_factory=list)
 
 
 def _out(t: _Task, day: date) -> GoalTaskOut:
@@ -103,7 +107,17 @@ def _out(t: _Task, day: date) -> GoalTaskOut:
         archived=t.archived_at is not None,
         note=t.note,
         overdue_days=overdue_days_for(t.due_day, t.done_at, day),
+        due_time=as_clock(t.due_time),
+        alert_minutes=list(t.alert_minutes),
     )
+
+
+def _kept(due_day: date | None, sent: bool, value: Any, stored: Any) -> Any:
+    """A `task_saved` field of V2-P10: dropped without a due day, the sent value when the payload
+    carried the key, else the stored one (an older client knows nothing of it)."""
+    if due_day is None:
+        return None
+    return value if sent else stored
 
 
 def _matches_goal(task_ref: str | None, goal_ref: str | None) -> bool:
@@ -236,6 +250,8 @@ class InMemoryGoalTaskStore:
         due_day: date | None,
         now: datetime,
         note: str | None = None,
+        due_time: str | None = None,
+        alert_minutes: Sequence[int] = (),
     ) -> GoalTaskOut:
         self._check_open_cap()
         positions = [t.position for t in self.tasks.values() if t.goal_ref == goal_ref]
@@ -251,6 +267,8 @@ class InMemoryGoalTaskStore:
             position=max(positions, default=-1) + 1,
             archived_at=None,
             seq=len(self.tasks),
+            due_time=as_time(due_time),
+            alert_minutes=list(alert_minutes),
         )
         self.tasks[task.id] = task
         return _out(task, self.calendar.day(now))
@@ -280,16 +298,12 @@ class InMemoryGoalTaskStore:
             archived_after = bool(changes["archived"])
         if not was_open and not done_after and not archived_after:
             self._check_open_cap()  # a task that comes back is a new open task
-        if "goal_ref" in changes:
-            task.goal_ref = changes["goal_ref"]
-        if "title" in changes:
-            task.title = changes["title"]
-        if "due_day" in changes:
-            task.due_day = changes["due_day"]
-        if "note" in changes:
-            task.note = changes["note"]
-        if "position" in changes:
-            task.position = changes["position"]
+        task.due_day, task.due_time, task.alert_minutes = merged_schedule(
+            task.due_day, task.due_time, task.alert_minutes, changes
+        )
+        for name in ("goal_ref", "title", "note", "position"):
+            if name in changes:
+                setattr(task, name, changes[name])
         if "done" in changes:
             task.done_at = (task.done_at or now) if changes["done"] else None
             task.done_logged_at = now
@@ -329,6 +343,10 @@ class InMemoryGoalTaskStore:
                 position=max(positions, default=-1) + 1,
                 archived_at=intent.logged_at if intent.archived else None,
                 seq=len(self.tasks),
+                due_time=intent.due_time if intent.due_day is not None else None,
+                alert_minutes=list(intent.alert_minutes or ())
+                if intent.due_day is not None
+                else [],
             )
             return
         if existing.saved_logged_at is not None and intent.logged_at < existing.saved_logged_at:
@@ -348,4 +366,11 @@ class InMemoryGoalTaskStore:
             done_logged_at=done_logged,
             saved_logged_at=intent.logged_at,
             archived_at=intent.logged_at if intent.archived else None,
+            due_time=_kept(intent.due_day, intent.time_sent, intent.due_time, existing.due_time),
+            alert_minutes=list(
+                _kept(
+                    intent.due_day, intent.alerts_sent, intent.alert_minutes, existing.alert_minutes
+                )
+                or ()
+            ),
         )

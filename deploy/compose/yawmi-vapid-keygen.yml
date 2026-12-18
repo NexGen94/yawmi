@@ -7,7 +7,7 @@
 name: yawmi-vapid-keygen
 services:
   yawmi-vapid-keygen:
-    image: ghcr.io/nexgen94/yawmi-api:0.4.0
+    image: ghcr.io/nexgen94/yawmi-api:0.4.3
     user: "0:0"
     # the key path comes from the same variable the API reads, never from the command line
     entrypoint: ["python", "-I", "-m", "yawmi.push.keygen", "--group", "10001"]

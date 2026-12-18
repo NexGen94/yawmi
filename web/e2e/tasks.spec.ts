@@ -119,15 +119,18 @@ test('an overdue task moves to today with «لليوم»', async ({ paired: page
   await expect.poll(async () => (await stored(api, title))?.due_day, { timeout: SYNC_TIMEOUT }).toBe(riyadhToday());
 });
 
-test('with the keyboard alone: G then T opens the page, Tab reaches the scopes, the quick add, a row and the form; Escape returns the focus', async ({
+test('with the keyboard alone: G then T does nothing, Tab reaches the scopes, the quick add, a row and the form; Escape returns the focus', async ({
   paired: page,
   projectName,
 }) => {
   const title = unique(projectName, 'مهمة لوحة المفاتيح');
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
+  // no G then T since D-171: the page is opened by address (the side panel and the bottom bar lead to it too)
   await page.keyboard.press('g');
   await page.keyboard.press('t');
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto('/tasks');
   await expect(page).toHaveURL(/\/tasks$/);
   await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
 

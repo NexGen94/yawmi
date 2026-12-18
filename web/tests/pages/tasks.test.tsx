@@ -169,7 +169,8 @@ describe('the tasks page: scopes and counts', () => {
     await ready();
     const gift = within(row('شراء هدية'));
     expect(gift.getByText('اليوم')).toBeTruthy();
-    expect(row('شراء هدية').textContent).toMatch(/الثلاثاء، 1 ديسمبر 2026 \([^)]*هـ\)/);
+    expect(row('شراء هدية').textContent).toContain('الثلاثاء، 1 ديسمبر 2026');
+    expect(row('شراء هدية').textContent).not.toMatch(/هـ|\(/);
     expect(within(row('تقرير الأسبوع')).getByText(/متأخرة 3 أيام/)).toBeTruthy();
     expect(within(row('مراجعة الميزانية')).getByText(/متأخرة يوماً واحداً/)).toBeTruthy();
     fireEvent.click(radio(/^القادمة/));
@@ -368,12 +369,13 @@ describe('the form', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('the date has its Hijri date beside it', async () => {
+  it('the date field takes a day and says no Hijri date beside it (D-159)', async () => {
     await ready('?new=1');
     const dialog = await screen.findByRole('dialog', { name: 'مهمة جديدة' });
     const field = within(dialog).getByRole('textbox', { name: 'يوم محدد' }) as HTMLInputElement;
     fireEvent.input(field, { target: { value: '2026-12-02' } });
-    await waitFor(() => expect(dialog.textContent).toMatch(/هـ/));
+    await waitFor(() => expect(field.value).toBe('2026-12-02'));
+    expect(dialog.textContent).not.toMatch(/هـ/);
   });
 
   it('an empty title is not saved and says so', async () => {
@@ -392,6 +394,35 @@ describe('the form', () => {
     fireEvent.input(within(dialog).getByRole('textbox', { name: 'العنوان' }), { target: { value: 'كتابة الرسالة الجديدة' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
     await waitFor(async () => expect((await saves())[0]).toMatchObject({ task_id: LETTER.id, title: 'كتابة الرسالة الجديدة', done: true, archived: false }));
+  });
+
+  it('the task\'s own note and a new note of its thread have two labels that say which is which', async () => {
+    await ready(`?task=${LETTER.id}&scope=done`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    expect(within(dialog).getByRole('textbox', { name: 'ملاحظة المهمة (اختيارية)' })).toBeTruthy();
+    expect(await within(dialog).findByRole('textbox', { name: 'ملاحظة جديدة في السلسلة' })).toBeTruthy();
+  });
+
+  it('a new note typed and not added: saving warns once and saves nothing; saving again saves the task', async () => {
+    await ready(`?task=${LETTER.id}&scope=done`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    fireEvent.input(await within(dialog).findByRole('textbox', { name: 'ملاحظة جديدة في السلسلة' }), { target: { value: 'لم تُضف' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('لم يُضَف إلى السلسلة');
+    expect(await saves()).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    await waitFor(async () => expect(await saves()).toHaveLength(1));
+  });
+
+  it('a new note typed and not added: closing warns once and stays open; closing again closes', async () => {
+    await ready(`?task=${LETTER.id}&scope=done`);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    fireEvent.input(await within(dialog).findByRole('textbox', { name: 'ملاحظة جديدة في السلسلة' }), { target: { value: 'لم تُضف' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    expect((await within(dialog).findByRole('alert')).textContent).toContain('لم يُضَف إلى السلسلة');
+    expect(screen.getByRole('dialog', { name: 'تعديل المهمة' })).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('an unknown ?task= id does not open the form and does not crash', async () => {
@@ -616,16 +647,22 @@ describe('the five states', () => {
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
   });
 
-  it('success: a calm note with «تراجع», which Escape dismisses', async () => {
+  it('success: a calm note with «تراجع», which Escape dismisses while the focus is on it', async () => {
     await ready();
     fireEvent.click(screen.getByRole('button', { name: 'إنجاز: شراء هدية' }));
     await waitFor(() => expect(note()).not.toBe(''));
-    expect(screen.getByRole('button', { name: 'تراجع' })).toBeTruthy();
+    const undo = screen.getByRole('button', { name: 'تراجع' });
     // the page listens for Escape once it has drawn the note
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    fireEvent.keyDown(document.body, { key: 'Escape' });
+    // Escape anywhere else is not the note's: the page body, then another button
+    const away = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(away);
+    expect(away.defaultPrevented).toBe(false);
+    expect(note()).not.toBe('');
+    undo.focus();
+    fireEvent.keyDown(undo, { key: 'Escape' });
     await waitFor(() => expect(note()).toBe(''));
   });
 });
@@ -633,32 +670,33 @@ describe('the five states', () => {
 describe('dates and digits', () => {
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
-  async function everyDateHasItsHijri(): Promise<void> {
+  async function everyDateIsGregorianAlone(): Promise<void> {
     const texts = [...document.querySelectorAll<HTMLElement>('.task-row, h2')].map((el) => el.textContent ?? '');
     let dates = 0;
     for (const text of texts) {
       if (!MONTHS.some((m) => text.includes(m))) continue;
       dates += 1;
-      expect(text, text).toMatch(/هـ/);
+      expect(text, text).not.toMatch(/هـ/);
     }
     expect(dates).toBeGreaterThan(0);
   }
 
-  it('every date on today, upcoming and done has its Hijri date beside it', async () => {
+  it('every date on today, upcoming and done is Gregorian, with no Hijri date beside it', async () => {
     await ready();
-    await everyDateHasItsHijri();
+    await everyDateIsGregorianAlone();
     fireEvent.click(radio(/^القادمة/));
     await waitFor(() => expect(rowTitles()).toEqual(['ترتيب المكتب']));
-    await everyDateHasItsHijri();
+    await everyDateIsGregorianAlone();
     fireEvent.click(radio(/^المنجزة/));
     await waitFor(() => expect(rowTitles()).toEqual(['كتابة الرسالة']));
-    await everyDateHasItsHijri();
+    await everyDateIsGregorianAlone();
   });
 
-  it('a date a week or more away is written out with its Hijri date', async () => {
+  it('a date a week or more away is written out, Gregorian alone', async () => {
     served = [serverTask({ n: 1, title: 'بعيدة', due_day: '2026-12-20' })];
     await ready('?scope=upcoming');
-    expect(row('بعيدة').textContent).toMatch(/20 ديسمبر \([^)]*هـ\)/);
+    expect(row('بعيدة').textContent).toContain('20 ديسمبر');
+    expect(row('بعيدة').textContent).not.toMatch(/هـ|\(/);
   });
 
   it('follows the digits setting', async () => {
@@ -698,5 +736,28 @@ describe('the sources of the page', () => {
       if (!file.endsWith('.tsx')) continue;
       expect(readFileSync(file, 'utf8'), file).not.toMatch(/\sstyle=\{/);
     }
+  });
+});
+
+describe('the form: the time and the alerts of a task (V2-P10)', () => {
+  it('a task with a day takes a time and two alerts; they are saved with it', async () => {
+    await ready('?new=1');
+    const dialog = await screen.findByRole('dialog', { name: 'مهمة جديدة' });
+    fireEvent.input(within(dialog).getByRole('textbox', { name: 'العنوان' }), { target: { value: 'اتصال' } });
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'الموعد' })).getByRole('button', { name: 'غداً' }));
+    fireEvent.input(within(dialog).getByLabelText('الوقت (اختياري)'), { target: { value: '09:30' } });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'التنبيه' }), { target: { value: '60' } });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'التنبيه الثاني' }), { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ المهمة' }));
+    await waitFor(async () => expect(await saves()).toHaveLength(1));
+    expect((await saves())[0]).toMatchObject({ title: 'اتصال', due_day: '2026-12-02', due_time: '09:30', alert_minutes: [60, 0] });
+  });
+
+  it('a task without a day shows no time and no alert', async () => {
+    await ready('?new=1');
+    const dialog = await screen.findByRole('dialog', { name: 'مهمة جديدة' });
+    fireEvent.click(within(within(dialog).getByRole('group', { name: 'الموعد' })).getByRole('button', { name: 'بلا موعد' }));
+    expect(within(dialog).queryByLabelText('الوقت (اختياري)')).toBeNull();
+    expect(within(dialog).queryByRole('combobox', { name: 'التنبيه' })).toBeNull();
   });
 });

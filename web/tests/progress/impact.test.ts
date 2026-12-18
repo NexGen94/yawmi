@@ -89,13 +89,13 @@ describe('impactSentence: the eight sentences of design 9.2', () => {
     });
     const [item] = lateOf(TUESDAY, [], [], goals);
     expect(item).toMatchObject({ kind: 'milestone', pageId: 'c', dueDate: '2026-11-08', overdueDays: 2, outcomeCode: 'G-00000001', doneDue: 2, totalDue: 3 });
-    expect(impactSentence(item as LateItem)).toBe('موعدها الأحد، 8 نوفمبر 2026 (28 جمادى الأولى 1448 هـ)، ومضى عليه يومان. ضمن G-00000001: أُنجز 2 من 3 محطة حان موعدها.');
+    expect(impactSentence(item as LateItem)).toBe('موعدها الأحد، 8 نوفمبر 2026، ومضى عليه يومان. ضمن G-00000001: أُنجز 2 من 3 محطة حان موعدها.');
   });
 
   it('a milestone one day late, and a milestone three days late', () => {
     const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-09', outcomeCode: 'G-00000001', doneDue: 0, totalDue: 1 } as const;
-    expect(impactSentence({ ...base, overdueDays: 1 })).toBe('موعدها الاثنين، 9 نوفمبر 2026 (29 جمادى الأولى 1448 هـ)، ومضى عليه يوم واحد. ضمن G-00000001: أُنجز 0 من 1 محطة حان موعدها.');
-    expect(impactSentence({ ...base, overdueDays: 3 })).toBe('موعدها الاثنين، 9 نوفمبر 2026 (29 جمادى الأولى 1448 هـ)، ومضى عليه 3 أيام. ضمن G-00000001: أُنجز 0 من 1 محطة حان موعدها.');
+    expect(impactSentence({ ...base, overdueDays: 1 })).toBe('موعدها الاثنين، 9 نوفمبر 2026، ومضى عليه يوم واحد. ضمن G-00000001: أُنجز 0 من 1 محطة حان موعدها.');
+    expect(impactSentence({ ...base, overdueDays: 3 })).toBe('موعدها الاثنين، 9 نوفمبر 2026، ومضى عليه 3 أيام. ضمن G-00000001: أُنجز 0 من 1 محطة حان موعدها.');
     expect(impactSentence({ ...base, overdueDays: 11 })).toContain('ومضى عليه 11 يوماً.');
   });
 
@@ -239,7 +239,7 @@ describe('fix round 1', () => {
     const mwf = habit('mwf', 'ثلاثة أيام', { schedule_kind: 'weekdays', weekday_mask: 0b0101010, start_day: '2026-11-01' });
     // Monday, Wednesday and Friday; Monday 11-09 was missed; today is Wednesday 11-11
     const [item] = lateOf('2026-11-11', [mwf], [], undefined, []);
-    expect(impactSentence(item as LateItem)).toMatch(/^فاتت يوم الاثنين، 9 نوفمبر 2026 \(29 جمادى الأولى 1448 هـ\)\./);
+    expect(impactSentence(item as LateItem)).toMatch(/^فاتت يوم الاثنين، 9 نوفمبر 2026\./);
     setDigits('arab');
     expect(impactSentence(item as LateItem)).toContain('٩ نوفمبر ٢٠٢٦');
     expect(impactSentence(item as LateItem)).not.toMatch(/2026-11/);
@@ -248,7 +248,7 @@ describe('fix round 1', () => {
   it('M-7: the due day of a milestone follows the digits setting too', () => {
     const base = { kind: 'milestone', pageId: 'm', title: 'م', dueDate: '2026-11-08', overdueDays: 2, outcomeCode: 'G-00000001', doneDue: 2, totalDue: 3 } as const;
     setDigits('arab');
-    expect(impactSentence(base)).toBe('موعدها الأحد، ٨ نوفمبر ٢٠٢٦ (٢٨ جمادى الأولى ١٤٤٨ هـ)، ومضى عليه يومان. ضمن G-00000001: أُنجز ٢ من ٣ محطة حان موعدها.');
+    expect(impactSentence(base)).toBe('موعدها الأحد، ٨ نوفمبر ٢٠٢٦، ومضى عليه يومان. ضمن G-00000001: أُنجز ٢ من ٣ محطة حان موعدها.');
   });
 
   it('I-3: a strength above zero is never written 0, in the sentence', () => {

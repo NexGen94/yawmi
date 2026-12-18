@@ -24,6 +24,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * إنجازاتي
+         * @description لكل عادة: السلسلة المحفوظة، وأيام السماح هذا الشهر، والمعالم المكتسبة والقادم. و`celebrate` معلم واحد على الأكثر بلغته عادة أمس. والمعلم لا يظهر قبل أن يمضي يومه، فلا يظهر ما قد يُسحب. قراءة فقط: لا تحفظ شيئاً.
+         */
+        get: operations["get_achievements_v1_achievements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/achievements/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * حفظ المعالم المستحقة ثم قراءة «إنجازاتي»
+         * @description لكل عادة: السلسلة المحفوظة، وأيام السماح هذا الشهر، والمعالم المكتسبة والقادم. و`celebrate` معلم واحد على الأكثر بلغته عادة أمس. والمعلم لا يظهر قبل أن يمضي يومه، فلا يظهر ما قد يُسحب. ويُحفظ قبل الجواب كل معلم بلغه المشي قبل اليوم، فلا يُسحب بعدها أبداً. تكرار الطلب لا يحفظ شيئاً مرتين ولا يغيّر تاريخاً.
+         */
+        post: operations["keep_achievements_v1_achievements_keep_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/ai/consent": {
         parameters: {
             query?: never;
@@ -99,6 +139,54 @@ export interface paths {
          * @description حقل واحد على الأقل. البند المعطّل يبقى في القائمة ولا يُرفق بالطلبات.
          */
         patch: operations["patch_memory_v1_ai_memory__memory_id__patch"];
+        trace?: never;
+    };
+    "/v1/appointments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * المواعيد التي تتقاطع مع مدى من الأيام
+         * @description `from` و`to` يومان محليان شاملان (400 يوم على الأكثر) بالمنطقة الزمنية للمستخدم. المحذوفة لا تظهر. الترتيب بوقت البدء، بصفحات حتى 2000 (`limit`)؛ و`next_cursor` يُمرَّر باسم `cursor` للصفحة التالية.
+         */
+        get: operations["list_appointments_v1_appointments_get"];
+        put?: never;
+        /**
+         * إضافة موعد
+         * @description `id` من العميل؛ إعادة إرسال المعرّف نفسه ترد الموعد المحفوظ دون تغيير، والمعرّف المحذوف 409. `title` حتى 120 حرفاً، و`ends_at` بعد `starts_at`، و`alert_minutes` تنبيهان على الأكثر، مختلفان، من 0 إلى 40320 دقيقة قبل البدء. اليوم الكامل: `starts_at` أول لحظة من أول يوم و`ends_at` أول لحظة من اليوم التالي لآخر يوم، بالمنطقة المحلية (منتصف الليل، أو اللحظة التي تقفز إليها الساعة حين لا يكون فيه منتصف ليل)، وإلا فـ422 بالنوع `all_day_bounds`. المواعيد التي لم تنتهِ 50 على الأكثر.
+         */
+        post: operations["create_appointment_v1_appointments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/appointments/{appointment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * حذف موعد
+         * @description يخفيه (`deleted_at`) ولا يمحوه؛ حذفه مرة ثانية لا يغيّر شيئاً.
+         */
+        delete: operations["delete_appointment_v1_appointments__appointment_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * تعديل موعد
+         * @description تتغيّر الحقول المرسَلة وحدها، و`note` تقبل null. المدى وحدّا اليوم الكامل بعد الدمج يُفحصان. نقل الموعد (البداية أو النهاية أو اليوم الكامل) يحفظ منطقة المستخدم الحالية في `tz`.
+         */
+        patch: operations["patch_appointment_v1_appointments__appointment_id__patch"];
         trace?: never;
     };
     "/v1/ask": {
@@ -221,7 +309,7 @@ export interface paths {
         };
         /**
          * التقويم: عناصر مدى من الأيام في قائمة واحدة
-         * @description عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.
+         * @description عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها (وفي ساعتها إن كان لها وقت)، ومواعيد في كل يوم تغطيه، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.
          */
         get: operations["get_calendar_items_v1_calendar_get"];
         put?: never;
@@ -719,7 +807,7 @@ export interface paths {
         };
         /**
          * مؤشرات العادة
-         * @description تقدّم الفترة الحالية، والقوة، والسلسلة، والتحدّي (لعادة لها نهاية)، والالتزام، ونسب آخر 8 فترات. القواعد في `yawmi.domain.habits`، والهدف المتناسب للفترة المقصوصة منها.
+         * @description تقدّم الفترة الحالية، والقوة، والسلسلة، والتحدّي (لعادة لها نهاية)، والالتزام، ونسب آخر 8 فترات. القواعد في `yawmi.domain.habits`، والهدف المتناسب للفترة المقصوصة منها. والسلسلة هي سلسلة «إنجازاتي» نفسها: المحفوظة لعادة يومية (يوم الراحة الساري ويوما السماح)، وسلسلة الفترات لعادة أسبوعية أو شهرية.
          */
         get: operations["habit_progress_v1_habits__code__progress_get"];
         put?: never;
@@ -1019,6 +1107,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** سلسلة ملاحظات مهمة أو عادة، الأقدم أولاً، بصفحات */
+        get: operations["list_notes_v1_notes_get"];
+        put?: never;
+        /** إضافة ملاحظة (تكرار المعرّف نفسه يعيد المحفوظة بـ200) */
+        post: operations["create_note_v1_notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** حذف ملاحظة (حذف ناعم يمسح نصها، ولا تعود) */
+        delete: operations["delete_note_v1_notes__note_id__delete"];
+        options?: never;
+        head?: never;
+        /** تعديل نص ملاحظة خلال مدة التعديل */
+        patch: operations["edit_note_v1_notes__note_id__patch"];
+        trace?: never;
+    };
     "/v1/outcomes": {
         parameters: {
             query?: never;
@@ -1120,6 +1244,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/rest-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * يوم الراحة الأسبوعي
+         * @description الساري اليوم، وسجل التغييرات بتواريخ سريانها. بلا تغيير: الجمعة منذ البداية.
+         */
+        get: operations["get_rest_days_v1_rest_days_get"];
+        /**
+         * تغيير يوم الراحة الأسبوعي
+         * @description يسري التغيير من اليوم بتوقيت المستخدم، فلا يتبدّل حكم يوم مضى. وتغيير قبل مرور أسبوع على آخر تغيير يسري بعد أسبوع منه، وتغيير قبل أن يسري آخر تغيير يحل محله. وبعد تغيير المنطقة الزمنية بأقل من 48 ساعة لا يسبق اليوم في أبعد منطقة شرقاً (UTC+14). وتكرار المعرّف نفسه لا يغيّر شيئاً.
+         */
+        put: operations["put_rest_days_v1_rest_days_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reviews": {
         parameters: {
             query?: never;
@@ -1176,7 +1324,7 @@ export interface paths {
         put?: never;
         /**
          * إضافة مهمة
-         * @description مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين.
+         * @description مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين، ووقت (`due_time` HH:mm) وتنبيهين (`alert_minutes`) لا يكونان إلا مع `due_day`.
          */
         post: operations["create_standalone_or_goal_task_v1_tasks_post"];
         delete?: never;
@@ -1200,7 +1348,7 @@ export interface paths {
         head?: never;
         /**
          * تعديل مهمة أو إنجازها أو أرشفتها
-         * @description حقل واحد على الأقل. يقبل `note` و`goal_ref`، والقيمة `null` تمسح الاختياري منها. لا حذف: الإغلاق بـ`archived`.
+         * @description حقل واحد على الأقل. يقبل `note` و`goal_ref` و`due_time`، والقيمة `null` تمسح الاختياري منها، و`alert_minutes: []` تمسح التنبيهين. مسح `due_day` يمسح الوقت والتنبيهين. لا حذف: الإغلاق بـ`archived`.
          */
         patch: operations["patch_any_task_v1_tasks__task_id__patch"];
         trace?: never;
@@ -1229,6 +1377,155 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AchievementOut */
+        AchievementOut: {
+            /**
+             * Earned On
+             * Format: date
+             */
+            earned_on: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "week" | "month" | "hundred" | "goal" | "return";
+        };
+        /** AchievementsOut */
+        AchievementsOut: {
+            celebrate: components["schemas"]["CelebrationOut"] | null;
+            /**
+             * Grace Per Month
+             * @default 2
+             */
+            grace_per_month: number;
+            /** Habits */
+            habits: components["schemas"]["HabitAchievementsOut"][];
+            /**
+             * Rest Weekday
+             * @description يوم الراحة الساري اليوم: 0 = الأحد ... 6 = السبت
+             */
+            rest_weekday: number | null;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+        };
+        /**
+         * AppointmentIn
+         * @description The body of `POST /v1/appointments`.
+         */
+        AppointmentIn: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
+            /**
+             * All Day
+             * @default false
+             */
+            all_day: boolean;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             * @description معرّف UUIDv7 من العميل؛ إعادة الإرسال لا تكرّر الموعد
+             */
+            id: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /** AppointmentList */
+        AppointmentList: {
+            /** Items */
+            items: components["schemas"]["AppointmentOut"][];
+            /**
+             * Next Cursor
+             * @description قيمة `cursor` للصفحة التالية؛ `null` في الصفحة الأخيرة
+             */
+            next_cursor?: string | null;
+        };
+        /** AppointmentOut */
+        AppointmentOut: {
+            /** Alert Minutes */
+            alert_minutes: number[];
+            /** All Day */
+            all_day: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+            /**
+             * Tz
+             * @description المنطقة الزمنية التي أُنشئ فيها الموعد؛ تُقرأ بها أيام اليوم الكامل
+             */
+            tz: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * AppointmentPatch
+         * @description Any field of `AppointmentIn` but the id; only the sent ones change. `note` may be `null`;
+         *     the span and the all-day bounds are checked once merged with the stored row.
+         */
+        AppointmentPatch: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
+            /** All Day */
+            all_day?: boolean;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at?: string;
+            /** Note */
+            note?: string | null;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at?: string;
+            /** Title */
+            title?: string;
+        };
         /** AskRequest */
         AskRequest: {
             /** Question */
@@ -1380,7 +1677,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "task" | "habit" | "milestone" | "focus" | "breath" | "meditation" | "journal";
+            kind: "task" | "habit" | "milestone" | "focus" | "breath" | "meditation" | "journal" | "appointment";
             /**
              * Minutes
              * @description دقائق جلسة التركيز أو التنفّس أو التأمل
@@ -1390,7 +1687,7 @@ export interface components {
             part: ("morning" | "evening") | null;
             /**
              * Source Ref
-             * @description رمز العادة أو معرّف المهمة أو الجلسة أو المحطة
+             * @description رمز العادة أو معرّف المهمة أو الجلسة أو المحطة أو الموعد
              */
             source_ref: string | null;
             /**
@@ -1400,7 +1697,7 @@ export interface components {
             start: string | null;
             /**
              * Status
-             * @description مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ تنفّس وتأمل: done أو stopped؛ يومية: written
+             * @description مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ تنفّس وتأمل: done أو stopped؛ يومية: written؛ موعد: open
              * @enum {string}
              */
             status: "open" | "done" | "skip" | "vacation" | "missed" | "none" | "running" | "stopped" | "written";
@@ -1589,6 +1886,23 @@ export interface components {
             name_ar?: string;
             /** Position */
             position?: number;
+        };
+        /** CelebrationOut */
+        CelebrationOut: {
+            /** Code */
+            code: string;
+            /**
+             * Earned On
+             * Format: date
+             */
+            earned_on: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "week" | "month" | "hundred" | "goal" | "return";
+            /** Title Ar */
+            title_ar: string;
         };
         /** ChallengeOut */
         ChallengeOut: {
@@ -1963,7 +2277,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "habit_logged" | "habit_skipped" | "habit_vacation" | "day_closed" | "focus_started" | "focus_ended" | "breath_ended" | "mood_logged" | "confounder_tagged" | "app_opened" | "journal_saved" | "goal_task_set" | "task_saved" | "meditation_ended";
+            type: "habit_logged" | "habit_skipped" | "habit_vacation" | "day_closed" | "focus_started" | "focus_ended" | "breath_ended" | "mood_logged" | "confounder_tagged" | "app_opened" | "journal_saved" | "goal_task_set" | "task_saved" | "meditation_ended" | "prefs_saved";
             /**
              * Tz
              * @default Asia/Riyadh
@@ -2008,6 +2322,31 @@ export interface components {
             email: string | null;
             /** Id */
             id: string;
+        };
+        /**
+         * FavoriteIO
+         * @description One starred goal, habit or task: what opens it and the title it had when it was starred.
+         */
+        FavoriteIO: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "goal" | "habit" | "task";
+            /** Title */
+            title: string;
+        };
+        /** FavoritesOut */
+        FavoritesOut: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Value */
+            value: components["schemas"]["FavoriteIO"][];
         };
         /** FocusEndedPayload */
         FocusEndedPayload: {
@@ -2436,12 +2775,22 @@ export interface components {
         };
         /** GoalTaskOut */
         GoalTaskOut: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، بالدقائق قبل الوقت (V2-P10)
+             */
+            alert_minutes?: number[];
             /** Archived */
             archived: boolean;
             /** Done At */
             done_at: string | null;
             /** Due Day */
             due_day: string | null;
+            /**
+             * Due Time
+             * @description HH:mm محلياً في يوم الاستحقاق
+             */
+            due_time?: string | null;
             /** Goal Ref */
             goal_ref: string | null;
             /**
@@ -2531,6 +2880,42 @@ export interface components {
              * @description معرّفات المصادر المعطاة التي استند إليها الرد
              */
             source_ids: string[];
+        };
+        /** HabitAchievementsOut */
+        HabitAchievementsOut: {
+            /** Active */
+            active: boolean;
+            /**
+             * Best
+             * @description أطول سلسلة، للعادة اليومية وحدها
+             */
+            best: number | null;
+            /** Code */
+            code: string;
+            /** Earned */
+            earned: components["schemas"]["AchievementOut"][];
+            /**
+             * Grace Left
+             * @description أيام السماح الباقية هذا الشهر، للعادة اليومية
+             */
+            grace_left: number | null;
+            /**
+             * Grace Used
+             * @description أيام السماح المستعملة هذا الشهر، الأقدم أولاً
+             */
+            grace_used: string[];
+            /** Streak */
+            streak: number;
+            /** Title Ar */
+            title_ar: string;
+            /**
+             * Unit
+             * @description وحدة السلسلة: يوم أو أسبوع أو شهر
+             * @enum {string}
+             */
+            unit: "day" | "week" | "month";
+            /** @description أقرب معلم لم يُكتسب، ولا شيء لعادة مؤرشفة */
+            upcoming: components["schemas"]["UpcomingOut"] | null;
         };
         /**
          * HabitDraft
@@ -2946,6 +3331,26 @@ export interface components {
             unit?: "" | "session" | "min" | "hour";
             /** Weekday Mask */
             weekday_mask?: number | null;
+        };
+        /**
+         * HomeLayoutIO
+         * @description The cards of the home board, top to bottom, and the ones turned off (never a core card).
+         *     The density of the page (`compact`) is the device's own and is not here.
+         */
+        HomeLayoutIO: {
+            /** Hidden */
+            hidden: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains")[];
+            /** Order */
+            order: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains")[];
+        };
+        /** HomeLayoutOut */
+        HomeLayoutOut: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            value: components["schemas"]["HomeLayoutIO"];
         };
         /** IndicatorIO */
         IndicatorIO: {
@@ -3516,6 +3921,132 @@ export interface components {
             title: string;
         };
         /**
+         * NoteIn
+         * @description A new note. `id` is minted by the client (UUIDv7) and makes the write idempotent.
+         */
+        NoteIn: {
+            /**
+             * Body
+             * @description نص الملاحظة
+             */
+            body: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Item
+             * @description مفتاح العنصر: معرّف المهمة، أو رمز العادة
+             */
+            item: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "habit";
+        };
+        /** NoteList */
+        NoteList: {
+            /**
+             * Items
+             * @description الملاحظات الحية، الأقدم أولاً
+             */
+            items: components["schemas"]["NoteOut"][];
+            /**
+             * Next Cursor
+             * @description قيمة `cursor` للصفحة التالية؛ `null` في الصفحة الأخيرة
+             */
+            next_cursor?: string | null;
+        };
+        /** NoteOut */
+        NoteOut: {
+            /**
+             * Body
+             * @description النص؛ فارغ في الملاحظة المحذوفة
+             */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description وقت الكتابة بساعة الخادم
+             */
+            created_at: string;
+            /**
+             * Deleted At
+             * @description وقت الحذف؛ الملاحظة المحذوفة لا تعود
+             */
+            deleted_at: string | null;
+            /**
+             * Editable Until
+             * Format: date-time
+             * @description آخر وقت يُقبل فيه تعديل النص
+             */
+            editable_until: string;
+            /**
+             * Edited At
+             * @description آخر تعديل للنص
+             */
+            edited_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item */
+            item: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "task" | "habit";
+        };
+        /**
+         * NotePatch
+         * @description A new text for a note, within `limits.NOTE_EDIT_HOURS` of its creation.
+         */
+        NotePatch: {
+            /**
+             * Body
+             * @description نص الملاحظة
+             */
+            body: string;
+        };
+        /**
+         * NudgesIO
+         * @description The smart nudges: their tone, how many a day at most, and the quiet hours (from, to; a
+         *     window that passes midnight when `quiet_from` is the later clock). Kept and shown only: no
+         *     nudge is sent from them yet.
+         */
+        NudgesIO: {
+            /** Daily Limit */
+            daily_limit: number;
+            /**
+             * Quiet From
+             * @description HH:mm محلياً
+             */
+            quiet_from: string;
+            /**
+             * Quiet To
+             * @description HH:mm محلياً
+             */
+            quiet_to: string;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "calm" | "direct";
+        };
+        /** NudgesOut */
+        NudgesOut: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            value: components["schemas"]["NudgesIO"];
+        };
+        /**
          * OutcomeIn
          * @description Body of `POST /v1/outcomes` (user-created custom big goal, `G-<8 hex>`).
          */
@@ -3736,6 +4267,16 @@ export interface components {
             /** Next Since */
             next_since: string | null;
         };
+        /** QuickRailOut */
+        QuickRailOut: {
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Value */
+            value: ("habit" | "task" | "calendar" | "focus" | "breath" | "morning" | "evening" | "mood")[];
+        };
         /**
          * RefreshRequest
          * @description Native clients send both fields; web clients send no body and rely on the cookie.
@@ -3758,6 +4299,40 @@ export interface components {
              * @description HH:mm محلياً
              */
             time: string;
+        };
+        /** RestChangeOut */
+        RestChangeOut: {
+            /**
+             * Effective From
+             * Format: date
+             */
+            effective_from: string;
+            /** Weekday */
+            weekday: number | null;
+        };
+        /** RestIn */
+        RestIn: {
+            /**
+             * Id
+             * Format: uuid
+             * @description معرّف UUIDv7 من العميل
+             */
+            id: string;
+            /**
+             * Weekday
+             * @description يوم الراحة من اليوم فصاعداً: 0 = الأحد ... 6 = السبت، وnull بلا راحة
+             */
+            weekday: number | null;
+        };
+        /** RestOut */
+        RestOut: {
+            /** Changes */
+            changes: components["schemas"]["RestChangeOut"][];
+            /**
+             * Weekday
+             * @description يوم الراحة الساري اليوم، ولا شيء بلا راحة
+             */
+            weekday: number | null;
         };
         /** ReviewList */
         ReviewList: {
@@ -3804,9 +4379,11 @@ export interface components {
              * @enum {string}
              */
             digits: "latn" | "arab";
+            favorites?: components["schemas"]["FavoritesOut"] | null;
             /** Focus Daily Target Min */
             focus_daily_target_min?: number | null;
             goal_columns?: components["schemas"]["GoalColumnsIO"];
+            home_layout?: components["schemas"]["HomeLayoutOut"] | null;
             /**
              * Late Notice Enabled
              * @default true
@@ -3823,6 +4400,8 @@ export interface components {
              * @default
              */
             mission: string;
+            nudges?: components["schemas"]["NudgesOut"] | null;
+            quick_rail?: components["schemas"]["QuickRailOut"] | null;
             /**
              * Time Zone
              * @default Asia/Riyadh
@@ -3839,6 +4418,11 @@ export interface components {
              * @enum {string}
              */
             week_start: "sat" | "sun" | "mon";
+            /**
+             * Weekly Review Enabled
+             * @default true
+             */
+            weekly_review_enabled: boolean;
         };
         /**
          * SettingsPatch
@@ -3890,6 +4474,8 @@ export interface components {
              * @enum {string}
              */
             week_start?: "sat" | "sun" | "mon";
+            /** Weekly Review Enabled */
+            weekly_review_enabled?: boolean;
         };
         /**
          * SourceCard
@@ -3995,8 +4581,15 @@ export interface components {
          * @description A task (standalone or attached to a goal) created on `POST /v1/tasks`.
          */
         TaskIn: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
             /** Due Day */
             due_day?: string | null;
+            /** Due Time */
+            due_time?: string | null;
             /** Goal Ref */
             goal_ref?: string | null;
             /** Note */
@@ -4009,12 +4602,19 @@ export interface components {
          * @description Fields to edit on `PATCH /v1/tasks/{task_id}`; `null` clears optional fields.
          */
         TaskPatch: {
+            /**
+             * Alert Minutes
+             * @description تنبيهان على الأكثر، مختلفان
+             */
+            alert_minutes?: number[];
             /** Archived */
             archived?: boolean;
             /** Done */
             done?: boolean;
             /** Due Day */
             due_day?: string | null;
+            /** Due Time */
+            due_time?: string | null;
             /** Goal Ref */
             goal_ref?: string | null;
             /** Note */
@@ -4024,8 +4624,18 @@ export interface components {
             /** Title */
             title?: string;
         };
-        /** TaskSavedPayload */
+        /**
+         * TaskSavedPayload
+         * @description The whole task as the client holds it. `due_time` and `alert_minutes` (V2-P10) are the
+         *     exception: a payload without the key keeps the stored value, since an older client knows
+         *     nothing of them; `null` and `[]` clear them. Both need `due_day`.
+         */
         TaskSavedPayload: {
+            /**
+             * Alert Minutes
+             * @default null
+             */
+            alert_minutes: number[] | null;
             /**
              * Archived
              * @default false
@@ -4038,6 +4648,11 @@ export interface components {
              * @default null
              */
             due_day: string | null;
+            /**
+             * Due Time
+             * @default null
+             */
+            due_time: string | null;
             /**
              * Goal Ref
              * @default null
@@ -4154,6 +4769,24 @@ export interface components {
              * @description عنوان https من خدمة الدفع
              */
             endpoint: string;
+        };
+        /** UpcomingOut */
+        UpcomingOut: {
+            /**
+             * Have
+             * @description السلسلة الآن
+             */
+            have: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "week" | "month" | "hundred" | "goal" | "return";
+            /**
+             * Need
+             * @description العتبة: 7 أو 30 أو 100 يوماً، أو 4 أو 12 أو 26 أسبوعاً
+             */
+            need: number;
         };
         /** ValidationErrorBody */
         ValidationErrorBody: {
@@ -4275,6 +4908,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_achievements_v1_achievements_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchievementsOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    keep_achievements_v1_achievements_keep_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchievementsOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
                 };
             };
             /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
@@ -4784,6 +5515,311 @@ export interface operations {
             };
         };
     };
+    list_appointments_v1_appointments_get: {
+        parameters: {
+            query: {
+                /** @description أول يوم في المدى */
+                from: string;
+                /** @description آخر يوم في المدى (شامل) */
+                to: string;
+                /** @description أكبر عدد في الصفحة */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentList"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_appointment_v1_appointments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الموعد محذوف؛ لا يُعاد بالمعرّف نفسه، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: appointment_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_appointment_v1_appointments__appointment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الموعد غير موجود */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    patch_appointment_v1_appointments__appointment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الموعد غير موجود */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: appointment_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     ask_v1_ask_post: {
         parameters: {
             query?: never;
@@ -5218,7 +6254,7 @@ export interface operations {
                 from: string;
                 /** @description آخر يوم في المدى (شامل) */
                 to: string;
-                /** @description أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation؛ الغياب كلها */
+                /** @description أنواع مفصولة بفواصل من: habit,task,milestone,journal,focus,breath,meditation,appointment؛ الغياب كلها */
                 kinds?: string | null;
                 /** @description حصر العادات بفئة */
                 category?: string | null;
@@ -8505,6 +9541,329 @@ export interface operations {
             };
         };
     };
+    list_notes_v1_notes_get: {
+        parameters: {
+            query: {
+                /** @description نوع العنصر */
+                kind: "task" | "habit";
+                /** @description مفتاح العنصر */
+                item: string;
+                /** @description أكبر عدد في الصفحة */
+                limit?: number;
+                /** @description `next_cursor` من الصفحة السابقة */
+                cursor?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteList"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_note_v1_notes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteIn"];
+            };
+        };
+        responses: {
+            /** @description الملاحظة محفوظة من قبل بهذا المعرّف */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description العنصر غير موجود */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description معرّف الملاحظة مستعمل لعنصر آخر (`X-Yawmi-Error: note_id_taken`)، أو بلغ الحساب حدّ الملاحظات كلها (`X-Yawmi-Error: note_limit`)، أو بلغ الحساب حدّ العدد الأقصى؛ الترويسة `X-Yawmi-Error: item_note_limit` تميّزه عن غيره من حالات 409 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_note_v1_notes__note_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الملاحظة غير موجودة */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    edit_note_v1_notes__note_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoteOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description الملاحظة غير موجودة */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description انتهت مدة تعديل هذه الملاحظة */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     create_outcome_v1_outcomes_post: {
         parameters: {
             query?: never;
@@ -8896,6 +10255,126 @@ export interface operations {
             /** @description الإشعارات غير مفعّلة */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_rest_days_v1_rest_days_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    put_rest_days_v1_rest_days_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestOut"];
+                };
+            };
+            /** @description غير مصرّح */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description غير مسموح */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description حجم الطلب أكبر من المسموح */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description طلب غير صالح */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorBody"];
+                };
+            };
+            /** @description طلبات كثيرة في وقت قصير؛ تُعاد المحاولة بعد قليل */
+            429: {
+                headers: {
+                    /** @description الثواني التي تُنتظر قبل إعادة المحاولة */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

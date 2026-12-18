@@ -1,6 +1,6 @@
 // The words of the calendar page. Neutral: what is there, in the words of the day («لم تُسجَّل», never
 // «فائتة»), no blame, no urgency, no address. Every number goes through `fmt`, so the digits setting
-// applies; the Hijri date is `fmt.hijri` and `fmt.hijriRange`, nothing hand-written.
+// applies; dates are Gregorian alone (D-159), from `fmt`, nothing hand-written.
 
 import { dayOfMonthOf, toOrdinal, weekdayOf } from '../../domain/days';
 import type { Day } from '../../domain/types';
@@ -31,6 +31,7 @@ export const MARK_WORD: Readonly<Record<Mark, string>> = {
   scheduled: 'مجدولة',
   unlogged: 'لم تُسجَّل',
   rest: 'يوم راحة',
+  appointment: 'موعد',
   task: 'مهمة',
   milestone: 'محطة',
   session: 'جلسة',
@@ -61,12 +62,6 @@ export const monthName = (day: Day): string => fmt.dayShort(day).replace(/^\S+\s
 /** The year in the current digits, without a thousands separator. */
 export const yearOf = (day: Day): string => fmt.num(Number(day.slice(0, 4)), { useGrouping: false });
 
-/** The Hijri day of the month of a day (the leading number of `fmt.hijri`), and whether it is the first. */
-export function hijriDay(day: Day): { text: string; first: boolean } {
-  const text = fmt.hijri(day).split(/\s+/)[0] ?? '';
-  return { text, first: text === fmt.num(1) };
-}
-
 // ---------- counted phrases ----------
 
 /** «عادة منجزة», «عادتان منجزتان», «3 عادات منجزة»: the noun counted, then its adjective in the form that
@@ -82,6 +77,22 @@ const RESTING: readonly [string, string] = ['في راحة', 'في راحة'];
 const DUE: readonly [string, string] = ['مستحقة', 'مستحقتان'];
 const LATE: readonly [string, string] = ['متأخرة', 'متأخرتان'];
 
+/** «موعد واحد», «موعدان», «3 مواعيد», «11 موعداً». */
+export function appointmentsWord(n: number): string {
+  if (n === 1) return 'موعد واحد';
+  if (n === 2) return 'موعدان';
+  const count = fmt.num(n);
+  return n % 100 >= 3 && n % 100 <= 10 ? `${count} مواعيد` : `${count} موعداً`;
+}
+
+/** The time of an appointment for its row: «9:00 – 10:00», «من 23:00» (it ends on a later day),
+ *  «حتى 01:30» (it began on an earlier one), «طوال اليوم». */
+export function appointmentTime(item: CalendarItem): string {
+  if (item.start === null) return 'طوال اليوم';
+  if (item.start === '00:00' && item.end !== null) return `حتى ${item.end}`;
+  return item.end === null ? `من ${item.start}` : `${item.start} – ${item.end}`;
+}
+
 /** The one sentence of a day: what is there, counted, in a fixed order. «لا شيء في هذا اليوم» for a
  *  day with nothing. */
 export function daySentence(s: DaySummary): string {
@@ -93,6 +104,7 @@ export function daySentence(s: DaySummary): string {
   // the same word as the row of the task («متأخرة» before today, «مستحقة» from today on; see `statusWord`)
   if (s.tasks.open > 0) bits.push(phrase(s.tasks.open, 'task', s.tasks.late > 0 ? LATE : DUE));
   if (s.tasks.done > 0) bits.push(phrase(s.tasks.done, 'task', DONE));
+  if (s.appointments > 0) bits.push(appointmentsWord(s.appointments));
   if (s.milestones > 0) bits.push(fmt.count(s.milestones, 'milestone'));
   if (s.sessions > 0) bits.push(fmt.count(s.sessions, 'session'));
   if (s.journal > 0) bits.push('يومية مكتوبة');
@@ -101,7 +113,7 @@ export function daySentence(s: DaySummary): string {
 
 /** The habits of a day alone, for the agenda's one line (the other kinds are listed one by one). */
 export function habitsSentence(s: DaySummary): string {
-  return daySentence({ ...s, tasks: { open: 0, done: 0, late: 0 }, milestones: 0, sessions: 0, journal: 0 });
+  return daySentence({ ...s, tasks: { open: 0, done: 0, late: 0 }, appointments: 0, milestones: 0, sessions: 0, journal: 0 });
 }
 
 /** How many items a day holds, for a cell's name: «بند واحد», «بندان», «3 بنود», or «لا شيء». */
@@ -126,6 +138,8 @@ export function statusWord(item: CalendarItem, today: Day): string {
       return item.status === 'stopped' ? 'توقّفت' : 'تمّت';
     case 'journal':
       return 'مكتوبة';
+    case 'appointment':
+      return appointmentTime(item);
   }
 }
 
@@ -140,6 +154,8 @@ export function markOf(item: CalendarItem, today: Day): Mark {
       return 'milestone';
     case 'journal':
       return 'journal';
+    case 'appointment':
+      return 'appointment';
     default:
       return 'session';
   }
@@ -166,6 +182,7 @@ export function hrefOf(item: CalendarItem): string | null {
     case 'meditation':
       return '/breath';
     case 'journal':
+    case 'appointment':
       return null;
   }
 }

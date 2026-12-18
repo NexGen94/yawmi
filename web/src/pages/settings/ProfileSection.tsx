@@ -5,6 +5,7 @@ import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Field } from '../../ui/Field';
+import { sectionAnchor } from './sections';
 
 /** The longest «رسالتي» or «رؤيتي» (design 7.3). */
 export const MAX_PROFILE = 600;
@@ -28,7 +29,7 @@ export function ProfileSection({ settings, online, onSave }: ProfileSectionProps
   const changed = Object.keys(patch).length > 0;
 
   return (
-    <Card title="رسالتي ورؤيتي" class="settings-card">
+    <Card title="رسالتي ورؤيتي" class="settings-card" id={sectionAnchor('profile')}>
       <p class="settings-note">يُحفظ النص كما كُتب، ويظهر في الرئيسية بلا أي تعديل.</p>
       <Field
         label="رسالتي"

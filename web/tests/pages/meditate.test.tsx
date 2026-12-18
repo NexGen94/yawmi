@@ -11,6 +11,7 @@ import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { fmt, setDigits } from '../../src/lib/format';
 import { resetMeditateStore } from '../../src/meditate/local';
 import MeditatePage from '../../src/pages/meditate';
+import { resetSession } from '../../src/shell/session';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { type Handler, json, stubServer } from '../helpers/ai-fixtures';
 
@@ -33,6 +34,7 @@ const QUESTION = 'كيف كان الذهن في هذه الجلسة؟';
 const HARD_LINE = 'قد يحدث ذلك أحياناً. يمكن الاكتفاء بجلسات أقصر أو التوقف. وإن تكرر الانزعاج يُستحسن التحدث إلى مختص.';
 
 beforeEach(() => {
+  resetSession();
   closeDb();
   Object.assign(globalThis, { indexedDB: new IDBFactory() });
   localStorage.clear();
@@ -50,6 +52,7 @@ afterEach(async () => {
     cleanup();
     await new Promise((resolve) => setTimeout(resolve, 25));
   });
+  resetSession();
   closeDb();
   setDigits('latn');
   resetCalendar();

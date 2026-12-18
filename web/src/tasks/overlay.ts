@@ -1,5 +1,5 @@
 // The outbox laid over the server's tasks, in the order the events were queued. A queued tick changes
-// `done` only; a queued `task_saved` replaces title, day, goal, note, done and archived (what the server
+// `done` only; a queued `task_saved` replaces title, day, goal, note, time, alerts, done and archived (what the server
 // will do with it). An archived task is not a row.
 
 import type { components } from '../api/schema';
@@ -21,6 +21,8 @@ function fromServer(row: GoalTaskOut): TaskItem {
     due_day: row.due_day,
     goal_ref: row.goal_ref,
     note: row.note ?? null,
+    due_time: row.due_time ?? null,
+    alert_minutes: row.alert_minutes ?? [],
     done: row.done_at !== null,
     done_at: row.done_at,
     archived: row.archived,
@@ -28,6 +30,16 @@ function fromServer(row: GoalTaskOut): TaskItem {
     pending: false,
     pendingSave: false,
   };
+}
+
+/** The time and the alerts after a queued save, as the server will store them: a key that is there sets
+ *  them, one left out keeps the row's, and no day means neither. */
+function scheduleFrom(payload: Record<string, unknown>, row: TaskItem | undefined): Pick<TaskItem, 'due_time' | 'alert_minutes'> {
+  if (typeof payload.due_day !== 'string') return { due_time: null, alert_minutes: [] };
+  const time = 'due_time' in payload ? orNull(payload.due_time) : (row?.due_time ?? null);
+  const sent = payload.alert_minutes;
+  const alerts = 'alert_minutes' in payload ? (Array.isArray(sent) ? sent.filter((m): m is number => typeof m === 'number') : []) : (row?.alert_minutes ?? []);
+  return { due_time: time, alert_minutes: alerts };
 }
 
 /** The server's tasks with the queued events over them (`waiting`: the ids of the events still in the outbox;
@@ -58,6 +70,7 @@ export function applyOverlay(
         due_day: orNull(payload.due_day),
         goal_ref: orNull(payload.goal_ref),
         note: orNull(payload.note),
+        ...scheduleFrom(payload, row),
         done: payload.done,
         // the server stamps the time of the save on a done task (so does the row until it is sent)
         done_at: payload.done ? new Date(event.occurred_at ?? 0).toISOString() : null,

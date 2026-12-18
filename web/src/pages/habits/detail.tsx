@@ -12,7 +12,6 @@ import { fromOrdinal, toOrdinal } from '../../domain/days';
 import { useGoals, useOnline } from '../../goals/data';
 import { cycleLengthOf } from '../../goals/horizons';
 import { amount, challengeText, lateWord, PERIOD_WORD, periodsText } from '../../habits/amount';
-import { dayWithHijri } from '../../habits/dates';
 import { abstainNote } from '../../habits/HabitRow';
 import { fetchHabitProgress, type ProgressOut, progressQueryKey } from '../../habits/progress';
 import { restCandidates } from '../../habits/rest-day';
@@ -27,14 +26,20 @@ import { LinkButton } from '../home/LinkButton';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
+import { FavoriteToggle } from '../../ui/FavoriteToggle';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
+import type { HabitLogOut } from '../../data/pending';
+import { NotesThreadMount } from '../../notes-thread';
+import type { PinnedNote } from '../../notes-thread/NotesThread';
 import { dayStates, gridStart, periodMarks } from './dayStates';
 import { HabitYearGrid } from './HabitYearGrid';
 import { PeriodMarks } from './PeriodMarks';
 import { VotesCount } from './VotesCount';
+import { achievementsKey, loadAchievements } from './achievements/data';
+import { HabitAchievementsView } from './achievements/HabitAchievementsCard';
 import './habits.css';
 
 const ANCHOR = { after_wake: 'بعد الاستيقاظ', free: 'خلال اليوم', before_sleep: 'قبل النوم' } as const;
@@ -46,7 +51,7 @@ const ALL_DAYS = 0b1111111;
 function stateBadge(item: HabitTodayItem): { text: ComponentChildren; late: boolean } | undefined {
   const words: Record<HabitState, ComponentChildren | undefined> = {
     archived: 'مؤرشفة',
-    upcoming: `تبدأ في ${dayWithHijri(item.habit.start_day)}`,
+    upcoming: `تبدأ في ${fmt.day(item.habit.start_day)}`,
     ended: 'انتهت مدتها',
     done: 'تحقق هدف الفترة',
     late: lateWord(item.habit.period),
@@ -126,6 +131,14 @@ function useArchive(code: string, reload: () => void) {
   return { busy, error, done, set, dismiss: () => setDone(null) };
 }
 
+/** The notes written with this habit's logged days, oldest first: they stay above its notes thread. */
+function loggedNotes(logs: readonly HabitLogOut[], code: string): PinnedNote[] {
+  return logs
+    .filter((log) => log.habit_code === code && log.note)
+    .map((log) => ({ day: log.day, text: log.note ?? '' }))
+    .sort((a, b) => a.day.localeCompare(b.day));
+}
+
 function ArchiveCard(props: { archived: boolean; online: boolean; busy: boolean; error: string; onSet(active: boolean): void }) {
   const { archived, online, busy, error, onSet } = props;
   return (
@@ -165,6 +178,12 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   const stored = useIndicators();
   const online = useOnline();
   const goals = useGoals();
+  // V2-P9: the kept streak (with the rest day and the grace days) is the habit's one streak. The
+  // streak of `/progress` (the same kept number since V2-F9) stands in for it in «التقدّم» only when
+  // «إنجازاتي» cannot be read, never while it is read (no number that shows and goes); the card and
+  // the page share this one read.
+  const kept = useQuery(achievementsKey, loadAchievements);
+  const showProgressStreak = kept.data === undefined && kept.state === 'error';
   const { state, stale } = combine(habits, progress);
   const logDismiss = note.message ? note.dismiss : undefined;
   const archive = useArchive(code, () => {
@@ -205,9 +224,12 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
       <div class="habits-head">
         <h1>{habit?.title_ar ?? 'تفاصيل العادة'}</h1>
         {habit && (
-          <a class="btn btn-primary" href={`/habits/${encodeURIComponent(habit.code)}/edit`}>
-            تعديل
-          </a>
+          <div class="habits-head-end">
+            <a class="btn btn-primary" href={`/habits/${encodeURIComponent(habit.code)}/edit`}>
+              تعديل
+            </a>
+            <FavoriteToggle kind="habit" itemRef={habit.code} title={habit.title_ar} />
+          </div>
         )}
       </div>
       <StateFrame
@@ -285,6 +307,12 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
               </div>
               <div class="detail-col">
                 <VotesCount habit={habit} total={indicators.total_done} />
+                <HabitAchievementsView
+                  query={kept}
+                  code={habit.code}
+                  abstain={habit.polarity === 'abstain'}
+                  rest={habit.polarity !== 'abstain' && habit.schedule_kind === 'every_day'}
+                />
                 <Card title="التقدّم">
                   <dl class="facts">
                     <div>
@@ -295,10 +323,13 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                           : `${fmt.num(item.progress.done)} من ${amount(item.progress.target, habit.kind === 'boolean' ? '' : habit.unit, 'after')} ${PERIOD_WORD[habit.period]}`}
                       </dd>
                     </div>
-                    <div>
-                      <dt>السلسلة الحالية</dt>
-                      <dd>{periodsText(indicators.streak, habit.period)}</dd>
-                    </div>
+                    {/* the kept streak is the one streak of the page: no second «السلسلة الحالية» here */}
+                    {showProgressStreak && (
+                      <div>
+                        <dt>السلسلة الحالية</dt>
+                        <dd>{periodsText(indicators.streak, habit.period)}</dd>
+                      </div>
+                    )}
                     {indicators.adherence !== null && (
                       <div>
                         <dt>الالتزام</dt>
@@ -342,6 +373,11 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                   {restLine && <p class="detail-note">{restLine}</p>}
                   {live && !canRest && !restLine && <p class="detail-note">يوم الراحة متاح لعادة لم يُسجَّل فيها شيء اليوم.</p>}
                 </Card>
+                <NotesThreadMount
+                  kind="habit"
+                  item={habit.code}
+                  pinned={loggedNotes(habits.logs, habit.code)}
+                />
                 {!habit.system && (
                   <ArchiveCard
                     archived={!habit.active}
