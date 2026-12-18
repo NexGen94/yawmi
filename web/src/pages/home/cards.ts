@@ -8,6 +8,10 @@ export const CARD_TITLE: Record<HomeCardId, string> = {
   indicators: 'المؤشرات',
   tasks: 'مهام اليوم',
   habits: 'العادات المستحقة',
+  review: 'مراجعة الأسبوع',
+  closed: 'أُغلق اليوم',
+  plan: 'خطة اليوم',
+  goals: 'أهدافي الجارية',
   late: 'قيد الاستحقاق',
   mission: 'رسالتي ورؤيتي',
   quick: 'وصول سريع',
@@ -18,6 +22,8 @@ export const CARD_TITLE: Record<HomeCardId, string> = {
 
 /** The line under a card's name in the sheet: what it is for, or why it cannot be hidden. */
 export function cardNote(id: HomeCardId, shown: boolean): string {
-  if (isCore(id)) return 'أساسية، ولا يمكن إخفاؤها';
+  if (isCore(id)) return 'ثابتة في الأعلى، ولا يمكن إخفاؤها';
+  if (id === 'review') return shown ? 'ظاهرة يوم المراجعة الأسبوعية' : 'مخفية';
+  if (id === 'closed') return shown ? 'ظاهرة بعد إغلاق اليوم' : 'مخفية';
   return shown ? 'ظاهرة' : 'مخفية';
 }

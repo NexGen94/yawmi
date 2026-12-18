@@ -16,9 +16,10 @@ async function logOf(api: Api, code: string): Promise<HabitLogs['logs'][number] 
   return logs.find((l) => l.habit_code === code && l.day === today);
 }
 
-/** The first number of «n من m» in the ring card: the habits done today. */
+/** The first number of «n من m» on the habits tile of the strip (V3-04: the ring card became that tile): the habits
+ *  done today. */
 async function doneCount(page: Page): Promise<number> {
-  const text = (await page.locator('.hero-count').innerText()).trim();
+  const text = (await page.locator('.kpi-in[href="/habits"] .kpi-figure').innerText()).trim();
   const done = /^\d+/.exec(text);
   expect(done, `the count line «${text}»`).not.toBeNull();
   return Number((done as RegExpExecArray)[0]);
@@ -53,6 +54,8 @@ test('without a connection a tick and two quick adds are kept, shown after a rel
   // An earlier run on this server may have ticked the habit already. A sent tick is corrected by a
   // skip (the row says so); wait for the server to hold it, so that the tick below is a new one.
   if ((await tickRow.locator('.check-row').getAttribute('aria-pressed')) === 'true') {
+    // V3-04: on the home card «تخطي» is behind the row's «⋯»
+    await tickRow.getByRole('button', { name: /^خيارات: / }).click();
     await tickRow.getByRole('button', { name: /^تخطي/ }).click();
     await expect.poll(async () => (await logOf(api, tickCode))?.status, { timeout: SYNC_TIMEOUT }).toBe('skip');
     await expect(tickRow.locator('.check-row')).toHaveAttribute('aria-pressed', 'false');
