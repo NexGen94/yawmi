@@ -478,11 +478,17 @@ describe('Segmented', () => {
 
     fireEvent.keyDown(screen.getByRole('radio', { name: 'الدورة' }), { key: 'ArrowDown' });
     expect(screen.getByRole('radio', { name: 'اليوم' }).getAttribute('aria-checked')).toBe('true');
+  });
 
-    fireEvent.keyDown(screen.getByRole('radio', { name: 'اليوم' }), { key: 'End' });
-    expect(screen.getByRole('radio', { name: 'الدورة' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.keyDown(screen.getByRole('radio', { name: 'الدورة' }), { key: 'Home' });
-    expect(screen.getByRole('radio', { name: 'اليوم' }).getAttribute('aria-checked')).toBe('true');
+  it('Home and End are not bound (D-171): the choice and the focus stay', () => {
+    render(<Harness />);
+    const first = screen.getByRole('radio', { name: 'اليوم' });
+    first.focus();
+    for (const key of ['End', 'Home']) {
+      expect(fireEvent.keyDown(first, { key })).toBe(true);
+      expect(first.getAttribute('aria-checked')).toBe('true');
+      expect(document.activeElement).toBe(first);
+    }
   });
 });
 
@@ -1284,7 +1290,7 @@ describe('Segmented: one option disabled', () => {
   });
 });
 
-describe('Segmented: Home, End and wrapping never select a disabled option (R-1), in RTL', () => {
+describe('Segmented: wrapping never selects a disabled option (R-1), in RTL', () => {
   const ends = [
     { value: 'a', label: 'أ', disabled: true },
     { value: 'b', label: 'ب' },
@@ -1301,12 +1307,6 @@ describe('Segmented: Home, End and wrapping never select a disabled option (R-1)
     fireEvent.keyDown(screen.getAllByRole('radio')[from] as HTMLElement, { key });
     return onChange;
   };
-
-  it('Home goes to the first enabled option and End to the last one', () => {
-    expect(press('Home', 2, 'c')).toHaveBeenLastCalledWith('b');
-    cleanup();
-    expect(press('End', 1, 'b')).toHaveBeenLastCalledWith('c');
-  });
 
   it('the arrows wrap around past the disabled ends to an enabled option', () => {
     // RTL: ArrowLeft goes forward. From «ج» it passes «د» and «أ» and lands on «ب».
@@ -1372,5 +1372,28 @@ describe('visible labels over a choice and a unit beside a number (R-handover m-
       <Slider label="المدة" min={1} max={10} value={5} display={(v) => `${v} دقائق`} onChange={() => undefined} />,
     );
     expect(container.querySelector('.slider-value')?.textContent).toBe('5 دقائق');
+  });
+});
+
+describe('Segmented with every option a Tab stop (V3-07, D-171)', () => {
+  const options = [
+    { value: 'a', label: 'أ' },
+    { value: 'b', label: 'ب' },
+    { value: 'c', label: 'ج', disabled: true },
+  ];
+
+  it('by default one stop (the chosen option), as before', () => {
+    render(<Segmented label="س" options={options} value="a" onChange={() => undefined} />);
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+  });
+
+  it('with tabEach every enabled option is reached by Tab, and Enter or Space (a click of the button) chooses it', () => {
+    const chosen: string[] = [];
+    render(<Segmented label="س" options={options} value="a" tabEach onChange={(v) => chosen.push(v)} />);
+    expect(screen.getAllByRole('radio').map((r) => r.getAttribute('tabindex'))).toEqual(['0', '0', '-1']);
+    const b = screen.getByRole('radio', { name: 'ب' });
+    expect(b.tagName).toBe('BUTTON');
+    fireEvent.click(b);
+    expect(chosen).toEqual(['b']);
   });
 });

@@ -104,7 +104,7 @@ export interface SaveStatusArgs {
 
 /** The page's single save line: forms report their saves with `onSaved`, `node` draws the line,
  *  and only for the side it belongs to (a morning save is not shown under the evening). */
-export function useSaveStatus(args: SaveStatusArgs): { onSaved(record: SaveRecord): Promise<void>; node: ComponentChildren } {
+export function useSaveStatus(args: SaveStatusArgs): { onSaved(record: SaveRecord): Promise<void>; node: ComponentChildren; refused: boolean } {
   const { pending, quarantine, refreshPending, part, viewDay, today } = args;
   const [last, setLast] = useState<{ record: SaveRecord; undone: boolean } | null>(null);
   const pendingIds = useMemo(() => new Set(pending.map((e) => e.id)), [pending]);
@@ -190,5 +190,6 @@ export function useSaveStatus(args: SaveStatusArgs): { onSaved(record: SaveRecor
       );
     }
   }
-  return { onSaved, node };
+  // a refusal is said above the form (V3-05, GPT review r1): the page places the line by this
+  return { onSaved, node, refused: visible && !undone && outcome === 'refused' };
 }

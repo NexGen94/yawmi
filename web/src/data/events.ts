@@ -14,6 +14,8 @@ export interface LogHabitInput {
   status: 'done' | 'skip' | 'vacation';
   value?: number;
   day?: Day;
+  /** A note kept with the log (V3-08: the reason of a rest, «يوم راحة: سفر»). */
+  note?: string;
 }
 
 /**
@@ -29,6 +31,9 @@ export async function logHabit(code: string, input: LogHabitInput): Promise<stri
   }
   if (input.day !== undefined) {
     payload.day = input.day;
+  }
+  if (input.note !== undefined) {
+    payload.note = input.note;
   }
   const id = await enqueue('habit_logged', payload);
   scheduleFlush();

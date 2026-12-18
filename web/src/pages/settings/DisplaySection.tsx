@@ -7,6 +7,8 @@ import { Switch } from '../../ui/Switch';
 import { ThemeToggle } from '../../shell/ThemeToggle';
 import { type Option, Segmented } from '../../ui/Segmented';
 import { sectionAnchor } from './sections';
+import { readMotion, setMotion, systemReducesMotion } from '../../settings/motion';
+import { useState } from 'preact/hooks';
 
 const OPTIONS: readonly Option<SettingsOut['digits']>[] = [
   { value: 'latn', label: 'أرقام غربية' },
@@ -48,6 +50,7 @@ export function DisplaySection({ settings, online, onSave }: DisplaySectionProps
       {!online && <p class="settings-hint">{OFFLINE_NOTE}</p>}
       <SaveNote status={saving.status} />
       <CelebrationsSwitch />
+      <MotionSwitch />
     </Card>
   );
 }
@@ -70,3 +73,26 @@ function CelebrationsSwitch() {
     </>
   );
 }
+
+/** «تقليل الحركة» on this device (V3-09): the device decides by default; on here, the motion is reduced even when the
+ *  system does not ask. When the system asks, it is on and cannot be switched off here (its own settings can). */
+export function MotionSwitch() {
+  const system = systemReducesMotion();
+  const [chosen, setChosen] = useState(() => readMotion() === 'reduce');
+  return (
+    <>
+      <Switch
+        label="تقليل الحركة"
+        hint="يوقف الحركة والانتقالات على هذا الجهاز، ومنها كرة التنفّس."
+        checked={system || chosen}
+        disabled={system}
+        onChange={(next) => {
+          setMotion(next ? 'reduce' : 'system');
+          setChosen(next);
+        }}
+      />
+      {system && <p class="settings-hint">مفعّل من إعدادات الجهاز.</p>}
+    </>
+  );
+}
+

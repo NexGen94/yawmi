@@ -26,6 +26,7 @@ const lazy = lazyPage;
 // bundle; every other page is lazy() (scripts/check-budget.mjs fails if index.html loads one).
 // Page tasks replace their page files and leave this one alone.
 const DayPage = lazy(() => import('./pages/day'));
+const DayBoardPage = lazy(() => import('./pages/day/board'));
 const DayLogPage = lazy(() => import('./pages/day/log'));
 const CalendarPage = lazy(() => import('./pages/calendar'));
 const WeekPage = lazy(() => import('./pages/week'));
@@ -33,6 +34,7 @@ const HabitsPage = lazy(() => import('./pages/habits'));
 const HabitEditorPage = lazy(() => import('./pages/habits/editor'));
 const HabitDetailPage = lazy(() => import('./pages/habits/detail'));
 const AchievementsPage = lazy(() => import('./pages/habits/achievements'));
+const FirstHabitPage = lazy(() => import('./pages/habits/first'));
 const TasksPage = lazy(() => import('./pages/tasks'));
 const GoalsPage = lazy(() => import('./pages/goals'));
 const GoalDetailPage = lazy(() => import('./pages/goals/detail'));
@@ -61,7 +63,7 @@ export function App() {
         <ErrorBoundaryFrame>
         <Router onLoadEnd={syncPageTitle} onRouteChange={focusPageHeading}>
           <Route path="/" component={HomePage} />
-          <Route path="/day" component={DayPage} />
+          <Route path="/day" component={DayBoardPage} />
           <Route path="/day/morning" component={DayPage} />
           <Route path="/day/evening" component={DayPage} />
           <Route path="/day/log" component={DayLogPage} />
@@ -69,6 +71,7 @@ export function App() {
           <Route path="/week" component={WeekPage} />
           <Route path="/habits" component={HabitsPage} />
           <Route path="/habits/new" component={HabitEditorPage} />
+          <Route path="/habits/first" component={FirstHabitPage} />
           <Route path="/habits/achievements" component={AchievementsPage} />
           <Route path="/habits/:code" component={HabitDetailPage} />
           <Route path="/habits/:code/edit" component={HabitEditorPage} />
@@ -77,7 +80,9 @@ export function App() {
           <Route path="/goals/:ref" component={GoalDetailPage} />
           <Route path="/review" component={ReviewPage} />
           <Route path="/focus" component={FocusPage} />
+          <Route path="/focus/session" component={FocusPage} />
           <Route path="/breath" component={BreathPage} />
+          <Route path="/breath/session" component={BreathPage} />
           <Route path="/meditate" component={MeditatePage} />
           <Route path="/meditate/session" component={MeditatePage} />
           <Route path="/ask" component={AskPage} />

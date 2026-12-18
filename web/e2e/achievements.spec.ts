@@ -60,11 +60,22 @@ test('«إنجازاتي»: a week reached yesterday is kept, listed and celebra
 
   await page.goto('/habits/achievements');
   await expect(page.getByRole('heading', { level: 1, name: 'إنجازاتي' })).toBeVisible();
-  const earned = page.getByRole('region', { name: 'المعالم المكتسبة' });
-  await expect(earned).toContainText(`7 أيام متصلة · ${title}`);
-  // One calm card for a milestone of yesterday (it may name another habit of the suite's one user).
-  const celebration = page.getByRole('region', { name: 'معلم جديد' });
+  // V3-08: «ما تحقق», one row per milestone: its name, then the habit and the day
+  const earned = page.getByRole('region', { name: 'ما تحقق' });
+  const mine = earned.getByRole('listitem').filter({ hasText: title });
+  // the card lists the newest six; other projects of the suite's one user may have kept a week the same day
+  const older = earned.getByRole('button', { name: /^عرض الأقدم/ });
+  await expect(earned.getByRole('listitem').first()).toBeVisible();
+  if (await older.isVisible()) await older.click();
+  await expect(mine).toContainText('7 أيام متصلة');
+  // One calm card for a milestone of yesterday, titled by the milestone (it may name another habit of the suite's
+  // one user, so it is found by its place, not its title).
+  const celebration = page.locator('.ach-celebration');
   await expect(celebration).toBeVisible();
+  // and it is a region named by its milestone, whichever habit it is of
+  const MILESTONE = /^(\d+ (أيام|يوماً|يوم|أسابيع|أسبوعاً) (متصلة|متصلاً|متصل)|عودة بعد انقطاع|هدف مكتمل)$/;
+  await expect(celebration).toHaveRole('region');
+  await expect(celebration).toHaveAccessibleName(MILESTONE);
   await expect(celebration).not.toContainText('!');
   await settle(page);
   await expectNoSeriousA11y(page);
@@ -77,7 +88,9 @@ test('«إنجازاتي»: a week reached yesterday is kept, listed and celebra
 
   // Once a day on this device: the page again shows the milestone and no second celebration.
   await page.reload();
-  await expect(earned).toContainText(`7 أيام متصلة · ${title}`);
+  await expect(earned.getByRole('listitem').first()).toBeVisible();
+  if (await older.isVisible()) await older.click();
+  await expect(mine).toContainText('7 أيام متصلة');
   await settle(page);
   // the celebration asks the device store after the page is drawn: give it the time to answer
   await page.waitForTimeout(500);
@@ -95,16 +108,19 @@ test('«يوم الراحة» in the settings: a change is in force from today, 
   await page.clock.setFixedTime(clockStartInsideDay());
   await page.goto('/settings?section=rest-day');
   const card = page.getByRole('region', { name: 'يوم الراحة' });
-  const select = card.getByLabel('يوم الراحة الأسبوعي');
-  await expect(select).toHaveValue('5');
-  await select.selectOption('6');
+  // V3-09: the rest day is a strip of the seven days and «بلا يوم راحة», not a select
+  const strip = card.getByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+  await expect(strip.getByRole('radio', { name: 'الجمعة' })).toHaveAttribute('aria-checked', 'true');
+  await strip.getByRole('radio', { name: 'السبت' }).click();
   await card.getByRole('button', { name: 'حفظ يوم الراحة' }).click();
   await expect(card.getByText('تم الحفظ')).toBeVisible();
   await expect(card).toContainText('آخر تغيير يسري من');
   await expectNoSeriousA11y(page);
-  await select.selectOption('5');
+  await strip.getByRole('radio', { name: 'الجمعة' }).click();
   await card.getByRole('button', { name: 'حفظ يوم الراحة' }).click();
   await expect(card.getByText('تم الحفظ')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('region', { name: 'يوم الراحة' }).getByLabel('يوم الراحة الأسبوعي')).toHaveValue('5');
+  await expect(
+    page.getByRole('region', { name: 'يوم الراحة' }).getByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' }).getByRole('radio', { name: 'الجمعة' }),
+  ).toHaveAttribute('aria-checked', 'true');
 });

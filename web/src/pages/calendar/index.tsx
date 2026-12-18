@@ -157,8 +157,10 @@ export default function CalendarPage() {
   );
   /** The appointment open in the sheet («تعديل الموعد»). */
   const [editing, setEditing] = useState<Required<Held> | null>(null);
-  // a second press while the first appointment is being read does nothing
-  const opening = useRef(false);
+  // the number of the latest appointment read (a press or a deep link): only its reply opens the sheet
+  const readSeq = useRef(0);
+  const urlNow = useRef(location.url);
+  urlNow.current = location.url;
   const today = useToday();
   const wide = useMedia(WIDE);
 
@@ -211,17 +213,36 @@ export default function CalendarPage() {
       .finally(() => reloadRef.current());
   };
 
-  // A press on an appointment reads it (the calendar's row holds no note, alerts or zone), then opens the sheet.
-  const openAppointment = (item: CalendarItem): void => {
-    if (opening.current) return;
-    opening.current = true;
+  // A press on an appointment, or a deep link to one, reads it (the calendar's row holds no note, alerts or
+  // zone), then opens the sheet. Every read takes a number from one counter and only the latest one's reply
+  // may open or replace the sheet; a deep link's (`askedAt`) also needs the address it was asked at. A second
+  // press while a read is out starts the newer read (V3-05 r4; was: an in-flight guard that dropped it).
+  const openAppointment = (item: CalendarItem, askedAt?: string): void => {
+    const ticket = (readSeq.current += 1);
     if (!toastOn) setToastOn(true);
     void loadAppointment(item).then((stored) => {
-      opening.current = false;
+      if (readSeq.current !== ticket) return;
+      if (askedAt !== undefined && urlNow.current !== askedAt) return;
       if (stored) setEditing({ item, stored });
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
     });
   };
+  // `?appointment=<id>`: a block of the day board («خط اليوم», V3-05) links to its appointment, which opens in
+  // the sheet once its day is read: once while the address asks for it, and again when it is asked anew. Its
+  // read counts only while the address is the one that asked (not over a «جديد» opened meanwhile).
+  const askedAppointment = location.query?.appointment;
+  const openedAsked = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof askedAppointment !== 'string') {
+      openedAsked.current = null;
+      return;
+    }
+    if (openedAsked.current === askedAppointment) return;
+    const item = read.items.find((i) => i.kind === 'appointment' && i.source_ref === askedAppointment);
+    if (item === undefined) return;
+    openedAsked.current = askedAppointment;
+    openAppointment(item, location.url);
+  });
   // «يوم راحة لهذا اليوم»: the logs wait in the outbox for its scheduled send, so «تراجع» can still take
   // them back (a forced send here would close that window); RestToday says when they left it
   const rested = (message: string, back: RestUndo): void => {

@@ -33,6 +33,7 @@ export function ProfileSection({ settings, online, onSave }: ProfileSectionProps
       <p class="settings-note">يُحفظ النص كما كُتب، ويظهر في الرئيسية بلا أي تعديل.</p>
       <Field
         label="رسالتي"
+        name="mission"
         multiline
         value={mission}
         maxLength={MAX_PROFILE}
@@ -43,6 +44,7 @@ export function ProfileSection({ settings, online, onSave }: ProfileSectionProps
       />
       <Field
         label="رؤيتي"
+        name="vision"
         multiline
         value={vision}
         maxLength={MAX_PROFILE}

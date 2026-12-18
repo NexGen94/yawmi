@@ -2,20 +2,28 @@
 // three examples that follow the tone. Each change is in force at once, kept on this device and sent to the
 // person's other devices (nudges-store.ts); it needs no connection. Nothing is sent as a nudge yet.
 
-import { useEffect, useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { fmt } from '../../../lib/format';
 import { Field } from '../../../ui/Field';
+import { Icon } from '../../../ui/Icon';
+import { bell } from '../../../ui/icons';
 import { type Option, Segmented } from '../../../ui/Segmented';
+import { Switch } from '../../../ui/Switch';
 import { sectionAnchor } from '../sections';
-import { isClock, MAX_NUDGES_PER_DAY, type Nudges, type NudgeTone, nudgeExamples, useNudges } from './nudges-store';
+import { isClock, MAX_NUDGES_PER_DAY, type Nudges, type NudgeTone, nudgeExamples, rememberLastOn, restoreLastOn, useNudges } from './nudges-store';
 import './nudges.css';
 
 const TONES: readonly Option<NudgeTone>[] = [
   { value: 'calm', label: 'هادئة' },
   { value: 'direct', label: 'مباشرة' },
 ];
-const LIMITS: readonly Option<string>[] = Array.from({ length: MAX_NUDGES_PER_DAY + 1 }, (_, n) => ({ value: String(n), label: fmt.num(n) }));
+// While they are on, one to three a day (V3-09); off is its own switch. A larger limit kept from before (up to
+// MAX_NUDGES_PER_DAY) is still offered, so it is shown as chosen and never changed by looking.
+const SHOWN_LIMIT = 3;
+const limitsUpTo = (current: number): Option<string>[] =>
+  Array.from({ length: Math.min(MAX_NUDGES_PER_DAY, Math.max(SHOWN_LIMIT, current)) }, (_, i) => ({ value: String(i + 1), label: fmt.num(i + 1) }));
+const DEFAULT_ON_LIMIT = 2;
 
 const limitNote = (n: number): string => (n === 0 ? 'لا تنبيهات في اليوم.' : `${fmt.num(n)} في اليوم على الأكثر، ولا شيء في ساعات الهدوء.`);
 
@@ -44,8 +52,34 @@ function QuietClock({ label, value, onTake }: { label: string; value: string; on
 }
 
 export function NudgesSection() {
-  const { nudges, update } = useNudges();
+  const { nudges, update, loaded } = useNudges();
   const change = (patch: Partial<Nudges>): void => update({ ...nudges, ...patch });
+  const on = nudges.daily_limit > 0;
+  // Until the copy of the person in force is read, the nudges are the default (two a day, on), not theirs: the limit
+  // they had is neither kept from it nor brought back over it. A change of person starts this again.
+  const ready = loaded !== null;
+  // the limit they had while on: turning them on again brings it back, also after a reload (kept on this device)
+  const lastOn = useRef(DEFAULT_ON_LIMIT);
+  if (ready && on) lastOn.current = nudges.daily_limit;
+  const onNow = useRef(on);
+  onNow.current = on;
+  useEffect(() => {
+    if (loaded === null) return;
+    let live = true;
+    // while they are on, the limit in force is the one to bring back; the kept one is for when they are off
+    if (!onNow.current) lastOn.current = DEFAULT_ON_LIMIT;
+    void restoreLastOn().then((saved) => {
+      if (live && saved !== undefined && !onNow.current) lastOn.current = saved;
+    });
+    return () => {
+      live = false;
+    };
+  }, [loaded]);
+  // kept whenever it is in force, so an off that comes from another device still leaves it here
+  useEffect(() => {
+    if (ready && on) rememberLastOn(nudges.daily_limit);
+  }, [ready, on, nudges.daily_limit]);
+  const turn = (next: boolean): void => change({ daily_limit: next ? lastOn.current : 0 });
   const titleId = useId();
   const examplesId = useId();
   // a part of the notifications card, with its own link (`?section=nudges` focuses its heading)
@@ -55,16 +89,19 @@ export function NudgesSection() {
         تنبيهات ذكية
       </h3>
       <p class="settings-note">كيف تبدو التنبيهات ومتى تصمت. للمعاينة فقط، فلا يُرسل منها شيء بعد.</p>
+      <Switch label="تشغيل التنبيهات الذكية" checked={on} onChange={turn} />
       <Segmented label="النبرة" showLabel options={TONES} value={nudges.tone} onChange={(tone) => change({ tone })} />
-      <div class="nudges-limit">
-        <Segmented
-          label="الحد اليومي"
-          showLabel
-          options={LIMITS}
-          value={String(nudges.daily_limit)}
-          onChange={(n) => change({ daily_limit: Number(n) })}
-        />
-      </div>
+      {on && (
+        <div class="nudges-limit">
+          <Segmented
+            label="الحد اليومي"
+            showLabel
+            options={limitsUpTo(nudges.daily_limit)}
+            value={String(nudges.daily_limit)}
+            onChange={(n) => change({ daily_limit: Number(n) })}
+          />
+        </div>
+      )}
       <p class="settings-hint">{limitNote(nudges.daily_limit)}</p>
       <div class="nudges-quiet">
         <QuietClock label="بداية ساعات الهدوء" value={nudges.quiet_from} onTake={(quiet_from) => change({ quiet_from })} />
@@ -76,9 +113,7 @@ export function NudgesSection() {
       <ul class="nudges-examples" aria-labelledby={examplesId}>
         {nudgeExamples(nudges.tone).map((line) => (
           <li key={line} class="nudges-example">
-            <span class="nudges-mark" aria-hidden="true">
-              🔔
-            </span>
+            <Icon icon={bell} size={16} class="nudges-mark" />
             {line}
           </li>
         ))}

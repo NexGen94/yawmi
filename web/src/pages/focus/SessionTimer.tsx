@@ -18,6 +18,8 @@ import { EXTEND_MINUTES, minutesText, OVERFLOW_OFFER_MINUTES, type UseFocusSessi
 /** What the person has chosen before starting. */
 export interface Selection {
   minutes: number;
+  /** The minutes are the custom value this device remembers: «مخصص» stays chosen even on one of the three. */
+  custom?: boolean;
   plan: FocusPlanOut | null;
   goalRef: string | null;
 }
@@ -81,7 +83,15 @@ function Idle({ focus, plans, selection, goalTitle, onMinutes, onClearPlan, onCl
         </p>
       )}
       <GoalLine goalRef={goalRef} title={goalTitle} onClear={onClearGoal} />
-      <PresetButtons minutes={minutes} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} disabled={elsewhere} />
+      <div class="focus-start">
+        {/* the session before it starts (V3-09, the prototype's «جلسة جديدة»): a full ring with the minutes chosen. A
+            picture of the choice, which the segments and the field already say. */}
+        <div class="focus-preview" aria-hidden="true">
+          <Ring value={1} label="المدة" size={120} figure={false} />
+          <p class="focus-preview-figure">{fmt.stat(minutes, 'minute')}</p>
+        </div>
+        <PresetButtons minutes={minutes} custom={selection.custom} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} disabled={elsewhere} />
+      </div>
       <div class="focus-actions">
         <Button
           variant="primary"
@@ -128,9 +138,7 @@ function Active({ focus, plans, goalTitle }: SessionTimerProps) {
         </div>
       </div>
       <GoalLine goalRef={session.goalRef ?? null} title={goalTitle} />
-      <p class="visually-hidden" role="status">
-        {current === 'overflow' ? 'انتهى الوقت المقرر' : ''}
-      </p>
+      <output class="visually-hidden">{current === 'overflow' ? 'انتهى الوقت المقرر' : ''}</output>
       {session.pausedAt !== undefined && <PausedLine />}
       <div class="focus-actions">
         <Button variant="primary" onClick={() => void focus.beginEnding()}>
@@ -212,9 +220,7 @@ function Discarded({ focus, refocus }: Pick<SessionTimerProps, 'focus'> & { refo
   }, []);
   return (
     <div class="focus-idle" ref={undo}>
-      <p class="focus-name" role="status">
-        أُلغيت الجلسة
-      </p>
+      <output class="focus-name focus-undone">أُلغيت الجلسة</output>
       <div class="focus-actions">
         <Button
           variant="primary"

@@ -130,10 +130,10 @@ for (const size of SIZES) {
     await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
     // no shortcut opens it (D-171): the «سؤال» button of the header does
     await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
-    const drawer = page.getByRole('dialog', { name: 'سؤال' });
+    const drawer = page.getByRole('dialog', { name: 'مساعد يومي' });
     await expect(drawer).toBeVisible();
     await drawer.getByLabel('السؤال').fill('ما حالة أهدافي؟');
-    await drawer.getByRole('button', { name: 'سؤال', exact: true }).click();
+    await drawer.getByRole('button', { name: 'إرسال', exact: true }).click();
     const consent = page.getByRole('dialog', { name: /Anthropic/ });
     await expect(consent).toBeVisible();
     await settleAnimations(page);
@@ -182,11 +182,11 @@ test('a dialog opened while the drawer is still entering covers the whole window
   await page.addStyleTag({ content: '.drawer, .dialog { animation-duration: 20s !important; animation-delay: 0s !important; }' });
   // no shortcut opens it (D-171): the «سؤال» button of the header does
   await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
-  const drawer = page.getByRole('dialog', { name: 'سؤال' });
+  const drawer = page.getByRole('dialog', { name: 'مساعد يومي' });
   await expect(drawer).toBeVisible();
   await drawer.getByLabel('السؤال').fill('ما حالة أهدافي؟');
   // the button moves with the entrance, so Playwright would wait for it to rest: the click event is sent from the page
-  await drawer.getByRole('button', { name: 'سؤال', exact: true }).evaluate((button) => (button as HTMLElement).click());
+  await drawer.getByRole('button', { name: 'إرسال', exact: true }).evaluate((button) => (button as HTMLElement).click());
   const consent = page.getByRole('dialog', { name: /Anthropic/ });
   await expect(consent).toBeVisible();
   const state = await page.evaluate(() => {
@@ -292,7 +292,7 @@ test('a notice that moves into the Ask drawer and back is one live region and on
   });
   // the drawer is opened with its button (no shortcut, D-171); the notice moves into it
   await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
-  const drawer = page.getByRole('dialog', { name: 'سؤال' });
+  const drawer = page.getByRole('dialog', { name: 'مساعد يومي' });
   await expect(drawer).toBeVisible();
   await settleAnimations(page);
   await expect(page.locator('.toast')).toHaveCount(1);
@@ -307,4 +307,25 @@ test('a notice that moves into the Ask drawer and back is one live region and on
   expect(await page.locator('.toast').evaluate((el) => el === (window as unknown as { __toast: Element }).__toast), 'the same node, back in the dock').toBe(true);
   expect(await page.locator('.toast').evaluate((el) => el.closest('.toast-dock') !== null)).toBe(true);
   expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+});
+
+// D-175 (V3-02 review): at 390 the notice sat over the quick-add menu of the floating bar and took the click meant for
+// «تسجيل عادة». While the menu is open the dock goes under the bars (components.css), so the menu takes the click.
+test('at 390 the quick-add menu opened over a notice takes its own click: «تسجيل عادة» opens its dialog', async ({ paired: page, api }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tickedWithNotice(page, api, 'menu');
+  await expect(page.locator('.toast')).toBeVisible();
+  await page.locator('.bar-plus').click();
+  const item = page.getByRole('menuitem', { name: 'تسجيل عادة' });
+  await expect(item).toBeVisible();
+  // the point at the middle of the item belongs to the item, not to the notice
+  const hit = await item.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return top !== null && (top === el || el.contains(top));
+  });
+  expect(hit, 'nothing is drawn over «تسجيل عادة»').toBe(true);
+  await item.click();
+  await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeVisible();
 });

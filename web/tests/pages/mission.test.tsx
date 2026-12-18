@@ -5,7 +5,9 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/preac
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { scopeTicket, writeCache } from '../../src/data/cache';
 import MissionPage, { activeOutcomes } from '../../src/pages/mission';
+import { settingsQueryKey } from '../../src/settings/data';
 import { closeDb } from '../../src/sync/outbox';
 import { type Handler, json, settings, stubServer } from '../helpers/ai-fixtures';
 import { goals, outcome } from '../helpers/goals-fixtures';
@@ -28,6 +30,9 @@ function serve(options: { mission?: string; vision?: string; goalsBody?: ReturnT
     ...options.over,
   });
 }
+
+/** The links to the goals in «ما يخدم الرؤية» (its head also links to all the goals). */
+const goalLinks = (section: HTMLElement): HTMLAnchorElement[] => [...section.querySelectorAll<HTMLAnchorElement>('a.mpage-goal')];
 
 async function open(): Promise<void> {
   render(<MissionPage />);
@@ -67,7 +72,7 @@ describe('the mission page', () => {
     serve({ mission: 'م', vision: 'ر' });
     await open();
     const link = screen.getByRole('link', { name: 'تحرير في الإعدادات' });
-    expect(link.getAttribute('href')).toBe('/settings?section=profile');
+    expect(link.getAttribute('href')).toBe('/settings?section=profile&field=mission');
   });
 
   it('serves-the-vision lists each active top goal once', async () => {
@@ -81,17 +86,29 @@ describe('the mission page', () => {
     serve({ mission: 'م', vision: 'ر', goalsBody: body });
     await open();
     const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
-    await waitFor(() => expect(within(section).queryAllByRole('link').length).toBeGreaterThan(0));
-    const links = within(section).getAllByRole('link');
+    await waitFor(() => expect(goalLinks(section).length).toBeGreaterThan(0));
+    const links = goalLinks(section);
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/goals/G-00000001', '/goals/G-00000003']);
     expect(links.map((a) => a.textContent)).toEqual(['الصحة الجسدية', 'تنظيم الوقت']);
   });
 
-  it('empty mission and vision show the empty state with the edit button', async () => {
+  it('empty mission and vision show the one empty state, with a primary way to write them (V3-07)', async () => {
     serve();
     await open();
-    await waitFor(() => expect(screen.getAllByText('لم تُكتب بعد')).toHaveLength(2));
-    expect(screen.getByRole('link', { name: 'تحرير في الإعدادات' }).getAttribute('href')).toBe('/settings?section=profile');
+    expect(await screen.findByText('لم تُكتب الرسالة أو الرؤية بعد — جملتان واضحتان تكفيان')).toBeTruthy();
+    const write = screen.getByRole('link', { name: 'كتابة الرسالة والرؤية' });
+    expect(write.getAttribute('href')).toBe('/settings?section=profile&field=mission');
+    expect(write.classList.contains('btn-primary')).toBe(true);
+    expect(screen.getByText('نص شخصي يُكتب كما هو، ولا يعدّله الذكاء ولا يقترحه.')).toBeTruthy();
+    expect(screen.queryByText('لم تُكتب بعد')).toBeNull();
+    expect(screen.getByRole('link', { name: 'تحرير في الإعدادات' }).getAttribute('href')).toBe('/settings?section=profile&field=mission');
+  });
+
+  it('one of the two left empty says so in its own place only', async () => {
+    serve({ mission: 'م' });
+    await open();
+    expect(await screen.findByText('لم تُكتب بعد')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'كتابة الرسالة والرؤية' })).toBeNull();
   });
 
   it('settings that cannot be read say so, with a retry, and no blank page', async () => {
@@ -107,7 +124,127 @@ describe('the mission page', () => {
     await open();
     const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
     expect(await within(section).findByText('لا أهداف كبرى جارية بعد.')).toBeTruthy();
-    expect(within(section).queryAllByRole('link')).toHaveLength(0);
+    expect(goalLinks(section)).toHaveLength(0);
+  });
+});
+
+describe('the mission page, v3 layout (V3-07)', () => {
+  it('the head says the words are kept as written, with the edit link beside the title', async () => {
+    serve({ mission: 'م', vision: 'ر' });
+    await open();
+    const head = document.querySelector('.mission-head');
+    expect(head).not.toBeNull();
+    expect(within(head as HTMLElement).getByText('بكلماتي كما كُتبت، بلا تعديل ولا اقتراح')).toBeTruthy();
+    expect(within(head as HTMLElement).getByRole('link', { name: 'تحرير في الإعدادات' })).toBeTruthy();
+  });
+
+  it('the mission line is set apart from the vision: its own class, and both follow the direction of their text', async () => {
+    serve({ mission: 'م', vision: 'ر' });
+    await open();
+    await waitFor(() => expect(document.querySelectorAll('.mpage-text')).toHaveLength(2));
+    const [mission, vision] = [...document.querySelectorAll('.mpage-text')];
+    expect(mission?.classList.contains('mpage-mission')).toBe(true);
+    expect(vision?.classList.contains('mpage-mission')).toBe(false);
+    expect(mission?.getAttribute('dir')).toBe('auto');
+    expect(vision?.getAttribute('dir')).toBe('auto');
+    // a hairline between the two
+    expect(document.querySelector('.mpage-card hr.mpage-hair')).not.toBeNull();
+  });
+
+  it('serves-the-vision is a grid of columns, one per category of the goals, each goal once', async () => {
+    const body = goals({
+      outcomes: [
+        outcome('G-00000001', { track: 'الصحة' }),
+        outcome('G-00000002', { track: 'العمل' }),
+        outcome('G-00000003', { track: 'الصحة' }),
+        outcome('G-00000004', { track: '' }),
+      ],
+    });
+    serve({ mission: 'م', vision: 'ر', goalsBody: body });
+    await open();
+    const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
+    await waitFor(() => expect(section.querySelectorAll('.mpage-domain')).toHaveLength(3));
+    const columns = [...section.querySelectorAll('.mpage-domain')];
+    expect(section.querySelector('.mpage-domains')).not.toBeNull();
+    expect(columns.map((c) => c.querySelector('h3')?.textContent)).toEqual(['الصحة', 'العمل', 'بلا فئة']);
+    expect([...(columns[0]?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/goals/G-00000001', '/goals/G-00000003']);
+    expect(within(section).getByRole('link', { name: 'كل الأهداف' }).getAttribute('href')).toBe('/goals');
+  });
+
+  it('groups by the domain a big goal was given (a goal made here keeps the track «مخصص»), else by its track', async () => {
+    const body = goals({
+      outcomes: [
+        outcome('G-0a0a0a0a', { track: 'مخصص', domain: 'health' }),
+        outcome('G-00000002', { track: 'العمل', domain: null }),
+        outcome('G-0b0b0b0b', { track: 'مخصص', domain: null }),
+        outcome('G-00000003', { track: 'الصحة' }),
+      ],
+    });
+    serve({ mission: 'م', vision: 'ر', goalsBody: body });
+    await open();
+    const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
+    await waitFor(() => expect(section.querySelectorAll('.mpage-domain').length).toBeGreaterThan(0));
+    const columns = [...section.querySelectorAll('.mpage-domain')];
+    // «الصحة» from the domain and «الصحة» from a track are one column; «مخصص» alone is no category
+    expect(columns.map((c) => c.querySelector('h3')?.textContent)).toEqual(['الصحة', 'العمل', 'بلا فئة']);
+    expect(goalLinks(columns[0] as HTMLElement).map((a) => a.getAttribute('href'))).toEqual(['/goals/G-0a0a0a0a', '/goals/G-00000003']);
+  });
+
+  it('each goal shows its progress, the habits that support it and one open task of it', async () => {
+    const body = goals({
+      outcomes: [
+        outcome('G-00000001', {
+          track: 'الصحة',
+          completion: 0.5,
+          aggregate: { children: [], children_counted: 0, children_total: 0, completion: 0.4, measured: 0, unmeasured: 0, weighted: false },
+          habits: [{ code: 'walk', title_ar: 'المشي', adherence: 0.8, total_done: 3 }],
+        }),
+      ],
+    });
+    serve({
+      mission: 'م',
+      vision: 'ر',
+      goalsBody: body,
+      over: {
+        'GET /v1/tasks': () =>
+          json({
+            items: [
+              { id: '00000000-0000-7000-8000-000000000001', goal_ref: 'G-00000001', title: 'حجز الفحص', due_day: null, done_at: null, position: 1, archived: false, note: null },
+            ],
+          }),
+      },
+    });
+    await open();
+    const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
+    const row = await waitFor(() => {
+      const found = section.querySelector<HTMLElement>('.mpage-goal-row');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(within(row).getByRole('img', { name: /40/ })).toBeTruthy();
+    expect(row.textContent).toContain('40%');
+    expect(row.textContent).toContain('المشي');
+    await waitFor(() => expect(row.textContent).toContain('حجز الفحص'));
+  });
+
+  it('with no categories at all the goals are a grid of cards, not one narrow column', async () => {
+    const body = goals({ outcomes: [outcome('G-00000001', { track: '' }), outcome('G-00000003', { track: ' ' })] });
+    serve({ mission: 'م', vision: 'ر', goalsBody: body });
+    await open();
+    const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
+    await waitFor(() => expect(section.querySelector('.mpage-goal-grid')).not.toBeNull());
+    expect(section.querySelectorAll('.mpage-domain')).toHaveLength(0);
+    expect(goalLinks(section).map((a) => a.getAttribute('href'))).toEqual(['/goals/G-00000001', '/goals/G-00000003']);
+  });
+
+  it('while loading: two lines for the mission, a paragraph for the vision and four columns', async () => {
+    stubServer({
+      'GET /v1/settings': () => new Promise<Response>(() => undefined),
+      'GET /v1/goals': () => new Promise<Response>(() => undefined),
+    });
+    await open();
+    expect(document.querySelectorAll('.mpage-card .skeleton').length).toBeGreaterThanOrEqual(3);
+    expect(document.querySelectorAll('.mpage-domains-skeleton > *')).toHaveLength(4);
   });
 });
 
@@ -139,8 +276,16 @@ describe('which top goals are still on', () => {
     serve({ mission: 'م', vision: 'ر', goalsBody: body });
     await open();
     const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
-    await waitFor(() => expect(within(section).queryAllByRole('link').length).toBeGreaterThan(0));
-    expect(within(section).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/goals/G-00000001', '/goals/G-00000003']);
+    await waitFor(() => expect(goalLinks(section).length).toBeGreaterThan(0));
+    expect(goalLinks(section).map((a) => a.getAttribute('href'))).toEqual(['/goals/G-00000001', '/goals/G-00000003']);
+  });
+
+  it('a saved copy with both texts empty, read offline, still says it is the last saved copy', async () => {
+    await writeCache(settingsQueryKey, settings({ mission: '', vision: '' }), scopeTicket());
+    serve({ over: { 'GET /v1/settings': () => { throw new TypeError('Failed to fetch'); } } });
+    await open();
+    expect(await screen.findByText(/لم تُكتب الرسالة أو الرؤية بعد/)).toBeTruthy();
+    expect(screen.getAllByText('تعذّر التحديث الآن؛ هذه آخر نسخة محفوظة.').length).toBeGreaterThan(0);
   });
 
   it('offline with no saved copy of the settings says so, with a retry and the way to the settings', async () => {

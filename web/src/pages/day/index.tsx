@@ -12,6 +12,7 @@ import { useSettings } from '../../settings/data';
 import { eventDay } from '../../lib/calendar';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
@@ -19,7 +20,7 @@ import './day.css';
 import { discardDraft, hasUnsavedDraft, pruneOldDrafts, reconcileDrafts } from './draft';
 import { EveningForm } from './EveningForm';
 import { MorningForm } from './MorningForm';
-import { addDays, type DayPart, defaultPart } from './part';
+import { addDays, type DayPart } from './part';
 import { type SaveRecord, useSaveStatus } from './SaveStatus';
 import { type DayHabit, useDayData } from './useDayData';
 
@@ -49,15 +50,10 @@ function partOf(path: string): DayPart | null {
 }
 
 /** `/day/morning` and `/day/evening` are one page: the switch, the form of the side, and the
- *  context column. `/day` itself goes to the side the hour asks for (design section 3). */
+ *  context column. `/day` itself is the board (`board.tsx`, V3-05): this page never sends it on. */
 export default function DayPage() {
   const { path, route } = useLocation();
   const part = partOf(path);
-
-  useEffect(() => {
-    // only `/day` itself: while a page reached from here still loads, this page stays mounted on the new path
-    if (part === null && /^\/day\/?$/.test(path)) route(`/day/${defaultPart()}`, true);
-  }, [part, path, route]);
 
   const data = useDayData();
   // The AI parts follow the settings of the person; until they are read the defaults of the server stand.
@@ -78,6 +74,8 @@ export default function DayPage() {
   const viewDay = held ?? data.day;
   const live = viewDay === data.day;
   const [, setTick] = useState(0); // a draft changed outside React's sight: draw the notices again
+  // yesterday's unsaved words the person asked to delete: they go once the dialog says yes
+  const [discarding, setDiscarding] = useState<{ day: Day; part: DayPart } | null>(null);
 
   const status = useSaveStatus({
     pending: data.pending,
@@ -114,7 +112,8 @@ export default function DayPage() {
     setTick((n) => n + 1);
   }, [data.queueEpoch, data.pending, data.quarantine, data.day, held]);
 
-  if (part === null) return <h1>اليوم</h1>;
+  // another path (the router keeps this page while the next one loads): nothing of its own to draw
+  if (part === null) return null;
 
   const { entries } = data;
   const morning = entries.find((e) => e.day === viewDay && e.part === 'morning');
@@ -133,11 +132,17 @@ export default function DayPage() {
   const noCopy = data.state === 'offline' && !data.stale;
 
   const skeleton = (
-    <div class="day-skeleton">
-      <Skeleton blockSize="var(--fs-num)" inlineSize="40%" />
-      <Skeleton blockSize="120px" />
-      <Skeleton blockSize="120px" />
-      <Skeleton blockSize="200px" />
+    // the two columns of the form, so the page does not jump when it arrives (GPT review r1)
+    <div class="day-skeleton day-cols">
+      <div class="day-col">
+        <Skeleton blockSize="var(--fs-num)" inlineSize="40%" />
+        <Skeleton blockSize="200px" />
+        <Skeleton blockSize="120px" />
+      </div>
+      <div class="day-col">
+        <Skeleton blockSize="120px" />
+        <Skeleton blockSize="200px" />
+      </div>
     </div>
   );
 
@@ -150,10 +155,11 @@ export default function DayPage() {
         insight={live ? (data.today?.insight ?? null) : null}
         aiLines={aiLines}
         aiCheckin={aiCheckin}
-        autoSuggest={live && data.today !== undefined && !data.today.insight}
         habits={habits}
         onSaved={onSaved}
         saveRef={saveRef}
+        offline={data.offline}
+        firstRun={data.state === 'ready' && entries.length === 0}
       />
     ) : (
       <EveningForm
@@ -202,7 +208,7 @@ export default function DayPage() {
 
   return (
     <div class="day-page">
-      <h1>اليوم</h1>
+      <h1>{part === 'morning' ? 'يومية الصباح' : 'يومية المساء'}</h1>
       <div class="day-head">
         <p class="day-date">
           {fmt.day(viewDay)}
@@ -213,6 +219,7 @@ export default function DayPage() {
         </a>
       </div>
       <div class="day-main">
+        {status.refused && status.node}
         {held !== null && (
           <section class="day-notice" aria-label="نص يوم أمس">
             <p class="day-notice-text">نص يوم أمس لم يُحفظ بعد</p>
@@ -245,20 +252,29 @@ export default function DayPage() {
               >
                 فتحه
               </Button>
-              <Button
-                onClick={() => {
-                  discardDraft(p.day, p.part);
-                  setTick((n) => n + 1);
-                }}
-              >
-                حذفه
-              </Button>
+              <Button onClick={() => setDiscarding(p)}>حذفه</Button>
             </div>
           </section>
         ))}
         {body}
-        {status.node}
+        {!status.refused && status.node}
       </div>
+      {/* V3-05 (acceptance 3): the words of yesterday go only after a yes; nothing else asks for them back */}
+      <ConfirmDialog
+        open={discarding !== null}
+        title="حذف نص يوم أمس؟"
+        confirmLabel="حذف النص"
+        onClose={() => setDiscarding(null)}
+        onConfirm={() => {
+          if (discarding !== null) discardDraft(discarding.day, discarding.part);
+          setDiscarding(null);
+          setTick((n) => n + 1);
+        }}
+      >
+        <p>
+          {discarding !== null && `نص ${PART_LABEL[discarding.part]} ليوم ${fmt.day(discarding.day)} لم يُحفظ، ويُحذف من هذا الجهاز ولا يعود.`}
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

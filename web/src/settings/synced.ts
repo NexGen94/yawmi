@@ -95,6 +95,9 @@ export interface SyncedStore<T> {
   update(next: T): void;
   /** The value in force; the component draws again on every change. */
   use(): T;
+  /** Null until the copy of the person in force is read (or changed by them); then a number that is new for each
+   *  person. Before it, the value in force is the default, not theirs: nothing may be kept or decided from it. */
+  useLoaded(): number | null;
 }
 
 /** One person's synced value in memory: the device copy first, then the newer of it and the server's. Back
@@ -104,9 +107,12 @@ export function syncedStore<K extends SyncedKey, T>(spec: SyncedSpec<K, T>): Syn
   let stamp: string | null = null;
   let loaded = false;
   let loading: Promise<void> | null = null;
+  // one more on every change of person: a copy read is the copy of this one
+  let person = 0;
   const listeners = new Set<() => void>();
   const publish = (): void => {
-    for (const listener of [...listeners]) listener();
+    // a copy: a listener that unsubscribes and subscribes again while it is called is not called twice
+    for (const listener of Array.from(listeners)) listener();
   };
 
   const restore = (): Promise<void> => {
@@ -138,6 +144,7 @@ export function syncedStore<K extends SyncedKey, T>(spec: SyncedSpec<K, T>): Syn
   });
 
   onPersonChange(() => {
+    person += 1;
     current = spec.fallback();
     stamp = null;
     loaded = false;
@@ -172,5 +179,18 @@ export function syncedStore<K extends SyncedKey, T>(spec: SyncedSpec<K, T>): Syn
     return value;
   };
 
-  return { get: () => current, restore, update, use };
+  const useLoaded = (): number | null => {
+    const [read, setRead] = useState<number | null>(loaded ? person : null);
+    useEffect(() => {
+      const on = (): void => setRead(loaded ? person : null);
+      listeners.add(on);
+      on();
+      return () => {
+        listeners.delete(on);
+      };
+    }, []);
+    return read;
+  };
+
+  return { get: () => current, restore, update, use, useLoaded };
 }

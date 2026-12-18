@@ -290,3 +290,22 @@ a.habit-act {
     grid-template-areas: 'main' 'meta' 'acts' 'foot';
   }
 }
+
+/* the board's group head (V3-08): the time of the day, «الآن» for the group of the hour, and «N من M» at its end */
+.group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-block-end: var(--sp-2);
+}
+
+.group-head .group-title {
+  margin: 0;
+}
+
+.group-count {
+  margin-inline-start: auto;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-variant-numeric: tabular-nums;
+}

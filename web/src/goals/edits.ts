@@ -20,6 +20,7 @@ import type {
   MilestoneFull,
   MilestoneIn,
   MilestonePatch,
+  OutcomeIn,
   OutcomePatch,
 } from './types';
 import { OFFLINE_NOTE } from '../lib/notes';
@@ -47,6 +48,8 @@ const REFUSALS: Record<string, string> = {
 const NOT_FOUND = 'لم تعد هذه الصفحة في الخطة.';
 /** An undo the server refuses (409): a newer change of the field, or one undone already. */
 export const NOT_UNDOABLE = 'لا يمكن التراجع عن هذا التغيير الآن؛ للحقل تغيير أحدث.';
+/** «تراجع» of a change that is no longer what the page set: it was changed since, so nothing is written over it. */
+export const CHANGED_SINCE = 'تغيّر هذا منذ ذلك؛ لم يُتراجع عنه.';
 const VALUE_REFUSED = 'القيمة غير مقبولة.';
 
 interface Reply {
@@ -120,6 +123,38 @@ export function createCard(card: CardIn): Promise<CardFull> {
   return send((signal, fetch) => api.POST('/v1/cards', { body: card, signal, fetch }));
 }
 
+/** `POST /v1/outcomes`: a new big goal of the person's own (its code is `G-` and 8 hex, made by the server). */
+export function createOutcome(outcome: OutcomeIn): Promise<LocalOutcomeOut> {
+  return send((signal, fetch) => api.POST('/v1/outcomes', { body: outcome, signal, fetch }));
+}
+
+/** Where a habit is tied: a card or a milestone by `goal_ref`, a big goal of the person's own (`G-…`) by `outcome`.
+ *  Both fields are always sent, the one not used as `null`: a link is a move, so the habit never stays under two goals
+ *  (the server merges the fields it is sent, and `null` clears one). Both `null`: under no goal. */
+export interface HabitLink {
+  goal_ref: string | null;
+  outcome: string | null;
+}
+
+/** The link a habit has now. */
+export const linkOfHabit = (habit: { goal_ref?: string | null; outcome?: string | null }): HabitLink => ({
+  goal_ref: habit.goal_ref ?? null,
+  outcome: habit.outcome ?? null,
+});
+
+/** `PATCH /v1/habits/{code}` with the link alone: the habit's other fields stay as they are. */
+export function linkHabit(code: string, link: HabitLink): Promise<unknown> {
+  return send((signal, fetch) => api.PATCH('/v1/habits/{code}', { params: { path: { code } }, body: link, signal, fetch }));
+}
+
+/** The link habit `code` has on the server now (`GET /v1/habits`; there is no read of one habit), or undefined when it
+ *  is not there. */
+export async function currentLink(code: string): Promise<HabitLink | undefined> {
+  const habits = await send((signal, fetch) => api.GET('/v1/habits', { signal, fetch }));
+  const habit = habits.find((h) => h.code === code);
+  return habit === undefined ? undefined : linkOfHabit(habit);
+}
+
 /** A new milestone as it is sent: `done` may be left out (the server's default is false; the
  *  generated type makes a field with a default required). */
 export type NewMilestone = Omit<MilestoneIn, 'done'> & { done?: boolean };
@@ -136,6 +171,70 @@ export function undoChange(changeId: string): Promise<GoalChangeOut> {
     (signal, fetch) => api.POST('/v1/goal-changes/{change_id}/undo', { params: { path: { change_id: changeId } }, signal, fetch }),
     NOT_UNDOABLE,
   );
+}
+
+/** The newest changes of milestone `pageId` in the log (`GET /v1/goal-changes`, the newest first). */
+function milestoneChanges(pageId: string): Promise<GoalChangeOut[]> {
+  return send((signal, fetch) =>
+    api.GET('/v1/goal-changes', { params: { query: { target_kind: 'milestone', target_id: pageId, limit: 10 } }, signal, fetch }),
+  ).then((page) => page.items);
+}
+
+/** The ids of the changes of milestone `pageId` logged so far: read before an edit, so the change it writes is told
+ *  apart from every earlier one. */
+export async function changeIds(pageId: string): Promise<ReadonlySet<string>> {
+  return new Set((await milestoneChanges(pageId)).map((c) => c.id));
+}
+
+/** The change an edit wrote to `field` of milestone `pageId`: one that was not in the log before it (`before`, from
+ *  `changeIds`) and wrote `value`. The PATCH answer carries no change id; a field sent with the value it held writes
+ *  no change at all, so then there is none, and an earlier edit is never taken for this one. «تراجع» gives it back
+ *  through `undoChange`, guarded by the server (a newer change of the field makes it a 409). */
+export async function changeAfter(
+  pageId: string,
+  field: string,
+  value: GoalChangeOut['new_value'],
+  before: ReadonlySet<string>,
+): Promise<GoalChangeOut | undefined> {
+  const wrote = JSON.stringify(value);
+  return (await milestoneChanges(pageId)).find(
+    (c) => !before.has(c.id) && c.field === field && c.undone_at === null && JSON.stringify(c.new_value) === wrote,
+  );
+}
+
+/** An edit of one field of a milestone, as the due report makes it: the milestone as written, and, when the log could
+ *  be read before the edit, the change it wrote (what «تراجع» gives back); `undefined` when it could not. */
+export interface LoggedEdit {
+  milestone: MilestoneFull;
+  change: Promise<GoalChangeOut | undefined> | undefined;
+}
+
+/** Reads the log of milestone `pageId`, PATCHes `patch`, then looks up the change the PATCH wrote to `field`. Three
+ *  requests, one action: the person it is for is decided once, here, before the first one (SEC-7). `send` takes a new
+ *  ticket for each request and `mayAct()` is true again after a change of person in this tab, so without this one a
+ *  switch during the first read would let A's PATCH go out under B. */
+export async function editLogged(
+  pageId: string,
+  patch: MilestonePatch,
+  field: string,
+  value: GoalChangeOut['new_value'],
+): Promise<LoggedEdit> {
+  const ticket = scopeTicket();
+  if (!mayAct()) throw new EditError(FAILED_MESSAGE);
+  // the log as it stands before this edit: the change the edit writes is the one that was not there. A log that cannot
+  // be read only costs the «تراجع»; a change of person while it is read stops the edit (checked just below).
+  const before = await changeIds(pageId).catch(() => undefined);
+  if (!ticketHolds(ticket)) throw new EditError(FAILED_MESSAGE);
+  const milestone = await editMilestone(pageId, patch);
+  if (!ticketHolds(ticket)) throw new EditError(FAILED_MESSAGE);
+  const change =
+    before === undefined
+      ? undefined
+      : changeAfter(pageId, field, value, before)
+          // a change found after the person changed is not this person's to undo
+          .then((found) => (ticketHolds(ticket) ? found : undefined))
+          .catch(() => undefined);
+  return { milestone, change };
 }
 
 /** A log read from the server: the newest first. */

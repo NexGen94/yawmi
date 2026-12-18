@@ -172,6 +172,20 @@ describe('the idle page', () => {
     fireEvent.click(radio(DURATION_GROUP, '5'));
     expect(radio('جرس الفاصل', 'كل 5 دقائق').hasAttribute('disabled')).toBe(true);
   });
+
+  it('says why «كل 5 دقائق» is off, and only while it is (plan section 8)', async () => {
+    serve();
+    await openPage();
+    fireEvent.click(radio(DURATION_GROUP, '5'));
+    expect(screen.getByText('«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.')).toBeTruthy();
+    // the reason is the off choice's description, read with it
+    const every5 = radio('جرس الفاصل', 'كل 5 دقائق');
+    const reason = document.getElementById(every5.getAttribute('aria-describedby') ?? '');
+    expect(reason?.textContent).toBe('«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.');
+    fireEvent.click(radio(DURATION_GROUP, '10'));
+    expect(screen.queryByText('«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.')).toBeNull();
+    expect(radio('جرس الفاصل', 'كل 5 دقائق').hasAttribute('aria-describedby')).toBe(false);
+  });
 });
 
 describe('the session: the settle, the time left, the end', () => {
@@ -413,7 +427,8 @@ describe('the week', () => {
   it('empty: says what is missing and offers a start', async () => {
     serve();
     await openPage();
-    await screen.findByText('لا جلسات بعد.');
+    expect(await screen.findByText('لا جلسات بعد.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'بدء التأمل' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('error: «تعذّر التحميل» with a retry, and the session can still be started', async () => {
@@ -491,5 +506,60 @@ describe('the words', () => {
     await beginSession(10);
     expect(screen.getByRole('heading', { level: 2, name: 'جلسة تأمل' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'تأمل' })).toBeNull();
+  });
+});
+
+// Plan 3.11 (V3-09): «كيف أتأمل؟», a short guide in four steps that Esc closes; the «not a treatment» line, worded
+// without «علاج», which the copy rule (CLAIM) refuses: «التأمل تمرين انتباه، لا بديل عن رعاية مختص.»
+// under the start; and «آخر الجلسات», the latest four, newest first, each with its day and its minutes.
+describe('the guide, the line that it is not a treatment, and the latest sessions', () => {
+  it('«كيف أتأمل؟» opens to four steps and Escape closes it, keeping the focus on its summary', async () => {
+    serve();
+    await openPage();
+    const summary = screen.getByText('كيف أتأمل؟');
+    const details = summary.closest('details') as HTMLDetailsElement;
+    expect(details).not.toBeNull();
+    details.open = true;
+    expect(within(details).getAllByRole('listitem')).toHaveLength(4);
+    // the summary is the one stop of the disclosure: the keyboard is there while it is open
+    const stop = details.querySelector('summary') as HTMLElement;
+    stop.focus();
+    fireEvent.keyDown(stop, { key: 'Escape' });
+    expect(details.open).toBe(false);
+    expect(document.activeElement).toBe(details.querySelector('summary'));
+  });
+
+  it('says under the start that meditation is a practice of attention, not a stand-in for the care of a specialist', async () => {
+    serve();
+    await openPage();
+    const line = screen.getByText('التأمل تمرين انتباه، لا بديل عن رعاية مختص.');
+    const startButton = screen.getByRole('button', { name: 'بدء التأمل' });
+    expect(startButton.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('«آخر الجلسات»: the latest four, newest first, each with its day and minutes', async () => {
+    serve({
+      sessions: [
+        sess({ day: '2026-11-05', duration_seconds: 300 }),
+        sess({ day: '2026-11-09', duration_seconds: 900 }),
+        sess({ day: '2026-11-07', duration_seconds: 600 }),
+        sess({ day: '2026-11-08', duration_seconds: 1200 }),
+        sess({ day: '2026-11-06', duration_seconds: 600 }),
+      ],
+    });
+    await openPage();
+    const card = await screen.findByRole('region', { name: 'آخر الجلسات' });
+    const rows = await within(card).findAllByRole('listitem');
+    expect(rows).toHaveLength(4);
+    expect(rows[0]?.textContent).toContain(fmt.dayShort('2026-11-09'));
+    expect(rows[0]?.textContent).toContain(fmt.count(15, 'minute'));
+    expect(rows[3]?.textContent).toContain(fmt.dayShort('2026-11-06'));
+  });
+
+  it('«آخر الجلسات» with none says so', async () => {
+    serve();
+    await openPage();
+    const card = await screen.findByRole('region', { name: 'آخر الجلسات' });
+    await waitFor(() => expect(card.textContent).toContain('لا جلسات مسجّلة.'));
   });
 });

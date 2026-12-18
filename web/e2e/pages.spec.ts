@@ -22,12 +22,14 @@ interface PageCase {
 
 const CASES: readonly PageCase[] = [
   { slug: 'home', path: '/', heading: 'الرئيسية' },
-  { slug: 'day-morning', path: '/day/morning', heading: 'اليوم' },
-  { slug: 'day-evening', path: '/day/evening', heading: 'اليوم' },
+  { slug: 'day-morning', path: '/day/morning', heading: 'يومية الصباح' },
+  { slug: 'day-evening', path: '/day/evening', heading: 'يومية المساء' },
   { slug: 'day', path: '/day', heading: 'اليوم' },
   { slug: 'day-log', path: '/day/log', heading: 'الحماس والامتنان' },
   { slug: 'habits', path: '/habits', heading: 'العادات' },
   { slug: 'habit-new', path: '/habits/new', heading: /عادة جديدة/ },
+  // V3-08: the first-habit wizard
+  { slug: 'habit-first', path: '/habits/first', heading: 'العادة الأولى' },
   { slug: 'achievements', path: '/habits/achievements', heading: 'إنجازاتي' },
   { slug: 'habit-detail', path: (habit) => `/habits/${habit}`, heading: /./ },
   { slug: 'habit-edit', path: (habit) => `/habits/${habit}/edit`, heading: /./ },
@@ -49,7 +51,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'focus', path: '/focus', heading: 'التركيز' },
   { slug: 'breath', path: '/breath', heading: 'التنفّس' },
   { slug: 'meditate', path: '/meditate', heading: 'التأمل' },
-  { slug: 'ask', path: '/ask', heading: 'سؤال' },
+  { slug: 'ask', path: '/ask', heading: 'مساعد يومي' },
   { slug: 'mission', path: '/mission', heading: 'رسالتي ورؤيتي' },
   { slug: 'settings', path: '/settings', heading: 'الإعدادات' },
   // W15: the public documents and the page a deleted account lands on
@@ -322,6 +324,43 @@ test('meditate-session: the settle, the minutes and the question pass the checks
   await page.getByRole('button', { name: 'تغيير الجواب' }).click();
   await page.getByRole('button', { name: 'تجاوز السؤال' }).click();
   await expect(page.getByRole('button', { name: 'بدء التأمل' })).toBeVisible();
+});
+
+// D-171 #15: a running focus session and a running breath have their own routes, reached by «بدء» on the start page
+// (a cold visit goes back to the start page), so their views get the checks on the way. The focus ends without a
+// record (it is discarded); the breath ends after the checks, so its question is answered with «تجاوز».
+// route: /focus/session
+test('focus-session: the running session and its wrap-up pass the checks', async ({ paired: page }) => {
+  await page.goto('/focus');
+  await settle(page, 'التركيز');
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page).toHaveURL(/\/focus\/session$/);
+  await expect(page.getByRole('timer')).toBeVisible();
+  await inspect(page, 'focus-session-running');
+  await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'حفظ الجلسة' })).toBeVisible();
+  await inspect(page, 'focus-session-wrapup');
+  await page.getByRole('button', { name: 'تجاهل الجلسة' }).click();
+  await expect(page).toHaveURL(/\/focus$/, { timeout: 15_000 });
+});
+
+// route: /breath/session
+test('breath-session: the running breath passes the checks, and its start page is where it ends', async ({ paired: page }) => {
+  await page.goto('/breath');
+  await settle(page, 'التنفّس');
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page).toHaveURL(/\/breath\/session$/);
+  await inspect(page, 'breath-session-running');
+  // under a second nothing happened (no session, no question), and the checks may take less. The plan is whole minutes
+  // (the saved one of this account, which another spec may have changed) and the clock rounds up, so a time left that
+  // is not a whole minute means a second is gone: ending it then is a session, and its question is on its page too
+  await expect(page.getByText(/^المتبقي \d+:(?!00)\d\d$/)).toBeVisible();
+  await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'الشعور بعد الجلسة' })).toBeVisible();
+  await expect(page).toHaveURL(/\/breath\/session$/);
+  await inspect(page, 'breath-session-question');
+  await page.getByRole('button', { name: 'تجاوز' }).click();
+  await expect(page).toHaveURL(/\/breath$/);
 });
 
 // W18, the pages of sign-in. They are shown without a session, so they have a test of their own: a fresh

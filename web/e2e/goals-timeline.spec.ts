@@ -3,6 +3,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { pairFreshUser } from './account';
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop, settleAnimations } from './a11y';
 import { expect, riyadhToday, test } from './fixtures';
+import { collisions, type LabelBox } from './labels';
 import { expectActiveChoiceVisible, expectNoDefaultLinks, expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // «الخارطة» of the goals page (V2-P6) against the real server. A brand-new person with the goals this spec gives
@@ -69,6 +70,22 @@ async function expectTodayInSight(board: Locator): Promise<void> {
   expect(at!.x + at!.width, 'today is not under the column of names').toBeLessThanOrEqual(side!.x);
 }
 
+/** The labels of the axis, as drawn, never run into each other: within each row (the unit labels, their context, the
+ *  cycles' numbers) no two boxes overlap, and the label of today overlaps no other text of the axis. */
+async function expectLabelsApart(board: Locator, scale: string): Promise<void> {
+  const boxes = await board.locator('.rm-axis text, .rm-today-label').evaluateAll((els): LabelBox[] =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { row: el.getAttribute('class') ?? '', text: el.textContent ?? '', left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }),
+  );
+  expect(boxes.length, `${scale}: the axis has labels`).toBeGreaterThan(0);
+  // one expect for all the pairs: the day scale draws some 2300 labels, and an expect a pair held the worker for
+  // minutes in one synchronous loop (e2e/labels.ts)
+  const met = collisions(boxes).map(([a, b]) => `«${a.text}» and «${b.text}»`);
+  expect(met, `${scale}: labels that run into each other`).toEqual([]);
+}
+
 /** A shot in the light scheme and one in the dark one, each after the checks of the page sweep (pages.spec.ts):
  *  accessibility, no sideways scroll of the page, no link in the browser's colour, the chosen option in sight,
  *  44 px targets. */
@@ -101,6 +118,7 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await expect(board.locator('[data-milestone] .rm-edge')).toHaveCount(1);
   await expect(page.getByRole('table', { name: 'الخارطة جدولاً' }).getByRole('row')).toHaveCount(6);
   await expectTodayInSight(board);
+  await expectLabelsApart(board, 'month');
   const size = projectName === 'desktop' ? 1440 : 390;
   await checkBothSchemes(page, `goals-roadmap-${size}`);
 
@@ -114,6 +132,7 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
     await expect(board).toHaveAttribute('data-scale', scale);
     await settleAnimations(page);
     await expectTodayInSight(board);
+    await expectLabelsApart(board, scale);
     await expectNoHorizontalScroll(page);
     await shot(page, `goals-roadmap-${size}-${scale}`);
   }
@@ -133,19 +152,27 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await expect(page.getByRole('radio', { name: 'سنوي' })).toHaveAttribute('aria-checked', 'true');
   await expect(board).toHaveAttribute('data-scale', 'year');
 
-  // One keyboard stop for the goals: Tab from the scale lands on the first, the arrows move, Enter opens.
+  // Every goal is a Tab stop (D-171): Tab from the scale lands on the first, Tab again on the second, Tab walks to the
+  // last; no arrow, Home or End is bound; Enter opens.
   await page.getByRole('radio', { name: 'سنوي' }).focus();
   await page.keyboard.press('Tab');
   await expect(board.locator('[data-goal]').first()).toBeFocused();
   await expectFocusRing(page);
+  await page.keyboard.press('Tab');
+  await expect(board.locator('[data-goal]').nth(1)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(board.locator('[data-goal]').first()).toBeFocused();
+  for (const key of ['ArrowDown', 'End', 'Home']) {
+    await page.keyboard.press(key);
+    await expect(board.locator('[data-goal]').first()).toBeFocused();
+  }
   // the ring of the last row, at the panel's bottom edge, is drawn whole: one shot to look at
-  await page.keyboard.press('End');
+  const goals = await board.locator('[data-goal]').count();
+  for (let i = 1; i < goals; i++) await page.keyboard.press('Tab');
   await expect(board.locator('[data-goal]').last()).toBeFocused();
   await expectFocusRing(page);
   await shot(page, `goals-roadmap-${size}-focus-last`);
-  await page.keyboard.press('Home');
-  await expect(board.locator('[data-goal]').first()).toBeFocused();
-  await page.keyboard.press('ArrowDown');
+  for (let i = goals - 1; i > 1; i--) await page.keyboard.press('Shift+Tab');
   await expect(board.locator('[data-goal]').nth(1)).toBeFocused();
   await expectFocusRing(page);
   const target = await board.locator('[data-goal]').nth(1).getAttribute('href');
@@ -189,17 +216,14 @@ test('on a phone the panel scrolls by itself and the categories stay at its side
   await page.mouse.up();
   expect(await scroll()).toBe(resting);
 
-  // The keyboard pans the axis without a pointer: Page Down on in time (to the left), Page Up back, Shift with an
-  // arrow a step that way; the focus stays on its goal.
+  // No key pans the axis (D-171): Page Down and Shift with an arrow leave it, and the focus stays on its goal. Tab
+  // walks the goals instead, each brought out from under the column of names.
   await openRoadmap(page, 'day');
   await first.focus();
   const start = await scroll();
   await page.keyboard.press('PageDown');
-  await expect.poll(scroll).toBeLessThan(start);
-  await page.keyboard.press('PageUp');
-  await expect.poll(scroll).toBe(start);
   await page.keyboard.press('Shift+ArrowLeft');
-  await expect.poll(scroll).toBe(start - 120);
+  expect(await scroll()).toBe(start);
   await expect(first).toBeFocused();
   await expectNoHorizontalScroll(page);
 });

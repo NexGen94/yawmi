@@ -1,25 +1,28 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { kvGet, kvSet, scopeTicket, writeCache } from '../../src/data/cache';
 import { logHabit } from '../../src/data/events';
-import { CUSTOM_KEY } from '../../src/focus/custom';
+import { CHOICE_KEY, CUSTOM_KEY, restoreChoice } from '../../src/focus/custom';
 import { sessionsQueryKey } from '../../src/focus/data';
 import { allPlansQueryKey } from '../../src/pages/focus/plans';
 import { loadEnding, loadSession } from '../../src/focus/timer';
 import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { setDigits } from '../../src/lib/format';
+import { FOCUS_KEY } from '../../src/shell/tabs';
 import FocusPage from '../../src/pages/focus/index';
 import { discardWindow } from '../../src/pages/focus/useSession';
 import { zoneName } from '../../src/settings/zones';
 import { clearOutbox, closeDb, listPending, type OutboxEvent } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { PLAN_ID, PLAN_ID_2, plan, routeFocus, sessionOut } from '../helpers/focus-fixtures';
 import { DAY, ENGLISH, NOON_RIYADH } from '../helpers/today-fixtures';
+import { USER_A, USER_B } from '../helpers/tokens';
 
 vi.mock('../../src/data/events', async (original) => {
   const real = await original<typeof import('../../src/data/events')>();
@@ -231,6 +234,44 @@ describe('ending a session', () => {
     const payload = (await ofType('focus_ended'))[0]?.payload ?? {};
     expect('focus_rating' in payload).toBe(false);
     expect('next_step' in payload).toBe(false);
+  });
+
+  // the other tabs read the store again when told: their bars and pages let the session go at once
+  const focusSignals = (setItem: { mock: { calls: unknown[][] } }): number => setItem.mock.calls.filter(([key]) => key === FOCUS_KEY).length;
+
+  it('a save tells the other tabs', async () => {
+    const setItem = vi.spyOn(localStorage, 'setItem');
+    routeFocus(fetchMock);
+    renderPage();
+    await start();
+    await moveClockTo(at(12));
+    click('إنهاء');
+    await screen.findByRole('button', { name: 'حفظ الجلسة' });
+    await waitFor(() => expect(focusSignals(setItem)).toBeGreaterThan(0)); // the end itself is told
+    const before = focusSignals(setItem);
+    click('حفظ الجلسة');
+    await waitFor(async () => expect(await ofType('focus_ended')).toHaveLength(1));
+    await waitFor(() => expect(focusSignals(setItem)).toBeGreaterThan(before));
+  });
+
+  it('a discard tells the other tabs once it is done', async () => {
+    const window0 = discardWindow.ms;
+    discardWindow.ms = 30;
+    try {
+      const setItem = vi.spyOn(localStorage, 'setItem');
+      routeFocus(fetchMock);
+      renderPage();
+      await start();
+      await moveClockTo(at(12));
+      click('إنهاء');
+      fireEvent.click(await screen.findByRole('button', { name: 'تجاهل الجلسة' }));
+      await screen.findByRole('button', { name: 'تراجع' });
+      const before = focusSignals(setItem);
+      await waitFor(async () => expect(await loadSession()).toBeNull());
+      await waitFor(() => expect(focusSignals(setItem)).toBeGreaterThan(before));
+    } finally {
+      discardWindow.ms = window0;
+    }
   });
 
   it('«تجاهل الجلسة» keeps the session for an undo window, and «تراجع» brings the wrap-up back with the same minutes', async () => {
@@ -508,6 +549,25 @@ describe('the three durations and the favourite combinations', () => {
   });
 });
 
+// V3-09 (prototype shot-sessions-1440): «جلسة جديدة» shows the ring of the session before it starts, full, with the
+// chosen minutes in it. A picture of the choice: the minutes are read from the segments and the field.
+describe('the ring before the start', () => {
+  it('shows the chosen minutes in a full ring, and follows a new choice', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    const group = await screen.findByRole('radiogroup', { name: 'المدة' });
+    const preview = document.querySelector('.focus-preview');
+    expect(preview).not.toBeNull();
+    expect(preview?.getAttribute('aria-hidden')).toBe('true');
+    expect(preview?.querySelector('svg.ring .ring-arc-on')).not.toBeNull();
+    expect(preview?.textContent).toContain('25 دقيقة');
+    fireEvent.click(within(group).getByRole('radio', { name: '50 دقيقة' }));
+    expect(document.querySelector('.focus-preview')?.textContent).toContain('50 دقيقة');
+    await start();
+    expect(document.querySelector('.focus-preview')).toBeNull();
+  });
+});
+
 describe('the custom duration', () => {
   const customField = (): HTMLInputElement => screen.getByRole('spinbutton', { name: 'دقائق' }) as HTMLInputElement;
   const chosen = (): string =>
@@ -543,6 +603,131 @@ describe('the custom duration', () => {
     await waitFor(async () => expect(await kvGet(CUSTOM_KEY)).toBe(40));
     await start();
     expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 40 });
+  });
+
+  it('«إنقاص 5 دقائق» and «زيادة 5 دقائق» step the custom minutes, stop at 5 and 180, and are remembered (V3-09)', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: 'مخصص' }));
+    const less = (): HTMLButtonElement => screen.getByRole('button', { name: 'إنقاص 5 دقائق' }) as HTMLButtonElement;
+    const more = (): HTMLButtonElement => screen.getByRole('button', { name: 'زيادة 5 دقائق' }) as HTMLButtonElement;
+    expect(customField().value).toBe('25');
+    fireEvent.click(more());
+    expect(customField().value).toBe('30');
+    expect(chosen()).toBe('مخصص');
+    await waitFor(async () => expect(await kvGet(CUSTOM_KEY)).toBe(30));
+    fireEvent.change(customField(), { target: { value: '5' } });
+    expect(less().disabled).toBe(true);
+    expect(more().disabled).toBe(false);
+    fireEvent.change(customField(), { target: { value: '180' } });
+    expect(more().disabled).toBe(true);
+    fireEvent.click(less());
+    expect(customField().value).toBe('175');
+  });
+
+  it('a custom value stepped onto one of the three (45, then «+5» to 50) stays «مخصص» with its field', async () => {
+    await kvSet(CUSTOM_KEY, 45);
+    routeFocus(fetchMock);
+    renderPage();
+    await waitFor(() => expect(customField().value).toBe('45'));
+    fireEvent.click(screen.getByRole('button', { name: 'زيادة 5 دقائق' }));
+    expect(customField().value).toBe('50');
+    expect(chosen()).toBe('مخصص');
+    await waitFor(async () => expect(await kvGet(CUSTOM_KEY)).toBe(50));
+    fireEvent.change(customField(), { target: { value: '25' } });
+    expect(chosen()).toBe('مخصص');
+    expect(customField().value).toBe('25');
+  });
+
+  it('a remembered custom value that is one of the three (50) comes back as «مخصص», not as «50 دقيقة»', async () => {
+    await kvSet(CUSTOM_KEY, 50);
+    routeFocus(fetchMock);
+    renderPage();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    expect(customField().value).toBe('50');
+    // and a preset picked after it is the preset
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: '50 دقيقة' }));
+    expect(chosen()).toBe('50 دقيقة');
+    expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
+  it('the kind of the last pick comes back after a reload: custom 50, then the preset 25, then custom 50 again', async () => {
+    // the page is left and opened again; its read of this device (queued before this one) is let finish, and the
+    // render it causes, before the segment is read: the preset 25 is also the default, so it must not pass early
+    const reload = async (): Promise<void> => {
+      cleanup();
+      renderPage();
+      await screen.findByRole('radiogroup', { name: 'المدة' });
+      await act(async () => {
+        await restoreChoice();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    const typeCustom = (n: number): void => {
+      fireEvent.input(customField(), { target: { value: String(n) } });
+      fireEvent.change(customField(), { target: { value: String(n) } });
+    };
+    routeFocus(fetchMock);
+    renderPage();
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: 'مخصص' }));
+    typeCustom(50);
+    await waitFor(async () => expect(await kvGet(CHOICE_KEY)).toEqual({ kind: 'custom', minutes: 50 }));
+    await reload();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    expect(customField().value).toBe('50');
+
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: '25 دقيقة' }));
+    await waitFor(async () => expect(await kvGet(CHOICE_KEY)).toEqual({ kind: 'preset', minutes: 25 }));
+    await reload();
+    // the custom 50 is still kept on this device, and the preset picked after it wins
+    expect(await kvGet(CUSTOM_KEY)).toBe(50);
+    expect(chosen()).toBe('25 دقيقة');
+    expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: 'مخصص' }));
+    typeCustom(50);
+    await waitFor(async () => expect(await kvGet(CHOICE_KEY)).toEqual({ kind: 'custom', minutes: 50 }));
+    await reload();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    expect(customField().value).toBe('50');
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
+  it('a remembered preset other than the first (90) comes back selected', async () => {
+    await kvSet(CHOICE_KEY, { kind: 'preset', minutes: 90 });
+    await kvSet(CUSTOM_KEY, 40);
+    routeFocus(fetchMock);
+    renderPage();
+    await waitFor(() => expect(chosen()).toBe('90 دقيقة'));
+    expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+  });
+
+  it('a change of person while the page is shown brings the last pick of the next person, not the one before', async () => {
+    localStorage.clear();
+    loadScope();
+    setCurrentUser(USER_B);
+    await kvSet(CHOICE_KEY, { kind: 'preset', minutes: 90 });
+    setCurrentUser(USER_A);
+    await kvSet(CHOICE_KEY, { kind: 'custom', minutes: 50 });
+    try {
+      routeFocus(fetchMock);
+      renderPage();
+      await waitFor(() => expect(chosen()).toBe('مخصص'));
+      expect(customField().value).toBe('50');
+      await act(async () => {
+        setCurrentUser(USER_B);
+      });
+      // the read of the next person is let finish (the clock of this file stands still, so it is waited out)
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+      expect(chosen()).toBe('90 دقيقة');
+      expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+    } finally {
+      localStorage.clear();
+      loadScope();
+    }
   });
 
   it('a value out of the limits is brought to them when the field is left', async () => {
@@ -750,6 +935,9 @@ describe('the four states', () => {
     renderPage();
     expect(await screen.findByText(/لا خطط ولا جلسات بعد/)).toBeTruthy();
     expect(screen.getByRole('group', { name: 'قوالب جاهزة' })).toBeTruthy();
+    // V3-09 criterion 1: the zero start still shows the score ring and the hours, at zero, beside the templates
+    expect(screen.getByRole('region', { name: 'درجة التركيز' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'توزيع الساعات' })).toBeTruthy();
   });
 
   it('error: «تعذّر التحميل» with «إعادة المحاولة» and no raw code', async () => {

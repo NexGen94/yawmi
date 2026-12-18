@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,12 +10,16 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
+import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { HABIT_TEMPLATES } from '../../src/habits/templates';
 import { progressQueryKey } from '../../src/habits/progress';
 import { todayQueryKey } from '../../src/habits/todayData';
 import { fmt, setDigits } from '../../src/lib/format';
 import HabitsPage from '../../src/pages/habits/index';
-import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
+import { clearOutbox, closeDb, discard, listPending } from '../../src/sync/outbox';
+import { REST_BUSY, REST_PARTIAL } from '../../src/habits/rest-words';
 import { EMPTY_GOALS, milestone } from '../helpers/goals-fixtures';
 import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, type ProgressOut, routeFetch, todayOut } from '../helpers/today-fixtures';
 
@@ -85,6 +89,10 @@ afterEach(() => {
 function serve(data: Parameters<typeof routeFetch>[1] = {}, options: Parameters<typeof routeFetch>[2] = {}): void {
   routeFetch(fetchMock, { habits: HABITS, today: todayOut(DUE), logs: LOGS, ...data }, options);
 }
+
+// V3-08: «نظرة على العادات» repeats each habit's name as the heading of its row in the grid. The text queries of this
+// file are about the list, so they skip those headings; the card's own tests reach them by role.
+configure({ defaultIgnore: 'script, style, .ov-grid th' });
 
 async function open(url = '/habits', data: Parameters<typeof routeFetch>[1] = {}) {
   history.replaceState(null, '', url);
@@ -182,29 +190,88 @@ describe('habits list: what each row says', () => {
     expect(within(row('شرب الماء')).queryByText('أنا شخص لا يحتاج السكر')).toBeNull();
   });
 
-  it('shows the outcome badge and the progress of a weekly habit', async () => {
+  it('shows no raw outcome code (V3-08), and the progress of a weekly habit', async () => {
     await open();
-    expect(within(row('شرب الماء')).getByText('G-00000001')).toBeTruthy();
+    expect(within(row('شرب الماء')).queryByText('G-00000001')).toBeNull();
+    expect(row('شرب الماء').textContent).not.toMatch(/G-[0-9a-f]{8}/);
     expect(within(row('مشي أسبوعي')).getByText(/2 من 5 مرات هذا الأسبوع/)).toBeTruthy();
   });
 });
 
+describe('habits list: «ملاحظة الأسبوع»', () => {
+  it('a card in the side column says this week in plain sentences', async () => {
+    await open('/habits?status=all');
+    const card = screen.getByRole('region', { name: 'ملاحظة الأسبوع' });
+    expect(card.closest('.habits-side')).toBeTruthy();
+    expect(card.textContent).toMatch(/هذا الأسبوع/);
+    expect(card.textContent).not.toContain('؟');
+  });
+});
+
 describe('habits list: the three groups', () => {
-  it('draws the three headings, with each habit under its anchor', async () => {
+  // V3-08 (prototype V3-00): the board's groups are times of the day, «الصباح» «الضحى» «المساء», from the habit's
+  // anchor; each says how many of its habits are done, and the one of the hour is marked «الآن».
+  it('draws the three times of the day, with each habit under its anchor', async () => {
     await open();
-    for (const title of ['بعد الاستيقاظ', 'خلال اليوم', 'قبل النوم']) {
+    for (const title of ['الصباح', 'الضحى', 'المساء']) {
       expect(screen.getByRole('heading', { name: title })).toBeTruthy();
     }
-    const wake = screen.getByRole('heading', { name: 'بعد الاستيقاظ' }).closest('section') as HTMLElement;
+    expect(screen.queryByRole('heading', { name: 'بعد الاستيقاظ' })).toBeNull();
+    const wake = screen.getByRole('heading', { name: 'الصباح' }).closest('section') as HTMLElement;
     expect(within(wake).getByText('شرب الماء')).toBeTruthy();
-    const night = screen.getByRole('heading', { name: 'قبل النوم' }).closest('section') as HTMLElement;
+    const night = screen.getByRole('heading', { name: 'المساء' }).closest('section') as HTMLElement;
     expect(within(night).getByText('إطفاء الشاشات')).toBeTruthy();
+  });
+
+  it('each group says how many of its habits are done, and 10:40 is «الضحى», marked «الآن» (the prototype)', async () => {
+    vi.setSystemTime(new Date('2026-11-10T07:40:00Z'));
+    const DONE = habit('done_g', 'منجزة', { anchor: 'free' });
+    const OPEN = habit('open_g', 'لم تُنجز', { anchor: 'free' });
+    const WAKE = habit('wake_g', 'صباحية', { anchor: 'after_wake' });
+    await open('/habits?status=all', {
+      habits: [DONE, OPEN, WAKE],
+      today: todayOut([DONE, OPEN, WAKE]),
+      logs: [{ habit_code: 'done_g', day: DAY, status: 'done', value: null }],
+    });
+    const day = screen.getByRole('heading', { name: 'الضحى' }).closest('section') as HTMLElement;
+    expect(day.querySelector('.group-count')?.textContent).toBe('1 من 2');
+    expect(within(day).getByText('الآن')).toBeTruthy();
+    const wake = screen.getByRole('heading', { name: 'الصباح' }).closest('section') as HTMLElement;
+    expect(within(wake).queryByText('الآن')).toBeNull();
+  });
+
+  // Round 2: «الضحى» ends at 12:00; the afternoon is «المساء», as the prototype has three times of the day.
+  for (const [at, name] of [['2026-11-10T05:00:00Z', 'الصباح'], ['2026-11-10T09:00:00Z', 'المساء'], ['2026-11-10T13:00:00Z', 'المساء']] as const) {
+    it(`at ${at.slice(11, 16)} UTC «الآن» is on «${name}» alone`, async () => {
+      vi.setSystemTime(new Date(at));
+      const WAKE = habit('wake_g', 'صباحية', { anchor: 'after_wake' });
+      const FREE = habit('free_g', 'ضحوية', { anchor: 'free' });
+      const NIGHT = habit('night_g', 'مسائية', { anchor: 'before_sleep' });
+      await open('/habits?status=all', { habits: [WAKE, FREE, NIGHT], today: todayOut([WAKE, FREE, NIGHT]) });
+      for (const title of ['الصباح', 'الضحى', 'المساء']) {
+        const group = screen.getByRole('heading', { name: title }).closest('section') as HTMLElement;
+        expect(within(group).queryByText('الآن') !== null).toBe(title === name);
+      }
+    });
+  }
+
+  it('the count is of the group in the scope, not of the rows the status filter leaves', async () => {
+    const DONE = habit('done_g', 'منجزة', { anchor: 'free' });
+    const OPEN = habit('open_g', 'لم تُنجز', { anchor: 'free' });
+    await open('/habits?status=done', {
+      habits: [DONE, OPEN],
+      today: todayOut([DONE, OPEN]),
+      logs: [{ habit_code: 'done_g', day: DAY, status: 'done', value: null }],
+    });
+    const day = screen.getByRole('heading', { name: 'الضحى' }).closest('section') as HTMLElement;
+    expect(within(day).queryByText('لم تُنجز')).toBeNull();
+    expect(day.querySelector('.group-count')?.textContent).toBe('1 من 2');
   });
 
   it('does not draw a group with no habit in the filter', async () => {
     await open('/habits?status=late');
-    expect(screen.queryByRole('heading', { name: 'قبل النوم' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'بعد الاستيقاظ' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'المساء' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'الصباح' })).toBeTruthy();
   });
 });
 
@@ -467,9 +534,10 @@ describe('habits list: details', () => {
 
   it('moves with the keyboard: the chips are one radio group with one tab stop', async () => {
     await open();
-    const stops = screen.getAllByRole('radio').filter((r) => r.tabIndex === 0);
-    // one in the scope switch, one in the status filter
-    expect(stops).toHaveLength(2);
+    // V3-08: each group is one tab stop: the scope switch, the status filter, and the span of «نظرة على العادات»
+    const groups = screen.getAllByRole('radiogroup');
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['العرض', 'الحالة', 'المدى']);
+    for (const group of groups) expect(within(group).getAllByRole('radio').filter((r) => r.tabIndex === 0)).toHaveLength(1);
     await act(async () => undefined);
   });
 });
@@ -680,12 +748,15 @@ describe('habits list: م5 a rest day, today only', () => {
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
   };
 
-  it('the button «يوم راحة» shows when a habit qualifies, and is not drawn when none does', async () => {
+  it('the button «يوم راحة» always shows (V3-08, A5-03), and with nothing to rest today the dialog says so', async () => {
     await openFive();
     expect(screen.getByRole('button', { name: 'يوم راحة' })).toBeTruthy();
     cleanup();
     await open('/habits', { habits: [DONE], today: todayOut([DONE]), logs: FIVE_LOGS });
-    expect(screen.queryByRole('button', { name: 'يوم راحة' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    expect(dialog.textContent).toContain('لا عادة مجدولة اليوم بلا تسجيل.');
+    expect((within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('the dialog says what happens and counts 2: the done, the partly logged and the unscheduled are left out', async () => {
@@ -756,13 +827,56 @@ describe('habits list: م5 a rest day, today only', () => {
     expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
   });
 
-  it('after confirming, the focus is on the page heading: the button that opened the dialog is gone', async () => {
+  it('after confirming, the focus is on the page heading (a stable place), and «يوم راحة» stays (V3-08)', async () => {
     await openFive();
     await confirm();
     await screen.findByRole('button', { name: 'تراجع' });
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'يوم راحة' })).toBeNull());
+    expect(screen.getByRole('button', { name: 'يوم راحة' })).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'العادات' })));
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('after a change of person the «تراجع» of the rest takes nothing back (SEC-7), and the note goes', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await openFive();
+      await confirm();
+      await screen.findByRole('button', { name: 'تراجع' });
+      await waitFor(async () => expect(await types()).toHaveLength(2));
+      // another person, then the first again: a new generation, so the rest's ticket no longer holds
+      await act(async () => {
+        setCurrentUser(USER_B);
+        setCurrentUser(USER_A);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      const undo = screen.queryByRole('button', { name: 'تراجع' });
+      if (undo) fireEvent.click(undo);
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
+      expect(await types()).toEqual(['habit_logged:vacation', 'habit_logged:vacation']);
+    } finally {
+      setCurrentUser(null);
+      loadScope();
+    }
+  });
+
+  it('a change of person while the rest is being queued leaves no note and no «تراجع»', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await openFive();
+      fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+      const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+      // the confirm is still awaiting its first log
+      setCurrentUser(USER_B);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+      expect(document.querySelector('.toast-live')?.textContent ?? '').not.toContain('يوم راحة اليوم');
+    } finally {
+      setCurrentUser(null);
+      loadScope();
+    }
   });
 
   it('a habit with something in the outbox today is left out too', async () => {
@@ -772,6 +886,262 @@ describe('habits list: م5 a rest day, today only', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'يوم راحة' }));
     const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
     expect(dialog.textContent).toContain('عادة واحدة');
+  });
+});
+
+describe('habits list: V3-08 the head counts the habits', () => {
+  it('says how many are in force and how many archived, beside the title', async () => {
+    await open();
+    // HABITS: eleven, one of them archived (OLD)
+    expect(document.querySelector('.habits-count')?.textContent).toBe('10 سارية · 1 مؤرشفة');
+  });
+});
+
+describe('habits list: V3-08 «نظرة على العادات»', () => {
+  it('sits in the side column of the board, with the four numbers of the week', async () => {
+    await open();
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    expect(card.closest('.habits-side')).not.toBeNull();
+    expect(document.querySelector('.habits-board')?.classList.contains('has-side')).toBe(true);
+    const terms = Array.from(card.querySelectorAll('dt')).map((dt) => dt.textContent);
+    expect(terms).toEqual(['نسبة الإنجاز', 'التسجيلات', 'أطول سلسلة', 'الأيام الكاملة']);
+    // a row per habit in force, its name the row's heading, a cell per day of the week
+    const grid = within(card).getByRole('table', { name: /العادات والأيام/ });
+    expect(within(grid).getAllByRole('columnheader')).toHaveLength(8);
+    expect(within(grid).getAllByRole('rowheader').length).toBeGreaterThan(0);
+  });
+
+  it('switches to the month, and steps back a period and forward again; nothing after the current one', async () => {
+    await open();
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    const range = (): string => card.querySelector('.ov-range')?.textContent ?? '';
+    const week = range();
+    const next = within(card).getByRole('button', { name: 'الفترة التالية' }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    fireEvent.click(within(card).getByRole('button', { name: 'الفترة السابقة' }));
+    expect(range()).not.toBe(week);
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next);
+    expect(range()).toBe(week);
+    fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'المدى' })).getByRole('radio', { name: 'شهر' }));
+    expect(range()).toContain('نوفمبر');
+    expect(within(within(card).getByRole('table', { name: /العادات والأيام/ })).getAllByRole('columnheader')).toHaveLength(31);
+  });
+});
+
+describe('habits list: V3-08 «نظرة على العادات» holds only what the page read', () => {
+  it('a month partly before the logs the page holds marks those days unknown, and no month with none is offered', async () => {
+    const EARLY = habit('early', 'عادة بدأت في أغسطس', { start_day: '2026-08-01' });
+    await open('/habits?status=all', { habits: [EARLY], today: todayOut([EARLY]), logs: [] });
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'المدى' })).getByRole('radio', { name: 'شهر' }));
+    const back = within(card).getByRole('button', { name: 'الفترة السابقة' }) as HTMLButtonElement;
+    // November, October, then September: the logs start on 9 September (62 days before the 10th of November)
+    fireEvent.click(back);
+    fireEvent.click(back);
+    expect(card.querySelector('.ov-range')?.textContent).toContain('سبتمبر');
+    const first = card.querySelector('.ov-grid tbody tr td');
+    expect(first?.querySelector('.ov-cell')?.classList.contains('ov-unknown')).toBe(true);
+    expect(first?.textContent).toBe('لم يُقرأ');
+    // round 2: the figures of a partly read period say they are of the days read, tied to the figures
+    const figures = card.querySelector('.ov-numbers') as HTMLElement;
+    const note = document.getElementById(figures.getAttribute('aria-describedby') ?? '');
+    expect(note?.textContent).toBe('الأرقام من الأيام المقروءة وحدها.');
+    // August holds no day the page read
+    expect(back.disabled).toBe(true);
+  });
+
+  // round 4 (axe «scrollable-region-focusable»): the grid's scroll box is reached by keyboard in every span
+  it('the grid scrolls in a named region that takes the focus, week and month', async () => {
+    await open('/habits?status=all');
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    const week = within(card).getByRole('region', { name: 'شبكة الأسبوع' });
+    expect(week.classList.contains('ov-scroll')).toBe(true);
+    expect(week.getAttribute('tabindex')).toBe('0');
+    fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'المدى' })).getByRole('radio', { name: 'شهر' }));
+    expect(within(card).getByRole('region', { name: 'شبكة الشهر' }).getAttribute('tabindex')).toBe('0');
+  });
+
+  it('a period the page read whole has no such note', async () => {
+    await open('/habits?status=all');
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    expect(card.querySelector('.ov-numbers')?.hasAttribute('aria-describedby')).toBe(false);
+    expect(card.textContent).not.toContain('الأيام المقروءة');
+  });
+});
+
+describe('habits list: V3-08 a rest from a past day, with a reason', () => {
+  const R1 = habit('rest_1', 'أولى بلا تسجيل');
+  const R2 = habit('rest_2', 'ثانية بلا تسجيل');
+  const TWO = [R1, R2];
+  const openTwo = (logs: HabitLogOut[] = []) => open('/habits?status=all', { habits: TWO, today: todayOut(TWO), logs });
+  const pending = async (): Promise<string[]> =>
+    (await listPending())
+      .map((e) => {
+        const p = e.payload as { habit_code: string; status: string; day?: string; note?: string };
+        return `${p.habit_code}:${p.status}:${p.day ?? 'today'}:${p.note ?? ''}`;
+      })
+      .sort();
+
+  it('offers a start day of the last week, a reason and a length; lengths past today are off and the dialog says why', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    const start = within(dialog).getByRole('combobox', { name: 'من يوم' }) as HTMLSelectElement;
+    expect(Array.from(start.options).map((o) => o.value)).toEqual([
+      DAY, '2026-11-09', '2026-11-08', '2026-11-07', '2026-11-06', '2026-11-05', '2026-11-04', '2026-11-03',
+    ]);
+    expect(within(dialog).getByRole('radio', { name: 'سفر' })).toBeTruthy();
+    // from today only one day can be kept: the server keeps no day ahead of today
+    expect((within(dialog).getByRole('radio', { name: 'يوم واحد' }) as HTMLInputElement).disabled).toBe(false);
+    expect((within(dialog).getByRole('radio', { name: '3 أيام' }) as HTMLInputElement).disabled).toBe(true);
+    // «أسبوعان» is not offered: no start the server accepts leaves 14 days it keeps
+    expect(within(dialog).queryByRole('radio', { name: 'أسبوعان' })).toBeNull();
+    expect(dialog.textContent).toContain('الأيام القادمة لا تُحفظ مسبقاً');
+    fireEvent.change(start, { target: { value: '2026-11-08' } });
+    expect((within(dialog).getByRole('radio', { name: '3 أيام' }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  it('three days from two days ago, for travel: a rest on each day that holds nothing, with the reason as its note', async () => {
+    await openTwo([{ habit_code: 'rest_1', day: '2026-11-09', status: 'done', value: null }]);
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'من يوم' }), { target: { value: '2026-11-08' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: '3 أيام' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'سفر' }));
+    // five habit-days: the done day of the first habit is left as it is
+    expect(dialog.textContent).toContain('5');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(5));
+    expect(await pending()).toEqual([
+      'rest_1:vacation:2026-11-08:يوم راحة: سفر',
+      `rest_1:vacation:${DAY}:يوم راحة: سفر`,
+      'rest_2:vacation:2026-11-08:يوم راحة: سفر',
+      'rest_2:vacation:2026-11-09:يوم راحة: سفر',
+      `rest_2:vacation:${DAY}:يوم راحة: سفر`,
+    ]);
+    // «تراجع» takes all five back while they wait
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+
+  // SEC-7: the rest is the person's who confirmed it. A change of person while its days are being queued stops the
+  // batch: nothing goes into the next person's outbox, and the first person keeps at most the day already queued.
+  it('a change of person in the middle of a multi-day rest puts nothing in the next person\'s outbox', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await openTwo();
+      fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+      const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'من يوم' }), { target: { value: '2026-11-08' } });
+      fireEvent.click(within(dialog).getByRole('radio', { name: '3 أيام' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+      await waitFor(async () => expect((await listPending()).length).toBeGreaterThan(0));
+      await act(async () => {
+        setCurrentUser(USER_B);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(await listPending()).toEqual([]);
+      expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+      setCurrentUser(USER_A);
+      expect((await listPending()).length).toBeLessThan(6);
+    } finally {
+      setCurrentUser(null);
+      loadScope();
+    }
+  });
+
+  it('a change of person in the middle of today\'s rest puts nothing in the next person\'s outbox', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await openTwo();
+      fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+      const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+      // the confirm is still on its first habit
+      await act(async () => {
+        setCurrentUser(USER_B);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(await listPending()).toEqual([]);
+    } finally {
+      setCurrentUser(null);
+      loadScope();
+    }
+  });
+
+  // V3-08 round 3: «تراجع» takes the rest back through V3-06's takeBack (one lock, a tally) and words it as the calendar
+  it('«تراجع» while another tab sends takes nothing, says so, and stays offered', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(2));
+    const busy = { request: (_name: string, _options: unknown, task: (lock: null) => unknown) => Promise.resolve(task(null)) };
+    Object.defineProperty(globalThis.navigator, 'locks', { value: busy, configurable: true });
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+      expect(await screen.findByText(REST_BUSY)).toBeTruthy();
+      expect(await listPending()).toHaveLength(2);
+      expect(screen.getByRole('button', { name: 'تراجع' })).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(globalThis.navigator, 'locks');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+
+  it('«تراجع» that takes back some of today\'s rest and finds the rest sent says it was partial', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(2));
+    const [first] = await listPending();
+    expect(await discard(first!.id)).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(REST_PARTIAL)).toBeTruthy();
+    expect(await listPending()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+  });
+
+  it('«تراجع» of a rest over past days, partly sent, says so without «اليوم»', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'من يوم' }), { target: { value: '2026-11-08' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: '3 أيام' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect((await listPending()).length).toBeGreaterThan(1));
+    const [first] = await listPending();
+    expect(await discard(first!.id)).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText('أُلغيت الراحة في بعض الأيام، وربما أُرسلت في غيرها فبقيت. وتسجيل العادة في يوم منها يستبدل راحته.')).toBeTruthy();
+    expect(await listPending()).toHaveLength(0);
+  });
+
+  it('the board takes the rest words from the habits, not from the calendar page (round 4)', () => {
+    const source = readFileSync(resolve(import.meta.dirname, '../../src/pages/habits/index.tsx'), 'utf8');
+    expect(source).not.toMatch(/from '\.\.\/calendar\//);
+    const calendar = readFileSync(resolve(import.meta.dirname, '../../src/pages/calendar/words.ts'), 'utf8');
+    expect(calendar).toMatch(/habits\/rest-words/);
+  });
+
+  it('«تراجع» takes back exactly the logs the rest queued, not a newer log of the same habit', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(2));
+    const undo = await screen.findByRole('button', { name: 'تراجع' });
+    // a log of the same habit and day queued after the rest, by another part of the app (the quick log)
+    const { logHabit } = await import('../../src/data/events');
+    const { emitHabitsLogged } = await import('../../src/habits/logged');
+    const later = await logHabit('rest_1', { status: 'skip' });
+    await act(async () => {
+      emitHabitsLogged({});
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    fireEvent.click(undo);
+    await waitFor(async () => expect((await listPending()).map((e) => e.id)).toEqual([later]));
   });
 });
 
@@ -786,5 +1156,68 @@ describe('habits list: م11 the calm celebration is on for the board rows', () =
   it('the stylesheet stills the ring and the pulse under reduced motion', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../../src/habits/habit-row.css'), 'utf8');
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*habit-cele/);
+  });
+});
+
+describe('habits list: V3-08 the grace day said once', () => {
+  const kept = (graceUsed: string[]) => ({
+    today: DAY,
+    grace_per_month: 2,
+    rest_weekday: 5,
+    habits: [
+      {
+        code: 'walk',
+        title_ar: 'المشي',
+        unit: 'day',
+        active: true,
+        streak: 12,
+        best: 12,
+        grace_used: graceUsed,
+        grace_left: 1,
+        earned: [],
+        upcoming: null,
+      },
+    ],
+    celebrate: null,
+  });
+  const SAID = 'استُعمل يوم سماح لـ«المشي»، والسلسلة محفوظة';
+  // «إنجازاتي» is read with a write (it keeps the milestones due), so a person is signed in, and which uses
+  // were said is kept in that person's own store
+  beforeEach(() => {
+    loadScope();
+    setCurrentUser(USER_A);
+    setAccessToken(tokenFor(USER_A));
+  });
+  afterEach(() => {
+    clearAccessToken();
+    setCurrentUser(null);
+    loadScope();
+  });
+
+  it('the board says a grace day used yesterday once, and not on the next visit', async () => {
+    await open('/habits', { achievements: kept(['2026-11-09']) });
+    expect(await screen.findByText(SAID)).toBeTruthy();
+    cleanup();
+    await open('/habits', { achievements: kept(['2026-11-09']) });
+    await act(() => new Promise<void>((done) => setTimeout(done, 150)));
+    expect(screen.queryByText(SAID)).toBeNull();
+  });
+
+  it('a log note that takes the toast puts the grace note away for good: closing the log note does not bring it back', async () => {
+    await open('/habits', { achievements: kept(['2026-11-09']) });
+    await screen.findByText(SAID);
+    fireEvent.click(within(row('ترك السكر')).getByRole('button', { name: /^تسجيل انزلاق/ }));
+    await within(row('ترك السكر')).findByText('انزلاق مسجَّل اليوم');
+    expect(screen.queryByText(SAID)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await within(row('ترك السكر')).findByText('نظيف اليوم');
+    await act(() => new Promise<void>((done) => setTimeout(done, 150)));
+    expect(screen.queryByText(SAID)).toBeNull();
+  });
+
+  it('says nothing when no grace day was used', async () => {
+    await open('/habits', { achievements: kept([]) });
+    await act(() => new Promise<void>((done) => setTimeout(done, 150)));
+    expect(screen.queryByText(/يوم سماح/)).toBeNull();
   });
 });

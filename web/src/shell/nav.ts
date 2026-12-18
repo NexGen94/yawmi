@@ -39,7 +39,7 @@ const link = (label: string, href: string, icon: IconShape, match: RegExp, tab: 
 });
 
 const HOME = link('الرئيسية', '/', home, /^\/$/, 'home');
-const DAY = link('اليوم', '/day', sun, /^\/day(?:\/(?:morning|evening))?$/, 'day');
+const DAY = link('اليوم', '/day', sun, /^\/day(?:\/(?:morning|evening|log))?$/, 'day');
 // «هذا الأسبوع» (D-158 م3): a strip of days, between the day and the month
 const WEEK = link('هذا الأسبوع', '/week', week, /^\/week$/, 'day');
 const CALENDAR = link('التقويم', '/calendar', cal, /^\/calendar$/, 'day');
@@ -49,15 +49,15 @@ const GOALS = link('الأهداف', '/goals', target, /^\/goals(?:\/[^/]+)?$/, 
 const REVIEW = link('المراجعة', '/review', chart, /^\/review$/, 'progress');
 // «الجلسات» (D-171 #13): focus, breath and meditation are ONE item. It opens the focus, and the section switch
 // above those pages (SESSION_PAGES) moves between the three.
-const SESSIONS = link('الجلسات', '/focus', timer, /^\/(?:focus|breath|meditate(?:\/session)?)$/, 'sessions');
+const SESSIONS = link('الجلسات', '/focus', timer, /^\/(?:focus|breath|meditate)(?:\/session)?$/, 'sessions');
 const MISSION = link('رسالتي ورؤيتي', '/mission', compass, /^\/mission$/, 'progress');
 
 export const SETTINGS: NavLink = link('الإعدادات', '/settings', settings, /^\/settings$/, null);
 
 /** The pages inside «الجلسات», for the switch above them. */
 export const SESSION_PAGES: readonly NavLink[] = [
-  link('التركيز', '/focus', timer, /^\/focus$/, 'sessions'),
-  link('التنفّس', '/breath', wind, /^\/breath$/, 'sessions'),
+  link('التركيز', '/focus', timer, /^\/focus(?:\/session)?$/, 'sessions'),
+  link('التنفّس', '/breath', wind, /^\/breath(?:\/session)?$/, 'sessions'),
   link('التأمل', '/meditate', leaf, /^\/meditate(?:\/session)?$/, 'sessions'),
 ];
 
@@ -149,25 +149,26 @@ export interface Crumb {
 const TITLES: readonly (readonly [RegExp, string, string | null])[] = [
   [/^\/$/, 'الرئيسية', null],
   [/^\/day$/, 'اليوم', null],
-  [/^\/day\/morning$/, 'الصباح', '/day'],
-  [/^\/day\/evening$/, 'المساء', '/day'],
-  [/^\/day\/log$/, 'تسجيل اليوم', '/day'],
+  [/^\/day\/morning$/, 'يومية الصباح', '/day'],
+  [/^\/day\/evening$/, 'يومية المساء', '/day'],
+  [/^\/day\/log$/, 'الحماس والامتنان', '/day'],
   [/^\/week$/, 'هذا الأسبوع', null],
   [/^\/calendar$/, 'التقويم', null],
   [/^\/tasks$/, 'المهام', null],
   [/^\/habits$/, 'العادات', null],
   [/^\/habits\/new$/, 'عادة جديدة', '/habits'],
+  [/^\/habits\/first$/, 'العادة الأولى', '/habits'],
   [/^\/habits\/achievements$/, 'الإنجازات', '/habits'],
   [/^\/habits\/[^/]+\/edit$/, 'تعديل العادة', '/habits'],
   [/^\/habits\/[^/]+$/, 'العادة', '/habits'],
   [/^\/goals$/, 'الأهداف', null],
   [/^\/goals\/[^/]+$/, 'الهدف', '/goals'],
   [/^\/review$/, 'المراجعة', null],
-  [/^\/focus$/, 'التركيز', '/focus'],
-  [/^\/breath$/, 'التنفّس', '/focus'],
+  [/^\/focus(?:\/session)?$/, 'التركيز', '/focus'],
+  [/^\/breath(?:\/session)?$/, 'التنفّس', '/focus'],
   [/^\/meditate(?:\/session)?$/, 'التأمل', '/focus'],
   [/^\/mission$/, 'رسالتي ورؤيتي', null],
-  [/^\/ask$/, 'سؤال', null],
+  [/^\/ask$/, 'مساعد يومي', null],
   [/^\/settings$/, 'الإعدادات', null],
 ];
 

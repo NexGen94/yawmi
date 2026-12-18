@@ -22,7 +22,9 @@ describe('nav: tabOf', () => {
     ['/goals/G-1', 'progress'],
     ['/review', 'progress'],
     ['/focus', 'sessions'],
+    ['/focus/session', 'sessions'],
     ['/breath', 'sessions'],
+    ['/breath/session', 'sessions'],
     ['/meditate', 'sessions'],
     ['/meditate/session', 'sessions'],
     ['/ask', null],
@@ -55,6 +57,9 @@ describe('nav: only registered routes', () => {
     expect(registered('/calendar')).toBe(true);
     expect(registered('/meditate')).toBe(true);
     expect(registered('/meditate/session')).toBe(true);
+    // the focus and the breath have their session pages too (D-171 #15)
+    expect(registered('/focus/session')).toBe(true);
+    expect(registered('/breath/session')).toBe(true);
     expect(SESSION_PAGES.map((l) => [l.label, l.href])).toContainEqual(['التأمل', '/meditate']);
     // focus, breath and meditation are ONE item of the menu: «الجلسات»
     expect(navLinks().filter((l) => ['/focus', '/breath', '/meditate'].includes(l.href)).map((l) => l.label)).toEqual(['الجلسات']);
@@ -120,12 +125,25 @@ describe('nav: the breadcrumbs of the top bar', () => {
 
   it('puts a child page under its section, which is a link', () => {
     expect(crumbsOf('/habits/abc')).toEqual([{ label: 'يومي', href: '/' }, { label: 'العادات', href: '/habits' }, { label: 'العادة' }]);
-    expect(crumbsOf('/day/morning').map((c) => c.label)).toEqual(['يومي', 'اليوم', 'الصباح']);
+    expect(crumbsOf('/day/morning')).toEqual([{ label: 'يومي', href: '/' }, { label: 'اليوم', href: '/day' }, { label: 'يومية الصباح' }]);
+    // V3-10A (D-171 #6): the page of the assistant carries its name; «سؤال» is the button that opens it
+    expect(crumbsOf('/ask')).toEqual([{ label: 'يومي', href: '/' }, { label: 'مساعد يومي' }]);
+  });
+
+  // V3-05 (plan 3.2): the three pages under «اليوم» carry the names the day board's links use, and the log keeps
+  // «اليوم» lit in the side menu
+  it('names the day pages as the board does, and lights «اليوم» on the log', () => {
+    expect(crumbsOf('/day/evening').map((c) => c.label)).toEqual(['يومي', 'اليوم', 'يومية المساء']);
+    expect(crumbsOf('/day/log').map((c) => c.label)).toEqual(['يومي', 'اليوم', 'الحماس والامتنان']);
+    expect(isActive('/day', '/day/log')).toBe(true);
+    expect(tabOf('/day/log')).toBe('day');
   });
 
   it('puts focus, breath and meditation under «الجلسات»', () => {
     expect(crumbsOf('/breath').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التنفّس']);
     expect(crumbsOf('/meditate/session').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التأمل']);
+    expect(crumbsOf('/focus/session').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التركيز']);
+    expect(crumbsOf('/breath/session').map((c) => c.label)).toEqual(['يومي', 'الجلسات', 'التنفّس']);
     expect(crumbsOf('/focus').map((c) => c.label)).toEqual(['يومي', 'الجلسات']);
   });
 

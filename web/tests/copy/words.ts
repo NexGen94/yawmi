@@ -57,6 +57,9 @@ export const IMPERATIVE = new RegExp(
 // suffix is an explicit list: a blanket «ـك» would also match ذلك and تلك.
 const ADDRESS_WORDS = [
   'أنت|أنتِ|لك|لكِ|عليك|عليكِ|ضدك|ضدّك|بإمكانك|يمكنك|يمكنكِ|تستطيع|تستطيعين|هل تريد|هل تريدين',
+  // Present verbs of address that the app's own third person never says (V3-08 review: «أي جانب تبدأ به؟»).
+  // «تحتاج» and the bare «تختار» are left out: «الأيام المحددة تحتاج يوماً» is a third person; «وقت تختاره» is not.
+  'تبدأ به|تبدئين|تريد|تريده|تريدين|تحب|تحبين|تفضّل|تفضل|تفضلين|تفضّلين|تختاره|تختارينه|تختارها|تختارينها',
   '[لبو]?(?:مزاجك|يومك|يوميتك|يومياتك|أسبوعك|عاداتك|عادتك|بياناتك|أهدافك|هدفك|ملاحظاتك|مراجعتك|وقتك|أيامك|مشاعرك|جلستك|تركيزك|نفسك|نفسكِ|رسالتك|رؤيتك|خطتك|شهرك|سؤالك|أسئلتك|إجابتك|كلماتك)',
 ].join('|');
 export const ADDRESS = new RegExp(String.raw`(^|[\s«(])(${ADDRESS_WORDS})(?=[\s»).,:؟؛،]|$)`);
@@ -64,6 +67,10 @@ export const ADDRESS = new RegExp(String.raw`(^|[\s«(])(${ADDRESS_WORDS})(?=[\s
 /** A masculine third person standing for «the reader»: «ومن لديه» and «صاحبها» say a man's name for
  *  everyone (R-handover M-19). Impersonal forms («وفي حال وجود», «يُستشار») are the way out. */
 export const GENDERED_THIRD = /(^|[\s«(])(?:ومن لديه|من لديه|ومن كان|صاحبها|صاحبه|بكلمات صاحبها)(?=[\s»).,:؟؛،]|$)/;
+
+/** A sentence that opens with a masculine state of the reader («متأخر بمحطة…», V3-09 review): it says a man for
+ *  everyone and reads as a verdict. A noun of the state is the way out («التأخر عن الوتيرة: …»). */
+export const GENDERED_STATE = /^\s*(?:متأخر|متقدم|مقصر|مقصّر)(?=[\s»).,:؟؛،]|$)/;
 
 /** Praise and blame: the app says what happened and nothing more. */
 export const JUDGEMENT = /(^|[\s«(])(ممتاز|رائع|أحسنت|أحسنتِ|مبروك|برافو|فاشل|كسول|تقصير|مقصّر|إهمال|للأسف|لم تُكمل|لم تكمل)(?=[\s»).,:؟؛،]|$)/;
@@ -82,10 +89,18 @@ export const NOT_IMPERATIVE: readonly { file: string; text: string }[] = [
   { file: 'habits/HabitRow.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/detail.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/PeriodMarks.tsx', text: 'تحقق' },
+  // «ما تحقق»: «what was reached», the heading of the reached milestones of «إنجازاتي» (V3-08).
+  { file: 'pages/habits/achievements.tsx', text: 'ما تحقق' },
   { file: 'pages/goals/detail.tsx', text: 'سجل التعديلات' },
   // The exact D-106 string of the focus page (م10): an imperative, allowed as the one D-106 exception. It is an
   // optional link to the breathing page, never a gate.
   { file: 'pages/focus/index.tsx', text: 'تنفّس أولاً' },
+];
+
+/** Strings spared the judgement rule only (the other rules still read them), as one exact string in one file. */
+export const NOT_JUDGEMENT: readonly { file: string; text: string }[] = [
+  // D-177: a label the person picks for their own day, not praise from the app (the top step of the mood scale).
+  { file: 'pages/day/MoodScale.tsx', text: 'رائع' },
 ];
 
 /** The first problem found in a string of `file` (a path from `src`), or `null`. */
@@ -94,6 +109,7 @@ export function problem(text: string, file: string): string | null {
   if (IMPERATIVE.test(text)) return 'imperative';
   if (ADDRESS.test(text)) return 'second person';
   if (GENDERED_THIRD.test(text)) return 'gendered third person';
-  if (JUDGEMENT.test(text)) return 'judgement';
+  if (GENDERED_STATE.test(text)) return 'gendered state';
+  if (JUDGEMENT.test(text) && !NOT_JUDGEMENT.some((n) => n.file === file && n.text === text.trim())) return 'judgement';
   return null;
 }
