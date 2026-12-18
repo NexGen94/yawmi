@@ -6,7 +6,7 @@ import { seededDay } from './seeded-day';
 import { expectActiveChoiceVisible, expectNoDefaultLinks, expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // The routes of the end-to-end sweep and the checks it runs on each, shared by pages.spec.ts (every route in
-// its three states: loading, server failing, offline) and matrix.spec.ts (every route at 390 and 1440, light
+// its three states: loading, server failing, offline) and matrix-routes.spec.ts (every route at 390 and 1440, light
 // and dark). V3-11: moved here from pages.spec.ts unchanged, because one spec cannot import another.
 // tests/route-coverage.test.ts reads `CASES` from this file.
 

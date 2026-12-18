@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -8,14 +8,16 @@ import { ROUTE_EXCLUSIONS } from '../e2e/route-exclusions';
 // with a written reason. A page nobody visits in the suite is a page nobody checked for contrast,
 // scroll, targets or keyboard. The sweep is `CASES` of e2e/sweep.ts (V3-11: moved there from pages.spec.ts,
 // which imports it), plus the pages that have a test of their own in pages.spec.ts, marked with a
-// `// route: <path>` comment right above the test. V3-11: matrix.spec.ts runs `CASES` at 390 and 1440 in
+// `// route: <path>` comment right above the test. V3-11: the matrix (e2e/matrix-*.spec.ts) runs `CASES` at 390 and 1440 in
 // both schemes, and every standalone page of pages.spec.ts has a standalone test there too.
 
 const web = resolve(import.meta.dirname, '..');
 const app = readFileSync(join(web, 'src', 'app.tsx'), 'utf8');
 const sweep = readFileSync(join(web, 'e2e', 'sweep.ts'), 'utf8');
 const pagesSpec = readFileSync(join(web, 'e2e', 'pages.spec.ts'), 'utf8');
-const matrixSpec = readFileSync(join(web, 'e2e', 'matrix.spec.ts'), 'utf8');
+/** The matrix is split in files (e2e/matrix-*.spec.ts, e2e/matrix.ts): they are read as one. */
+const matrixFiles = readdirSync(join(web, 'e2e')).filter((name) => /^matrix-[\w-]+\.spec\.ts$/.test(name));
+const matrixSpec = matrixFiles.map((name) => readFileSync(join(web, 'e2e', name), 'utf8')).join('\n');
 
 /** `/habits/:code` and `/day` as written in `<Route path="…">` (the default route has no path). */
 function appRoutes(): string[] {
@@ -75,6 +77,7 @@ describe('route coverage of the end-to-end suite', () => {
   });
 
   it('runs CASES in the matrix and gives every standalone page of the sweep a standalone matrix test (V3-11)', () => {
+    expect(matrixFiles.length, 'the files of the matrix').toBeGreaterThanOrEqual(4);
     expect(matrixSpec).toMatch(/import \{[^}]*\bCASES\b[^}]*\} from '\.\/sweep'/);
     expect(matrixSpec).toMatch(/for \(const c of \[\.\.\.CASES/);
     const inMatrix = standalonePaths(matrixSpec);

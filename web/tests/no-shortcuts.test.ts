@@ -3,7 +3,7 @@ import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // D-171: no keyboard shortcut anywhere. The keys are Tab, Enter, Space and Escape, plus the usual arrows inside a
-// widget (D-183: a choice group answers no Home and no End). This reads the source; e2e/matrix.spec.ts presses
+// widget (D-183: a choice group answers no Home and no End). This reads the source; e2e/matrix-routes.spec.ts presses
 // every key on every route (expectNoGlobalShortcut in e2e/probes.ts) and sees what the source made of it.
 //  1. A listener for keys on the whole document or window is a shortcut unless it is reviewed and listed below
 //     with what it answers (Escape on a notice or a layer, the Tab trap of a layer).

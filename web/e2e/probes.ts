@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 
 import { HIJRI, pictographs } from './text-rules';
 
-// V3-11: the checks the matrix (matrix.spec.ts) runs on every route besides those of a11y.ts and shots.ts.
+// V3-11: the checks the matrix (matrix.ts, matrix-*.spec.ts) runs on every route besides those of a11y.ts and shots.ts.
 // helpers.spec.ts proves that each of them can fail.
 
 /** The cell of the matrix is the one it claims: the window is `width` wide, the shell has the layout of
