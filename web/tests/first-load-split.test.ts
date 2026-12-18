@@ -10,6 +10,7 @@ import * as push from '../src/push/subscribe';
 import * as session from '../src/data/session';
 import * as sessionCore from '../src/data/session-core';
 import * as synced from '../src/settings/synced';
+import * as target from '../src/goals/target';
 import * as dueWord from '../src/tasks/due-word';
 import * as words from '../src/tasks/words';
 
@@ -39,6 +40,8 @@ describe('the small modules of the first load', () => {
   it('carry no export that only a lazy page uses (it would ride in the first load)', () => {
     // the store the settings page's nudges build on: settings/synced-store.ts
     expect(Object.keys(synced)).not.toContain('syncedStore');
+    // what the goal page lists, logs and links: goals/target-page.ts
+    expect(Object.keys(target).filter((name) => ['habitHref', 'milestonesOf', 'titlesOf'].includes(name))).toEqual([]);
   });
 
   it('keep the push subscription flow apart from what the home page and the session use', () => {

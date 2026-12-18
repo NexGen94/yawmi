@@ -18,7 +18,8 @@ import {
 import { useEditableGoals } from '../../goals/editable';
 import { usePace } from '../../goals/pace';
 import { useGoalTasks } from '../../goals/tasks';
-import { habitHref, milestonesOf, resolveGoal, titleOf, titlesOf, type GoalTarget } from '../../goals/target';
+import { resolveGoal, titleOf, type GoalTarget } from '../../goals/target';
+import { habitHref, milestonesOf, titlesOf } from '../../goals/target-page';
 import type { CardFull, CardPatch, GoalChangeOut, MilestoneFull, OutcomePatch, PaceOut } from '../../goals/types';
 import { FIRST_DAY, LAST_DAY } from '../../goals/span';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
