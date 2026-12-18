@@ -39,7 +39,8 @@ export function CheckRow({ checked, label, note, hint, badge, shape = 'circle', 
         </svg>
       </span>
       <span class="check-text">
-        <span id={`${id}-label`} class="check-label">
+        {/* the whole title on hover: the home card cuts one past its width with an ellipsis (V3-13) */}
+        <span id={`${id}-label`} class="check-label" title={label}>
           {label}
         </span>
         {/* The spaces are in the text too, not only in the layout: the visible words then read

@@ -100,6 +100,8 @@ test.describe('1440 by 900', () => {
     const fit = await label.evaluate((el) => ({ cut: el.scrollWidth > el.clientWidth, lines: el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight) }));
     expect(fit.cut, 'the long title is cut with an ellipsis').toBe(true);
     expect(fit.lines, 'the long title is one line').toBeLessThan(1.5);
+    // V3-13: the cut title is whole on hover, on the label itself
+    await expect(label).toHaveAttribute('title', long);
     // the whole title is still the button's name
     await expect(row.getByRole('button', { name: long, exact: true })).toHaveCount(1);
   });

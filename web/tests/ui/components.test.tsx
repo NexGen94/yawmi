@@ -336,6 +336,17 @@ describe('CheckRow', () => {
     expect(row.getAttribute('aria-describedby')).toBeNull();
   });
 
+  // V3-13: in the two columns of the home card a title past its width is cut with an ellipsis (e2e/home-board.spec.ts
+  // keeps a row within 72px); the whole title is then on the label itself, shown on hover, and the name is unchanged.
+  it('the label carries its whole text as its title, and the name stays the words on the row', () => {
+    const title = 'دقائق تجريبية (الحاسوب)';
+    render(<CheckRow checked={false} label={title} note="10 من 30" onToggle={() => undefined} />);
+    const row = screen.getByRole('button', { name: `${title} 10 من 30` });
+    const label = row.querySelector('.check-label');
+    expect(label?.getAttribute('title')).toBe(title);
+    expect(row.getAttribute('title')).toBeNull();
+  });
+
   it('visually distinguishes a disabled row from an enabled one', () => {
     expect(css('components.css')).toMatch(/\.check-row:disabled\s*\{[^}]*color:\s*var\(--c-ink-2\)/);
     expect(css('components.css')).toMatch(/\.check-row:disabled\s+\.check-mark\s*\{[^}]*background:\s*var\(--c-blue-pale\)/);
