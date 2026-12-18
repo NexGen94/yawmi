@@ -202,6 +202,14 @@ test.describe('expectStillUnderReducedMotion', () => {
     await expect(expectStillUnderReducedMotion(page)).rejects.toThrow(/spin/);
   });
 
+  test('fails with the fake clock installed too (the meditation session runs on page.clock)', async ({ page }) => {
+    await page.clock.install();
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setContent('<style>@keyframes spin { to { transform: rotate(1turn); } } .s { animation: spin 1s infinite; }</style><main><div class="s">س</div></main>');
+    await page.clock.fastForward(10_000);
+    await expect(expectStillUnderReducedMotion(page)).rejects.toThrow(/spin/);
+  });
+
   test('fails on a script animation that ignores reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setContent('<main><div id="x">س</div></main>');
