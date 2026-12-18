@@ -103,8 +103,10 @@ export default function CalendarPage() {
   const [deleting, setDeleting] = useState<Held | null>(null);
   /** The appointment open in the sheet («تعديل الموعد»). */
   const [editing, setEditing] = useState<Required<Held> | null>(null);
-  // a second press while the first appointment is being read does nothing
-  const opening = useRef(false);
+  // the number of the latest appointment read (a press or a deep link): only its reply opens the sheet
+  const readSeq = useRef(0);
+  const urlNow = useRef(location.url);
+  urlNow.current = location.url;
   const today = useToday();
   const wide = useMedia(WIDE);
 
@@ -156,17 +158,16 @@ export default function CalendarPage() {
       .finally(() => reloadRef.current());
   };
 
-  // A press on an appointment reads it (the calendar's row holds no note, alerts or zone), then opens the sheet.
-  // `stillWanted` (a deep link) drops a reply that comes after the person moved on. A deep link (`supersede`)
-  // starts its read even while another is out: the reply of the one before is then dropped by its own
-  // `stillWanted`, and the new link is never swallowed by it.
-  const openAppointment = (item: CalendarItem, stillWanted: () => boolean = () => true, supersede = false): void => {
-    if (opening.current && !supersede) return;
-    opening.current = true;
+  // A press on an appointment, or a deep link to one, reads it (the calendar's row holds no note, alerts or
+  // zone), then opens the sheet. Every read takes a number from one counter and only the latest one's reply
+  // may open or replace the sheet; a deep link's (`askedAt`) also needs the address it was asked at. A second
+  // press while a read is out starts the newer read (V3-05 r4; was: an in-flight guard that dropped it).
+  const openAppointment = (item: CalendarItem, askedAt?: string): void => {
+    const ticket = (readSeq.current += 1);
     if (!toastOn) setToastOn(true);
     void loadAppointment(item).then((stored) => {
-      opening.current = false;
-      if (!stillWanted()) return;
+      if (readSeq.current !== ticket) return;
+      if (askedAt !== undefined && urlNow.current !== askedAt) return;
       if (stored) setEditing({ item, stored });
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
     });
@@ -176,10 +177,6 @@ export default function CalendarPage() {
   // read counts only while the address is the one that asked (not over a «جديد» opened meanwhile).
   const askedAppointment = location.query?.appointment;
   const openedAsked = useRef<string | null>(null);
-  // the read of the latest deep link: a reply to an earlier one is not the one asked for now
-  const askedRead = useRef(0);
-  const urlNow = useRef(location.url);
-  urlNow.current = location.url;
   useEffect(() => {
     if (typeof askedAppointment !== 'string') {
       openedAsked.current = null;
@@ -189,9 +186,7 @@ export default function CalendarPage() {
     const item = read.items.find((i) => i.kind === 'appointment' && i.source_ref === askedAppointment);
     if (item === undefined) return;
     openedAsked.current = askedAppointment;
-    const askedAt = location.url;
-    const ticket = (askedRead.current += 1);
-    openAppointment(item, () => askedRead.current === ticket && urlNow.current === askedAt, true);
+    openAppointment(item, location.url);
   });
   const putBack = (back: Undo): void => {
     if (restoring.current) return;

@@ -170,6 +170,28 @@ describe('calendar_edit', () => {
     expect(value(await sheet(), 'العنوان')).toBe('طبيب');
   });
 
+  // Re-review of b88ad14c (major): a press on a row and a deep link take their numbers from one counter, so only the
+  // latest read opens the sheet. Opened A by its link, closed it, pressed B's row (its read held), back to A's
+  // link: A opens; B's late reply does not replace it.
+  it('a held read from a row press does not replace the appointment a later deep link opened', async () => {
+    let releaseB = (): void => undefined;
+    const heldB = new Promise<void>((resolve) => (releaseB = resolve));
+    const calls = withServer({ second: true, holdRead: (n) => (n === 2 ? heldB : undefined) });
+    await open(`?view=week&day=2026-11-10&appointment=${ID}`);
+    fireEvent.click(within(await sheet()).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull());
+    goTo('?view=week&day=2026-11-10');
+    fireEvent.click(await panel().findByRole('button', { name: /^مراجعة/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2));
+    goTo(`?view=week&day=2026-11-10&appointment=${ID}`);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(3);
+    releaseB();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getAllByRole('dialog', { name: EDIT_WORDS.title })).toHaveLength(1);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+  });
+
   // GPT re-review of 22147f13 (minor): the once-per-id guard holds while the address asks for it; left and asked
   // again, the appointment opens again
   it('leaving `?appointment=` and coming back to it opens the appointment again', async () => {
