@@ -7,20 +7,9 @@ import type { components } from '../api/schema';
 export type GroundedInsight = components['schemas']['GroundedInsight'];
 export type DeeperOut = components['schemas']['DeeperOut'];
 
-/** What a screen says in place of a reply it cannot show. */
-export const UNAVAILABLE_TEXT = 'تعذّر التحليل اليوم';
-
-/** The two fixed lines the server gives for every kind of request (`yawmi.ai.service`). They are
- *  valid replies, shown as they are. */
-export const OUT_OF_SCOPE_LINE = 'هذا خارج نطاق المتابعة اليومية، والمختص هو المرجع المناسب.';
-export const NO_DATA_LINE = 'لا بيانات كافية.';
-export const REFUSAL_LINES = { out_of_scope: OUT_OF_SCOPE_LINE, no_data: NO_DATA_LINE } as const;
-
 /** A line, and a question, may hold 200 characters; an alternative question 80 (design 10). */
 export const LINE_MAX = 200;
 export const QUESTION_MAX = 200;
-export const OPTION_MAX = 80;
-export const OPTIONS_MAX = 3;
 
 export interface AcceptOptions {
   /** The reply is a stored row: one saved before task 18 may name sources without their cards, and
@@ -41,12 +30,4 @@ export function acceptInsight<T extends GroundedInsight>(r: T, maxLines: 1 | 2, 
     if (cited.some((id) => !known.has(id))) return null;
   }
   return r;
-}
-
-/** The same look at a go-deeper reply: a question and up to three alternatives within their limits. */
-export function acceptDeeper(d: DeeperOut): DeeperOut | null {
-  if (d.question !== null && (d.question.length > QUESTION_MAX || /[\r\n]/.test(d.question))) return null;
-  if (d.options.length > OPTIONS_MAX) return null;
-  if (d.options.some((o) => o.title.length > OPTION_MAX || /[\r\n]/.test(o.title))) return null;
-  return d;
 }

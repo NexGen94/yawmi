@@ -20,7 +20,8 @@ import {
   useAskState,
 } from '../../ai/conversation';
 import { ConsentNotice, SENT_ITEMS } from '../../ai/ConsentDialog';
-import { acceptInsight, type GroundedInsight, UNAVAILABLE_TEXT } from '../../ai/guard';
+import { acceptInsight, type GroundedInsight } from '../../ai/guard';
+import { UNAVAILABLE_TEXT } from '../../ai/lines';
 import { PROVIDER_LABELS } from '../../ai/providers';
 import { SourceCards } from '../../ai/SourceCards';
 import { type AiResult, unwrapAi, useAi } from '../../ai/useAi';

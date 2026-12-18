@@ -11,6 +11,7 @@ import * as session from '../src/data/session';
 import * as sessionCore from '../src/data/session-core';
 import * as synced from '../src/settings/synced';
 import * as target from '../src/goals/target';
+import * as guard from '../src/ai/guard';
 import * as dueWord from '../src/tasks/due-word';
 import * as words from '../src/tasks/words';
 
@@ -42,6 +43,9 @@ describe('the small modules of the first load', () => {
     expect(Object.keys(synced)).not.toContain('syncedStore');
     // what the goal page lists, logs and links: goals/target-page.ts
     expect(Object.keys(target).filter((name) => ['habitHref', 'milestonesOf', 'titlesOf'].includes(name))).toEqual([]);
+    // the lines a screen shows in place of a reply, and the go-deeper check: ai/lines.ts
+    const pageLines = ['acceptDeeper', 'NO_DATA_LINE', 'OPTION_MAX', 'OPTIONS_MAX', 'OUT_OF_SCOPE_LINE', 'REFUSAL_LINES', 'UNAVAILABLE_TEXT'];
+    expect(Object.keys(guard).filter((name) => pageLines.includes(name))).toEqual([]);
   });
 
   it('keep the push subscription flow apart from what the home page and the session use', () => {

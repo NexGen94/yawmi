@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { ConsentNotice } from '../../ai/ConsentDialog';
 import { DeeperBlock } from '../../ai/DeeperBlock';
-import { acceptInsight, type GroundedInsight, UNAVAILABLE_TEXT } from '../../ai/guard';
+import { acceptInsight, type GroundedInsight } from '../../ai/guard';
+import { UNAVAILABLE_TEXT } from '../../ai/lines';
 import { InsightCard } from '../../ai/InsightCard';
 import { unwrapAi, useAi } from '../../ai/useAi';
 import { api } from '../../api/client';
