@@ -307,34 +307,21 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, ti
     return appointment ? saveAppointment(typed, tz, appointmentId.current, triedId.current, fetch) : saveNewTask(typed);
   };
 
-  const submit = async (event: Event): Promise<void> => {
-    event.preventDefault();
-    if (sending.current) return;
-    if (firstAlert === ALERT_INVALID || secondAlert === ALERT_INVALID) {
-      setSaid(NEW_WORDS.badAlert);
-      return;
-    }
+  /** Why the sheet sends nothing now: a word to say, `close` (the sheet goes), or `undefined` (it sends). */
+  const stopped = (): string | 'close' | undefined => {
+    if (firstAlert === ALERT_INVALID || secondAlert === ALERT_INVALID) return NEW_WORDS.badAlert;
     // the page belongs to a person no longer in force here (another tab changed it): it keeps what was typed and
     // says the save failed, as any request there does. A task is the outbox's to refuse (`enqueue`), as before.
-    if (appointment && !mayAct()) {
-      setSaid(NEW_WORDS.lost);
-      return;
-    }
+    if (appointment && !mayAct()) return NEW_WORDS.lost;
     // a change of person since the sheet opened: what is typed is the previous person's (SEC-7). A held page keeps
     // it and says it was not saved; any other closes the sheet.
-    if (!ticketHolds(own)) {
-      if (scopeHeld()) setSaid(appointment ? NEW_WORDS.lost : NEW_WORDS.taskLost);
-      else onClose();
-      return;
-    }
-    sending.current = true;
-    setBusy(true);
-    const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(firstAlert, secondAlert), endDays: opened.endDays };
-    const problem = await save(typed, scopeFetch());
-    sending.current = false;
-    setBusy(false);
-    // a reply after a change of person: the page is the next person's, and is told nothing of it
-    if (!ticketHolds(own)) return;
+    if (ticketHolds(own)) return undefined;
+    if (!scopeHeld()) return 'close';
+    return appointment ? NEW_WORDS.lost : NEW_WORDS.taskLost;
+  };
+
+  /** What the page does with the answer of a save it sent. */
+  const answered = (problem: Saved): void => {
     if (problem.done) {
       if (appointment) renewId();
       onSaved(kind, problem.said);
@@ -345,6 +332,31 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, ti
     setSaid(problem.said);
   };
 
+  const submit = async (event: Event): Promise<void> => {
+    event.preventDefault();
+    if (sending.current) return;
+    const stop = stopped();
+    if (stop === 'close') onClose();
+    else if (stop !== undefined) setSaid(stop);
+    if (stop !== undefined) return;
+    sending.current = true;
+    setBusy(true);
+    const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(firstAlert, secondAlert), endDays: opened.endDays };
+    const problem = await save(typed, scopeFetch());
+    sending.current = false;
+    setBusy(false);
+    // a reply after a change of person: the page is the next person's, and is told nothing of it
+    if (ticketHolds(own)) answered(problem);
+  };
+
+  /** A field's setter that also clears what the sheet last said. */
+  const typing =
+    <T,>(set: (value: T) => void) =>
+    (value: T): void => {
+      set(value);
+      setSaid(undefined);
+    };
+
   return (
     <Drawer
       open
@@ -354,14 +366,8 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, ti
     >
       <form id={formId} class="cal-new-form" onSubmit={(event) => void submit(event)} noValidate>
         {!editing && <Segmented label="النوع" options={KINDS} value={kind} onChange={switchKind} />}
-        <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={(v) => {
-            setTitle(v);
-            setSaid(undefined);
-          }} />
-        <Field label="اليوم" type="date" value={dayText} hint={readableDay(dayText)} onInput={(v) => {
-            setDayText(v);
-            setSaid(undefined);
-          }} />
+        <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={typing(setTitle)} />
+        <Field label="اليوم" type="date" value={dayText} hint={readableDay(dayText)} onInput={typing(setDayText)} />
         {appointment ? (
           <AppointmentTimes allDay={allDay} onAllDay={setAllDay} start={start} end={end} hints={hints} onStart={(v) => {
               setStart(v);
@@ -371,8 +377,8 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, ti
           <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />
         )}
         <div class="cal-new-row">
-          <AlertSelect raw={firstRaw} onRaw={setFirstRaw} label="التنبيه" value={firstAlert} options={options} custom onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
-          <AlertSelect raw={secondRaw} onRaw={setSecondRaw} label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
+          <AlertSelect raw={firstRaw} onRaw={setFirstRaw} label="التنبيه" value={firstAlert} options={options} custom onChange={typing(setFirstAlert)} />
+          <AlertSelect raw={secondRaw} onRaw={setSecondRaw} label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={typing(setSecondAlert)} />
         </div>
         <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
         {said !== undefined && (
