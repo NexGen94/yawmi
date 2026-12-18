@@ -9,7 +9,8 @@ import { mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
 import { userToday } from '../lib/today';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { type FormErrors, type HabitForm, toHabitIn, toHabitPatch, validate } from './form';
-import type { HabitOut } from './types';
+import { DRAFT_FAILED, requestDraft } from './draft';
+import type { HabitOut, HabitPatch } from './types';
 
 /** How long the server has to answer, the reading of a refusal included. */
 export const SAVE_TIMEOUT_MS = 15_000;
@@ -147,6 +148,37 @@ export async function saveHabit(f: HabitForm, original?: HabitOut, options: Save
     // A refusal whose body could not be read in time says nothing about the fields: not a 422 of theirs.
     if (isAbortOrTimeout(error)) return { ok: false, kind: 'timeout' };
     if (error instanceof TypeError) return { ok: false, kind: 'offline' };
+    throw error;
+  }
+}
+
+/** The goal fields of a link, as the editor's draft sets them (`fromDraft`); an unlink clears them. Null: no draft. */
+async function goalFields(goalRef: string | null): Promise<Pick<HabitPatch, 'goal_ref' | 'outcome' | 'ac_ref'> | null> {
+  if (goalRef === null) return { goal_ref: null, outcome: null, ac_ref: null };
+  const result = await requestDraft(goalRef);
+  if (!result.ok) return null;
+  const { goal_ref, outcome, ac_ref } = result.draft;
+  return { goal_ref, outcome, ac_ref };
+}
+
+/** Link a habit to a goal (a milestone, a card or an outcome), or unlink it with `null` (V3-08, from the habit's own
+ *  page): one PATCH of `goal_ref`, `outcome` and `ac_ref`, as `setHabitActive`. A link takes the outcome and the
+ *  criterion from the goal's draft (`requestDraft`, the editor's own `to-habit` path), so the habit stays under its
+ *  outcome on the server's lists; an unlink clears all three. Returns '' when saved, else the message to show. */
+export async function setHabitGoal(code: string, goalRef: string | null): Promise<string> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return OFFLINE_MESSAGE;
+  const link = await goalFields(goalRef);
+  if (link === null) return DRAFT_FAILED;
+  try {
+    const result = await api.PATCH('/v1/habits/{code}', {
+      params: { path: { code } },
+      body: link,
+      signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+    });
+    return result.response.ok ? '' : FAILED_MESSAGE;
+  } catch (error: unknown) {
+    if (isAbortOrTimeout(error)) return TIMEOUT_MESSAGE;
+    if (error instanceof TypeError) return OFFLINE_MESSAGE;
     throw error;
   }
 }

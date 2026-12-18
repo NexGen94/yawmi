@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +17,8 @@ import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 const server = useCalendarHarness();
 
 const ID = '0190f0f0-0000-7000-8000-000000000001';
+/** A second appointment of the same day (`second: true`). */
+const ID_B = '0190f0f0-0000-7000-8000-000000000002';
 const STORED = {
   id: ID,
   title: 'طبيب',
@@ -41,6 +43,10 @@ interface Call {
 interface ServerOptions {
   gone?: boolean;
   hold?: Promise<void>;
+  /** Keeps the reply of a read (`GET /v1/appointments`) until it is released: the `n`th read (from 1). */
+  holdRead?(n: number): Promise<void> | undefined;
+  /** A second appointment that day, «مراجعة» at 11:00 (`ID_B`). */
+  second?: boolean;
   /** The appointment the server holds (`STORED` unless said). */
   stored?: typeof STORED;
   /** The reply to the `n`th POST (from 1), when it is not the saved row: a status, or `'lost'` for no reply. */
@@ -50,6 +56,10 @@ interface ServerOptions {
 function withServer(options: ServerOptions = {}): Call[] {
   const calls: Call[] = [];
   server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: ID, status: 'open', start: '09:00' }), end: '10:00' }];
+  if (options.second) {
+    server.items.push({ ...item({ kind: 'appointment', day: '2026-11-10', title: 'مراجعة', source: ID_B, status: 'open', start: '11:00' }), end: '12:00' });
+  }
+  const storedB = { ...STORED, id: ID_B, title: 'مراجعة', starts_at: '2026-11-10T11:00:00+03:00', ends_at: '2026-11-10T12:00:00+03:00' };
   const calendar = server.fetchMock as unknown as (input: RequestInfo | URL) => Promise<Response>;
   vi.stubGlobal(
     'fetch',
@@ -61,8 +71,9 @@ function withServer(options: ServerOptions = {}): Call[] {
       const body: unknown = text === '' ? undefined : JSON.parse(text);
       calls.push({ method: request.method, path: url.pathname, body });
       if (request.method !== 'GET') await options.hold;
+      else await options.holdRead?.(calls.filter((c) => c.method === 'GET').length);
       const row = options.stored ?? STORED;
-      if (request.method === 'GET') return json({ items: options.gone ? [] : [row], next_cursor: null });
+      if (request.method === 'GET') return json({ items: options.gone ? [] : options.second ? [row, storedB] : [row], next_cursor: null });
       if (request.method === 'PATCH') return json({ ...row, ...(body as object), updated_at: '2026-11-10T06:00:00Z' });
       if (request.method === 'DELETE') return new Response(null, { status: 204 });
       const answer = options.post?.(calls.filter((c) => c.method === 'POST').length);
@@ -82,6 +93,14 @@ async function open(search: string): Promise<void> {
     </LocationProvider>,
   );
   await screen.findByRole('heading', { level: 1, name: 'التقويم' });
+}
+
+/** A move of the address within the page, as the browser's back and forward make it (preact-iso hears popstate). */
+function goTo(search: string): void {
+  act(() => {
+    history.pushState(null, '', `/calendar${search}`);
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
 }
 
 const panel = () => within(document.querySelector('.cal-panel') as HTMLElement);
@@ -107,6 +126,84 @@ describe('calendar_edit', () => {
     expect(value(box, 'ملاحظة (اختيارية)')).toBe('الملف الأزرق');
     expect(value(box, 'التنبيه')).toBe('30');
     expect(within(box).queryByRole('radio', { name: 'مهمة' })).toBeNull();
+  });
+
+  // V3-05 (GPT review r1 #3): a block of the day board links to its appointment, which opens in the sheet
+  it('`?appointment=<id>` opens that appointment in the sheet once its day is read, and only once', async () => {
+    const calls = withServer();
+    await open(`?view=week&day=2026-11-10&appointment=${ID}`);
+    const box = await sheet();
+    expect(value(box, 'العنوان')).toBe('طبيب');
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1);
+  });
+
+  // GPT re-review of 22147f13 (major): a slow read of the asked appointment does not open it over what the person
+  // moved on to (here «جديد»): the reply counts only while the address still asks for it
+  it('a read of `?appointment=` that answers after the person moved on opens nothing', async () => {
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const calls = withServer({ holdRead: () => held });
+    await open(`?view=week&day=2026-11-10&appointment=${ID}`);
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1));
+    goTo('?view=week&day=2026-11-10&new=event');
+    await screen.findByRole('dialog', { name: NEW_WORDS.title });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull();
+    expect(screen.getByRole('dialog', { name: NEW_WORDS.title })).toBeTruthy();
+  });
+
+  // Final re-review of 68708173 (major): a read still pending for one asked appointment does not swallow the next
+  // one. Asked for B (its read held), then back to A: A is read and opens; B's late reply opens nothing.
+  it('a pending read of an asked appointment does not swallow the next one asked', async () => {
+    let releaseB = (): void => undefined;
+    const heldB = new Promise<void>((resolve) => (releaseB = resolve));
+    const calls = withServer({ second: true, holdRead: (n) => (n === 1 ? heldB : undefined) });
+    await open(`?view=week&day=2026-11-10&appointment=${ID_B}`);
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1));
+    goTo(`?view=week&day=2026-11-10&appointment=${ID}`);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2);
+    releaseB();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getAllByRole('dialog', { name: EDIT_WORDS.title })).toHaveLength(1);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+  });
+
+  // Re-review of b88ad14c (major): a press on a row and a deep link take their numbers from one counter, so only the
+  // latest read opens the sheet. Opened A by its link, closed it, pressed B's row (its read held), back to A's
+  // link: A opens; B's late reply does not replace it.
+  it('a held read from a row press does not replace the appointment a later deep link opened', async () => {
+    let releaseB = (): void => undefined;
+    const heldB = new Promise<void>((resolve) => (releaseB = resolve));
+    const calls = withServer({ second: true, holdRead: (n) => (n === 2 ? heldB : undefined) });
+    await open(`?view=week&day=2026-11-10&appointment=${ID}`);
+    fireEvent.click(within(await sheet()).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull());
+    goTo('?view=week&day=2026-11-10');
+    fireEvent.click(await panel().findByRole('button', { name: /^مراجعة/ }));
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2));
+    goTo(`?view=week&day=2026-11-10&appointment=${ID}`);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(3);
+    releaseB();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getAllByRole('dialog', { name: EDIT_WORDS.title })).toHaveLength(1);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+  });
+
+  // GPT re-review of 22147f13 (minor): the once-per-id guard holds while the address asks for it; left and asked
+  // again, the appointment opens again
+  it('leaving `?appointment=` and coming back to it opens the appointment again', async () => {
+    const calls = withServer();
+    await open(`?view=week&day=2026-11-10&appointment=${ID}`);
+    fireEvent.click(within(await sheet()).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull());
+    goTo('?view=week&day=2026-11-10');
+    await screen.findByRole('table');
+    goTo(`?view=week&day=2026-11-10&appointment=${ID}`);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2);
   });
 
   it('a new title alone is sent alone, and the toast says it was changed', async () => {

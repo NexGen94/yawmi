@@ -4,7 +4,7 @@
 
 import type { JournalEntryOut } from '../../data/pending';
 import type { Day } from '../../domain/types';
-import { fmt } from '../../lib/format';
+import { fmt, getDigits } from '../../lib/format';
 import { levelOf, type Level } from './enthusiasm';
 import { addDays } from './part';
 
@@ -75,4 +75,37 @@ export function daysPhrase(n: number): string {
   if (tail >= 3 && tail <= 10) return `${num} أيام`;
   if (tail >= 11) return `${num} يوماً`;
   return `${num} يوم`;
+}
+
+/** The head line of the card of thirty days (V3-05, plan 3.2): «المتوسط X.X من 5 · الامتنان في Y من 30 يوماً». */
+export function seriesSummary(days: readonly LogDay[], today: Day): string {
+  const from = addDays(today, -(SERIES_DAYS - 1));
+  const inWindow = days.filter((d) => d.day >= from && d.day <= today);
+  const levels = inWindow.flatMap((d) => (d.level === null ? [] : [d.level]));
+  const grateful = inWindow.filter((d) => d.gratitude.length > 0).length;
+  const thanks = `الامتنان في ${fmt.num(grateful)} من ${fmt.num(SERIES_DAYS)} يوماً`;
+  if (levels.length === 0) return `لا حماس مسجّل بعد · ${thanks}`;
+  const average = levels.reduce((a, b) => a + b, 0) / levels.length;
+  return `المتوسط ${fmt.num(average, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} من ${fmt.num(5)} · ${thanks}`;
+}
+
+/** «نوفمبر 2026»: the Gregorian month of a `YYYY-MM`, in the digits of the setting (D-159: no Hijri month). */
+export function monthOf(month: string): string {
+  const [year, number] = month.split('-').map(Number) as [number, number];
+  const name = new Intl.DateTimeFormat(`ar-SA-u-ca-gregory-nu-${getDigits()}`, { month: 'long', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(year, number - 1, 15)),
+  );
+  return `${name} ${fmt.num(year, { useGrouping: false })}`;
+}
+
+/** The rows grouped by month, newest month first; each month keeps its rows newest first. */
+export function byMonth(rows: readonly LogDay[]): { month: string; rows: LogDay[] }[] {
+  const groups: { month: string; rows: LogDay[] }[] = [];
+  for (const row of rows) {
+    const month = row.day.slice(0, 7);
+    const last = groups.at(-1);
+    if (last && last.month === month) last.rows.push(row);
+    else groups.push({ month, rows: [row] });
+  }
+  return groups;
 }

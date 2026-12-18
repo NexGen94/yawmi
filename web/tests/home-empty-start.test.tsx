@@ -48,7 +48,7 @@ describe('the empty start on home', () => {
     // the list of templates is a chunk of its own: the card keeps its heading until it arrives
     expect(await screen.findByRole('link', { name: 'بداية صغيرة' })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.getAttribute('href')?.startsWith('/habits/new?template='))).toHaveLength(
-      Math.min(4, HABIT_TEMPLATES.length) + 1, // the first templates, and «بداية صغيرة»
+      Math.min(4, HABIT_TEMPLATES.length), // the first templates («بداية صغيرة» opens /habits/first since V3-08)
     );
     expect(document.body.textContent).not.toMatch(/G-[0-9a-f]{8}|O\d{1,2}\b/); // no owner goal, no seeded outcome
   });

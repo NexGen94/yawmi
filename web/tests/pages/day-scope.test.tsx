@@ -115,7 +115,7 @@ describe('«إغلاق اليوم»: the mood, then the journal', () => {
     stubEvening();
     const saveRef = mountEvening();
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('5', 'radio');
+    click('رائع', 'radio') /* V3-05: a face is named by its word */;
     afterEvent = becomeB;
     await act(async () => saveRef.current!());
 
@@ -128,7 +128,7 @@ describe('«إغلاق اليوم»: the mood, then the journal', () => {
     stubEvening();
     const saveRef = mountEvening();
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('5', 'radio');
+    click('رائع', 'radio') /* V3-05: a face is named by its word */;
     afterEvent = () => localStorage.setItem('yawmi.user', USER_B);
     await act(async () => expect(saveRef.current!()).resolves.toBeUndefined());
 
@@ -141,7 +141,7 @@ describe('«إغلاق اليوم»: the mood, then the journal', () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('5', 'radio');
+    click('رائع', 'radio') /* V3-05: a face is named by its word */;
     click('إغلاق اليوم');
     await waitFor(async () => expect(await typesIn(A_DB)).toEqual(['journal_saved', 'mood_logged']));
 

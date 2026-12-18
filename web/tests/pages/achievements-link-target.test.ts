@@ -36,3 +36,14 @@ describe('the habit link of a row of «إنجازاتي» is a 44px target', () 
     expect(bodyOf(':dir(ltr) .ach-chev')).toMatch(/transform:\s*scaleX\(-1\)/);
   });
 });
+
+describe('«كتابة السبب» on the celebration card is a 44px target (V3-08 review: it was 58×19)', () => {
+  it('is an inline box at least 44px tall', () => {
+    const card = readFileSync(join(root, 'src', 'pages', 'habits', 'achievements', 'CelebrationCard.tsx'), 'utf8');
+    expect(card).toMatch(/<a class="link-inline ach-reason-link"/);
+    const body = bodyOf('.ach-reason-link');
+    expect(body).toMatch(/display:\s*inline-flex/);
+    expect(body).toMatch(/align-items:\s*center/);
+    expect(body).toMatch(/min-block-size:\s*var\(--hit\)/);
+  });
+});

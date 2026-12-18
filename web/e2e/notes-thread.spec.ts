@@ -20,6 +20,14 @@ async function shotsOf(page: Page, name: string): Promise<void> {
   }
 }
 
+/** On a phone the habit page shows one part at a time (V3-08, A5-82): the notes are under «السجل والملاحظات».
+ *  The wide page shows every part and hides the switch. Called once the page has its heading. */
+async function showNotes(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { level: 1, name: 'إطفاء الشاشات قبل النوم' })).toBeVisible();
+  const parts = page.getByRole('radiogroup', { name: 'القسم' });
+  if (await parts.isVisible()) await parts.getByRole('radio', { name: 'السجل والملاحظات' }).click();
+}
+
 async function addNote(page: Page, text: string): Promise<void> {
   const thread = page.getByRole('region', { name: 'الملاحظات' });
   await thread.getByLabel('ملاحظة جديدة').fill(text);
@@ -28,11 +36,18 @@ async function addNote(page: Page, text: string): Promise<void> {
 
 test('the notes of a habit: added, read back, edited, written offline and sent, deleted', async ({ page, request, context }) => {
   await pairFreshUser(page, request);
-  // a habit of this person's own, through «بداية صغيرة»; the save lands on its page
+  // a habit of this person's own, through «بداية صغيرة»: the wizard (V3-08), its small step and reminder skipped,
+  // takes the smallest template, and its last step lands on the habit's page
   await page.goto('/habits');
   await page.getByRole('link', { name: 'بداية صغيرة' }).click();
-  await page.getByRole('button', { name: 'حفظ العادة' }).click();
+  await expect(page).toHaveURL(/\/habits\/first$/);
+  await page.getByRole('button', { name: 'التالي' }).click();
+  await expect(page.getByText('الخطوة 2 من 3')).toBeVisible();
+  await page.getByRole('button', { name: 'تخطّي' }).click();
+  await expect(page.getByText('الخطوة 3 من 3')).toBeVisible();
+  await page.getByRole('button', { name: 'تخطّي' }).click();
   await expect(page).toHaveURL(/\/habits\/[^/]+$/);
+  await showNotes(page);
 
   const thread = page.getByRole('region', { name: 'الملاحظات' });
   await expect(thread.getByText('لا ملاحظات بعد.')).toBeVisible();
@@ -41,6 +56,7 @@ test('the notes of a habit: added, read back, edited, written offline and sent, 
   await expect(thread.getByText('أطفأت الشاشات في العاشرة')).toBeVisible();
   await expect(thread.getByText(/تُرسل عند الاتصال/)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
   await page.reload();
+  await showNotes(page);
   await expect(thread.getByText('أطفأت الشاشات في العاشرة')).toBeVisible();
 
   // an edit within the window
@@ -58,6 +74,7 @@ test('the notes of a habit: added, read back, edited, written offline and sent, 
   await context.setOffline(false);
   await expect(thread.getByText(/تُرسل عند الاتصال/)).toHaveCount(0, { timeout: SYNC_TIMEOUT });
   await page.reload();
+  await showNotes(page);
   await expect(thread.getByText('كتبتها بلا اتصال')).toBeVisible();
 
   await expectNoSeriousA11y(page);
@@ -71,6 +88,7 @@ test('the notes of a habit: added, read back, edited, written offline and sent, 
   await offline.getByRole('button', { name: 'تأكيد الحذف' }).click();
   await expect(thread.getByText('كتبتها بلا اتصال')).toHaveCount(0);
   await page.reload();
+  await showNotes(page);
   await expect(thread.getByText('أطفأت الشاشات في العاشرة والنصف')).toBeVisible();
   await expect(thread.getByText('كتبتها بلا اتصال')).toHaveCount(0);
 });

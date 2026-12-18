@@ -39,7 +39,7 @@ const link = (label: string, href: string, icon: IconShape, match: RegExp, tab: 
 });
 
 const HOME = link('الرئيسية', '/', home, /^\/$/, 'home');
-const DAY = link('اليوم', '/day', sun, /^\/day(?:\/(?:morning|evening))?$/, 'day');
+const DAY = link('اليوم', '/day', sun, /^\/day(?:\/(?:morning|evening|log))?$/, 'day');
 // «هذا الأسبوع» (D-158 م3): a strip of days, between the day and the month
 const WEEK = link('هذا الأسبوع', '/week', week, /^\/week$/, 'day');
 const CALENDAR = link('التقويم', '/calendar', cal, /^\/calendar$/, 'day');
@@ -149,14 +149,15 @@ export interface Crumb {
 const TITLES: readonly (readonly [RegExp, string, string | null])[] = [
   [/^\/$/, 'الرئيسية', null],
   [/^\/day$/, 'اليوم', null],
-  [/^\/day\/morning$/, 'الصباح', '/day'],
-  [/^\/day\/evening$/, 'المساء', '/day'],
-  [/^\/day\/log$/, 'تسجيل اليوم', '/day'],
+  [/^\/day\/morning$/, 'يومية الصباح', '/day'],
+  [/^\/day\/evening$/, 'يومية المساء', '/day'],
+  [/^\/day\/log$/, 'الحماس والامتنان', '/day'],
   [/^\/week$/, 'هذا الأسبوع', null],
   [/^\/calendar$/, 'التقويم', null],
   [/^\/tasks$/, 'المهام', null],
   [/^\/habits$/, 'العادات', null],
   [/^\/habits\/new$/, 'عادة جديدة', '/habits'],
+  [/^\/habits\/first$/, 'العادة الأولى', '/habits'],
   [/^\/habits\/achievements$/, 'الإنجازات', '/habits'],
   [/^\/habits\/[^/]+\/edit$/, 'تعديل العادة', '/habits'],
   [/^\/habits\/[^/]+$/, 'العادة', '/habits'],
@@ -167,7 +168,7 @@ const TITLES: readonly (readonly [RegExp, string, string | null])[] = [
   [/^\/breath$/, 'التنفّس', '/focus'],
   [/^\/meditate(?:\/session)?$/, 'التأمل', '/focus'],
   [/^\/mission$/, 'رسالتي ورؤيتي', null],
-  [/^\/ask$/, 'سؤال', null],
+  [/^\/ask$/, 'مساعد يومي', null],
   [/^\/settings$/, 'الإعدادات', null],
 ];
 

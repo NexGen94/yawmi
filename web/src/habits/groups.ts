@@ -24,3 +24,12 @@ export function currentGroup(now: Date = new Date(), morningSaved = false): Habi
 export function groupsCurrentFirst(current: HabitGroup): readonly { key: HabitGroup; title: string }[] {
   return [...HABIT_GROUPS.filter((g) => g.key === current), ...HABIT_GROUPS.filter((g) => g.key !== current)];
 }
+
+/** On the habits board (V3-08, prototype V3-00) the groups are times of the day: «الصباح» until 09:00, «الضحى»
+ *  until 12:00, then «المساء», which keeps the afternoon (the prototype has no fourth time). By the hour alone. */
+const FORENOON_FROM_HOUR = 9;
+export function boardGroupAt(now: Date = new Date()): HabitGroup {
+  const hour = userHour(now);
+  if (hour >= MIDDAY_HOUR) return 'before_sleep';
+  return hour >= FORENOON_FROM_HOUR ? 'free' : 'after_wake';
+}

@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
-import { scopeTicket, ticketHolds } from '../data/cache';
+import { type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
 import { type QueryState, useQuery } from '../data/query';
 import { applyPendingLogs, type HabitLogOut, nextDayValue, toDomainLogs } from '../data/pending';
 import { logHabit, type LogHabitInput } from '../data/events';
@@ -192,6 +192,10 @@ export interface UseHabitsToday {
   vacation(code: string, day?: Day): Promise<string | undefined>;
   /** Takes back a log that is still in the outbox. False: it was already sent, or another tab is sending. */
   undo(eventId: string): Promise<boolean>;
+  /** Logs a past day of the last week (V3-08, «تسجيل يوم فائت»): the event carries `day`. Returns its outbox id for
+   *  «تراجع», or null when the person changed in this tab (SEC-7). Not today's quick log: `last` is left alone.
+   *  `ticket`: the person a batch was decided for (a rest of several days); by default the person at the call. */
+  logPast(code: string, input: LogHabitInput & { day: Day }, ticket?: ScopeTicket): Promise<string | null>;
   /** Takes back logs still in the outbox, under one hold of the flush lock: how many were taken, gone
    *  (sent) and left because another tab was sending (those stay over the data, not taken as sent). */
   takeBack(eventIds: readonly string[]): Promise<TakeBackTally>;
@@ -429,7 +433,19 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
     [day, undo],
   );
 
+  const logPast = useCallback(
+    async (code: string, input: LogHabitInput & { day: Day }, ticket: ScopeTicket = scopeTicket()): Promise<string | null> => {
+      if (!ticketHolds(ticket)) return null;
+      const eventId = await logHabit(code, input);
+      await refreshPending();
+      emitHabitsLogged(self.current);
+      return eventId;
+    },
+    [refreshPending],
+  );
+
   return {
+    logPast,
     state,
     stale: query.stale,
     items,

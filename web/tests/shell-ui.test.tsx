@@ -94,7 +94,7 @@ describe('the app shell', () => {
   it('shows no «سؤال» button above the question page itself: it would open the same thing twice (R-handover m-2)', async () => {
     go('/ask');
     render(<App />);
-    await screen.findByRole('heading', { level: 1, name: 'سؤال' });
+    await screen.findByRole('heading', { level: 1, name: 'مساعد يومي' });
     expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'سؤال' })).toBeNull();
   });
 
@@ -167,10 +167,11 @@ describe('the app shell', () => {
 
   it.each([
     ['/day', 'اليوم'],
-    ['/day/morning', 'اليوم'],
-    ['/day/evening', 'اليوم'],
+    ['/day/morning', 'يومية الصباح'],
+    ['/day/evening', 'يومية المساء'],
     ['/habits', 'العادات'],
     ['/habits/new', 'عادة جديدة'],
+    ['/habits/first', 'العادة الأولى'],
     ['/habits/water', 'تفاصيل العادة'],
     ['/habits/water/edit', 'تعديل العادة'],
     ['/tasks', 'المهام'],
@@ -180,7 +181,7 @@ describe('the app shell', () => {
     ['/focus', 'التركيز'],
     ['/breath', 'التنفّس'],
     ['/meditate', 'التأمل'],
-    ['/ask', 'سؤال'],
+    ['/ask', 'مساعد يومي'],
     ['/settings', 'الإعدادات'],
     ['/pair', 'الإقران'],
   ])('routes %s to its placeholder page %s', async (path, title) => {
@@ -230,7 +231,7 @@ describe('the app shell', () => {
   it('keeps focus on a control inside #main when moving from /day/morning to /day/evening (I-5)', async () => {
     go('/day/morning');
     render(<App />);
-    const heading = await screen.findByRole('heading', { level: 1, name: 'اليوم' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'يومية الصباح' });
     const main = screen.getByRole('main');
     const switcher = document.createElement('button');
     switcher.type = 'button';
@@ -401,7 +402,7 @@ describe('the bottom bar (under 640px)', () => {
     cleanup();
     go('/ask');
     render(<App />);
-    await screen.findByRole('heading', { level: 1, name: 'سؤال' });
+    await screen.findByRole('heading', { level: 1, name: 'مساعد يومي' });
     expect(within(mainNav()).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page')).toHaveLength(0);
   });
 

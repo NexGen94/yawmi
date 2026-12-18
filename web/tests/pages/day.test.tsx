@@ -67,20 +67,26 @@ describe('which side of the day opens (design section 3)', () => {
     expect(defaultPart(new Date('2026-11-10T21:00:00Z'))).toBe('morning');
   });
 
-  it('/day goes to /day/morning at 14:59 Riyadh', async () => {
+  // V3-05 acceptance 1: `/day` is the board (tests/pages/day-board.test.tsx); the morning and evening page
+  // never sends it on, at either hour. These two replaced «/day goes to /day/morning|evening».
+  it('/day stays on /day at 14:59 Riyadh: no send-on to the morning', async () => {
     vi.setSystemTime(new Date('2026-11-10T11:59:00Z'));
     stubApi();
     go('/day');
     render(<RoutedDay />);
-    await waitFor(() => expect(location.pathname).toBe('/day/morning'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(location.pathname).toBe('/day');
+    expect(screen.queryByRole('button', { name: 'حفظ الصباح' })).toBeNull();
   });
 
-  it('/day goes to /day/evening at 15:00 Riyadh', async () => {
+  it('/day stays on /day at 15:00 Riyadh: no send-on to the evening', async () => {
     vi.setSystemTime(new Date('2026-11-10T12:00:00Z'));
     stubApi();
     go('/day');
     render(<RoutedDay />);
-    await waitFor(() => expect(location.pathname).toBe('/day/evening'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(location.pathname).toBe('/day');
+    expect(screen.queryByRole('button', { name: 'إغلاق اليوم' })).toBeNull();
   });
 
   it('the switcher moves between the sides and keeps itself (and the focus) mounted', async () => {
@@ -270,25 +276,32 @@ describe('the day page has no context column (D-157 note 2)', () => {
     const main = document.querySelector('.day-main') as HTMLElement;
     expect(main.parentElement?.classList.contains('day-page')).toBe(true);
     expect(document.querySelector('.page-cols')).toBeNull();
-    // Before, the column added two more h2 (the goal of the cycle, the reminders); now these six, «الحماس» among them (V2-P5).
+    // Before, the column added two more h2 (the goal of the cycle, the reminders). V3-05: the h1 names the side,
+    // each card is an h2 in the two columns (priorities and the tasks of the day, then minutes, enthusiasm and
+    // gratitude, the journal), and the save bar has its own hidden h2. («مهام اليوم» of the planning step shows
+    // only once the tasks are read; this stub leaves them unread.)
     expect(screen.getAllByRole('heading').map((h) => `${h.tagName}:${h.textContent}`)).toEqual([
-      'H1:اليوم',
-      'H2:يومية الصباح',
-      'H3:الأولويات',
-      'H3:الدقائق المقررة',
+      'H1:يومية الصباح',
+      'H2:الأولويات',
+      'H2:الدقائق المقررة للتركيز',
+      'H2:الحماس والامتنان',
       'H3:الحماس',
       'H3:الامتنان',
+      'H2:اليومية',
+      'H2:حفظ الصباح',
     ]);
   });
 });
 
 describe('the evening page: the outcome list names its outcomes (R-handover m-4)', () => {
-  it('lists the outcomes of the plan, each code with its title, once the plan is read', async () => {
+  // V3-05: «الهدف الكبير» names a goal by its title (plan 3.2: a clear title, not a raw code). Was: each option
+  // read «G-00000004 · التقدّم الوظيفي», and the select was labelled «المخرج».
+  it('lists the outcomes of the plan by their titles, once the plan is read', async () => {
     stubEvening({ goals: goals() });
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    const select = screen.getByLabelText('المخرج') as HTMLSelectElement;
-    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain('G-00000004 · التقدّم الوظيفي'));
+    const select = screen.getByLabelText('الهدف الكبير') as HTMLSelectElement;
+    await waitFor(() => expect(Array.from(select.options).map((o) => o.textContent)).toContain('التقدّم الوظيفي'));
     expect(Array.from(select.options).map((o) => o.value)).toHaveLength(13);
   });
 });
@@ -300,7 +313,7 @@ describe('the evening page: a saved outcome of the old kind', () => {
     await openDay('/day/evening');
     fireEvent.click(await screen.findByRole('button', { name: 'تعديل الإغلاق' })); // a closed day folds its form
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    const select = screen.getByLabelText('المخرج') as HTMLSelectElement;
+    const select = screen.getByLabelText('الهدف الكبير') as HTMLSelectElement;
     await waitFor(() => expect(Array.from(select.options).map((o) => o.value)).toContain('G-00000006'));
     expect(Array.from(select.options).map((o) => o.value)).not.toContain('O3');
     expect(select.value).toBe('');
@@ -326,7 +339,7 @@ describe('the evening page: a saved outcome of the old kind', () => {
     stubEvening({ goals: goals() });
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    const select = screen.getByLabelText('المخرج') as HTMLSelectElement;
+    const select = screen.getByLabelText('الهدف الكبير') as HTMLSelectElement;
     await waitFor(() => expect(Array.from(select.options).map((o) => o.value)).toContain('G-00000006'));
     expect(Array.from(select.options).map((o) => o.value)).not.toContain('O3');
     expect(select.value).toBe('');
@@ -335,15 +348,16 @@ describe('the evening page: a saved outcome of the old kind', () => {
 });
 
 describe('the evening page', () => {
-  it('the one-minute switch hides the sliders and the learned field', async () => {
+  // V3-05: the three sliders are removed from the evening (plan 3.2), so the switch hides the learned field
+  // only. Was: «hides the sliders and the learned field», with three sliders before and none after.
+  it('the one-minute switch hides the learned field, and there are no sliders', async () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    expect(screen.getAllByRole('slider')).toHaveLength(3);
+    expect(screen.queryAllByRole('slider')).toHaveLength(0);
     expect(screen.getByLabelText('تعلّمت')).toBeTruthy();
 
     click('دقيقة واحدة', 'switch');
-    expect(screen.queryAllByRole('slider')).toHaveLength(0);
     expect(screen.queryByLabelText('تعلّمت')).toBeNull();
     expect(screen.getByRole('switch', { name: 'دقيقة واحدة' }).getAttribute('aria-checked')).toBe('true');
   });
@@ -353,7 +367,7 @@ describe('the evening page', () => {
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
 
-    click('4', 'radio');
+    click('جيد', 'radio') /* V3-05: a face is named by its word */;
     click('هدوء');
     click('امتنان');
     click('تسجيل المزاج');
@@ -383,7 +397,7 @@ describe('the evening page', () => {
     expect(screen.queryByRole('button', { name: 'بلا سكر' })).toBeNull();
 
     click('المشي'); // not an activity of the day after all
-    click('3', 'radio');
+    click('متوسط', 'radio') /* V3-05: a face is named by its word */;
     click('تسجيل المزاج');
     await waitFor(async () => expect(await pendingOf('mood_logged')).toHaveLength(1));
     const [event] = await pendingOf('mood_logged');
@@ -394,7 +408,7 @@ describe('the evening page', () => {
     stubEvening({ goals: goals() });
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    const outcomes = screen.getByLabelText('المخرج') as HTMLSelectElement;
+    const outcomes = screen.getByLabelText('الهدف الكبير') as HTMLSelectElement;
     await waitFor(() => expect(Array.from(outcomes.options).map((o) => o.value)).toContain('G-00000006'));
     expect(screen.getByRole('button', { name: /مراجعة الفصل/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /تمرين المشي/ })).toBeTruthy();
@@ -402,7 +416,7 @@ describe('the evening page', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'نقل للغد' })[0] as HTMLElement); // the first row
     fireEvent.click(screen.getByRole('button', { name: /تمرين المشي/ })); // done
     fireEvent.input(screen.getByLabelText('إنجاز اليوم'), { target: { value: 'أنهيت الفصل' } });
-    fireEvent.change(screen.getByLabelText('المخرج'), { target: { value: 'G-00000006' } });
+    fireEvent.change(screen.getByLabelText('الهدف الكبير'), { target: { value: 'G-00000006' } });
     type('تعلّمت', 'الاستمرار أهم من الحجم');
     click('إغلاق اليوم');
 
@@ -425,11 +439,15 @@ describe('the evening page', () => {
     expect(await listPending()).toHaveLength(1);
   });
 
-  it('a one-minute close sends no slider values and no learned text', async () => {
+  // V3-05: «دقيقة واحدة» hides «تعلّمت» and no longer erases it: a closing replaces the whole answers, so a hidden
+  // field that went out as null would delete what was written (plan 3.2 removes the sliders; the saved ones are
+  // kept, see day-evening.test.tsx). Was: «a one-minute close sends no slider values and no learned text»,
+  // with learned: null.
+  it('a one-minute close sends no slider values and keeps the learned text it hides', async () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    type('تعلّمت', 'نص يُهمل');
+    type('تعلّمت', 'نص يبقى');
     click('دقيقة واحدة', 'switch');
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
@@ -439,20 +457,22 @@ describe('the evening page', () => {
       calm: null,
       distraction: null,
       presence: null,
-      learned: null,
+      learned: 'نص يبقى',
     });
   });
 
-  it('sends only the sliders that were moved', async () => {
+  // V3-05: there are no sliders to move any more (plan 3.2). Was: «sends only the sliders that were moved»
+  // (calm moved to 8, the other two null). A new evening sends the three as null.
+  it('a new evening sends the three slider answers as null: there is nothing to move', async () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    fireEvent.input(screen.getByRole('slider', { name: 'الهدوء' }), { target: { value: '8' } });
+    expect(screen.queryAllByRole('slider')).toHaveLength(0);
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
     const [event] = await pendingOf('journal_saved');
     expect((event?.payload as { answers: Record<string, unknown> }).answers).toMatchObject({
-      calm: 8,
+      calm: null,
       distraction: null,
       presence: null,
     });
@@ -462,7 +482,7 @@ describe('the evening page', () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('5', 'radio');
+    click('رائع', 'radio') /* V3-05: a face is named by its word */;
     click('إغلاق اليوم');
     await waitFor(async () => expect(await pendingOf('journal_saved')).toHaveLength(1));
     expect(await pendingOf('mood_logged')).toHaveLength(1);
@@ -479,7 +499,7 @@ describe('the evening page', () => {
     stubEvening();
     await openDay('/day/evening');
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    click('4', 'radio');
+    click('جيد', 'radio') /* V3-05: a face is named by its word */;
     fireEvent.input(screen.getByLabelText('إنجاز اليوم'), { target: { value: 'أنجزت التقرير' } });
     click('إغلاق اليوم');
     await screen.findByRole('heading', { name: 'ما سُجّل اليوم' });
@@ -487,7 +507,8 @@ describe('the evening page', () => {
     expect(screen.queryByRole('button', { name: 'إغلاق اليوم' })).toBeNull();
     expect(screen.queryByLabelText('إنجاز اليوم')).toBeNull();
     expect(screen.getByText('أنجزت التقرير')).toBeTruthy();
-    expect(screen.getByText('4 من 5')).toBeTruthy();
+    // V3-05: the mood is said with the word of its face (was «4 من 5»)
+    expect(screen.getByText('جيد، 4 من 5')).toBeTruthy();
     click('تعديل الإغلاق');
     expect(screen.getByLabelText('إنجاز اليوم')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'إغلاق اليوم' })).toBeTruthy();
@@ -503,7 +524,7 @@ describe('the evening page', () => {
   it('reads the mood already logged today back', async () => {
     stubEvening({ mood: [{ day: DAY, score: 2, feelings: ['tired'], activities: ['h_read'] }] });
     await openDay('/day/evening');
-    await waitFor(() => expect(screen.getByRole('radio', { name: '2' }).getAttribute('aria-checked')).toBe('true'));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'منخفض' }).getAttribute('aria-checked')).toBe('true'));
     expect(screen.getByRole('button', { name: 'تعب' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByRole('button', { name: 'المشي' }).getAttribute('aria-pressed')).toBe('false');
   });
@@ -741,6 +762,6 @@ describe('the four states, from the real route', () => {
     go('/day/evening');
     render(<App />);
     await screen.findByRole('button', { name: 'إغلاق اليوم' });
-    expect(screen.getByRole('heading', { level: 1, name: 'اليوم' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'يومية المساء' })).toBeTruthy();
   });
 });

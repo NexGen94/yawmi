@@ -106,10 +106,16 @@ test('a habit made from a goal keeps its link to the goal', async ({ paired: pag
   await page.getByRole('radiogroup', { name: 'المصدر' }).getByRole('radio', { name: 'من هدف' }).click();
   const goals = page.getByRole('list', { name: 'الأهداف' });
   await expect(goals).toBeVisible();
-  await goals.getByRole('button').first().click();
+  const picked = goals.getByRole('button').first();
+  // the goal as the list names it: an outcome's next milestone («المحطة: …»), or a card by its title
+  const note = picked.locator('.goal-note');
+  const goalTitle = (await note.count()) > 0 ? ((await note.textContent()) ?? '').replace(/^المحطة: /, '').trim() : ((await picked.locator('.goal-title').textContent()) ?? '').trim();
+  expect(goalTitle, 'the picked goal has a title').not.toBe('');
+  await picked.click();
   // The draft fills the title from the goal; the test then names the habit in its own way.
   await expect(page.getByLabel('العنوان')).not.toHaveValue('');
-  await expect(page.getByRole('region', { name: 'ملخص العادة' })).toContainText('يخدم المخرج');
+  // V3-08: the summary names the goal it serves by its title («يخدم «…»»), not a generic word
+  await expect(page.getByRole('region', { name: 'ملخص العادة' })).toContainText(`يخدم «${goalTitle}»`);
   await page.getByLabel('العنوان').fill(title);
 
   await expectNoSeriousA11y(page);
