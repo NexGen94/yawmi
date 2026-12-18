@@ -94,14 +94,17 @@ describe('«إنجازاتي»', () => {
       json(out({ habits: [habitRow({ grace_used: ['2026-11-03'], grace_left: 1 })] })),
     );
     await openPage();
-    const earned = await screen.findByRole('region', { name: 'المعالم المكتسبة' });
-    expect(earned.textContent).toContain('7 أيام متصلة · القراءة');
+    const earned = await screen.findByRole('region', { name: 'ما تحقق' });
+    expect(earned.textContent).toContain('7 أيام متصلةالقراءة · ');
     expect(within(earned).getByText(/4 نوفمبر 2026/).getAttribute('datetime')).toBe('2026-11-04');
-    const next = screen.getByRole('region', { name: 'القادم والسماح' });
-    expect(next.textContent).toContain('يوم الراحة: الجمعة لعادة كل يوم.');
-    expect(next.textContent).toContain('يحفظان سلسلة جارية من يوم فائت');
-    expect(next.textContent).toContain('القادم: 30 يوماً متصلاً · 12 من 30');
-    expect(next.textContent).toContain('استُعمل يوم سماح هذا الشهر (3 نوفمبر)، وبقي يوم واحد');
+    // V3-08: the rest day and the grace days are their own card, «القادم» its own
+    const grace = screen.getByRole('region', { name: 'أيام السماح' });
+    expect(grace.textContent).toContain('يوم الراحة: الجمعة لعادة كل يوم.');
+    expect(grace.textContent).toContain('السماح يحفظ السلسلة');
+    expect(grace.textContent).toContain('استُعمل 3 نوفمبر');
+    const next = screen.getByRole('region', { name: 'القادم' });
+    expect(next.textContent).toContain('30 يوماً متصلاً');
+    expect(next.textContent).toContain('12 من 30');
     const meter = within(next).getByRole('meter');
     expect(meter.getAttribute('max')).toBe('30');
     expect(meter.getAttribute('value')).toBe('12');
@@ -112,7 +115,7 @@ describe('«إنجازاتي»', () => {
   it('without milestones says so plainly, with the first one to aim for', async () => {
     serve(() => json(out({ habits: [habitRow({ earned: [], streak: 3, upcoming: { kind: 'week', have: 3, need: 7 } })] })));
     await openPage();
-    const earned = await screen.findByRole('region', { name: 'المعالم المكتسبة' });
+    const earned = await screen.findByRole('region', { name: 'ما تحقق' });
     expect(earned.textContent).toContain('لا معالم بعد. أول معلم عند 7 أيام متصلة في أي عادة.');
   });
 
@@ -130,27 +133,27 @@ describe('«إنجازاتي»', () => {
     const retry = await screen.findByRole('button', { name: 'إعادة المحاولة' });
     fail = false;
     fireEvent.click(retry);
-    await screen.findByRole('region', { name: 'المعالم المكتسبة' });
+    expect(await screen.findByRole('region', { name: 'ما تحقق' })).toBeTruthy();
   });
 
   it('a milestone reached yesterday is celebrated once a day on this device, calmly', async () => {
     const celebrate = { code: 'read', title_ar: 'القراءة', kind: 'week' as const, earned_on: '2026-11-09' };
     serve(() => json(out({ celebrate })));
     await openPage();
-    const card = await screen.findByRole('region', { name: 'معلم جديد' });
+    const card = await screen.findByRole('region', { name: '7 أيام متصلة' });
     expect(card.textContent).toContain('7 أيام متصلة في «القراءة»');
     expect(card.textContent).not.toContain('!');
     expect(card.getAttribute('role')).toBeNull();
     expect(within(card).getByRole('status').textContent).toContain('7 أيام متصلة في «القراءة»');
     // closable, never a modal: «متابعة» puts it away, and the milestone stays in the list
     fireEvent.click(within(card).getByRole('button', { name: 'متابعة' }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'معلم جديد' })).toBeNull());
-    expect(screen.getByRole('region', { name: 'المعالم المكتسبة' })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('region', { name: '7 أيام متصلة' })).toBeNull());
+    expect(screen.getByRole('region', { name: 'ما تحقق' })).toBeTruthy();
     cleanup();
     await openPage();
-    await screen.findByRole('region', { name: 'المعالم المكتسبة' });
+    await screen.findByRole('region', { name: 'ما تحقق' });
     await settle();
-    expect(screen.queryByRole('region', { name: 'معلم جديد' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '7 أيام متصلة' })).toBeNull();
   });
 
   it('no celebration while celebrations are switched off, and the milestone stays listed', async () => {
@@ -158,17 +161,17 @@ describe('«إنجازاتي»', () => {
     const celebrate = { code: 'read', title_ar: 'القراءة', kind: 'week' as const, earned_on: '2026-11-09' };
     serve(() => json(out({ celebrate, habits: [habitRow({ earned: [{ kind: 'week', earned_on: '2026-11-09' }] })] })));
     await openPage();
-    const earned = await screen.findByRole('region', { name: 'المعالم المكتسبة' });
-    expect(earned.textContent).toContain('7 أيام متصلة · القراءة');
+    const earned = await screen.findByRole('region', { name: 'ما تحقق' });
+    expect(earned.textContent).toContain('7 أيام متصلةالقراءة · ');
     await settle();
-    expect(screen.queryByRole('region', { name: 'معلم جديد' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '7 أيام متصلة' })).toBeNull();
   });
 
   it('no celebration when the server names none', async () => {
     serve(() => json(out()));
     await openPage();
-    await screen.findByRole('region', { name: 'المعالم المكتسبة' });
-    expect(screen.queryByRole('region', { name: 'معلم جديد' })).toBeNull();
+    await screen.findByRole('region', { name: 'ما تحقق' });
+    expect(screen.queryByRole('region', { name: '7 أيام متصلة' })).toBeNull();
   });
 });
 

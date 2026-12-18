@@ -157,6 +157,7 @@ const TITLES: readonly (readonly [RegExp, string, string | null])[] = [
   [/^\/tasks$/, 'المهام', null],
   [/^\/habits$/, 'العادات', null],
   [/^\/habits\/new$/, 'عادة جديدة', '/habits'],
+  [/^\/habits\/first$/, 'العادة الأولى', '/habits'],
   [/^\/habits\/achievements$/, 'الإنجازات', '/habits'],
   [/^\/habits\/[^/]+\/edit$/, 'تعديل العادة', '/habits'],
   [/^\/habits\/[^/]+$/, 'العادة', '/habits'],
