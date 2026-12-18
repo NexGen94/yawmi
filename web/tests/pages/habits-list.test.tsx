@@ -198,21 +198,40 @@ describe('habits list: what each row says', () => {
 });
 
 describe('habits list: the three groups', () => {
-  it('draws the three headings, with each habit under its anchor', async () => {
+  // V3-08 (prototype V3-00): the board's groups are times of the day, «الصباح» «الضحى» «المساء», from the habit's
+  // anchor; each says how many of its habits are done, and the one of the hour is marked «الآن».
+  it('draws the three times of the day, with each habit under its anchor', async () => {
     await open();
-    for (const title of ['بعد الاستيقاظ', 'خلال اليوم', 'قبل النوم']) {
+    for (const title of ['الصباح', 'الضحى', 'المساء']) {
       expect(screen.getByRole('heading', { name: title })).toBeTruthy();
     }
-    const wake = screen.getByRole('heading', { name: 'بعد الاستيقاظ' }).closest('section') as HTMLElement;
+    expect(screen.queryByRole('heading', { name: 'بعد الاستيقاظ' })).toBeNull();
+    const wake = screen.getByRole('heading', { name: 'الصباح' }).closest('section') as HTMLElement;
     expect(within(wake).getByText('شرب الماء')).toBeTruthy();
-    const night = screen.getByRole('heading', { name: 'قبل النوم' }).closest('section') as HTMLElement;
+    const night = screen.getByRole('heading', { name: 'المساء' }).closest('section') as HTMLElement;
     expect(within(night).getByText('إطفاء الشاشات')).toBeTruthy();
+  });
+
+  it('each group says how many of its habits are done, and noon is «الضحى», marked «الآن»', async () => {
+    const DONE = habit('done_g', 'منجزة', { anchor: 'free' });
+    const OPEN = habit('open_g', 'لم تُنجز', { anchor: 'free' });
+    const WAKE = habit('wake_g', 'صباحية', { anchor: 'after_wake' });
+    await open('/habits?status=all', {
+      habits: [DONE, OPEN, WAKE],
+      today: todayOut([DONE, OPEN, WAKE]),
+      logs: [{ habit_code: 'done_g', day: DAY, status: 'done', value: null }],
+    });
+    const day = screen.getByRole('heading', { name: 'الضحى' }).closest('section') as HTMLElement;
+    expect(day.querySelector('.group-count')?.textContent).toBe('1 من 2');
+    expect(within(day).getByText('الآن')).toBeTruthy();
+    const wake = screen.getByRole('heading', { name: 'الصباح' }).closest('section') as HTMLElement;
+    expect(within(wake).queryByText('الآن')).toBeNull();
   });
 
   it('does not draw a group with no habit in the filter', async () => {
     await open('/habits?status=late');
-    expect(screen.queryByRole('heading', { name: 'قبل النوم' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'بعد الاستيقاظ' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'المساء' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'الصباح' })).toBeTruthy();
   });
 });
 

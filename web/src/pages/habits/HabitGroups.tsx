@@ -1,6 +1,6 @@
-import { HABIT_GROUPS } from '../../habits/groups';
+import { currentGroup, HABIT_GROUPS } from '../../habits/groups';
 import { HabitRow, type HabitRowProps } from '../../habits/HabitRow';
-import type { HabitTodayItem } from '../../habits/useHabitsToday';
+import type { HabitGroup, HabitTodayItem } from '../../habits/useHabitsToday';
 
 export interface HabitGroupsProps {
   items: HabitTodayItem[];
@@ -12,17 +12,27 @@ export interface HabitGroupsProps {
   extras?(item: HabitTodayItem): Pick<HabitRowProps, 'strength' | 'why' | 'footer'>;
 }
 
-/** The habits in three groups by their anchor (after waking, during the day, before sleep). A group
- *  with no habit is not drawn. Each row also says what its state is (`showState`). */
+/** The board names its groups as times of the day (prototype V3-00, V3-08); the groups still come from the anchor. */
+const BOARD_TITLES: Record<HabitGroup, string> = { after_wake: 'الصباح', free: 'الضحى', before_sleep: 'المساء' };
+
+/** The habits in three groups by their anchor, named «الصباح» «الضحى» «المساء». A group with no habit is not drawn;
+ *  each says how many of its habits are done, and the group of the hour says «الآن». Each row also says what its
+ *  state is (`showState`). */
 export function HabitGroups({ items, onTick, onAdd, onUntick, onSkip, extras }: HabitGroupsProps) {
+  const now = currentGroup();
   return (
     <>
-      {HABIT_GROUPS.map(({ key, title }) => {
+      {HABIT_GROUPS.map(({ key }) => {
         const inGroup = items.filter((item) => item.group === key);
         if (inGroup.length === 0) return null;
+        const done = inGroup.filter((item) => item.state === 'done').length;
         return (
           <section key={key} class="habit-group">
-            <h2 class="group-title">{title}</h2>
+            <div class="group-head">
+              <h2 class="group-title">{BOARD_TITLES[key]}</h2>
+              {key === now && <span class="now-tag">الآن</span>}
+              <span class="group-count">{`${done} من ${inGroup.length}`}</span>
+            </div>
             <ul class="habit-list">
               {inGroup.map((item) => (
                 <HabitRow
