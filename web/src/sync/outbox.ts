@@ -19,7 +19,7 @@ import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 import { authedFetchAs, UserChanged } from '../api/auth';
 import type { components } from '../api/schema';
 import { getTimeZone } from '../lib/calendar';
-import { LockTimeout, withLock } from '../lib/locks';
+import { ifFree, LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { canFlush, currentUser, dbName, onPersonChange, onScopeChange, scopeGeneration, scopeHeld, syncScope } from './scope';
 import { uuidv7 } from './uuidv7';
@@ -556,6 +556,15 @@ export async function discard(id: string): Promise<boolean> {
   if (scopeHeld() && currentUser() !== null) return false;
   // Part of a batch that is out: the server may be applying it now, so it cannot be taken back here.
   if (sendingIds.has(id)) return false;
+  // This tab holds the flush lock (it sends another batch): no other tab can send meanwhile.
+  if (draining) return deleteQueued(id);
+  // Another tab may be sending it (V3-06 review round 2): take the row out only while holding the flush
+  // lock, so no send can read it in between; while any tab holds the lock, refuse.
+  const outcome = await ifFree(FLUSH_LOCK, () => deleteQueued(id));
+  return outcome.ran !== 'busy' && outcome.value;
+}
+
+async function deleteQueued(id: string): Promise<boolean> {
   const db = await openDb();
   const tx = db.transaction(STORE, 'readwrite');
   const existing = await tx.store.get(id);
@@ -778,6 +787,8 @@ interface Owner {
 // The ids of the batch this tab has read and not yet settled: a `discard` of one of them refuses, since
 // the server may apply it while the row still sits in the store (V3-06 review, MAJOR 1).
 const sendingIds = new Set<string>();
+// This tab holds the flush lock and drains: a `discard` here needs no lock of its own.
+let draining = false;
 
 async function sendBatch(size: number, send: SendFn, owner: Owner): Promise<Step> {
   const db = await openDb();
@@ -883,7 +894,18 @@ export function flush(batch = 100, send: SendFn = sendAs): Promise<FlushResult> 
   // Nobody is signed in (after accounts): the queues stay with their owners until they sign in.
   if (!canFlush())return Promise.resolve({ sent: 0, offline: false, quarantined: 0 });
   const startedIn = scopeGeneration();
-  inFlight ??=withLock(FLUSH_LOCK, () => drain(batch, send), { waitMs: flushTimeouts.lockWaitMs })
+  inFlight ??=withLock(
+    FLUSH_LOCK,
+    async () => {
+      draining = true;
+      try {
+        return await drain(batch, send);
+      } finally {
+        draining = false;
+      }
+    },
+    { waitMs: flushTimeouts.lockWaitMs },
+  )
     .then(
       (result: FlushResult): FlushResult => {
         if (!result.offline && refusedBatch !== null) {

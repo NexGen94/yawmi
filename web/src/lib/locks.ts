@@ -5,7 +5,7 @@
 // keep their own in-tab single flight, which is the whole protection in that case.
 
 interface LockManagerLike {
-  request<T>(name: string, options: { signal?: AbortSignal }, callback: () => Promise<T>): Promise<T>;
+  request<T>(name: string, options: { signal?: AbortSignal; ifAvailable?: boolean }, callback: (lock: unknown) => Promise<T>): Promise<T>;
 }
 
 /** `withLock` stopped waiting: another tab has held the lock longer than `waitMs`. The task did not run. */
@@ -51,5 +51,30 @@ export async function withLock<T>(name: string, task: () => Promise<T>, options:
     if (signal?.aborted) throw new LockTimeout(name);
     // The lock manager refused before the task ran: run it without the cross-tab lock.
     return task();
+  }
+}
+
+/** What `ifFree` did: ran `task` holding the lock, ran it without Web Locks (none to take), or did not
+ *  run it because another holder has the lock now. */
+export type IfFree<T> = { ran: 'locked' | 'unguarded'; value: T } | { ran: 'busy' };
+
+/**
+ * Run `task` holding the lock `name` only if it is free now (`ifAvailable`): `busy` when a holder, in
+ * this tab or another, has it. Without Web Locks, or when the manager refuses before the task ran, the
+ * task runs `unguarded`: then nobody else can be known to hold it.
+ */
+export async function ifFree<T>(name: string, task: () => Promise<T>): Promise<IfFree<T>> {
+  const locks = lockManager();
+  if (!locks) return { ran: 'unguarded', value: await task() };
+  let started = false;
+  try {
+    return await locks.request(name, { ifAvailable: true }, async (lock): Promise<IfFree<T>> => {
+      if (lock === null) return { ran: 'busy' };
+      started = true;
+      return { ran: 'locked', value: await task() };
+    });
+  } catch (error) {
+    if (started) throw error;
+    return { ran: 'unguarded', value: await task() };
   }
 }

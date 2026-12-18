@@ -9,7 +9,7 @@ import { fmt } from '../../lib/format';
 import { scopeTicket, ticketHolds } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { RestDayDialog } from '../habits/RestDayDialog';
-import { REST_TODAY } from './words';
+import { REST_TODAY, REST_UNREAD } from './words';
 
 export interface RestTodayProps {
   /** The day the rest is offered for (today on the person's calendar): every log it queues names it. */
@@ -20,6 +20,8 @@ export interface RestTodayProps {
   /** The rest's logs left the outbox (sent by the outbox's own scheduled send, or taken back): the page
    *  reads the calendar again. The rest never forces a send, so «تراجع» keeps its window. */
   onSettled(): void;
+  /** The rest was not queued: the sentence that says why (the day could not be read again). */
+  onRefused(message: string): void;
 }
 
 const habitsWord = (n: number): string => (n === 1 ? 'عادة واحدة' : fmt.countAfter(n, 'habit'));
@@ -30,7 +32,8 @@ const habitsWord = (n: number): string => (n === 1 ? 'عادة واحدة' : fmt
  *  button, the question says what it covers, and the page's notice offers «تراجع». Nothing shows when no
  *  habit qualifies or the habits are not read yet. */
 /** The habits with a log on `day` on the server now (another device may have logged since the page read
- *  it), or null when the server cannot be asked: then the page's own reading stands. */
+ *  it), or null when the server cannot be asked: then nothing is queued (V3-06 review round 2), since the
+ *  page's own reading may be older than a completion made elsewhere. */
 async function loggedOn(day: Day): Promise<ReadonlySet<string> | null> {
   try {
     const { data, response } = await api.GET('/v1/habit-logs', { params: { query: { from: day, to: day } } });
@@ -41,7 +44,7 @@ async function loggedOn(day: Day): Promise<ReadonlySet<string> | null> {
   }
 }
 
-export function RestToday({ day, onRested, onSettled }: RestTodayProps) {
+export function RestToday({ day, onRested, onSettled, onRefused }: RestTodayProps) {
   const habits = useHabitsToday();
   const [asking, setAsking] = useState(false);
   const [waiting, setWaiting] = useState<readonly string[]>([]);
@@ -77,7 +80,11 @@ export function RestToday({ day, onRested, onSettled }: RestTodayProps) {
       // a habit logged since (on another device) is left as it is: a rest never replaces a log
       const logged = await loggedOn(day);
       if (!ticketHolds(ticket)) return;
-      codes = logged === null ? offered : offered.filter((code) => !logged.has(code));
+      if (logged === null) {
+        onRefused(REST_UNREAD);
+        return;
+      }
+      codes = offered.filter((code) => !logged.has(code));
       for (const code of codes) {
         const id = await habits.vacation(code, day);
         if (id !== undefined) queued.push(id);

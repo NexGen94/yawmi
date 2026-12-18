@@ -885,6 +885,37 @@ describe('discard while a batch is out', () => {
     expect(await pending()).toBe(0);
   });
 
+  // V3-06 review round 2 (4): another tab sending the event was not seen, so «تراجع» said «أُلغي» while
+  // that tab's batch reached the server. A discard now takes the flush lock, if it is free: while any tab
+  // sends, it refuses (the caller says the event may be sent already).
+  it.skipIf(!hasWebLocks)('refuses an event another tab is sending', async () => {
+    const id = await enqueue('habit_logged', { i: 1 });
+    closeDb();
+    vi.resetModules();
+    const tabA = await import('../src/sync/outbox');
+    vi.resetModules();
+    const tabB = await import('../src/sync/outbox');
+    let answer: (r: Response) => void = () => undefined;
+    send.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const sending = tabA.flush(100, send);
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+
+    expect(await tabB.discard(id)).toBe(false);
+    expect(await tabB.listPending()).toHaveLength(1);
+
+    answer(ok());
+    await sending;
+    expect(await tabB.listPending()).toHaveLength(0);
+    tabA.closeDb();
+    tabB.closeDb();
+  });
+
+  it.skipIf(!hasWebLocks)('takes an event back when no tab is sending', async () => {
+    const id = await enqueue('habit_logged', { i: 1 });
+    expect(await discard(id)).toBe(true);
+    expect(await pending()).toBe(0);
+  });
+
   it('takes the event back again once a batch that did not go out is over', async () => {
     const id = await enqueue('app_opened', {});
     send.mockRejectedValueOnce(new TypeError('Failed to fetch'));

@@ -9,8 +9,9 @@ import { alertOptions, alertWords } from '../../src/pages/calendar/alerts';
 import { EDIT_WORDS, NEW_WORDS } from '../../src/pages/calendar/NewSheet';
 import { logHabit } from '../../src/data/events';
 import { emitHabitsLogged } from '../../src/habits/logged';
-import { flush, listPending } from '../../src/sync/outbox';
+import { clearOutbox, flush, listPending } from '../../src/sync/outbox';
 import { setCurrentUser } from '../../src/sync/scope';
+import { REST_SENT, REST_UNDONE, REST_UNREAD } from '../../src/pages/calendar/words';
 import { habit, item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 import { habit as habitOut } from '../helpers/today-fixtures';
 
@@ -251,6 +252,44 @@ describe('rest_today', () => {
     expect((await listPending()).filter(isRest)).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
     await waitFor(async () => expect((await listPending()).filter(isRest)).toHaveLength(0));
+  });
+
+  // V3-06 review round 2 (4): when the day cannot be read again, the rest is refused and said so, rather
+  // than queued from the page's own (older) reading
+  it('refuses the rest, and says so, when the day cannot be read again', async () => {
+    server.habits = [habitOut('water', 'كوب ماء')];
+    server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water')];
+    const calendar = server.fetchMock as unknown as (input: RequestInfo | URL) => Promise<Response>;
+    await open('?view=week&day=2026-11-10');
+    const action = await panel().findByRole('button', { name: /يوم راحة لهذا اليوم/ });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL((input as Request).url);
+        if (url.pathname === '/v1/habit-logs' && url.searchParams.get('from') === url.searchParams.get('to')) throw new TypeError('Failed to fetch');
+        return calendar(input);
+      }),
+    );
+    fireEvent.click(action);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    expect(await screen.findByText(REST_UNREAD)).toBeTruthy();
+    expect((await listPending()).filter(isRest)).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+  });
+
+  it('«تراجع» that cannot take the rest back says it may be sent already, not «أُلغي»', async () => {
+    server.habits = [habitOut('water', 'كوب ماء')];
+    server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water')];
+    await open('?view=week&day=2026-11-10');
+    fireEvent.click(await panel().findByRole('button', { name: /يوم راحة لهذا اليوم/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    // another tab sent it: the row is gone from the shared outbox
+    await clearOutbox();
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(REST_SENT)).toBeTruthy();
+    expect(REST_SENT).toContain('ربما');
+    expect(screen.queryByText(REST_UNDONE)).toBeNull();
   });
 
   it('is offered on today only', async () => {

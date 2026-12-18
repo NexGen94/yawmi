@@ -27,7 +27,12 @@ export const REST_WORD = 'يوم راحة';
 export const ALL_DAY = 'طوال اليوم';
 export const REST_TODAY = 'يوم راحة لهذا اليوم';
 export const REST_UNDONE = 'أُلغي يوم الراحة';
-export const REST_SENT = 'تعذّر التراجع: أُرسل يوم الراحة بالفعل، فبقي كما هو. يمكن تسجيل العادة اليوم فيستبدله.';
+/** The day could not be read again before the rest (offline, or the server did not answer): nothing is
+ *  queued, since the page's own reading may be old (V3-06 review round 2). */
+export const REST_UNREAD = 'لم يُسجَّل يوم الراحة: تعذّر التأكد من سجلات اليوم الآن، فقد يكون الاتصال منقطعاً. يمكن المحاولة بعد عودته.';
+/** «تراجع» could not take the rest back: it was sent, or another tab may be sending it (this tab cannot
+ *  know which), so it is said as a maybe (V3-06 review round 2). */
+export const REST_SENT = 'تعذّر التراجع: ربما أُرسل يوم الراحة بالفعل، فبقي كما هو. يمكن تسجيل العادة اليوم فيستبدله.';
 
 export const WEEKDAYS: readonly string[] = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export const WEEKDAYS_SHORT: readonly string[] = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];

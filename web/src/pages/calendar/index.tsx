@@ -219,6 +219,10 @@ export default function CalendarPage() {
     if (!toastOn) setToastOn(true);
     say(message, null, back);
   };
+  const refused = (message: string): void => {
+    if (!toastOn) setToastOn(true);
+    say(message);
+  };
   const restBack = (back: () => Promise<boolean>): void => {
     void back().then((all) => {
       say(all ? REST_UNDONE : REST_SENT);
@@ -313,7 +317,7 @@ export default function CalendarPage() {
               items={itemsOf(day)}
               headingId={panelId}
               rest={restDays?.has(day) ?? false}
-              action={day === today ? <RestToday day={today} onRested={rested} onSettled={read.reload} /> : undefined}
+              action={day === today ? <RestToday day={today} onRested={rested} onSettled={read.reload} onRefused={refused} /> : undefined}
               onAdd={openNew}
               onNew={openNewOf}
               onOpen={openAppointment}
