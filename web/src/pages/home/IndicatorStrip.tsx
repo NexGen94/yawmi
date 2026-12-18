@@ -21,6 +21,8 @@ export interface IndicatorStripProps {
   weekStart: WeekStart;
   /** The tasks of today; undefined while they are not read, or when they cannot be. */
   tasks: TaskCounts | undefined;
+  /** The first read of the tasks is on its way: an undefined `tasks` is a wait, not a failure. */
+  tasksLoading?: boolean;
   done: number;
   due: number;
   /** The habits of today are read: until then the tile shows a dash, and once read with none due, 0. */
@@ -130,7 +132,7 @@ const ofWords = (value: number, total: number | null): string => (total === null
  *  with a ring and one number. A read that fails leaves a dash on its tile, never a number it does not have. Health
  *  waits for Apple Health in a later plan: the tasks hold its place (§8). */
 export function IndicatorStrip(props: IndicatorStripProps) {
-  const { day, weekStart, tasks, done, due, habitsRead, others, habitsWeek, focus, focusYesterday, breathTarget } = props;
+  const { day, weekStart, tasks, tasksLoading = false, done, due, habitsRead, others, habitsWeek, focus, focusYesterday, breathTarget } = props;
   const titleId = useId();
   const mindful = useMindfulWeek(day, weekStart);
   const mood = useMoodToday(day);
@@ -139,7 +141,7 @@ export function IndicatorStrip(props: IndicatorStripProps) {
 
   const tasksFigure = tasks === undefined ? DASH : `${fmt.num(tasks.done)} من ${fmt.num(tasks.total)}`;
   const tasksSub =
-    tasks === undefined ? 'تعذّرت قراءة المهام' : tasks.total === 0 ? 'لا مهام لليوم' : `${fmt.num(tasks.left)} متبقية · ${fmt.num(tasks.late)} متأخرة`;
+    tasks === undefined ? (tasksLoading ? 'مهام اليوم' : 'تعذّرت قراءة المهام') : tasks.total === 0 ? 'لا مهام لليوم' : `${fmt.num(tasks.left)} متبقية · ${fmt.num(tasks.late)} متأخرة`;
 
   const habitsFigure = !habitsRead ? DASH : due > 0 ? `${fmt.num(done)} من ${fmt.num(due)}` : fmt.num(0);
   const habitsSub = !habitsRead

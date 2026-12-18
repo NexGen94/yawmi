@@ -261,6 +261,7 @@ export default function HomePage() {
       day={day}
       weekStart={weekStart}
       tasks={tasksRead}
+      tasksLoading={tasks.state === 'loading' && tasks.items.length === 0}
       done={done}
       due={due}
       habitsRead={habits.loaded}

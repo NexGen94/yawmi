@@ -202,6 +202,9 @@ describe('home v3: the tasks card', () => {
     render(<HomePage />);
     await waitFor(() => expect(tasksCard().querySelector('.skeleton')).not.toBeNull());
     expect(tasksCard().getAttribute('aria-busy')).toBe('true');
+    // the tile of the strip waits as well: no count, and no «could not read» while the first read is on its way
+    const tile = within(screen.getByRole('list', { name: 'المؤشرات' })).getAllByRole('link')[0] as HTMLElement;
+    expect(tile.getAttribute('aria-label')).toBe('المهام: —، مهام اليوم');
   });
 
   it('puts the late milestones of the goals with the late tasks, each a link to its page with its sentence', async () => {
