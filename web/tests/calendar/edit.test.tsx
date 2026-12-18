@@ -11,8 +11,8 @@ import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 
 // V2-F10: an appointment opens in the sheet from its row (day panel, agenda) or its line in a week cell;
 // the sheet sends what changed and offers «حذف الموعد», and the toast after a delete offers «تراجع».
-// The question's primary and the sheet's «حفظ» take one press while their request is out. The hours of
-// the day are one tab stop. «مخصص…» takes a number and a unit, checked under the field.
+// The question's primary and the sheet's «حفظ» take one press while their request is out. Every hour
+// of the day is a tab stop (D-171). «مخصص…» takes a number and a unit, checked under the field.
 
 const server = useCalendarHarness();
 
@@ -109,7 +109,7 @@ const value = (box: HTMLElement, label: string): string => (within(box).getByLab
 
 async function openFromPanel(): Promise<HTMLElement> {
   await open('?view=week');
-  await screen.findByRole('grid');
+  await screen.findByRole('table');
   fireEvent.click(await panel().findByRole('button', { name: /^طبيب/ }));
   return sheet();
 }
@@ -200,7 +200,7 @@ describe('calendar_edit', () => {
     fireEvent.click(within(await sheet()).getByRole('button', { name: 'إلغاء' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull());
     goTo('?view=week&day=2026-11-10');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     goTo(`?view=week&day=2026-11-10&appointment=${ID}`);
     expect(value(await sheet(), 'العنوان')).toBe('طبيب');
     expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2);
@@ -251,7 +251,7 @@ describe('calendar_edit', () => {
   it('the row’s «حذف» reads the appointment first, so its toast offers «تراجع» too', async () => {
     withServer();
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(await panel().findByRole('button', { name: 'حذف الموعد: طبيب' }));
     const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
     fireEvent.click(within(ask).getByRole('button', { name: 'حذف الموعد' }));
@@ -263,7 +263,7 @@ describe('calendar_edit', () => {
     let release = (): void => undefined;
     const calls = withServer({ hold: new Promise<void>((resolve) => (release = resolve)) });
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(await panel().findByRole('button', { name: 'حذف الموعد: طبيب' }));
     const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
     const confirm = within(ask).getByRole('button', { name: 'حذف الموعد' });
@@ -293,7 +293,7 @@ describe('calendar_edit', () => {
   it('an appointment deleted elsewhere is said, and no sheet opens', async () => {
     withServer({ gone: true });
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(await panel().findByRole('button', { name: /^طبيب/ }));
     expect(await screen.findByText(EDIT_WORDS.openGone)).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -309,7 +309,7 @@ describe('calendar_edit', () => {
   it('a click on its line in the week cell opens it too', async () => {
     withServer();
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     const line = await waitFor(() => {
       const found = document.querySelector(`[data-appointment="${ID}"]`);
       expect(found).not.toBeNull();
@@ -321,24 +321,22 @@ describe('calendar_edit', () => {
 });
 
 describe('calendar_hours', () => {
-  it('the hours are one tab stop, and the arrows, Home and End move between them', async () => {
+  // V3-06 review (D-171): every hour is a Tab stop, and the arrows, Home and End move nothing (it was one
+  // roving stop, a vertical toolbar moved by those keys)
+  it('every hour is a tab stop, and the arrows, Home and End move nothing', async () => {
     withServer();
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     const hours = await panel().findAllByRole('button', { name: /^إضافة في/ });
-    expect(hours.filter((b) => b.tabIndex === 0).map((b) => b.textContent)).toEqual(['08:00']);
+    expect(hours).toHaveLength(24);
+    expect(hours.every((b) => b.tabIndex === 0)).toBe(true);
     const eight = panel().getByRole('button', { name: 'إضافة في 08:00' });
     eight.focus();
-    fireEvent.keyDown(eight, { key: 'ArrowDown' });
-    expect(document.activeElement?.textContent).toBe('09:00');
-    fireEvent.keyDown(document.activeElement as Element, { key: 'End' });
-    expect(document.activeElement?.textContent).toBe('23:00');
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Home' });
-    expect(document.activeElement?.textContent).toBe('00:00');
-    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowUp' });
-    expect(document.activeElement?.textContent).toBe('00:00');
-    expect(hours.filter((b) => b.tabIndex === 0).map((b) => b.textContent)).toEqual(['00:00']);
-    expect(panel().getByRole('toolbar', { name: 'الساعات' })).toBeTruthy();
+    for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End']) {
+      expect(fireEvent.keyDown(eight, { key }), key).toBe(true);
+      expect(document.activeElement).toBe(eight);
+    }
+    expect(panel().queryByRole('toolbar')).toBeNull();
   });
 });
 
@@ -371,7 +369,9 @@ describe('calendar_custom_alert', () => {
     expect(calls.filter((c) => c.method === 'POST')).toEqual([]);
   });
 
-  it('a switch to a task drops a custom duration (a task has no «مخصص…»)', async () => {
+  // V3-06 (plan 3.4, acceptance 3): the custom alert is one for the appointment and the task, and the
+  // switch between them keeps it (it used to drop it, when a task had no «مخصص…»)
+  it('a switch to a task keeps a custom duration, and one past four weeks is still said there', async () => {
     withServer();
     await open('?view=week&new=event');
     const box = await screen.findByRole('dialog', { name: NEW_WORDS.title });
@@ -379,10 +379,11 @@ describe('calendar_custom_alert', () => {
     fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: 'custom' } });
     fireEvent.input(within(box).getByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`), { target: { value: '99999' } });
     fireEvent.click(within(box).getByRole('radio', { name: 'مهمة' }));
-    expect(within(box).queryByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`)).toBeNull();
-    expect(value(box, 'التنبيه')).toBe('');
+    expect(value(box, `${CUSTOM_WORDS.amount} (التنبيه)`)).toBe('99999');
+    expect(value(box, 'التنبيه')).toBe('custom');
+    expect(within(box).getByText(CUSTOM_WORDS.invalid)).toBeTruthy();
     fireEvent.click(within(box).getByRole('radio', { name: 'موعد' }));
-    expect(within(box).queryByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`)).toBeNull();
+    expect(value(box, `${CUSTOM_WORDS.amount} (التنبيه)`)).toBe('99999');
   });
 });
 
@@ -390,7 +391,7 @@ describe('calendar_undo', () => {
   /** Deletes the appointment from its row, and returns the toast's «تراجع». */
   async function deleteFromRow(): Promise<HTMLElement> {
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(await panel().findByRole('button', { name: 'حذف الموعد: طبيب' }));
     const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
     fireEvent.click(within(ask).getByRole('button', { name: 'حذف الموعد' }));

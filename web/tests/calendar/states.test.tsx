@@ -28,7 +28,7 @@ const WEEK = '?view=week&day=2026-11-10';
 
 /** The day panel: the week cells repeat a task's title for the eye, so the words are read from here. */
 const panel = async (): Promise<ReturnType<typeof within>> => {
-  await screen.findByRole('grid');
+  await screen.findByRole('table');
   return within(document.querySelector('.cal-panel') as HTMLElement);
 };
 const SAVED = calendarOut('2026-11-08', '2026-11-14', [habit('2026-11-10', 'done', 'كوب ماء'), item({ kind: 'task', day: '2026-11-10', title: 'تقرير الأسبوع' })]);
@@ -39,7 +39,7 @@ describe('states_render', () => {
     await open(WEEK);
     expect(await screen.findByRole('status')).toBeTruthy();
     expect(document.querySelectorAll('.skeleton').length).toBeGreaterThan(0);
-    expect(screen.queryByRole('grid')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
     // the period and the switches do not wait for the data
     expect(screen.getByRole('group', { name: 'التنقل في التقويم' })).toBeTruthy();
     expect(screen.getByRole('radio', { name: 'أسبوع' })).toBeTruthy();
@@ -96,7 +96,7 @@ describe('states_render', () => {
     server.items = [];
     await open(WEEK);
     expect(await screen.findByText('لا شيء في هذه الفترة. الأيام الفارغة طبيعية.')).toBeTruthy();
-    expect(screen.getAllByRole('gridcell')).toHaveLength(7);
+    expect(screen.getAllByRole('cell')).toHaveLength(7);
     expect(screen.getByText('لا شيء في هذا اليوم.')).toBeTruthy();
   });
 
@@ -110,12 +110,12 @@ describe('states_render', () => {
   it('the grid is not replaced by the skeleton when the span changes: the focused cell stays', async () => {
     server.items = [habit('2026-11-10', 'done')];
     await open(WEEK);
-    await screen.findByRole('grid');
-    screen.getAllByRole('gridcell')[2]?.focus();
+    await screen.findByRole('table');
+    screen.getAllByRole('cell')[2]?.querySelector<HTMLButtonElement>('button.cal-day')?.focus();
     server.mode = 'hang';
     fireEvent.click(screen.getByRole('button', { name: 'الأسبوع التالي' }));
-    await waitFor(() => expect(screen.getByRole('grid').getAttribute('aria-busy')).toBe('true'));
-    expect(screen.getAllByRole('gridcell')).toHaveLength(7);
+    await waitFor(() => expect(screen.getByRole('table').getAttribute('aria-busy')).toBe('true'));
+    expect(screen.getAllByRole('cell')).toHaveLength(7);
     expect(document.querySelectorAll('.cal-m').length).toBe(document.querySelectorAll('.cal-legend .cal-m').length);
   });
 });

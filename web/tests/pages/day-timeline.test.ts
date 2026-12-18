@@ -14,6 +14,7 @@ const item = (over: Partial<CalendarItem>): CalendarItem => ({
   day: DAY,
   end: null,
   goal_ref: null,
+  rest: false,
   id: `x:${Math.random()}`,
   kind: 'task',
   minutes: null,

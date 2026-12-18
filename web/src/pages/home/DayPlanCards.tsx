@@ -62,7 +62,7 @@ export function withLocalTasks(items: readonly CalendarItem[], tasks: readonly T
   const shown = new Set(items.filter((item) => item.kind === 'task').map((item) => item.source_ref));
   for (const task of tasks) {
     if (shown.has(task.id) || !live(task) || !task.due_time) continue;
-    out.push({ id: `task:${task.id}:${day}`, kind: 'task', title: task.title, day, start: task.due_time, end: null, status: 'open', category: null, goal_ref: task.goal_ref, minutes: null, part: null, source_ref: task.id });
+    out.push({ id: `task:${task.id}:${day}`, kind: 'task', title: task.title, day, start: task.due_time, end: null, status: 'open', category: null, goal_ref: task.goal_ref, minutes: null, part: null, source_ref: task.id, rest: false });
   }
   return out;
 }

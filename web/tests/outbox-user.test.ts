@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, setAccessToken } from '../src/api/auth';
 import { kvGet, kvSet, readCache, scopeTicket, writeCache } from '../src/data/cache';
 import { installUnauthorizedWipe, wipeSettled } from '../src/data/session';
-import { closeDb, enqueue, flush, listPending, pending, quarantined } from '../src/sync/outbox';
+import { closeDb, discard, enqueue, flush, listPending, pending, quarantined } from '../src/sync/outbox';
 import { currentUser, LEGACY_DB, loadScope, setCurrentUser } from '../src/sync/scope';
 
 import { OWNER, tokenFor, USER_A as A, USER_B as B } from './helpers/tokens';
@@ -47,6 +47,29 @@ afterEach(() => {
 });
 
 describe('the outbox belongs to one person', () => {
+  // isolation review of V3-06: the person may change while a take-back waits for the lock; it then takes
+  // nothing out of anyone's outbox
+  it("a take-back started as A and run after the switch to B takes nothing, and A's event stays", async () => {
+    // a lock manager that grants on a later task, as a browser does (without one the take-back runs at once)
+    const locks = {
+      request: (name: string, _options: unknown, task: (lock: { name: string }) => unknown) =>
+        new Promise((resolve) => setTimeout(() => resolve(task({ name })), 0)),
+    };
+    Object.defineProperty(globalThis.navigator, 'locks', { value: locks, configurable: true });
+    try {
+      setCurrentUser(A);
+      const id = await enqueue('habit_logged', { habit_code: 'h-1', status: 'vacation' });
+      const asked = discard(id);
+      setCurrentUser(B);
+      expect(await asked).toBe(false);
+      closeDb();
+      setCurrentUser(A);
+      expect((await listPending()).map((e) => e.id)).toEqual([id]);
+    } finally {
+      Reflect.deleteProperty(globalThis.navigator, 'locks');
+    }
+  });
+
   it('outbox of user A is not flushed as user B, and flushes again for A', async () => {
     setCurrentUser(A);
     setAccessToken(tokenFor(A));

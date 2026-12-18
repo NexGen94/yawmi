@@ -21,10 +21,12 @@ from yawmi.appointments.deps import AppointmentStoreDep
 from yawmi.auth.deps import require_kind
 from yawmi.auth.tenant import TenantDep
 from yawmi.db.tenant import scoped, tenant_db
+from yawmi.domain.kept import RestChange
 from yawmi.errors import FORBIDDEN, INVALID, UNAUTHORIZED
 from yawmi.focus.deps import FocusStoreDep
 from yawmi.goals.deps import TaskStoreDep, get_goals_today_reader
 from yawmi.habits.categories import AsyncpgCategoryStore, CategoryStore
+from yawmi.habits.kept_store import get_rest_changes
 from yawmi.habits.store import AsyncpgHabitStore, HabitStore
 from yawmi.journal import check_date_bound
 from yawmi.journal.store import AsyncpgJournalReader, JournalReader
@@ -70,6 +72,7 @@ HabitsDep = Annotated[HabitStore, Depends(get_habits)]
 CategoriesDep = Annotated[CategoryStore, Depends(get_categories)]
 JournalDep = Annotated[JournalReader, Depends(get_journal)]
 DayReaderDep = Annotated[TodayReader, Depends(get_goals_today_reader)]
+RestDep = Annotated[list[RestChange], Depends(get_rest_changes)]
 
 
 def check_calendar_range(first: date, last: date) -> int:
@@ -111,7 +114,8 @@ def parse_kinds(text: str | None) -> tuple[ItemKind, ...]:
         "`from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل "
         "(الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية "
         "للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. "
-        "الأيام الفارغة بلا عناصر و`days` يعدّها."
+        "الأيام الفارغة بلا عناصر و`days` يعدّها. `rest_days` أيام الراحة الأسبوعية السارية في المدى "
+        "(كل تغيير من يومه، وبلا تغيير الجمعة)، و`rest` على عنصر العادة في يوم راحة يسري عليها."
     ),
     responses={**INVALID},
 )
@@ -124,6 +128,7 @@ async def get_calendar_items(
     focus: FocusStoreDep,
     journal: JournalDep,
     appointments: AppointmentStoreDep,
+    rest: RestDep,
     first: Annotated[date, Query(alias="from", description="أول يوم في المدى")],
     last: Annotated[date, Query(alias="to", description="آخر يوم في المدى (شامل)")],
     kinds: Annotated[
@@ -134,12 +139,13 @@ async def get_calendar_items(
 ) -> CalendarOut:
     days = check_calendar_range(first, last)
     wanted = parse_kinds(kinds)
+    resting = assemble.rest_days(rest, first, last)
     items: list[CalendarItem] = []
     if "habit" in wanted:
         names = {c.id: c.name_ar for c in await categories.list()}
         logs = await day_reader.habit_logs_range(first, last)
         items += assemble.habit_items(
-            await habits.list_habits(), logs, names, first, last, category
+            await habits.list_habits(), logs, names, first, last, category, frozenset(resting)
         )
     if "task" in wanted:
         items += assemble.task_items(
@@ -167,5 +173,6 @@ async def get_calendar_items(
         tz=calendar.tz,
         week_start=calendar.week_start,
         days=days,
+        rest_days=resting,
         items=assemble.ordered(items),
     )

@@ -54,6 +54,7 @@ const cal = (over: Partial<CalendarItem>): CalendarItem => ({
   day: DAY,
   end: null,
   goal_ref: null,
+  rest: false,
   id: `c:${over.title ?? 'x'}`,
   kind: 'appointment',
   minutes: null,

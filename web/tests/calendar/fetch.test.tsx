@@ -56,7 +56,7 @@ describe('the span of a request', () => {
 
   it('a step to the next period asks for that period only', async () => {
     await open('?view=week&day=2026-11-10');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     server.requests.length = 0;
     fireEvent.click(screen.getByRole('button', { name: 'الأسبوع التالي' }));
     await waitFor(() => expect(server.requests.map((r) => `${r.from}..${r.to}`)).toEqual(['2026-11-15..2026-11-21']));
@@ -75,30 +75,30 @@ describe('the address is the state', () => {
     const sections = agendaSections();
     expect(sections).toHaveLength(14);
     expect(sections[0]?.textContent).toContain('10');
-    expect(screen.queryByRole('grid')).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
     await waitFor(() => expect(server.requests[0]?.from).toBe('2026-11-10'));
     first.unmount();
 
     // a bad address falls back to the view of the width and to today, without a throw
     setViewport(390);
     const phone = await open('?view=bogus&day=nope');
-    const week = await screen.findByRole('grid');
-    expect(screen.getAllByRole('gridcell')).toHaveLength(7);
+    const week = await screen.findByRole('table');
+    expect(screen.getAllByRole('cell')).toHaveLength(7);
     expect(week.getAttribute('data-view')).toBe('week');
-    expect(screen.getAllByRole('gridcell').find((c) => c.getAttribute('tabindex') === '0')?.getAttribute('data-day')).toBe('2026-11-10');
+    expect(screen.getAllByRole('cell').find((c) => c.querySelector('button.cal-day')?.getAttribute('aria-pressed') === 'true')?.getAttribute('data-day')).toBe('2026-11-10');
     phone.unmount();
 
     setViewport(1440);
     const desk = await open('?view=bogus&day=nope');
-    const month = await screen.findByRole('grid');
+    const month = await screen.findByRole('table');
     expect(month.getAttribute('data-view')).toBe('month');
-    expect(screen.getAllByRole('gridcell')).toHaveLength(35);
+    expect(screen.getAllByRole('cell')).toHaveLength(35);
     desk.unmount();
   });
 
   it('writes the view and the day it moved to, so a reload and Back keep them', async () => {
     await open('?view=month&day=2026-11-10');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(screen.getByRole('radio', { name: 'أجندة' }));
     await waitFor(() => expect(new URLSearchParams(location.search).get('view')).toBe('agenda'));
     fireEvent.click(screen.getByRole('button', { name: 'الأيام التالية' }));
@@ -109,7 +109,7 @@ describe('the address is the state', () => {
 
   it('an impossible day (2026-02-30) is a bad day, not a throw', async () => {
     await open('?view=week&day=2026-02-30');
-    await screen.findByRole('grid');
-    expect(screen.getAllByRole('gridcell').find((c) => c.getAttribute('tabindex') === '0')?.getAttribute('data-day')).toBe('2026-11-10');
+    await screen.findByRole('table');
+    expect(screen.getAllByRole('cell').find((c) => c.querySelector('button.cal-day')?.getAttribute('aria-pressed') === 'true')?.getAttribute('data-day')).toBe('2026-11-10');
   });
 });
