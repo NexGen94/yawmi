@@ -98,8 +98,11 @@ function serve(habits: HabitOut[], logs: HabitLogOut[] = [], withGoals = true): 
       const body = (await request.json()) as Record<string, unknown>;
       patches.push({ path: url.pathname, body });
       const code = decodeURIComponent(url.pathname.split('/').pop() ?? '');
-      const original = habits.find((h) => h.code === code) as HabitOut;
-      return Response.json({ ...original, ...body });
+      const index = habits.findIndex((h) => h.code === code);
+      const saved = { ...(habits[index] as HabitOut), ...body } as HabitOut;
+      // the server keeps it: the page's next read of the habits sees the change (the test's own array, not the fixture)
+      habits[index] = saved;
+      return Response.json(saved);
     }
     return base(input);
   });
@@ -255,12 +258,17 @@ describe('habit detail v3: changing the goal', () => {
     expect(patches[0]).toEqual({ path: '/v1/habits/walk', body: { goal_ref: 'card-1' } });
   });
 
-  it('«فك الربط» clears the goal', async () => {
+  it('«فك الربط» clears the goal and the outcome, and the page no longer names a goal', async () => {
     await open([ENGLISH], 'english');
     const plan = screen.getByRole('region', { name: 'الخطة' });
+    const goalTitle = plan.querySelector('.detail-anchor')?.textContent ?? '';
+    expect(goalTitle).not.toBe('لا هدف مرتبط');
     fireEvent.click(within(plan).getByRole('button', { name: 'فك الربط' }));
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]?.body).toMatchObject({ goal_ref: null });
+    expect(patches[0]?.body).toEqual({ goal_ref: null, outcome: null });
+    // the page read the habit again: no goal on the plan, and no badge of the old outcome under the title
+    await waitFor(() => expect(screen.getByRole('region', { name: 'الخطة' }).querySelector('.detail-anchor')?.textContent).toBe('لا هدف مرتبط'));
+    expect(screen.queryByText(goalTitle, { selector: '.badge' })).toBeNull();
   });
 
   it('offline the goal cannot be changed, and the card says why', async () => {

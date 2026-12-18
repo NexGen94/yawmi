@@ -152,13 +152,14 @@ export async function saveHabit(f: HabitForm, original?: HabitOut, options: Save
 }
 
 /** Link a habit to a goal (a milestone, a card or an outcome), or unlink it with `null` (V3-08, from the habit's own
- *  page): one PATCH of `goal_ref`, as `setHabitActive`. Returns '' when saved, else the message to show. */
+ *  page): one PATCH of `goal_ref`, as `setHabitActive`. An unlink clears the habit's `outcome` too, which the pages
+ *  fall back on for its goal: unlinked, it names none. Returns '' when saved, else the message to show. */
 export async function setHabitGoal(code: string, goalRef: string | null): Promise<string> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return OFFLINE_MESSAGE;
   try {
     const result = await api.PATCH('/v1/habits/{code}', {
       params: { path: { code } },
-      body: { goal_ref: goalRef },
+      body: goalRef === null ? { goal_ref: null, outcome: null } : { goal_ref: goalRef },
       signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
     });
     return result.response.ok ? '' : FAILED_MESSAGE;
