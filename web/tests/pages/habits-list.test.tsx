@@ -238,6 +238,19 @@ describe('habits list: the three groups', () => {
     expect(within(wake).queryByText('الآن')).toBeNull();
   });
 
+  it('the count is of the group in the scope, not of the rows the status filter leaves', async () => {
+    const DONE = habit('done_g', 'منجزة', { anchor: 'free' });
+    const OPEN = habit('open_g', 'لم تُنجز', { anchor: 'free' });
+    await open('/habits?status=done', {
+      habits: [DONE, OPEN],
+      today: todayOut([DONE, OPEN]),
+      logs: [{ habit_code: 'done_g', day: DAY, status: 'done', value: null }],
+    });
+    const day = screen.getByRole('heading', { name: 'الضحى' }).closest('section') as HTMLElement;
+    expect(within(day).queryByText('لم تُنجز')).toBeNull();
+    expect(day.querySelector('.group-count')?.textContent).toBe('1 من 2');
+  });
+
   it('does not draw a group with no habit in the filter', async () => {
     await open('/habits?status=late');
     expect(screen.queryByRole('heading', { name: 'المساء' })).toBeNull();

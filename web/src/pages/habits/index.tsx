@@ -286,6 +286,7 @@ function HabitsBoard() {
                 <div class="card habits-card">
                   <HabitGroups
                     items={shown}
+                    counted={scoped}
                     onTick={(code) => {
                       keep(code);
                       void habits.tick(code);
