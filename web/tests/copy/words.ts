@@ -62,12 +62,23 @@ function loose(word: string): string {
   return [...word].map((ch) => `${ch}[\u0640\u064B-\u0652]*`).join('');
 }
 
-// Second-person pronouns and verb endings, and the attached suffix on the nouns the app names. A blanket «ـك»
-// would also match ذلك, تلك, هناك, مبارك and يُترك, so the suffix is read two ways only: on the nouns of an
-// explicit list, and after an ending that a word whose root ends in «ك» does not have (V3-12 review: «في حسابك
-// فيتبعانك على أجهزتك» passed the scan): a dual or plural («يتبعانك», «يساعدونك», «تمارينك») or a feminine «ـة»
-// that turns into «ـت» before the suffix («أجهزتك», «رغبتك»).
-const ADDRESS_SUFFIX = `${LETTER}+(?:ان|ون|ين)كِ?|${LETTER}{2,}تكِ?`;
+// Second-person pronouns and verb endings, and the attached suffix «ـك» (V3-12 review: «في حسابك فيتبعانك على
+// أجهزتك» passed a scan that knew the suffix only on a list of nouns). Any word of four letters or more that ends
+// in «ك» now counts as address, except the words whose own root ends in «ك»: those are listed in
+// `NOT_ADDRESS_KAF`, so a new one fails the scan until someone looks at it and adds it there. Three letters and
+// fewer («ذلك», «تلك», «فك») are left to the explicit lists below («لك», «معك», «منك»).
+
+/** Words that end in «ك» by their root, not by the suffix of address. Matched whatever marks sit on them and
+ *  after «و», «ف», «ب», «ل», «ك» and «ال». */
+export const NOT_ADDRESS_KAF: readonly string[] = [
+  'ذلك', 'كذلك', 'هناك', 'هنالك', 'تلك', 'أولئك', 'مبارك', 'مشترك', 'مالك', 'يترك', 'تترك', 'ترك', 'يشارك', 'تشارك',
+  'نشارك', 'مشارك', 'يدرك', 'إدراك', 'تحريك', 'تحرك', 'يتحرك', 'تتحرك', 'أملاك', 'اشتراك', 'إشراك', 'شريك', 'يملك',
+  'تملك', 'تماسك', 'تمسك', 'يتمسك', 'تفكيك', 'تشكيك', 'إرباك', 'ارتباك', 'سميك', 'تكتيك', 'بنك', 'سلك', 'شبك',
+];
+
+const KAF_PREFIX = '(?:[وفبلك]?(?:ال|لل)?)';
+const NOT_KAF = `(?!${KAF_PREFIX}(?:${NOT_ADDRESS_KAF.map(loose).join('|')})(?=[\\s»).,:؟؛،]|$))`;
+const ADDRESS_SUFFIX = `${NOT_KAF}${LETTER}{3,}ك[\u064B-\u0652]*`;
 
 const ADDRESS_WORDS = [
   'أنت|أنتِ|لك|لكِ|عليك|عليكِ|ضدك|ضدّك|بإمكانك|يمكنك|يمكنكِ|تستطيع|تستطيعين|هل تريد|هل تريدين',

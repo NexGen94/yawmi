@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ADDRESS, GENDERED_THIRD, CLAIM, CLAIM_FILES, IMPERATIVE, JUDGEMENT, NOT_GENDERED_STATE, NOT_IMPERATIVE, NOT_JUDGEMENT, problem, shortName, sourceFiles, src, strings } from './words';
+import { ADDRESS, GENDERED_THIRD, CLAIM, CLAIM_FILES, IMPERATIVE, JUDGEMENT, NOT_ADDRESS_KAF, NOT_GENDERED_STATE, NOT_IMPERATIVE, NOT_JUDGEMENT, problem, shortName, sourceFiles, src, strings } from './words';
 
 // The one copy scan of the app (CLAIM in words.ts is the breathing page's alone). It replaces the
 // four scans that lived in tests/ai, tests/review, tests/focus and tests/breath, each over its own
@@ -119,6 +119,15 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       'حسب رغبتك',
       'عندك',
       'معك',
+      // the singular: a verb or a noun with the suffix after any letter
+      'فيتبعك',
+      'يساعدك',
+      'يذكّرك',
+      'بريدك',
+      'اسمك',
+      'هاتفك',
+      'رأيكِ',
+      'لحسابكَ',
     ]) {
       expect(ADDRESS.test(planted) || IMPERATIVE.test(planted), planted).toBe(true);
     }
@@ -188,9 +197,21 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       'تحريك',
       'يشارك',
       'أملاك',
+      'لذلك',
+      'بذلك',
+      'والمالك',
+      'المشترك',
+      'تحرّك',
+      'يُشارِك',
       'يُحفظ الترتيب والإظهار في الحساب فيظهران على كل الأجهزة، والكثافة لهذا الجهاز وحده.',
     ]) {
       expect(IMPERATIVE.test(fine) || ADDRESS.test(fine) || JUDGEMENT.test(fine), fine).toBe(false);
+    }
+  });
+
+  it('every word of the «ـك» root list is spared, bare and after a prefix (V3-12)', () => {
+    for (const word of NOT_ADDRESS_KAF) {
+      for (const form of [word, `و${word}`, `بال${word}`]) expect(ADDRESS.test(form), form).toBe(false);
     }
   });
 
