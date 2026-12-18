@@ -20,7 +20,7 @@ type Unit = HabitAchievements['unit'];
 export const achievementsKey = 'achievements';
 
 /** Keeps the milestones due and reads «إنجازاتي». */
-export async function loadAchievements(signal: AbortSignal): Promise<AchievementsOut> {
+export function loadAchievements(signal: AbortSignal): Promise<AchievementsOut> {
   return api.POST('/v1/achievements/keep', { signal }).then(unwrap);
 }
 

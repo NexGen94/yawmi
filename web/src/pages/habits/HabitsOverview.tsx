@@ -60,7 +60,7 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
             setOffset(0);
           }}
         />
-        <div class="ov-nav" role="group" aria-label="التنقل بين الفترات">
+        <fieldset class="ov-nav" aria-label="التنقل بين الفترات">
           <button type="button" class="ov-step" aria-label="الفترة السابقة" disabled={!canBack} onClick={() => setOffset(offset - 1)}>
             <Icon icon={back} />
           </button>
@@ -68,7 +68,7 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
           <button type="button" class="ov-step" aria-label="الفترة التالية" disabled={offset >= 0} onClick={() => setOffset(offset + 1)}>
             <Icon icon={fwd} />
           </button>
-        </div>
+        </fieldset>
       </div>
       <dl class="ov-numbers" aria-describedby={anyUnknown ? partialId : undefined}>
         <div>

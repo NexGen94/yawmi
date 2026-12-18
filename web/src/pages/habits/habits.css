@@ -897,6 +897,10 @@ li.goal-item.goal-off {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
 }
 
 .ov-step {

@@ -68,7 +68,7 @@ export function RestDayDialog({ open, count, onConfirm, onClose, range }: RestDa
       {range && (
         <div class="rest-range">
           <div class="field">
-            <label class="field-label" for={startId}>
+            <label class="field-label" htmlFor={startId}>
               من يوم
             </label>
             <select

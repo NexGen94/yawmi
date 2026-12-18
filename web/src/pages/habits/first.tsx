@@ -148,7 +148,7 @@ export default function FirstHabitPage() {
             </div>
             {choice === FREE && (
               <div class="field">
-                <label class="field-label" for={titleId}>
+                <label class="field-label" htmlFor={titleId}>
                   اسم العادة
                 </label>
                 <input
@@ -168,7 +168,7 @@ export default function FirstHabitPage() {
           <>
             <p class="first-note">تذكير كل يوم في وقت محدد، أو بلا تذكير.</p>
             <div class="field">
-              <label class="field-label" for={timeId}>
+              <label class="field-label" htmlFor={timeId}>
                 وقت التذكير
               </label>
               <input class="field-input first-time" id={timeId} type="time" value={time} onInput={(event) => setTime(event.currentTarget.value)} />
