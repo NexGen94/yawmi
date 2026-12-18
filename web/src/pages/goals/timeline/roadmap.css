@@ -226,7 +226,7 @@
 
 .rm-dot-late {
   fill: var(--surface);
-  stroke: var(--c-amber);
+  stroke: var(--late);
   stroke-width: 2;
 }
 

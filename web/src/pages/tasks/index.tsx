@@ -460,11 +460,10 @@ export default function TasksPage() {
             )}
           </div>
         </div>
+        {/* the quick add spans both columns (the model): it stands above the list and the side column */}
+        {quick}
         <div class="tasks-layout">
-          <div class="tasks-main">
-            {quick}
-            {list}
-          </div>
+          <div class="tasks-main">{list}</div>
           <TasksAside
             summary={summarise(tasks.items, today)}
             facet={goalFacet(

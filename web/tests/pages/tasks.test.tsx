@@ -239,6 +239,21 @@ describe('the two columns: «ملخص» and «الأهداف» beside the list (
     expect(within(first as HTMLElement).getAllByRole('button', { name: /^إنجاز: / }).length).toBeGreaterThan(0);
   });
 
+  it('the quick add spans both columns: it stands above the list and the side column, not inside the list', async () => {
+    await ready();
+    const quick = document.querySelector('form.task-quick') as HTMLElement;
+    const layout = document.querySelector('.tasks-layout') as HTMLElement;
+    expect(quick.closest('.tasks-layout')).toBeNull();
+    expect(quick.compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('on a phone the button of the quick add takes the whole width, under the field', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/tasks/tasks.css'), 'utf8');
+    const phone = css.split('@media (width < 640px)').slice(1).join('');
+    expect(phone).toMatch(/\.task-quick-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
+    expect(phone).toMatch(/\.task-quick-add\s*\{[^}]*inline-size:\s*100%/);
+  });
+
   it('«ملخص» counts the open tasks, the late ones, and what was done today and in the last 7 days', async () => {
     await ready();
     const summary = screen.getByRole('region', { name: 'ملخص' });

@@ -5,7 +5,9 @@ import { cleanup, render, screen, waitFor, within } from '@testing-library/preac
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { scopeTicket, writeCache } from '../../src/data/cache';
 import MissionPage, { activeOutcomes } from '../../src/pages/mission';
+import { settingsQueryKey } from '../../src/settings/data';
 import { closeDb } from '../../src/sync/outbox';
 import { type Handler, json, settings, stubServer } from '../helpers/ai-fixtures';
 import { goals, outcome } from '../helpers/goals-fixtures';
@@ -70,7 +72,7 @@ describe('the mission page', () => {
     serve({ mission: 'م', vision: 'ر' });
     await open();
     const link = screen.getByRole('link', { name: 'تحرير في الإعدادات' });
-    expect(link.getAttribute('href')).toBe('/settings?section=profile');
+    expect(link.getAttribute('href')).toBe('/settings?section=profile&field=mission');
   });
 
   it('serves-the-vision lists each active top goal once', async () => {
@@ -95,11 +97,11 @@ describe('the mission page', () => {
     await open();
     expect(await screen.findByText('لم تُكتب الرسالة أو الرؤية بعد — جملتان واضحتان تكفيان')).toBeTruthy();
     const write = screen.getByRole('link', { name: 'كتابة الرسالة والرؤية' });
-    expect(write.getAttribute('href')).toBe('/settings?section=profile');
+    expect(write.getAttribute('href')).toBe('/settings?section=profile&field=mission');
     expect(write.classList.contains('btn-primary')).toBe(true);
     expect(screen.getByText('نص شخصي يُكتب كما هو، ولا يعدّله الذكاء ولا يقترحه.')).toBeTruthy();
     expect(screen.queryByText('لم تُكتب بعد')).toBeNull();
-    expect(screen.getByRole('link', { name: 'تحرير في الإعدادات' }).getAttribute('href')).toBe('/settings?section=profile');
+    expect(screen.getByRole('link', { name: 'تحرير في الإعدادات' }).getAttribute('href')).toBe('/settings?section=profile&field=mission');
   });
 
   it('one of the two left empty says so in its own place only', async () => {
@@ -194,7 +196,7 @@ describe('the mission page, v3 layout (V3-07)', () => {
         outcome('G-00000001', {
           track: 'الصحة',
           completion: 0.5,
-          aggregate: { children: [], children_counted: 0, children_total: 0, completion: 0.4, measured: 0, unmeasured: 0 },
+          aggregate: { children: [], children_counted: 0, children_total: 0, completion: 0.4, measured: 0, unmeasured: 0, weighted: false },
           habits: [{ code: 'walk', title_ar: 'المشي', adherence: 0.8, total_done: 3 }],
         }),
       ],
@@ -276,6 +278,14 @@ describe('which top goals are still on', () => {
     const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
     await waitFor(() => expect(goalLinks(section).length).toBeGreaterThan(0));
     expect(goalLinks(section).map((a) => a.getAttribute('href'))).toEqual(['/goals/G-00000001', '/goals/G-00000003']);
+  });
+
+  it('a saved copy with both texts empty, read offline, still says it is the last saved copy', async () => {
+    await writeCache(settingsQueryKey, settings({ mission: '', vision: '' }), scopeTicket());
+    serve({ over: { 'GET /v1/settings': () => { throw new TypeError('Failed to fetch'); } } });
+    await open();
+    expect(await screen.findByText(/لم تُكتب الرسالة أو الرؤية بعد/)).toBeTruthy();
+    expect(screen.getAllByText('تعذّر التحديث الآن؛ هذه آخر نسخة محفوظة.').length).toBeGreaterThan(0);
   });
 
   it('offline with no saved copy of the settings says so, with a retry and the way to the settings', async () => {

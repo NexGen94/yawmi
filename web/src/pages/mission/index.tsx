@@ -22,8 +22,8 @@ import { compass, quote } from '../../ui/icons';
 import { Skeleton } from '../../ui/Skeleton';
 import './mission.css';
 
-/** Where the person writes the two texts. */
-export const EDIT_HREF = '/settings?section=profile';
+/** Where the person writes the two texts: the focus lands in the field «رسالتي» itself. */
+export const EDIT_HREF = '/settings?section=profile&field=mission';
 
 export { activeOutcomes, isEnded } from '../../goals/active';
 
@@ -150,6 +150,8 @@ export default function MissionPage() {
   } else if (mission === '' && vision === '') {
     body = (
       <div class="mpage-start">
+        {/* an empty saved copy read offline is still a copy: it may be empty only here */}
+        {failed && <Held>تعذّر التحديث الآن؛ هذه آخر نسخة محفوظة.</Held>}
         <p class="mpage-start-title">لم تُكتب الرسالة أو الرؤية بعد — جملتان واضحتان تكفيان</p>
         <p class="mpage-empty">نص شخصي يُكتب كما هو، ولا يعدّله الذكاء ولا يقترحه.</p>
         <a class="btn btn-primary" href={EDIT_HREF}>

@@ -103,6 +103,18 @@
   gap: var(--sp-2);
 }
 
+/* On a phone the field takes the row and the button the whole width under it (the model). */
+@media (width < 640px) {
+  .task-quick-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-quick-add {
+    inline-size: 100%;
+    margin-block-start: 0;
+  }
+}
+
 /* ---------- sections ---------- */
 
 /* The sections are cards in a fluid grid (D-158 م2): one column on a phone, as many as fit from there, the

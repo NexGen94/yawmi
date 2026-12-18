@@ -4,6 +4,8 @@ import 'fake-indexeddb/auto';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
@@ -620,6 +622,11 @@ describe('the four states', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('تعذّر التحميل')).toBeNull();
     expect(screen.queryByRole('radiogroup', { name: 'العرض' })).toBeNull();
+    // the empty state offers the first step itself: a big goal
+    const first = screen.getByRole('button', { name: 'إضافة هدف كبير' });
+    fireEvent.click(first);
+    expect(screen.getByRole('dialog', { name: 'هدف كبير جديد' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'هدف جديد' }));
     expect(screen.getByRole('button', { name: 'بطاقة جديدة' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'محطة جديدة' })).toBeTruthy();
@@ -989,6 +996,12 @@ describe('«الجارية» narrows every view (V3-07)', () => {
     const view = document.querySelector('.goals-view') as HTMLElement;
     await waitFor(() => expect(within(view).getByText('مراجعة الميزانية')).toBeTruthy());
     expect(within(view).queryByText('فحص الدم السنوي')).toBeNull();
+  });
+
+  it('a late milestone on the roadmap wears the neutral late hue, not the old amber', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/goals/timeline/roadmap.css'), 'utf8');
+    expect(css).not.toMatch(/--c-amber/);
+    expect(css).toMatch(/\.rm-dot-late\s*\{[^}]*stroke:\s*var\(--late\)/);
   });
 
   it('a change of the roadmap\'s scale keeps the filter', async () => {

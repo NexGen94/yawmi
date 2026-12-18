@@ -137,7 +137,7 @@ export default function GoalsPage() {
         stale={goals.stale}
         empty={plan !== undefined && isEmptyLocal(plan)}
         emptyText="لا أهداف مضافة بعد"
-        emptyAction={<GoalsEmpty />}
+        emptyAction={<GoalsEmpty onNewGoal={() => setCreating('outcome')} />}
         onRetry={goals.reload}
         skeleton={<GoalsSkeleton />}
       >
