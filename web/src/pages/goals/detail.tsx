@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { PaceLine, paceNum, shownEnd } from '../../charts/PaceLine';
+import { mayAct, scopeFetch, ticketHolds } from '../../data/cache';
 import { useOnline, useToday } from '../../goals/data';
 import {
   CHANGED_SINCE,
@@ -33,6 +34,7 @@ import { Card } from '../../ui/Card';
 import { FavoriteToggle } from '../../ui/FavoriteToggle';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
+import { onPersonChange } from '../../sync/scope';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { EditField } from './EditField';
@@ -226,6 +228,8 @@ function GoalDetail({ params }: GoalDetailProps) {
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
   // a habit just linked from «تحت هذا الهدف», said in the page's note with «تراجع»; or why the undo failed
   const [linkedNote, setLinkedNote] = useState<LinkedChange | string | null>(null);
+  // the note and its «تراجع» belong to the person who made the link: they go with them (SEC-7)
+  useEffect(() => onPersonChange(() => setLinkedNote(null)), []);
   const tasks = useGoalTasks(ref);
   const habits = useHabitsToday('all');
   const note = useLogNote(habits);
@@ -267,19 +271,32 @@ function GoalDetail({ params }: GoalDetailProps) {
   };
   // «تراجع» after a link: the habit goes back to where it was (both fields, as the link sent them), only while it still
   // has the link this page set; a link changed since (another tab, another device) is not written over.
+  // Both requests belong to the person who made the link (SEC-7): nothing is read or written for anyone else, and the
+  // read and the write go out with the one `fetch` taken for that person.
   const unlink = async (change: LinkedChange): Promise<void> => {
     setLinkedNote(null);
+    // the page belongs to a person no longer in force here (another tab changed it): it says so, as any edit does
+    if (!mayAct()) {
+      setLinkedNote(FAILED_MESSAGE);
+      return;
+    }
+    // a change of person in this tab: the note was theirs, and this page now says nothing of it
+    if (!ticketHolds(change.ticket)) return;
+    const fetch = scopeFetch();
     try {
-      const now = await currentLink(change.code);
+      const now = await currentLink(change.code, fetch);
+      if (!ticketHolds(change.ticket)) return;
       if (now === undefined || now.goal_ref !== change.set.goal_ref || now.outcome !== change.set.outcome) {
         setLinkedNote(CHANGED_SINCE);
         return;
       }
-      await linkHabit(change.code, change.previous);
+      await linkHabit(change.code, change.previous, fetch);
     } catch (failure: unknown) {
+      if (!ticketHolds(change.ticket)) return;
       setLinkedNote(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
       return;
     }
+    if (!ticketHolds(change.ticket)) return;
     await Promise.allSettled([goals.refetch()]);
     habits.reload();
   };

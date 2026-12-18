@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'preact/hooks';
 
+import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../../data/cache';
 import { EditError, FAILED_MESSAGE, type HabitLink, linkHabit, linkOfHabit, OFFLINE_NOTE } from '../../goals/edits';
 import type { GoalTarget } from '../../goals/target';
 import type { GoalsOut } from '../../goals/types';
@@ -52,6 +53,8 @@ export interface LinkedChange {
   previous: HabitLink;
   /** The link this page set: «تراجع» goes back only while the habit still has it. */
   set: HabitLink;
+  /** The person the link was made for, taken when its dialog opened (SEC-7): «تراجع» sends nothing for anyone else. */
+  ticket: ScopeTicket;
 }
 
 /** The habits that can be linked here: the person's own (never a system habit), in force, and not already under this
@@ -88,6 +91,8 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
   const [chosen, setChosen] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // the person the dialog was opened for: the habits it offers are theirs, and so is the link it sends (SEC-7)
+  const linkTicket = useRef<ScopeTicket | null>(null);
   const box = useRef<HTMLElement>(null);
   const name = useId();
   const link = linkOf(target);
@@ -102,14 +107,21 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
   };
   const save = async (): Promise<void> => {
     if (link === null || chosen === '' || busy) return;
+    const ticket = linkTicket.current;
+    // a change of person since the dialog opened: the habit picked is the previous person's, so nothing is sent
+    if (ticket === null || !mayAct() || !ticketHolds(ticket)) {
+      setLinking(false);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const habit = candidates.find((c) => c.habit.code === chosen)?.habit;
       const previous = habit === undefined ? { goal_ref: null, outcome: null } : linkOfHabit(habit);
-      await linkHabit(chosen, link);
+      await linkHabit(chosen, link, scopeFetch());
       setLinking(false);
-      await onLinked({ code: chosen, title: habit?.title_ar ?? '', moved: goalNameOf(plan, previous) !== undefined, previous, set: link });
+      if (!ticketHolds(ticket)) return;
+      await onLinked({ code: chosen, title: habit?.title_ar ?? '', moved: goalNameOf(plan, previous) !== undefined, previous, set: link, ticket });
     } catch (failure: unknown) {
       setError(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
     } finally {
@@ -126,6 +138,7 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
             label: 'ربط عادة قائمة',
             dialog: true,
             onPick: () => {
+              linkTicket.current = scopeTicket();
               setChosen('');
               setError('');
               setLinking(true);
