@@ -105,8 +105,8 @@ export function syncedStore<K extends SyncedKey, T>(spec: SyncedSpec<K, T>): Syn
   let person = 0;
   const listeners = new Set<() => void>();
   const publish = (): void => {
-    // a Set is iterated live: a listener that leaves it meanwhile is skipped, one that joins is called too
-    for (const listener of listeners) listener();
+    // a copy: a listener that unsubscribes and subscribes again while it is called is not called twice
+    for (const listener of Array.from(listeners)) listener();
   };
 
   const restore = (): Promise<void> => {
