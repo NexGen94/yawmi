@@ -1,4 +1,5 @@
 import type { BreathSessionOut } from '../../breath/calc';
+import { WEEKDAYS } from '../../habits/days';
 import { dayMinutes, sessionDays, weekMinutes, weekSessionCount } from '../../breath/calc';
 import { Ring } from '../../charts/Ring';
 import { periodBounds } from '../../domain/periods';
@@ -14,9 +15,9 @@ export interface WeekRingProps {
   target: number | null;
 }
 
-// The short name of a weekday under its column: the day is read from its text and named in UTC, like fmt.day.
-const weekday = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { weekday: 'short', timeZone: 'UTC' });
-const dayName = (day: Day): string => weekday.format(new Date(`${day}T00:00:00Z`));
+// The short name of a weekday under its column («أحد», not «الأحد», which would not fit a narrow track at 390px):
+// the day is read from its text in UTC, like fmt.day.
+const dayName = (day: Day): string => (WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] ?? '').replace(/^ال/, '');
 
 /** The seven days of the week of `today` (V3-09, the prototype's seven bars): each a column of its own in a grid of
  *  seven equal tracks, with its minutes, a bar of them, a mark by its shape (full or empty) and its short name, so

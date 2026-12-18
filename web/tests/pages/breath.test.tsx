@@ -586,7 +586,9 @@ describe('the weekly ring and the dots', () => {
     const list = await screen.findByRole('list', { name: 'جلسات الأسبوع' });
     const items = within(list).getAllByRole('listitem');
     expect(items.map((i) => i.querySelector('.day-min')?.textContent)).toEqual(['7', '0', '1', '0', '0', '0', '0']);
-    expect(items.every((i) => i.querySelector('.day-bar') !== null && (i.querySelector('.day-name')?.textContent ?? '') !== '')).toBe(true);
+    expect(items.every((i) => i.querySelector('.day-bar') !== null)).toBe(true);
+    // the short names of the prototype, so they fit a narrow column at 390px
+    expect(items.map((i) => i.querySelector('.day-name')?.textContent)).toEqual(['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت']);
     // the tallest day fills the column; a day without minutes keeps a sliver, never a gap
     expect((items[0]?.querySelector('.day-bar') as HTMLElement).style.getPropertyValue('--p')).toBe('1');
     expect((items[1]?.querySelector('.day-bar') as HTMLElement).style.getPropertyValue('--p')).toBe('0');
