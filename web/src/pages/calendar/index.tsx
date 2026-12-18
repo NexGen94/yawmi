@@ -157,9 +157,11 @@ export default function CalendarPage() {
   };
 
   // A press on an appointment reads it (the calendar's row holds no note, alerts or zone), then opens the sheet.
-  // `stillWanted` (a deep link) drops a reply that comes after the person moved on.
-  const openAppointment = (item: CalendarItem, stillWanted: () => boolean = () => true): void => {
-    if (opening.current) return;
+  // `stillWanted` (a deep link) drops a reply that comes after the person moved on. A deep link (`supersede`)
+  // starts its read even while another is out: the reply of the one before is then dropped by its own
+  // `stillWanted`, and the new link is never swallowed by it.
+  const openAppointment = (item: CalendarItem, stillWanted: () => boolean = () => true, supersede = false): void => {
+    if (opening.current && !supersede) return;
     opening.current = true;
     if (!toastOn) setToastOn(true);
     void loadAppointment(item).then((stored) => {
@@ -174,6 +176,8 @@ export default function CalendarPage() {
   // read counts only while the address is the one that asked (not over a «جديد» opened meanwhile).
   const askedAppointment = location.query?.appointment;
   const openedAsked = useRef<string | null>(null);
+  // the read of the latest deep link: a reply to an earlier one is not the one asked for now
+  const askedRead = useRef(0);
   const urlNow = useRef(location.url);
   urlNow.current = location.url;
   useEffect(() => {
@@ -186,7 +190,8 @@ export default function CalendarPage() {
     if (item === undefined) return;
     openedAsked.current = askedAppointment;
     const askedAt = location.url;
-    openAppointment(item, () => urlNow.current === askedAt);
+    const ticket = (askedRead.current += 1);
+    openAppointment(item, () => askedRead.current === ticket && urlNow.current === askedAt, true);
   });
   const putBack = (back: Undo): void => {
     if (restoring.current) return;

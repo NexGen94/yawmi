@@ -17,6 +17,8 @@ import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 const server = useCalendarHarness();
 
 const ID = '0190f0f0-0000-7000-8000-000000000001';
+/** A second appointment of the same day (`second: true`). */
+const ID_B = '0190f0f0-0000-7000-8000-000000000002';
 const STORED = {
   id: ID,
   title: 'طبيب',
@@ -41,8 +43,10 @@ interface Call {
 interface ServerOptions {
   gone?: boolean;
   hold?: Promise<void>;
-  /** Keeps the reply of a read (`GET /v1/appointments`) until it is released. */
-  holdRead?: Promise<void>;
+  /** Keeps the reply of a read (`GET /v1/appointments`) until it is released: the `n`th read (from 1). */
+  holdRead?(n: number): Promise<void> | undefined;
+  /** A second appointment that day, «مراجعة» at 11:00 (`ID_B`). */
+  second?: boolean;
   /** The appointment the server holds (`STORED` unless said). */
   stored?: typeof STORED;
   /** The reply to the `n`th POST (from 1), when it is not the saved row: a status, or `'lost'` for no reply. */
@@ -52,6 +56,10 @@ interface ServerOptions {
 function withServer(options: ServerOptions = {}): Call[] {
   const calls: Call[] = [];
   server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: ID, status: 'open', start: '09:00' }), end: '10:00' }];
+  if (options.second) {
+    server.items.push({ ...item({ kind: 'appointment', day: '2026-11-10', title: 'مراجعة', source: ID_B, status: 'open', start: '11:00' }), end: '12:00' });
+  }
+  const storedB = { ...STORED, id: ID_B, title: 'مراجعة', starts_at: '2026-11-10T11:00:00+03:00', ends_at: '2026-11-10T12:00:00+03:00' };
   const calendar = server.fetchMock as unknown as (input: RequestInfo | URL) => Promise<Response>;
   vi.stubGlobal(
     'fetch',
@@ -63,9 +71,9 @@ function withServer(options: ServerOptions = {}): Call[] {
       const body: unknown = text === '' ? undefined : JSON.parse(text);
       calls.push({ method: request.method, path: url.pathname, body });
       if (request.method !== 'GET') await options.hold;
-      else await options.holdRead;
+      else await options.holdRead?.(calls.filter((c) => c.method === 'GET').length);
       const row = options.stored ?? STORED;
-      if (request.method === 'GET') return json({ items: options.gone ? [] : [row], next_cursor: null });
+      if (request.method === 'GET') return json({ items: options.gone ? [] : options.second ? [row, storedB] : [row], next_cursor: null });
       if (request.method === 'PATCH') return json({ ...row, ...(body as object), updated_at: '2026-11-10T06:00:00Z' });
       if (request.method === 'DELETE') return new Response(null, { status: 204 });
       const answer = options.post?.(calls.filter((c) => c.method === 'POST').length);
@@ -133,7 +141,8 @@ describe('calendar_edit', () => {
   // moved on to (here «جديد»): the reply counts only while the address still asks for it
   it('a read of `?appointment=` that answers after the person moved on opens nothing', async () => {
     let release = (): void => undefined;
-    const calls = withServer({ holdRead: new Promise<void>((resolve) => (release = resolve)) });
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const calls = withServer({ holdRead: () => held });
     await open(`?view=week&day=2026-11-10&appointment=${ID}`);
     await waitFor(() => expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1));
     goTo('?view=week&day=2026-11-10&new=event');
@@ -142,6 +151,23 @@ describe('calendar_edit', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull();
     expect(screen.getByRole('dialog', { name: NEW_WORDS.title })).toBeTruthy();
+  });
+
+  // Final re-review of 68708173 (major): a read still pending for one asked appointment does not swallow the next
+  // one. Asked for B (its read held), then back to A: A is read and opens; B's late reply opens nothing.
+  it('a pending read of an asked appointment does not swallow the next one asked', async () => {
+    let releaseB = (): void => undefined;
+    const heldB = new Promise<void>((resolve) => (releaseB = resolve));
+    const calls = withServer({ second: true, holdRead: (n) => (n === 1 ? heldB : undefined) });
+    await open(`?view=week&day=2026-11-10&appointment=${ID_B}`);
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1));
+    goTo(`?view=week&day=2026-11-10&appointment=${ID}`);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2);
+    releaseB();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getAllByRole('dialog', { name: EDIT_WORDS.title })).toHaveLength(1);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
   });
 
   // GPT re-review of 22147f13 (minor): the once-per-id guard holds while the address asks for it; left and asked
