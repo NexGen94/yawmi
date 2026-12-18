@@ -5,7 +5,8 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { dayAtMs, dayKey, isKnownZone, toOrdinal } from '../src/domain/days';
+import { dayKey } from '../src/domain/day-key';
+import { dayAtMs, isKnownZone, toOrdinal } from '../src/domain/days';
 import { adherence, challengeProgress, goalPrefill, periodProgress, streak, strength } from '../src/domain/habits';
 import { endDay, isScheduled, periodBounds } from '../src/domain/periods';
 import type { HabitLog, HabitSpec, WeekStart } from '../src/domain/types';

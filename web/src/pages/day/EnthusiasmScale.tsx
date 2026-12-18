@@ -15,7 +15,7 @@ const clamp = (n: number): Level => Math.max(1, Math.min(5, n)) as Level;
 
 /** Five points in one tap (V2-P5, 2أ): a radio group, one tab stop. The level rises toward the inline end,
  *  the left in this page, so ArrowLeft and ArrowDown go to the next, ArrowRight and ArrowUp to the one
- *  before; Home is 1, End is 5. Nothing is chosen until a tap, and «مسح الاختيار» takes it back (a radio
+ *  before (no Home and no End, D-183). Nothing is chosen until a tap, and «مسح الاختيار» takes it back (a radio
  *  cannot be unticked). The line under it says the choice in words. */
 export function EnthusiasmScale({ value, onChange, labelledBy }: EnthusiasmScaleProps) {
   const name = useId();
@@ -29,8 +29,7 @@ export function EnthusiasmScale({ value, onChange, labelledBy }: EnthusiasmScale
     ArrowDown: () => move(1),
     ArrowRight: () => move(-1),
     ArrowUp: () => move(-1),
-    Home: () => go(1),
-    End: () => go(5),
+    // no Home and no End: a choice group answers the arrows only (D-171, D-183)
   };
   const said = value === null ? 'لم يُحدَّد، ولن يُسجَّل' : `${wordOf(value)}، ${fmt.num(value)} من ${fmt.num(5)}`;
   return (

@@ -960,6 +960,26 @@ describe('Drawer', () => {
     expect(document.documentElement.style.overflow).toBe('');
     expect(document.activeElement).toBe(opener);
   });
+
+  // Re-review of PR 212: `inert` on the buttons while busy would drop the focus to <body> (out of the trap, and a
+  // screen reader loses its place); the panel takes it instead.
+  it('when it turns busy, the focus moves from its buttons to the panel', () => {
+    function Busy() {
+      const [busy, setBusy] = useState(false);
+      return (
+        <Drawer open title="تخصيص" onClose={() => undefined} busy={busy} actions={<Button onClick={() => setBusy(true)}>تم</Button>}>
+          <p>المحتوى</p>
+        </Drawer>
+      );
+    }
+    render(<Busy />);
+    const done = screen.getByRole('button', { name: 'تم' });
+    done.focus();
+    fireEvent.click(done);
+    const drawer = screen.getByRole('dialog', { name: 'تخصيص' });
+    expect(drawer.getAttribute('aria-busy')).toBe('true');
+    expect(document.activeElement).toBe(drawer);
+  });
 });
 
 describe('Escape closes only the topmost layer', () => {

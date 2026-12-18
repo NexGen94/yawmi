@@ -5,7 +5,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DisplaySection } from '../src/pages/settings/DisplaySection';
-import { readTheme, setTheme, THEME_KEY } from '../src/settings/theme';
+import { readTheme, THEME_KEY } from '../src/settings/theme';
+import { setTheme } from '../src/settings/theme-choice';
 import { SETTINGS } from './helpers/indicator-fixtures';
 import { ThemeToggle } from '../src/shell/ThemeToggle';
 
@@ -95,6 +96,15 @@ describe('ThemeToggle', () => {
     html.setAttribute('dir', 'rtl');
     fireEvent.keyDown(radios[0] as HTMLElement, { key: 'ArrowLeft' });
     expect(html.getAttribute('data-theme')).toBe('light');
+  });
+
+  // V3-11 (D-171, D-183): a choice group answers no Home and no End
+  it('Home and End are not taken and choose nothing', () => {
+    render(<ThemeToggle />);
+    const radios = screen.getAllByRole('radio');
+    for (const key of ['Home', 'End']) expect(fireEvent.keyDown(radios[0] as HTMLElement, { key }), key).toBe(true);
+    expect(html.hasAttribute('data-theme')).toBe(false);
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
   });
 });
 

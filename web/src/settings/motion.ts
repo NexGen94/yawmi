@@ -7,9 +7,6 @@
 export type Motion = 'system' | 'reduce';
 
 export const MOTION_KEY = 'yawmi.motion';
-const QUERY = '(prefers-reduced-motion: reduce)';
-
-const listeners = new Set<() => void>();
 
 /** The saved choice; «system» when nothing (or something unknown) is saved, or storage is blocked. */
 export function readMotion(): Motion {
@@ -20,37 +17,9 @@ export function readMotion(): Motion {
   }
 }
 
-/** Whether the system asks for less motion. */
-export function systemReducesMotion(): boolean {
-  return (typeof window !== 'undefined' && window.matchMedia?.(QUERY).matches) || false;
-}
-
-/** Less motion now: asked here, or by the system. */
-export function motionReduced(): boolean {
-  return (typeof document !== 'undefined' && document.documentElement.dataset.motion === 'reduce') || systemReducesMotion();
-}
-
 /** Puts the choice on <html> (no attribute for «system»), without saving it. */
 export function applyMotion(motion: Motion): void {
   const root = document.documentElement;
   if (motion === 'reduce') root.dataset.motion = 'reduce';
   else delete root.dataset.motion;
-}
-
-/** Saves, applies and announces the choice. */
-export function setMotion(motion: Motion): void {
-  try {
-    if (motion === 'reduce') localStorage.setItem(MOTION_KEY, 'reduce');
-    else localStorage.removeItem(MOTION_KEY);
-  } catch {
-    /* storage blocked: the choice holds for this visit only */
-  }
-  applyMotion(motion);
-  for (const listener of listeners) listener();
-}
-
-/** Called when the choice made here changes; returns the way to stop. */
-export function onMotionChange(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
 }

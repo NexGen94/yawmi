@@ -1,10 +1,11 @@
 import { useLocation } from 'preact-iso';
 import { useMemo, useState } from 'preact/hooks';
 
-import { useSyncFavorites } from '../../data/favorites';
+import { useSyncFavorites } from '../../data/favorites-sync';
 import { type GoalTable, TABLES } from '../../goals/columns';
 import { useGoalColumns } from '../../goals/columnsData';
-import { isEmptyLocal, useOnline, useToday } from '../../goals/data';
+import { isEmptyLocal, useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import { activeCards, activeOutcomes } from '../../goals/active';
 import { useEditableGoals } from '../../goals/editable';
 import { resolveGoal, titleOf } from '../../goals/target';

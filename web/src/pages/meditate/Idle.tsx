@@ -2,15 +2,18 @@ import { useLocation } from 'preact-iso';
 import { useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import { mergeSessions } from '../../breath/data';
+import { scopeTicket } from '../../data/cache';
 import { getWeekStart } from '../../lib/calendar';
 import { createBell } from '../../meditate/bell';
 import { weekDays, weekMinutes, weekSessions } from '../../meditate/calc';
 import { BELLS, type BellChoice, bellMarks, DURATIONS, MAX_MINUTES, MIN_MINUTES, SAFETY_TEXT } from '../../meditate/config';
 import { useMeditationSessions } from '../../meditate/data';
 import { type Choice, getChoice, handOver, setChoice, useMeditateStore } from '../../meditate/local';
-import { useOnline, useToday } from '../../goals/data';
+import { useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import { fmt } from '../../lib/format';
-import { OTHER_RUNNING, useOtherRunning, useRun } from '../../shell/session';
+import { useRun } from '../../shell/session';
+import { OTHER_RUNNING, useOtherRunning } from '../../shell/other-running';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
@@ -148,7 +151,8 @@ export function MeditateIdle() {
       player = createBell();
       player.prime();
     }
-    handOver({ ...choice, createdMs: Date.now(), player });
+    // the person of the session is decided in this click, not while the session page is drawn
+    handOver({ ...choice, createdMs: Date.now(), player, ticket: scopeTicket() });
     location.route('/meditate/session');
   };
 

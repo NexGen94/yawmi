@@ -13,19 +13,8 @@ import { amount } from '../../habits/amount';
 import type { UseHabitsToday } from '../../habits/useHabitsToday';
 import { plantStage } from '../../focus/calc';
 import { beginFocus, type StartInput } from '../../focus/start';
-import {
-  activeStartMs,
-  clearSession,
-  elapsedMinutes,
-  type FocusSessionState,
-  loadEnding,
-  loadSession,
-  onStoredSessionChange,
-  recordedMinutes,
-  resumeStored,
-  saveEnding,
-  saveSession,
-} from '../../focus/timer';
+import { activeStartMs, clearSession, type FocusSessionState, loadEnding, loadSession, onStoredSessionChange, resumeStored, saveEnding, saveSession } from '../../focus/timer';
+import { elapsedMinutes, recordedMinutes } from '../../focus/clock';
 import { fmt } from '../../lib/format';
 import { userToday } from '../../lib/today';
 import { signalFocus } from '../../shell/tabs';
@@ -229,6 +218,8 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         if (!mayAct()) return;
         // from the stored session, not this page's copy: another tab may have paused it since (D-175)
         const current = await loadSession();
+        // the write below is tied to the ticket too; nothing read for A is shown or written once B is in force
+        if (!ticketHolds(ticket)) return;
         if (current === null) {
           setSession(null);
           return;
@@ -251,6 +242,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         // the stored session as it is now (a pause from another tab is in it), frozen at this moment; gone from the
         // store, another tab saved or discarded it, and no wrap-up opens for it
         const current = await loadSession();
+        if (!ticketHolds(ticket)) return;
         if (current === null) {
           setSession(null);
           return;
@@ -304,6 +296,9 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         // page never heard of it, so the time it stood is not counted as active (D-175). Gone from the store: another
         // tab saved or discarded it, and nothing is saved twice.
         const stored = await loadSession();
+        // The person of the save is the one at its start (SEC-7): a change of person in this tab does not hold the
+        // page, so after it `endFocus` would queue A's session in B's outbox and `clearSession` would delete B's.
+        if (!ticketHolds(ticket)) return;
         if (stored === null || stored.startedAt !== session.startedAt) {
           // nothing of this one is left but its frozen end: that goes too (no session, no wrap-up); a session another
           // tab started since is shown instead, untouched

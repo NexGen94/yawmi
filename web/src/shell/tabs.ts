@@ -5,8 +5,6 @@
 // has no heartbeat for 90 s belongs to a tab that is gone and is not read. The marker is the person's own: another
 // person's marker in the same browser is nothing to this one.
 
-import { useEffect, useState } from 'preact/hooks';
-
 import { storedUser } from '../sync/scope';
 
 export const RUN_KEY = 'yawmi.run';
@@ -76,25 +74,6 @@ export function remoteRun(now: number = Date.now()): { kind: RunKind } | null {
   if ((marker.user ?? null) !== (storedUser() ?? null)) return null;
   if (marker.tab === TAB && marker.kind !== 'focus') return null;
   return { kind: marker.kind };
-}
-
-/** The marker as it changes, in this tab and from another: the key's `storage` events, and a slow tick for a marker that
- *  went stale without being removed. Draws again on a change. */
-export function useRemoteRun(): { kind: RunKind } | null {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const update = (event?: Event): void => {
-      if (event instanceof StorageEvent && event.key !== null && event.key !== RUN_KEY) return;
-      tick((n) => n + 1);
-    };
-    window.addEventListener('storage', update);
-    const timer = setInterval(update, HEARTBEAT_MS);
-    return () => {
-      window.removeEventListener('storage', update);
-      clearInterval(timer);
-    };
-  }, []);
-  return remoteRun();
 }
 
 /** Tells the other tabs that this one changed the stored focus session: they read it again. */

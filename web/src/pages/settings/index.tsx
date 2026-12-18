@@ -25,7 +25,7 @@ import { PrivacySection } from './PrivacySection';
 import { ProfileSection } from './ProfileSection';
 import { type AccountInfo, SessionSection } from './SessionSection';
 import { type SectionId, sectionAnchor, sectionFromQuery } from './sections';
-import { motionReduced } from '../../settings/motion';
+import { motionReduced } from '../../settings/motion-choice';
 import { TargetsSection } from './TargetsSection';
 import './settings.css';
 

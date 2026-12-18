@@ -4,19 +4,8 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import {
-  clearSession,
-  clockText,
-  elapsedMinutes,
-  elapsedSeconds,
-  type FocusSessionState,
-  loadEnding,
-  loadSession,
-  phase,
-  recordedMinutes,
-  saveEnding,
-  saveSession,
-} from '../../src/focus/timer';
+import { clearSession, clockText, type FocusSessionState, loadEnding, loadSession, saveEnding, saveSession } from '../../src/focus/timer';
+import { elapsedMinutes, elapsedSeconds, phase, recordedMinutes } from '../../src/focus/clock';
 import { scopeTicket } from '../../src/data/cache';
 import { closeDb } from '../../src/sync/outbox';
 

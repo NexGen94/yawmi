@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { HIJRI } from '../e2e/text-rules';
 import { App } from '../src/app';
 import { kvSet } from '../src/data/cache';
 import CalendarPage from '../src/pages/calendar';
@@ -27,8 +28,6 @@ vi.mock('../src/sync/outbox', async (original) => ({
 }));
 vi.mock('../src/push/subscribe', () => ({ setBadge: vi.fn(async () => undefined) }));
 
-/** The Hijri marker and the Umm al-Qura month names, each as a whole word (not inside another word). */
-const HIJRI = /هـ|(?<!\p{L})(?:محرم|ربيع الأول|ربيع الآخر|جمادى الأولى|جمادى الآخرة|رجب|شعبان|رمضان|شوال|ذو القعدة|ذو الحجة)(?!\p{L})/u;
 
 /** Everything a person can see or hear on the page: its text, and the names given in attributes. */
 function everythingSaid(): string {
