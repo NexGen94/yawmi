@@ -96,6 +96,12 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       'احبس نفسك',
       'نفسك',
       'هل تريد المتابعة',
+      // V3-08 review: a question in the second person, in the masculine («تبدأ به»)
+      'أي جانب تبدأ به؟',
+      'ما الذي تريده اليوم',
+      'أي وقت تفضّل',
+      'ما تحب أن تبني',
+      'تبدئين من هنا',
     ]) {
       expect(ADDRESS.test(planted) || IMPERATIVE.test(planted), planted).toBe(true);
     }

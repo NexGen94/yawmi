@@ -119,7 +119,7 @@ export default function FirstHabitPage() {
         </h2>
         {step === 1 && (
           <>
-            <p class="first-note">أي جانب تبدأ به؟ يمكن تغييره لاحقاً.</p>
+            <p class="first-note">جانب البداية، ويمكن تغييره لاحقاً.</p>
             <div class="first-options" role="radiogroup" aria-label="المجال">
               {AREAS.map((a) => (
                 <label key={a.id} class="first-option">
