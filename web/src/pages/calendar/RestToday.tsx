@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { api } from '../../api/client';
 import type { Day } from '../../domain/types';
@@ -45,6 +45,10 @@ export function RestToday({ day, onRested, onSettled }: RestTodayProps) {
   const habits = useHabitsToday();
   const [asking, setAsking] = useState(false);
   const [waiting, setWaiting] = useState<readonly string[]>([]);
+  // one rest at a time, from the confirm until its logs are queued (V3-06 review round 2): the dialog
+  // closes at once, and a second confirm while the day is read again would queue a second rest
+  const busy = useRef(false);
+  const [working, setWorking] = useState(false);
   useEffect(() => {
     if (waiting.length === 0) return;
     const still = habits.items.some((item) => waiting.includes(item.habit.code) && item.unsent === true);
@@ -53,7 +57,7 @@ export function RestToday({ day, onRested, onSettled }: RestTodayProps) {
     onSettled();
   }, [habits.items, waiting, onSettled]);
   const candidates = habits.loaded ? restCandidates(habits.items) : [];
-  if (candidates.length === 0 && !asking) return null;
+  if (candidates.length === 0 && !asking && !working) return null;
 
   // The person is decided at the confirm (before any await), and «تراجع» takes back exactly the events this
   // rest queued, never a log made since, and nothing once the person changed (isolation review of 22dc036f).
@@ -61,6 +65,9 @@ export function RestToday({ day, onRested, onSettled }: RestTodayProps) {
   // review: a vacation would otherwise replace a completion made on another device, the server keeping
   // the later write; that rule, I-10, is the server's and stays as it is).
   const confirm = async (): Promise<void> => {
+    if (busy.current) return;
+    busy.current = true;
+    setWorking(true);
     const ticket = scopeTicket();
     const offered = candidates.map((item) => item.habit.code);
     setAsking(false);
@@ -76,6 +83,8 @@ export function RestToday({ day, onRested, onSettled }: RestTodayProps) {
         if (id !== undefined) queued.push(id);
       }
     } finally {
+      busy.current = false;
+      setWorking(false);
       habits.clearLast();
       if (queued.length > 0 && ticketHolds(ticket)) {
         setWaiting(codes);
@@ -91,7 +100,7 @@ export function RestToday({ day, onRested, onSettled }: RestTodayProps) {
 
   return (
     <>
-      <Button class="cal-rest" aria-haspopup="dialog" onClick={() => setAsking(true)}>
+      <Button class="cal-rest" aria-haspopup="dialog" disabled={working} onClick={() => !busy.current && setAsking(true)}>
         {`${REST_TODAY} (${fmt.num(candidates.length)})`}
       </Button>
       <RestDayDialog open={asking} count={candidates.length} onConfirm={() => void confirm().catch(() => undefined)} onClose={() => setAsking(false)} />

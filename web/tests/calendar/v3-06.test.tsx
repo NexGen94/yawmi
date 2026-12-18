@@ -217,6 +217,42 @@ describe('rest_today', () => {
     expect(rests[0]?.payload).toMatchObject({ day: '2026-11-10' });
   });
 
+  // V3-06 review round 2 (MAJOR 1): the dialog closed before the day was read again, so a second confirm
+  // queued a second rest and «تراجع» took back only the second. One rest at a time now, from the first
+  // confirm until its logs are queued.
+  it('one rest at a time: the action waits from the confirm until the logs are queued, and «تراجع» takes them all back', async () => {
+    server.habits = [habitOut('water', 'كوب ماء'), habitOut('walk', 'المشي')];
+    server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water'), habit('2026-11-10', 'none', 'المشي', 'walk')];
+    const calendar = server.fetchMock as unknown as (input: RequestInfo | URL) => Promise<Response>;
+    let reads = 0;
+    let release: () => void = () => undefined;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL((input as Request).url);
+        if (url.pathname === '/v1/habit-logs' && url.searchParams.get('from') === url.searchParams.get('to')) {
+          reads += 1;
+          await new Promise<void>((resolve) => (release = resolve));
+        }
+        return calendar(input);
+      }),
+    );
+    await open('?view=week&day=2026-11-10');
+    const action = await panel().findByRole('button', { name: /يوم راحة لهذا اليوم/ });
+    fireEvent.click(action);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(() => expect(reads).toBe(1));
+    expect((panel().getByRole('button', { name: /يوم راحة لهذا اليوم/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(panel().getByRole('button', { name: /يوم راحة لهذا اليوم/ }));
+    expect(screen.queryByRole('dialog', { name: 'يوم راحة' })).toBeNull();
+    release();
+    await screen.findByRole('button', { name: 'تراجع' });
+    expect(reads).toBe(1);
+    expect((await listPending()).filter(isRest)).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect((await listPending()).filter(isRest)).toHaveLength(0));
+  });
+
   it('is offered on today only', async () => {
     server.habits = [habitOut('water', 'كوب ماء')];
     await open('?view=week&day=2026-11-12');
