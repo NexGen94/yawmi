@@ -148,6 +148,19 @@ describe('the page-only code of a shared module', () => {
   });
 });
 
+// Modules whose every export only lazy pages use, once the first-load part of them moved to a module of its own
+// (or to the module the first load already reads). Any first-load chunk that holds one carries page code.
+describe('the modules only lazy pages import', () => {
+  it.each([
+    'src/ui/FavoriteToggle.tsx',
+    'src/data/favorites-sync.ts',
+  ])('are in no chunk of the first load: %s', (module) => {
+    const first = budgetLoad();
+    const carriers = chunks.filter((c) => first.has(c.fileName) && c.moduleIds.some((id) => id.endsWith(`/${module}`))).map((c) => c.fileName);
+    expect(carriers).toEqual([]);
+  });
+});
+
 // The icons that only lazy pages (and the lazy cards of the home page) draw live in ui/page-icons.ts: a shape in
 // ui/icons.ts ships in the entry for every page that imports it, the first screen's or not.
 const PAGE_ICONS = [

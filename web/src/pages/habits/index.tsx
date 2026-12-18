@@ -1,7 +1,7 @@
 import { useLocation } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
-import { useSyncFavorites } from '../../data/favorites';
+import { useSyncFavorites } from '../../data/favorites-sync';
 import { useQuery } from '../../data/query';
 import { useGoals } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';

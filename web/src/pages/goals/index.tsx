@@ -1,7 +1,7 @@
 import { useLocation } from 'preact-iso';
 import { useMemo, useState } from 'preact/hooks';
 
-import { useSyncFavorites } from '../../data/favorites';
+import { useSyncFavorites } from '../../data/favorites-sync';
 import { type GoalTable, TABLES } from '../../goals/columns';
 import { useGoalColumns } from '../../goals/columnsData';
 import { isEmptyLocal, useOnline, useToday } from '../../goals/data';
