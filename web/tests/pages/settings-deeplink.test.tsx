@@ -121,3 +121,39 @@ describe('/settings?section=', () => {
     }
   });
 });
+
+// V3-09 criterion 2: the page is four groups, with an index of them beside the cards on a desktop (sticky, 240px) and
+// a row of tabs above them on a phone. Each group has a heading; the index takes the person to it.
+describe('the index of the four groups', () => {
+  const GROUPS = ['أنا', 'التذكيرات والراحة', 'الذكاء', 'الجهاز والعرض والخصوصية'];
+
+  it('names the four groups, in order, and each is a region named by its heading', async () => {
+    await openAt('');
+    const nav = screen.getByRole('navigation', { name: 'أقسام الإعدادات' });
+    const items = [...nav.querySelectorAll('button')];
+    expect(items.map((b) => b.textContent?.trim())).toEqual(GROUPS);
+    for (const name of GROUPS) expect(screen.getByRole('heading', { level: 2, name })).toBeTruthy();
+    // the sections sit in their group
+    const reminders = document.getElementById('settings-group-remind') as HTMLElement;
+    expect(reminders.querySelector('#settings-rest-day')).not.toBeNull();
+    expect(reminders.querySelector('#settings-weekly-review')).not.toBeNull();
+    expect(document.getElementById('settings-group-me')?.querySelector('#settings-profile')).not.toBeNull();
+    expect(document.getElementById('settings-group-device')?.querySelector('#settings-privacy')).not.toBeNull();
+  });
+
+  it('a group of the index is brought into view, its heading takes the focus, and it is the current one', async () => {
+    await openAt('');
+    const nav = screen.getByRole('navigation', { name: 'أقسام الإعدادات' });
+    const ai = [...nav.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'الذكاء') as HTMLButtonElement;
+    ai.click();
+    const heading = screen.getByRole('heading', { level: 2, name: 'الذكاء' });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(scrolled).toContain(document.getElementById('settings-group-ai'));
+    expect(ai.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('a link to a section still opens it inside its group', async () => {
+    await openAt('?section=weekly-review');
+    await waitFor(() => expect(scrolled).toContain(document.getElementById('settings-weekly-review')));
+  });
+});
