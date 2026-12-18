@@ -19,8 +19,10 @@ import FocusPage from '../../src/pages/focus/index';
 import { discardWindow } from '../../src/pages/focus/useSession';
 import { zoneName } from '../../src/settings/zones';
 import { clearOutbox, closeDb, listPending, type OutboxEvent } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { PLAN_ID, PLAN_ID_2, plan, routeFocus, sessionOut } from '../helpers/focus-fixtures';
 import { DAY, ENGLISH, NOON_RIYADH } from '../helpers/today-fixtures';
+import { USER_A, USER_B } from '../helpers/tokens';
 
 vi.mock('../../src/data/events', async (original) => {
   const real = await original<typeof import('../../src/data/events')>();
@@ -701,6 +703,31 @@ describe('the custom duration', () => {
     renderPage();
     await waitFor(() => expect(chosen()).toBe('90 دقيقة'));
     expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+  });
+
+  it('a change of person while the page is shown brings the last pick of the next person, not the one before', async () => {
+    localStorage.clear();
+    loadScope();
+    setCurrentUser(USER_B);
+    await kvSet(CHOICE_KEY, { kind: 'preset', minutes: 90 });
+    setCurrentUser(USER_A);
+    await kvSet(CHOICE_KEY, { kind: 'custom', minutes: 50 });
+    try {
+      routeFocus(fetchMock);
+      renderPage();
+      await waitFor(() => expect(chosen()).toBe('مخصص'));
+      expect(customField().value).toBe('50');
+      await act(async () => {
+        setCurrentUser(USER_B);
+      });
+      // the read of the next person is let finish (the clock of this file stands still, so it is waited out)
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, 100)));
+      expect(chosen()).toBe('90 دقيقة');
+      expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+    } finally {
+      localStorage.clear();
+      loadScope();
+    }
   });
 
   it('a value out of the limits is brought to them when the field is left', async () => {

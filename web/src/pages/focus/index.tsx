@@ -5,6 +5,7 @@ import { HourBars, hourText } from '../../charts/HourBars';
 import { combine } from '../../data/combine';
 import { clampCustom, type FocusPlanOut, focusTarget, hourBins, minutesOn, PRESET_MINUTES } from '../../focus/calc';
 import { restoreChoice } from '../../focus/custom';
+import { onPersonChange } from '../../sync/scope';
 import { SESSION_WINDOW_DAYS, useFocusSessions } from '../../focus/data';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
@@ -89,17 +90,28 @@ export default function FocusPage() {
   const decided = useRef(planParam !== undefined || minutesParam !== undefined);
 
   // The last duration this device remembers for the person comes back with the page, with its kind: a preset as the
-  // preset, the person's own value as «مخصص».
+  // preset, the person's own value as «مخصص». Another person on this tab starts again from the link and reads theirs.
   useEffect(() => {
     let cancelled = false;
-    void restoreChoice().then((saved) => {
-      if (!cancelled && saved !== undefined && !decided.current) {
-        setMinutes(saved.minutes);
-        setOwnMinutes(saved.kind === 'custom');
-      }
+    const fromLink = decided.current;
+    const load = (): void => {
+      void restoreChoice().then((saved) => {
+        if (!cancelled && saved !== undefined && !decided.current) {
+          setMinutes(saved.minutes);
+          setOwnMinutes(saved.kind === 'custom');
+        }
+      });
+    };
+    load();
+    const stop = onPersonChange(() => {
+      decided.current = fromLink;
+      setMinutes(minutesParam ?? DEFAULT_MINUTES);
+      setOwnMinutes(false);
+      load();
     });
     return () => {
       cancelled = true;
+      stop();
     };
   }, []);
 
