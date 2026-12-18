@@ -1,4 +1,5 @@
-import { focusScore, NO_TARGET, scoreDetail } from '../../focus/today';
+import { focusScore } from '../../focus/today';
+import { NO_TARGET, scoreDetail } from '../../focus/score-text';
 import { fmt } from '../../lib/format';
 import { Card } from '../../ui/Card';
 

@@ -18,6 +18,8 @@ import * as progressState from '../src/progress/state';
 import * as habitAmount from '../src/habits/amount';
 import * as goalsData from '../src/goals/data';
 import * as auth from '../src/api/auth';
+import * as layout from '../src/home/layout';
+import * as focusToday from '../src/focus/today';
 import * as dueWord from '../src/tasks/due-word';
 import * as words from '../src/tasks/words';
 
@@ -61,6 +63,10 @@ describe('the small modules of the first load', () => {
     expect([progressState, habitAmount, goalsData].flatMap((m) => Object.keys(m)).filter((name) => helpers.includes(name))).toEqual([]);
     // the pairing request by code, which only the pairing page starts: api/pairing.ts (the token stays in api/auth.ts)
     expect(Object.keys(auth).filter((name) => ['PairError', 'pair', 'requestPairing'].includes(name))).toEqual([]);
+    // the customize sheet's edits of the home layout (home/layout-edit.ts), and the focus score in words, which the
+    // lazy cards and the focus page say (focus/score-text.ts)
+    const lazyCards = ['NO_TARGET', 'hideCard', 'moveCard', 'placeCard', 'scoreDetail', 'scoreLine', 'withCompact'];
+    expect([layout, focusToday].flatMap((m) => Object.keys(m)).filter((name) => lazyCards.includes(name))).toEqual([]);
   });
 
   it('keep the push subscription flow apart from what the home page and the session use', () => {
