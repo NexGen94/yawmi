@@ -1,16 +1,12 @@
 /* The breathing page (task 23b). Colors only through the tokens; logical properties only. The stage
    is the tinted hero card of the page: its controls take the hero colors of components.css. */
 
-.breath-safety {
-  margin-block-end: var(--sp-6);
-  padding-block: var(--sp-3);
-}
-
-.breath-safety p {
-  margin: 0;
+/* The safety line under «بدء» and under «إنهاء» (plan 3.10): quiet, never a band at the top. */
+.breath-safety-line {
+  margin: var(--sp-3) 0 0;
   font-size: var(--fs-note);
   line-height: var(--lh);
-  color: var(--c-ink);
+  color: var(--c-ink-2);
 }
 
 .breath-main,
@@ -247,9 +243,67 @@
 
 /* Six styles wrap onto rows: the capsule of the shared switch would clip the words at its round
    ends, so here it is a rounded panel. */
-.pattern-picker .segmented {
-  inline-size: 100%;
+.breath-style-name {
+  margin: 0;
+  font-size: var(--fs-section);
+  font-weight: 600;
+}
+
+/* «الأساليب» (plan 3.10): cards to compare, as many to a row as fit, full width at the foot of the page. */
+.style-section {
+  margin-block-start: var(--sp-6);
+}
+
+.style-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--sp-3);
+}
+
+.style-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-line);
   border-radius: var(--radius-card);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  cursor: pointer;
+}
+
+/* The style's name is the radio: 44px tall, the card's own words around it. */
+.style-card-radio {
+  min-block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.style-card[data-checked='true'] {
+  border-color: var(--c-blue);
+  box-shadow: 0 0 0 1px var(--c-blue);
+  background: var(--c-blue-pale);
+}
+
+.style-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.style-card-rate,
+.style-card-line {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
 }
 
 /* The session's own page (/breath/session, D-171 #15): the session alone, one column. */

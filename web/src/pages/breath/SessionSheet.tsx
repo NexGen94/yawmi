@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { MAX_MINUTES, MIN_MINUTES, type PatternCode, RATES } from '../../breath/patterns';
+import { MAX_MINUTES, MIN_MINUTES, type PatternCode, RATES, SAFETY_TEXT } from '../../breath/patterns';
 import { cycle, phaseAt } from '../../breath/timing';
 import { useNow, useReducedMotion } from '../../breath/useClock';
 import { BreathBubble } from '../../charts/BreathBubble';
@@ -80,6 +80,8 @@ export function SessionSheet({ choice, pattern, onChange, disabled, online, save
         {!online && <span class="breath-hint">{`حفظ الاختيارات: ${OFFLINE_NOTE}`}</span>}
         {online && saveFailed && <span class="breath-hint">تعذّر حفظ الاختيارات</span>}
       </div>
+      {/* the safety line sits under «بدء» (plan 3.10), not as a band at the top of the page */}
+      <p class="breath-safety-line">{SAFETY_TEXT}</p>
     </div>
   );
 }
@@ -139,6 +141,7 @@ export function SessionRun({ pattern, rate, minutes, startedMs, pausedAt = null,
       />
       <p class="breath-left num">{`المتبقي ${clock(plannedMs - elapsedMs)}`}</p>
       {paused && <PausedLine />}
+      <p class="breath-safety-line">{SAFETY_TEXT}</p>
       <Button onClick={() => finish((paused ? now : Date.now()) - startedMs)}>إنهاء</Button>
     </div>
   );

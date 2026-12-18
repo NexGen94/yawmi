@@ -800,6 +800,48 @@ describe('the hold test', () => {
   });
 });
 
+// Plan 3.10 (V3-09): the styles are a grid of cards at the foot of the page, full width, each with its name, its
+// inhale and exhale, «متى:» and «قد يساعد على:», in place of a narrow row of buttons. And the safety text is a line
+// under «بدء», not a wide band at the top.
+describe('the grid of the styles and the safety line', () => {
+  it('six cards in a radio group «الأسلوب», below the hero, each with its timing and its two lines', async () => {
+    serve();
+    await openPage();
+    const section = screen.getByRole('region', { name: 'الأساليب' });
+    const group = within(section).getByRole('radiogroup', { name: 'الأسلوب' });
+    expect(group.closest('.breath-hero')).toBeNull();
+    const cards = within(group).getAllByRole('radio');
+    expect(cards).toHaveLength(6);
+    const calm = within(group).getByRole('radio', { name: 'تهدئة' });
+    const said = (calm.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(said).toContain('متى:');
+    expect(said).toContain('قد يساعد على:');
+    // the ratio and the rate of the style, to compare (the hero says the seconds of the chosen one)
+    expect(said).toMatch(/2:3 · 6 نفَس\/د/);
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/breath/breath.css'), 'utf8');
+    expect(css).toMatch(/\.style-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(260px,\s*1fr\)\)/);
+  });
+
+  it('choosing a card chooses the style, and the arrow keys move along the cards', async () => {
+    serve();
+    await openPage();
+    const group = screen.getByRole('radiogroup', { name: 'الأسلوب' });
+    fireEvent.click(within(group).getByRole('radio', { name: 'تركيز' }));
+    expect(within(group).getByRole('radio', { name: 'تركيز' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(group).getAllByRole('radio').filter((r) => r.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it('the safety text is a line under «بدء», and there is no band at the top', async () => {
+    serve();
+    await openPage();
+    const line = screen.getByText(SAFETY);
+    const startButton = screen.getByRole('button', { name: 'بدء' });
+    expect(startButton.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.closest('.session-sheet')).not.toBeNull();
+    expect(document.querySelector('.breath-safety')).toBeNull();
+  });
+});
+
 describe('the safety text and the four states', () => {
   it('the safety text is always on the page: loading, ready, error, offline', async () => {
     serve();

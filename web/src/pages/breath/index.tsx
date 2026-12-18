@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { getWeekStart } from '../../lib/calendar';
 import type { BreathSessionOut } from '../../breath/calc';
 import { mergeSessions, useBreathSessions } from '../../breath/data';
-import { PATTERNS, type PatternCode, SAFETY_TEXT } from '../../breath/patterns';
+import { PATTERNS, type PatternCode } from '../../breath/patterns';
 import { clearBreathRun, handOverToFocus, peekBreathRun, startBreathRun, useBreathRun } from '../../breath/run';
 import { type Choice, choiceFromPrefs, defaultChoice, prefsOf, sameChoice } from '../../breath/prefs';
 import { type Cue, createCue } from '../../breath/sound';
@@ -28,7 +28,7 @@ import { HeroCard } from '../../ui/HeroCard';
 import { StateFrame } from '../../ui/StateFrame';
 import { Skeleton } from '../../ui/Skeleton';
 import { HoldTest } from './HoldTest';
-import { PatternPicker } from './PatternPicker';
+import { PatternPicker, StyleGrid } from './PatternPicker';
 import { SessionCheckin } from './SessionCheckin';
 import { SessionRun, SessionSheet } from './SessionSheet';
 import { WeekRing } from './WeekRing';
@@ -249,9 +249,6 @@ export default function BreathPage() {
   return (
     <div class="breath-page">
       <h1>التنفّس</h1>
-      <Card class="breath-safety">
-        <p>{SAFETY_TEXT}</p>
-      </Card>
       {/* the session's page is the session alone: the week and the tests wait on the start page */}
       <div class={onSessionPage ? 'breath-session-cols' : 'page-cols'}>
         <div class="breath-main">
@@ -268,7 +265,7 @@ export default function BreathPage() {
                       <Button onClick={clearFollowUp}>بلا تركيز بعدها</Button>
                     </p>
                   )}
-                  <PatternPicker pattern={choice.pattern} rate={choice.rate} onChange={pickPattern} />
+                  <PatternPicker pattern={choice.pattern} rate={choice.rate} />
                   <SessionSheet
                     choice={choice}
                     pattern={choice.pattern}
@@ -332,6 +329,8 @@ export default function BreathPage() {
           </div>
         )}
       </div>
+      {/* the styles to compare, full width at the foot of the start page (plan 3.10); not while a session runs */}
+      {!onSessionPage && stage.kind === 'idle' && <StyleGrid pattern={choice.pattern} onChange={pickPattern} />}
     </div>
   );
 }
