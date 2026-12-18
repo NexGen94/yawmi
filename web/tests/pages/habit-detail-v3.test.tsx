@@ -64,6 +64,8 @@ const OVERVIEW: Overview = {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 let patches: { path: string; body: Record<string, unknown> }[];
+/** What `POST /v1/goals/{ref}/to-habit` answers for a ref (the editor's draft); none: 503. */
+let drafts: Record<string, { goal_ref: string; outcome: string | null; ac_ref: string | null }>;
 
 beforeEach(() => {
   closeDb();
@@ -73,6 +75,7 @@ beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
   patches = [];
+  drafts = {};
 });
 
 afterEach(() => {
@@ -96,6 +99,11 @@ function serve(habits: HabitOut[], logs: HabitLogOut[] = [], withGoals = true): 
     const request = input as Request;
     const url = new URL(request.url);
     if (request.method === 'GET' && url.pathname === '/v1/overview') return Response.json(OVERVIEW);
+    const toHabit = /^\/v1\/goals\/([^/]+)\/to-habit$/.exec(url.pathname);
+    if (request.method === 'POST' && toHabit) {
+      const found = drafts[decodeURIComponent(toHabit[1] ?? '')];
+      return found ? Response.json({ ...habit('x', 'x'), ...found }) : new Response(null, { status: 503 });
+    }
     if (request.method === 'PATCH') {
       const body = (await request.json()) as Record<string, unknown>;
       patches.push({ path: url.pathname, body });
@@ -298,10 +306,34 @@ describe('habit detail v3: changing the goal', () => {
     const dialog = await screen.findByRole('dialog', { name: 'ربط العادة بهدف' });
     // the outcomes are listed by their titles, without codes
     expect(dialog.textContent).not.toMatch(/G-[0-9a-f]{8}/);
+    // round 3: the goal's outcome and criterion come from the editor's own draft (`to-habit`); a card of no outcome has none
+    drafts['card-1'] = { goal_ref: 'card-1', outcome: null, ac_ref: null };
     fireEvent.click(await within(dialog).findByRole('button', { name: /قراءة كتاب/ }));
     await waitFor(() => expect(patches).toHaveLength(1));
-    // like the editor: a new goal drops the old outcome and acceptance criterion (round 2)
     expect(patches[0]).toEqual({ path: '/v1/habits/walk', body: { goal_ref: 'card-1', outcome: null, ac_ref: null } });
+  });
+
+  it('linking to a milestone keeps the habit under its outcome: the PATCH carries the outcome of the draft', async () => {
+    drafts['ms-7'] = { goal_ref: 'ms-7', outcome: 'G-00000007', ac_ref: 'AC-2' };
+    await open([WALK], 'walk');
+    const plan = screen.getByRole('region', { name: 'الخطة' });
+    fireEvent.click(within(plan).getByRole('button', { name: 'ربط بهدف' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط العادة بهدف' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: /اختبار المستوى/ }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toEqual({ path: '/v1/habits/walk', body: { goal_ref: 'ms-7', outcome: 'G-00000007', ac_ref: 'AC-2' } });
+    // the page read the habit again: it is linked, and named by a goal, not «لا هدف مرتبط»
+    await waitFor(() => expect(screen.getByRole('region', { name: 'الخطة' }).querySelector('.detail-anchor')?.textContent).not.toBe('لا هدف مرتبط'));
+  });
+
+  it('no draft, no link: the habit is left as it was and the page says so', async () => {
+    await open([WALK], 'walk');
+    const plan = screen.getByRole('region', { name: 'الخطة' });
+    fireEvent.click(within(plan).getByRole('button', { name: 'ربط بهدف' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط العادة بهدف' });
+    fireEvent.click(await within(dialog).findByRole('button', { name: /اختبار المستوى/ }));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(patches).toHaveLength(0);
   });
 
   it('«فك الربط» clears the goal and the outcome, and the page no longer names a goal', async () => {
