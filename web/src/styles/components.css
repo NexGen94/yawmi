@@ -1595,3 +1595,14 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
     transition: none;
   }
 }
+
+/* «تقليل الحركة» chosen on this device (src/settings/motion.ts): every animation and transition stills, as under
+   prefers-reduced-motion, which the device decides by itself. */
+html[data-motion='reduce'] *,
+html[data-motion='reduce'] *::before,
+html[data-motion='reduce'] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}

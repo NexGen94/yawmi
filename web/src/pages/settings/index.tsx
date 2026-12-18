@@ -25,6 +25,7 @@ import { PrivacySection } from './PrivacySection';
 import { ProfileSection } from './ProfileSection';
 import { type AccountInfo, SessionSection } from './SessionSection';
 import { type SectionId, sectionAnchor, sectionFromQuery } from './sections';
+import { motionReduced } from '../../settings/motion';
 import { TargetsSection } from './TargetsSection';
 import './settings.css';
 
@@ -143,7 +144,7 @@ export default function SettingsPage(props: SettingsPageProps) {
     if (section === null) return;
     const card = document.getElementById(sectionAnchor(section));
     if (card === null) return;
-    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    const calm = motionReduced();
     card.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
     const heading = card.querySelector<HTMLElement>('.card-title');
     heading?.setAttribute('tabindex', '-1');

@@ -1,6 +1,14 @@
 // The theme chosen on this device, on <html> before the first paint (no flash of the other scheme).
 // A classic script in <head>, from 'self' (the CSP allows no inline script). The same logic lives in
 // src/settings/theme.ts; tests/theme.test.tsx runs this file. «system» or nothing saved: no attribute.
+// «تقليل الحركة» saved on this device (src/settings/motion.ts): data-motion="reduce" before the first paint.
+(function () {
+  try {
+    if (window.localStorage.getItem('yawmi.motion') === 'reduce') document.documentElement.setAttribute('data-motion', 'reduce');
+  } catch (e) {
+    /* storage blocked: the device decides */
+  }
+})();
 (function () {
   var theme = null;
   try {
