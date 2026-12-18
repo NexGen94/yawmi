@@ -77,3 +77,12 @@ describe('the list of zones', () => {
     expect(zones.zoneName('Asia/Riyadh')).toMatch(/[؀-ۿ]/);
   });
 });
+
+// V3-09: the line under the zone says how the days are counted in words that address nobody.
+describe('the zone line', () => {
+  it('reads «تُحسب الأيام والتذكيرات وفق المنطقة الزمنية المحددة», with no second person', () => {
+    render(<CalendarSection settings={SETTINGS} online onSave={vi.fn().mockResolvedValue(true)} />);
+    expect(screen.getByText(/^تُحسب الأيام والتذكيرات وحدود الأسبوع وفق المنطقة الزمنية المحددة/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('بمنطقتك');
+  });
+});
