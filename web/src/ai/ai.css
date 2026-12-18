@@ -389,7 +389,8 @@ html.has-sess .ask-page {
 @media (width >= 900px) {
   .ask-main {
     block-size: calc(100dvh - var(--top) - var(--sp-4) - var(--ask-below));
-    min-block-size: 480px;
+    /* a usable floor, but never more than the window has: the composer must stay in view (review round 2) */
+    min-block-size: min(480px, 100dvh - var(--top) - var(--sp-4) - var(--ask-below));
   }
 
   .ask-main .ask-panel {
@@ -406,6 +407,31 @@ html.has-sess .ask-page {
 
   .ask-main .ask-composer {
     flex-shrink: 0;
+  }
+}
+
+/* A short window (a laptop with its keyboard up, 900 × 400): the header, the composer and some of the thread do not
+   fit as three parts, so the card scrolls as a whole and the composer stays pinned at its foot, in view. */
+@media (width >= 900px) and (height < 560px) {
+  .ask-main {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ask-main .ask-panel,
+  .ask-main .ask-body {
+    flex: none;
+  }
+
+  .ask-main .ask-body {
+    overflow-y: visible;
+  }
+
+  .ask-main .ask-composer {
+    position: sticky;
+    inset-block-end: 0;
+    padding-block-start: var(--sp-2);
+    background: var(--surface);
   }
 }
 

@@ -106,3 +106,29 @@ describe('/ask at 390: one column, the page scrolls, «محادثة جديدة»
     expect(styleOf(root, '.ask-new').display).toBe('none');
   });
 });
+
+// Review round 2: at 900×400 the fixed 480px floor pushed the composer below the window. The card now never asks for
+// more than the window has, and in a short window the card scrolls as a whole with the composer pinned at its foot.
+describe('/ask in a short window (900 × 400): the composer stays in view', () => {
+  it('the card is never taller than the window allows: its floor is the window too', () => {
+    const root = at(1440);
+    const floor = styleOf(root, '.ask-main').minBlockSize;
+    expect(floor).toMatch(/^min\(/);
+    expect(floor).toContain('100dvh');
+  });
+
+  it('the card scrolls as a whole and the composer is pinned at its foot', () => {
+    const root = at(900, 400);
+    expect(styleOf(root, '.ask-main').overflowY).toBe('auto');
+    const composer = styleOf(root, '.ask-main .ask-composer');
+    expect(composer.position).toBe('sticky');
+    expect(composer.insetBlockEnd || composer.getPropertyValue('inset-block-end')).toBe('0');
+    expect(styleOf(root, '.ask-main .ask-body').overflowY).not.toBe('auto');
+  });
+
+  it('a window tall enough keeps the thread as the scrolling part', () => {
+    const root = at(900, 800);
+    expect(styleOf(root, '.ask-main .ask-body').overflowY).toBe('auto');
+    expect(styleOf(root, '.ask-main').overflowY).not.toBe('auto');
+  });
+});

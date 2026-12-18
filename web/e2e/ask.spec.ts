@@ -124,6 +124,15 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
     // the thread scrolls inside the card, and can take the focus to be scrolled by keyboard
     const body = page.getByRole('region', { name: 'نص المحادثة' });
     expect(await body.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
+    // a short window (review round 2): the card never outgrows it and the composer stays in view
+    await page.setViewportSize({ width: 900, height: 400 });
+    const shortCard = await page.locator('.ask-main').boundingBox();
+    const shortComposer = await page.locator('.ask-main .ask-composer').boundingBox();
+    if (!shortCard || !shortComposer) throw new Error('the /ask card is not laid out at 900 × 400');
+    expect(shortCard.y + shortCard.height).toBeLessThanOrEqual(400);
+    expect(shortComposer.y).toBeGreaterThanOrEqual(0);
+    expect(shortComposer.y + shortComposer.height).toBeLessThanOrEqual(400);
+    await expect(page.getByRole('main').getByLabel('السؤال')).toBeInViewport();
     await page.setViewportSize(viewport);
   } else {
     // one column: «محادثة جديدة» is in the card header (the history column's own is hidden)
