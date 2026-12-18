@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import { type DueItem, dueReport, relativeDays } from '../../goals/due';
-import { CHANGED_SINCE, changeAfter, changeIds, editMilestone, EditError, FAILED_MESSAGE, NOT_UNDOABLE, OFFLINE_NOTE, undoChange } from '../../goals/edits';
+import { CHANGED_SINCE, editLogged, EditError, FAILED_MESSAGE, NOT_UNDOABLE, OFFLINE_NOTE, undoChange } from '../../goals/edits';
 import { NOTHING_DUE } from '../../goals/horizons';
 import { FIRST_DAY, LAST_DAY } from '../../goals/span';
 import type { GoalChangeOut, MilestoneFull, MilestonePatch } from '../../goals/types';
@@ -359,21 +359,21 @@ export function DueReport({
       setNote(null);
       return true;
     }
-    // the log as it stands before this edit: the change the edit writes is the one that was not there
-    const before = await changeIds(m.page_id).catch(() => undefined);
+    let written: Awaited<ReturnType<typeof editLogged>>;
     try {
-      onChanged?.(await editMilestone(m.page_id, patch));
+      written = await editLogged(m.page_id, patch, field, value);
     } catch (failure: unknown) {
       setNote(failureOf(failure));
       return false;
     }
+    onChanged?.(written.milestone);
     onReread?.();
-    if (before === undefined) {
+    const { change } = written;
+    if (change === undefined) {
       // the log could not be read: the change is made, but which one to undo is not known, so none is offered
       setNote({ message, subject: m.title });
       return true;
     }
-    const change = changeAfter(m.page_id, field, value, before).catch(() => undefined);
     setNote({ message, subject: m.title, undo: () => void undoEdit(change) });
     return true;
   };

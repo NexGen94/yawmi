@@ -202,6 +202,41 @@ export async function changeAfter(
   );
 }
 
+/** An edit of one field of a milestone, as the due report makes it: the milestone as written, and, when the log could
+ *  be read before the edit, the change it wrote (what «تراجع» gives back); `undefined` when it could not. */
+export interface LoggedEdit {
+  milestone: MilestoneFull;
+  change: Promise<GoalChangeOut | undefined> | undefined;
+}
+
+/** Reads the log of milestone `pageId`, PATCHes `patch`, then looks up the change the PATCH wrote to `field`. Three
+ *  requests, one action: the person it is for is decided once, here, before the first one (SEC-7). `send` takes a new
+ *  ticket for each request and `mayAct()` is true again after a change of person in this tab, so without this one a
+ *  switch during the first read would let A's PATCH go out under B. */
+export async function editLogged(
+  pageId: string,
+  patch: MilestonePatch,
+  field: string,
+  value: GoalChangeOut['new_value'],
+): Promise<LoggedEdit> {
+  const ticket = scopeTicket();
+  if (!mayAct()) throw new EditError(FAILED_MESSAGE);
+  // the log as it stands before this edit: the change the edit writes is the one that was not there. A log that cannot
+  // be read only costs the «تراجع»; a change of person while it is read stops the edit (checked just below).
+  const before = await changeIds(pageId).catch(() => undefined);
+  if (!ticketHolds(ticket)) throw new EditError(FAILED_MESSAGE);
+  const milestone = await editMilestone(pageId, patch);
+  if (!ticketHolds(ticket)) throw new EditError(FAILED_MESSAGE);
+  const change =
+    before === undefined
+      ? undefined
+      : changeAfter(pageId, field, value, before)
+          // a change found after the person changed is not this person's to undo
+          .then((found) => (ticketHolds(ticket) ? found : undefined))
+          .catch(() => undefined);
+  return { milestone, change };
+}
+
 /** A log read from the server: the newest first. */
 export interface GoalLog<T> {
   items: T[] | undefined;
