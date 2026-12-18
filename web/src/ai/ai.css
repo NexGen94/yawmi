@@ -265,6 +265,15 @@
   font-size: var(--fs-small);
 }
 
+/* the link of the line: a full touch target inside the sentence */
+.ask-privacy-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  color: var(--primary);
+  font-weight: 600;
+}
+
 /* On a phone the panel is a sheet: the assistant takes most of the height, so the conversation has room. */
 @media (width < 640px) {
   .drawer:has(.ask-body) {

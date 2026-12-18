@@ -54,6 +54,8 @@ export interface AskState {
   owner: boolean | null;
   /** From `GET /v1/ai/consent`: the provider the question goes to. Null while it is not known. */
   provider: Provider | null;
+  /** From `GET /v1/ai/consent`: «رسالتي» and «رؤيتي» go with every question (a consent in force that includes them). */
+  personalText: boolean;
 }
 
 let ids = 0;
@@ -68,6 +70,7 @@ const fresh = (): AskState => ({
   focusPage: false,
   owner: null,
   provider: null,
+  personalText: false,
 });
 
 let state: AskState = fresh();
@@ -178,24 +181,39 @@ export function retryTurn(id: number, call: () => Promise<TurnPhase>): void {
   void call().then((phase) => land(id, ticket, mine, (t) => ({ ...t, phase })));
 }
 
-/** Reads, once in each epoch, whether the account is the owner's (the quota line, the calm «not open» state) and the
- *  provider the questions go to (the privacy line). Either may fail: the screen then says less, never more. */
-export function readAccount(): void {
-  if (accountRead) return;
+/** Runs `read` for the person in force now; what it gives is kept only if the person and the store are still the
+ *  ones it started under. A held page reads nothing. */
+function readFor(read: (fetch: ReturnType<typeof scopeFetch>, keep: (change: Partial<AskState>) => void) => void): boolean {
   const ticket = scopeTicket();
-  if (!mayAct()) return;
-  accountRead = true;
+  if (!mayAct()) return false;
   const mine = epoch;
-  const fetch = scopeFetch();
-  const keep = (change: Partial<AskState>): void => {
+  read(scopeFetch(), (change) => {
     if (mine === epoch && ticketHolds(ticket)) set({ ...state, ...change });
-  };
-  api.GET('/v1/me', { fetch }).then(
-    (read) => read.data !== undefined && keep({ owner: read.data.is_owner }),
-    () => undefined,
+  });
+  return true;
+}
+
+/** The consent as it is now: the provider the questions go to, and whether «رسالتي» and «رؤيتي» go with them (the
+ *  privacy line). Read on every opening and after every answer: a consent given or changed meanwhile (the dialog, the
+ *  settings in another tab) is said, and the line never says less than what is sent. */
+export function readConsent(): void {
+  readFor((fetch, keep) =>
+    api.GET('/v1/ai/consent', { fetch }).then(
+      (read) => read.data !== undefined && keep({ provider: read.data.provider, personalText: read.data.granted && read.data.personal_text }),
+      () => undefined,
+    ),
   );
-  api.GET('/v1/ai/consent', { fetch }).then(
-    (read) => read.data !== undefined && keep({ provider: read.data.provider }),
-    () => undefined,
+}
+
+/** Reads whether the account is the owner's (the quota line, the calm «not open» state), once in each epoch, and the
+ *  consent each time. Either may fail: the screen then says less of the account, never more. */
+export function readAccount(): void {
+  readConsent();
+  if (accountRead) return;
+  accountRead = readFor((fetch, keep) =>
+    api.GET('/v1/me', { fetch }).then(
+      (read) => read.data !== undefined && keep({ owner: read.data.is_owner }),
+      () => undefined,
+    ),
   );
 }

@@ -89,6 +89,9 @@ export function AskDrawer() {
     else if (before.mod === null && document.activeElement?.closest('.drawer [data-layer-body]') == null) field.focus();
   }, [open, mod]);
 
+  /** A link in the panel leaves for another page (the AI settings): the panel closes first, then the router follows. */
+  const leave = (): void => setOpen(false);
+
   /** «توسيع إلى صفحة كاملة»: the same conversation on /ask, which keeps where it came from for «تصغير». */
   const expand = (module: AskModule): void => {
     module.expandFrom(location.pathname + location.search);
@@ -97,9 +100,9 @@ export function AskDrawer() {
   };
 
   return (
-    <Drawer open={open} title="مساعد يومي" onClose={() => setOpen(false)} actions={mod !== null ? <mod.AskFoot place="drawer" /> : undefined}>
+    <Drawer open={open} title="مساعد يومي" onClose={() => setOpen(false)} actions={mod !== null ? <mod.AskFoot place="drawer" onLeave={leave} /> : undefined}>
       {mod !== null ? (
-        <mod.AskBody onExpand={() => expand(mod)} />
+        <mod.AskBody onExpand={() => expand(mod)} onLeave={leave} />
       ) : failed ? (
         <div class="state-message" role="alert">
           <p class="state-text">تعذّر التحميل</p>

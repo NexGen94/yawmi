@@ -10,6 +10,7 @@ import {
   newConversation,
   pageFocused,
   readAccount,
+  readConsent,
   retryTurn,
   setDraft,
   setRange,
@@ -18,7 +19,7 @@ import {
   type TurnPhase,
   useAskState,
 } from '../../ai/conversation';
-import { ConsentNotice } from '../../ai/ConsentDialog';
+import { ConsentNotice, SENT_ITEMS } from '../../ai/ConsentDialog';
 import { acceptInsight, type GroundedInsight, UNAVAILABLE_TEXT } from '../../ai/guard';
 import { PROVIDER_LABELS } from '../../ai/providers';
 import { SourceCards } from '../../ai/SourceCards';
@@ -49,10 +50,37 @@ const QUESTION_MAX = 500;
  *  route tells the browser how many are left, so the line says the allowance, not the remainder (V3-10B). */
 export const DAILY_ASKS = 3;
 
-/** The line under the field: what the assistant is, and the one thing that leaves the device. Only claims that hold. */
-function privacyLine(provider: keyof typeof PROVIDER_LABELS | null): string {
+/** Where the consent and the memory are managed (the link of the privacy line and of the calm state). */
+const AI_SETTINGS = '/settings?section=ai';
+
+/** The line under the field: the assistant may be wrong, and everything that goes with a question and to whom: the
+ *  data of the range, the memory the server attaches, and «رسالتي» and «رؤيتي» when the consent includes them. */
+function privacyLine(provider: keyof typeof PROVIDER_LABELS | null, personalText: boolean): string {
   const to = provider === null ? 'مزوّد الذكاء' : PROVIDER_LABELS[provider];
-  return `قد يخطئ المساعد في التقدير؛ تُراجَع التفاصيل قبل الاعتماد. تُرسل بيانات النطاق المختار فقط إلى ${to} عند كل سؤال.`;
+  const mission = personalText ? '، ونص «رسالتي» و«رؤيتي»' : '';
+  return `قد يخطئ المساعد؛ تُراجَع التفاصيل قبل الاعتماد. مع كل سؤال يُرسل إلى ${to}: بيانات النطاق المختار، و${SENT_ITEMS[3]}${mission}.`;
+}
+
+interface LeaveProps {
+  /** In the side panel: a link that leaves for another page closes the panel first. */
+  onLeave?(): void;
+}
+
+/** «إعدادات الذكاء». A plain click in the panel closes it, then the router follows the link; a click that opens a new
+ *  tab or window leaves the panel as it is. */
+function SettingsLink({ onLeave, class: cls }: LeaveProps & { class: string }) {
+  return (
+    <a
+      class={cls}
+      href={AI_SETTINGS}
+      onClick={(event) => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        onLeave?.();
+      }}
+    >
+      إعدادات الذكاء
+    </a>
+  );
 }
 
 export const LEAD = 'سؤال عن الأيام المسجّلة والمهام والأهداف، بإجابات تذكر مصادرها.';
@@ -95,7 +123,11 @@ function useAsk() {
     const fetch = scopeFetch();
     return ai
       .run(() => api.POST('/v1/ask', { body: { question, range }, fetch }).then(unwrapAi))
-      .then((result) => settle(result, lines.current));
+      .then((result) => {
+        // a consent given in the dialog meanwhile changes what the privacy line must say
+        readConsent();
+        return settle(result, lines.current);
+      });
   };
   return {
     ask: (question: string, range: AskRange = askState().range): void => startTurn(question, range, call(question, range)),
@@ -109,7 +141,7 @@ function closedFor(turn: Turn | undefined, owner: boolean | null): boolean {
   return turn?.phase.kind === 'error' && turn.phase.code === 'ai_not_configured' && owner !== true;
 }
 
-interface TurnViewProps {
+interface TurnViewProps extends LeaveProps {
   turn: Turn;
   last: boolean;
   maxLines: 1 | 2;
@@ -119,7 +151,7 @@ interface TurnViewProps {
   busy: boolean;
 }
 
-function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy }: TurnViewProps) {
+function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy, onLeave }: TurnViewProps) {
   // The lines the person asked for may arrive after the reply: a reply longer than them is never shown (guard).
   const phase: TurnPhase =
     turn.phase.kind === 'ok' && acceptInsight(turn.phase.insight, maxLines) === null ? { kind: 'error', message: UNAVAILABLE_TEXT } : turn.phase;
@@ -201,9 +233,7 @@ function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy }: TurnVie
         <div class="ask-reply ask-closed">
           <h3 class="ask-closed-title">المساعد غير متاح</h3>
           <p class="state-text">يعمل في هذه المرحلة لحساب المالك وحده، وبعد تهيئة الذكاء على الخادم. وباقي «يومي» يعمل كالمعتاد.</p>
-          <a class="ask-closed-link" href="/settings?section=ai">
-            إعدادات الذكاء
-          </a>
+          <SettingsLink class="ask-closed-link" onLeave={onLeave} />
         </div>
       ) : (
         <div class="ask-reply state-message" role="alert">
@@ -221,20 +251,19 @@ function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy }: TurnVie
   );
 }
 
-export interface AskBodyProps {
+export interface AskBodyProps extends LeaveProps {
   /** In the side panel: «توسيع إلى صفحة كاملة» moves the conversation to /ask. */
   onExpand?(): void;
 }
 
 /** The conversation: the empty state with its suggestions, or the turns. In the side panel its tools come first. */
-export function AskBody({ onExpand }: AskBodyProps) {
+export function AskBody({ onExpand, onLeave }: AskBodyProps) {
   const s = useAskState();
   const settings = useSettings();
   const maxLines = settings.data?.ai_lines ?? 2;
   const asker = useAsk();
   const busy = isBusy(s);
   const turns = s.current.turns;
-  useEffect(readAccount, []);
   return (
     <div class="ask-body">
       {onExpand && (
@@ -266,6 +295,7 @@ export function AskBody({ onExpand }: AskBodyProps) {
               busy={busy}
               onRetry={asker.retry}
               onAsk={(q) => asker.ask(q)}
+              onLeave={onLeave}
             />
           ))}
         </ol>
@@ -275,13 +305,13 @@ export function AskBody({ onExpand }: AskBodyProps) {
   );
 }
 
-export interface AskFootProps {
+export interface AskFootProps extends LeaveProps {
   /** On the page the field takes the focus once, after the panel was expanded into it. */
   place: 'drawer' | 'page';
 }
 
 /** The composer, pinned under the conversation: the range, the field with «إرسال», the privacy line and the quota. */
-export function AskFoot({ place }: AskFootProps) {
+export function AskFoot({ place, onLeave }: AskFootProps) {
   const s = useAskState();
   const asker = useAsk();
   // An empty question said nothing (R-handover m-8): now the field says why and takes the focus.
@@ -290,6 +320,10 @@ export function AskFoot({ place }: AskFootProps) {
   const busy = isBusy(s);
   const closed = closedFor(s.current.turns.at(-1), s.owner);
   const field = (): HTMLElement | null => box.current?.querySelector<HTMLElement>('.field-input') ?? null;
+
+  // Each opening reads the account again (the consent may have changed since); the composer is there whenever the
+  // conversation is, in the panel and on the page.
+  useEffect(readAccount, []);
 
   useEffect(() => {
     if (place === 'page' && askState().focusPage) {
@@ -347,7 +381,9 @@ export function AskFoot({ place }: AskFootProps) {
           <Icon icon={sendIcon} flip />
         </button>
       </div>
-      <p class="ask-privacy">{privacyLine(s.provider)}</p>
+      <p class="ask-privacy">
+        {privacyLine(s.provider, s.personalText)} <SettingsLink class="ask-privacy-link" onLeave={onLeave} />
+      </p>
       {s.owner === false && <p class="ask-quota">{`${fmt.num(DAILY_ASKS)} طلبات في اليوم لهذا الحساب، ويتجدد الرصيد عند منتصف الليل.`}</p>}
       {asker.dialog}
     </form>

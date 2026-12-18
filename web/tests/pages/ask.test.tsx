@@ -494,6 +494,53 @@ describe('the privacy line and the quota', () => {
     expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).toContain('تُراجَع التفاصيل قبل الاعتماد');
   });
 
+  it('it says all that goes with a question: the data of the range and the memory, never «only the range»', async () => {
+    serve();
+    const dialog = await openPanel();
+    const line = (): string => within(dialog).getByText(/قد يخطئ المساعد/).textContent ?? '';
+    await waitFor(() => expect(line()).toContain('إلى Anthropic'));
+    expect(line()).toContain('بيانات النطاق المختار');
+    expect(line()).toContain('العدسات والملاحظات المفعّلة في الذاكرة');
+    expect(line()).not.toContain('فقط');
+    // the consent here does not send «رسالتي» and «رؤيتي»: the line does not claim it
+    expect(line()).not.toContain('رسالتي');
+  });
+
+  it('with «رسالتي» and «رؤيتي» in the consent, the line names them too', async () => {
+    serve({ 'GET /v1/ai/consent': () => json(consent({ granted: true, personal_text: true })) });
+    const dialog = await openPanel();
+    await waitFor(() => expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).toContain('«رسالتي» و«رؤيتي»'));
+  });
+
+  it('a consent given in the dialog with «رسالتي» on is read again: the line then names them', async () => {
+    let state = consent();
+    serve({
+      'POST /v1/ask': () => (state.granted ? json(grounded()) : consentRequired()),
+      'GET /v1/ai/consent': () => json(state),
+      'PUT /v1/ai/consent': () => {
+        state = consent({ granted: true, personal_text: true });
+        return json(state);
+      },
+    });
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    const consentDialog = await screen.findByRole('dialog', { name: /Anthropic/ });
+    fireEvent.click(within(consentDialog).getByRole('checkbox', { name: /رسالتي/ }));
+    fireEvent.click(within(consentDialog).getByRole('button', { name: 'موافقة' }));
+    await within(dialog).findByText(LINE_2);
+    await waitFor(() => expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).toContain('«رسالتي» و«رؤيتي»'));
+  });
+
+  it('the line links to the AI settings, and from the panel the link closes it before going there', async () => {
+    serve();
+    const dialog = await openPanel();
+    const link = within(dialog).getByRole('link', { name: 'إعدادات الذكاء' });
+    expect(link.getAttribute('href')).toBe('/settings?section=ai');
+    fireEvent.click(link);
+    await waitFor(() => expect(location.pathname).toBe('/settings'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: DIALOG })).toBeNull());
+  });
+
   it('an account that is not the owner sees its daily quota', async () => {
     serve({ 'GET /v1/me': me(false) });
     const dialog = await openPanel();
@@ -531,8 +578,19 @@ describe('the states of a reply', () => {
     expect(dialog.textContent).toContain('وباقي «يومي» يعمل كالمعتاد');
     expect(dialog.textContent).not.toContain('503');
     expect(dialog.textContent).not.toContain('الخدمة الذكية غير مفعّلة');
-    expect(within(dialog).getByRole('link', { name: 'إعدادات الذكاء' }).getAttribute('href')).toBe('/settings?section=ai');
+    const closed = within(dialog).getByRole('heading', { name: 'المساعد غير متاح' }).closest('.ask-closed') as HTMLElement;
+    expect(within(closed).getByRole('link', { name: 'إعدادات الذكاء' }).getAttribute('href')).toBe('/settings?section=ai');
     expect((within(dialog).getByLabelText('السؤال') as HTMLTextAreaElement).disabled).toBe(true);
+  });
+
+  it('«إعدادات الذكاء» of the calm state closes the panel before it goes to the settings', async () => {
+    serve({ 'GET /v1/me': me(false), 'POST /v1/ask': () => coded(503, 'الخدمة الذكية غير مفعّلة', 'ai_not_configured') });
+    const dialog = await openPanel();
+    await ask(dialog, 'س');
+    const closed = (await within(dialog).findByRole('heading', { name: 'المساعد غير متاح' })).closest('.ask-closed') as HTMLElement;
+    fireEvent.click(within(closed).getByRole('link', { name: 'إعدادات الذكاء' }));
+    await waitFor(() => expect(location.pathname).toBe('/settings'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: DIALOG })).toBeNull());
   });
 
   it('the same 503 for the owner says what the server said, with «إعادة المحاولة»', async () => {
