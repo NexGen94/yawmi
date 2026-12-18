@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { readFileSync } from 'node:fs';
-import { NOT_UNDOABLE } from '../../src/goals/edits';
+import { CHANGED_SINCE, NOT_UNDOABLE } from '../../src/goals/edits';
 import type { MilestoneFull } from '../../src/goals/types';
 import type { HabitOut } from '../../src/habits/types';
 import { resolve } from 'node:path';
@@ -1192,6 +1192,36 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
       fireEvent.click(undo);
       await waitFor(async () => expect(await savedOf()).toHaveLength(1));
       expect(await savedOf()).toEqual([expect.objectContaining({ task_id: TASK.id, title: 'عنوان أحدث', due_day: '2026-11-05' })]);
+    });
+
+    it('«إنجاز»: the tick is cleared over the task as it is now, while it is still done', async () => {
+      const TASK = serverTask({ n: 1, title: 'إرسال التقرير', due_day: '2026-11-05', goal_ref: 'G-00000008' });
+      const served = [TASK];
+      await open('/goals?view=due', { tasks: served, habits: [] });
+      const section = await screen.findByRole('region', { name: /^مهام متأخرة/ });
+      fireEvent.click(within(section).getByRole('button', { name: 'إنجاز: إرسال التقرير' }));
+      const undo = await screen.findByRole('button', { name: 'تراجع' });
+      await sendAll(served, { ...TASK, done_at: '2026-11-10T09:00:00Z' });
+      fireEvent.click(undo);
+      await waitFor(async () => expect(await listPending()).toHaveLength(1));
+      expect((await listPending())[0]).toMatchObject({ payload: expect.objectContaining({ task_id: TASK.id, done: false }) });
+    });
+
+    it('«إنجاز» opened again elsewhere since: nothing is written, and it says so', async () => {
+      const TASK = serverTask({ n: 1, title: 'إرسال التقرير', due_day: '2026-11-05', goal_ref: 'G-00000008' });
+      const served = [TASK];
+      await open('/goals?view=due', { tasks: served, habits: [] });
+      const section = await screen.findByRole('region', { name: /^مهام متأخرة/ });
+      fireEvent.click(within(section).getByRole('button', { name: 'إنجاز: إرسال التقرير' }));
+      const undo = await screen.findByRole('button', { name: 'تراجع' });
+      // sent, then opened again on another device: the task is open on the server
+      await sendAll(served, { ...TASK });
+      // read again: the task is open, so it is back among the late ones
+      const back = await screen.findByRole('region', { name: /^مهام متأخرة/ });
+      await within(back).findByRole('button', { name: 'إنجاز: إرسال التقرير' });
+      fireEvent.click(undo);
+      await waitFor(() => expect(document.querySelector('.toast-message')?.textContent).toBe(`${CHANGED_SINCE}: إرسال التقرير`));
+      expect(await listPending()).toHaveLength(0);
     });
   });
 

@@ -218,7 +218,13 @@ function LateTasks({
     const focus = focusNext(from);
     try {
       const eventId = await tasks.tick(task, true);
-      onNote({ message: 'أُنجزت المهمة:', subject: task.title, undo: () => void undoBy(eventId, () => tasks.tick(latest(task), false))() });
+      // the tick is cleared only while the task is still done: one opened again since is not written over
+      const reopen = async (): Promise<void> => {
+        const current = latest(task);
+        if (!current.done) onNote({ message: CHANGED_SINCE, subject: task.title });
+        else await tasks.tick(current, false);
+      };
+      onNote({ message: 'أُنجزت المهمة:', subject: task.title, undo: () => void undoBy(eventId, reopen)() });
       focus();
     } catch (failure: unknown) {
       onNote(failureOf(failure));
