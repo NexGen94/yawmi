@@ -40,7 +40,8 @@ export default function FocusPage() {
   const day = useToday();
   const online = useOnline();
   const { query, path, route } = useLocation();
-  const onSessionPage = path.replace(/\/+$/, '') === '/focus/session';
+  const here = path.replace(/\/+$/, '');
+  const onSessionPage = here === '/focus/session';
   // One reading of the plans (`?all=true`): the active ones are derived from it, not read again
   // (R-handover M-1: one request less on every load).
   const plans = useAllFocusPlans();
@@ -55,13 +56,15 @@ export default function FocusPage() {
   useEffect(() => holdRun('focus'), []);
   // A running session has its own route (D-171 #15): the start page goes on to it, and the session's page with no
   // session (saved, discarded, ended elsewhere, or a cold visit) comes back to the start, in place both ways. Only
-  // after the stored session was read, or a reload of the session's page would bounce before it.
+  // after the stored session was read, or a reload of the session's page would bounce before it. And only from the
+  // start page itself: the router keeps this page drawn while the next one loads, with the new path already, and a link
+  // away from a running session must be followed, not pulled back.
   const running = focus.session !== null;
   useEffect(() => {
     if (!focus.ready) return;
-    if (running && !onSessionPage) route('/focus/session', true);
+    if (running && here === '/focus') route('/focus/session', true);
     else if (!running && onSessionPage) route('/focus', true);
-  }, [focus.ready, running, onSessionPage]);
+  }, [focus.ready, running, here]);
 
   // What the next session will be: the minutes, a plan and a goal, from the links `?plan` and `?goal`
   // or from the person's choice. A plan fills all three.

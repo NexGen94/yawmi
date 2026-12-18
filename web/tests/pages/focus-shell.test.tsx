@@ -273,6 +273,18 @@ describe('the route of the session', () => {
     expect(location.pathname).toBe('/focus/session');
   });
 
+  it('a link away from a running session is followed: the page, still drawn while the next one loads, does not pull back', async () => {
+    await startSession();
+    await waitFor(() => expect(location.pathname).toBe('/focus/session'));
+    // the router keeps the focus page on the screen until the next page is loaded, with the new path already
+    act(() => {
+      history.pushState(null, '', '/breath');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(location.pathname).toBe('/breath');
+  });
+
   it('/focus/session with no session goes to /focus in place', async () => {
     history.replaceState(null, '', '/focus/session');
     routeFocus(fetchMock);

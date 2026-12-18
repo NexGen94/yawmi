@@ -325,6 +325,18 @@ describe('the route of the breath', () => {
     await screen.findByRole('button', { name: 'بدء' });
   });
 
+  it('a link away from a running breath is followed: the page, still drawn while the next one loads, does not pull back', async () => {
+    await openAndStart(5);
+    await waitFor(() => expect(location.pathname).toBe('/breath/session'));
+    // the router keeps the breath page on the screen until the next page is loaded, with the new path already
+    act(() => {
+      history.pushState(null, '', '/tasks');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await pause();
+    expect(location.pathname).toBe('/tasks');
+  });
+
   it('/breath/session with nothing running (a cold visit, a reload) goes to /breath in place', async () => {
     history.replaceState(null, '', '/breath/session');
     render(<Shell open />);

@@ -90,12 +90,15 @@ export default function BreathPage() {
   // page goes on to it, and the session's page with nothing running (the end, a cold visit, a reload: the run lives in
   // this tab's memory) comes back to the start, in place both ways. One component, so the question survives the move.
   const { path, route } = useLocation();
-  const onSessionPage = path.replace(/\/+$/, '') === '/breath/session';
+  const here = path.replace(/\/+$/, '');
+  const onSessionPage = here === '/breath/session';
   const inSession = stage.kind !== 'idle';
+  // Only from the start page itself: the router keeps this page drawn while the next one loads, with the new path
+  // already, and a link away from a running breath must be followed, not pulled back.
   useEffect(() => {
-    if (inSession && !onSessionPage) route('/breath/session', true);
+    if (inSession && here === '/breath') route('/breath/session', true);
     else if (!inSession && onSessionPage) route('/breath', true);
-  }, [inSession, onSessionPage]);
+  }, [inSession, here]);
   const [active, setActive] = useState<'hold' | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const startRef = useRef<HTMLButtonElement | null>(null);
