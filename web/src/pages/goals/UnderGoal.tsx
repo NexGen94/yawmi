@@ -1,10 +1,12 @@
-import { useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
+import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../../data/cache';
 import { EditError, FAILED_MESSAGE, type HabitLink, linkHabit, linkOfHabit, OFFLINE_NOTE } from '../../goals/edits';
 import type { GoalTarget } from '../../goals/target';
 import type { GoalsOut } from '../../goals/types';
 import type { GoalTasks } from '../../goals/tasks';
 import type { HabitTodayItem } from '../../habits/useHabitsToday';
+import { onPersonChange, scopeHeld } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Dialog } from '../../ui/Dialog';
@@ -52,6 +54,8 @@ export interface LinkedChange {
   previous: HabitLink;
   /** The link this page set: «تراجع» goes back only while the habit still has it. */
   set: HabitLink;
+  /** The person the link was made for, taken when its dialog opened (SEC-7): «تراجع» sends nothing for anyone else. */
+  ticket: ScopeTicket;
 }
 
 /** The habits that can be linked here: the person's own (never a system habit), in force, and not already under this
@@ -88,8 +92,22 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
   const [chosen, setChosen] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // the person the dialog was opened for: the habits it offers are theirs, and so is the link it sends (SEC-7)
+  const linkTicket = useRef<ScopeTicket | null>(null);
   const box = useRef<HTMLElement>(null);
   const name = useId();
+  // A change of person: the dialog lists the previous person's habits, so it goes, unless the page is held (it keeps
+  // what was picked, and says its link failed, until it is reloaded). `held` is set just after the listeners run, so
+  // it is read a microtask later.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        queueMicrotask(() => {
+          if (!scopeHeld()) setLinking(false);
+        });
+      }),
+    [],
+  );
   const link = linkOf(target);
   const candidates = linkable(target, items);
   const back = `/goals/${encodeURIComponent(target.ref)}`;
@@ -102,15 +120,30 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
   };
   const save = async (): Promise<void> => {
     if (link === null || chosen === '' || busy) return;
+    const ticket = linkTicket.current;
+    // the page belongs to a person no longer in force here (another tab changed it): the dialog stays with what was
+    // picked, and says the link was not made, as any edit there does
+    if (!mayAct()) {
+      setError(FAILED_MESSAGE);
+      return;
+    }
+    // a change of person in this tab since the dialog opened: the habit picked is the previous person's
+    if (ticket === null || !ticketHolds(ticket)) {
+      setLinking(false);
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const habit = candidates.find((c) => c.habit.code === chosen)?.habit;
       const previous = habit === undefined ? { goal_ref: null, outcome: null } : linkOfHabit(habit);
-      await linkHabit(chosen, link);
+      await linkHabit(chosen, link, scopeFetch());
       setLinking(false);
-      await onLinked({ code: chosen, title: habit?.title_ar ?? '', moved: goalNameOf(plan, previous) !== undefined, previous, set: link });
+      if (!ticketHolds(ticket)) return;
+      await onLinked({ code: chosen, title: habit?.title_ar ?? '', moved: goalNameOf(plan, previous) !== undefined, previous, set: link, ticket });
     } catch (failure: unknown) {
+      // a reply after a change of person: the page is the next person's, and is told nothing of it
+      if (!ticketHolds(ticket)) return;
       setError(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
     } finally {
       setBusy(false);
@@ -126,6 +159,7 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
             label: 'ربط عادة قائمة',
             dialog: true,
             onPick: () => {
+              linkTicket.current = scopeTicket();
               setChosen('');
               setError('');
               setLinking(true);

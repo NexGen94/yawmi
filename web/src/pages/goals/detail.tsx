@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact';
-import { useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { PaceLine, paceNum, shownEnd } from '../../charts/PaceLine';
+import { mayAct, scopeFetch, ticketHolds } from '../../data/cache';
 import { useToday } from '../../goals/data';
 import { useOnline } from '../../lib/use-online';
 import {
@@ -35,6 +36,7 @@ import { Card } from '../../ui/Card';
 import { FavoriteToggle } from '../../ui/FavoriteToggle';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
+import { onPersonChange } from '../../sync/scope';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { EditField } from './EditField';
@@ -213,6 +215,32 @@ function linkMessage(note: LinkedChange | string | null): string {
   return note.moved ? 'نُقلت العادة إلى هذا الهدف:' : 'رُبطت العادة بالهدف:';
 }
 
+/** How «تراجع» of a link ended: the old link is back, nothing is said (the person changed), or what the page says. */
+type LinkUndo = 'undone' | 'silent' | { say: string };
+
+/** «تراجع» after a link: the habit goes back to where it was (both fields, as the link sent them), only while it still
+ *  has the link the page set; a link changed since (another tab, another device) is not written over. Both requests
+ *  belong to the person who made the link (SEC-7): nothing is read or written for anyone else, and the read and the
+ *  write go out with the one `fetch` taken for that person. */
+async function undoLink(change: LinkedChange): Promise<LinkUndo> {
+  // the page belongs to a person no longer in force here (another tab changed it): it says so, as any edit does
+  if (!mayAct()) return { say: FAILED_MESSAGE };
+  // a change of person in this tab: the note was theirs, and this page now says nothing of it
+  if (!ticketHolds(change.ticket)) return 'silent';
+  const fetch = scopeFetch();
+  try {
+    const now = await currentLink(change.code, fetch);
+    if (!ticketHolds(change.ticket)) return 'silent';
+    const stillSet = now?.goal_ref === change.set.goal_ref && now.outcome === change.set.outcome;
+    if (!stillSet) return { say: CHANGED_SINCE };
+    await linkHabit(change.code, change.previous, fetch);
+  } catch (failure: unknown) {
+    if (!ticketHolds(change.ticket)) return 'silent';
+    return { say: failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE };
+  }
+  return ticketHolds(change.ticket) ? 'undone' : 'silent';
+}
+
 /** One page per reference: moving to another goal from a link on this page starts it anew. */
 export default function GoalDetailPage(props: GoalDetailProps) {
   return <GoalDetail key={props.params?.ref ?? ''} {...props} />;
@@ -228,6 +256,8 @@ function GoalDetail({ params }: GoalDetailProps) {
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
   // a habit just linked from «تحت هذا الهدف», said in the page's note with «تراجع»; or why the undo failed
   const [linkedNote, setLinkedNote] = useState<LinkedChange | string | null>(null);
+  // the note and its «تراجع» belong to the person who made the link: they go with them (SEC-7)
+  useEffect(() => onPersonChange(() => setLinkedNote(null)), []);
   const tasks = useGoalTasks(ref);
   const habits = useHabitsToday('all');
   const note = useLogNote(habits);
@@ -267,19 +297,12 @@ function GoalDetail({ params }: GoalDetailProps) {
     // the answer is the outcome's own row, not the plan's: the plan is read again before the field closes
     await reread();
   };
-  // «تراجع» after a link: the habit goes back to where it was (both fields, as the link sent them), only while it still
-  // has the link this page set; a link changed since (another tab, another device) is not written over.
   const unlink = async (change: LinkedChange): Promise<void> => {
     setLinkedNote(null);
-    try {
-      const now = await currentLink(change.code);
-      if (now === undefined || now.goal_ref !== change.set.goal_ref || now.outcome !== change.set.outcome) {
-        setLinkedNote(CHANGED_SINCE);
-        return;
-      }
-      await linkHabit(change.code, change.previous);
-    } catch (failure: unknown) {
-      setLinkedNote(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
+    const result = await undoLink(change);
+    if (result === 'silent') return;
+    if (result !== 'undone') {
+      setLinkedNote(result.say);
       return;
     }
     await Promise.allSettled([goals.refetch()]);

@@ -24,6 +24,21 @@ export type CalendarOut = components['schemas']['CalendarOut'];
 export const NOW = '2026-11-10T09:00:00+03:00';
 export const TODAY = '2026-11-10';
 
+/** A's appointment on the 10th, as `GET /v1/appointments` answers it: «طبيب», 09:00 to 10:00, a note and one alert. */
+export const APPOINTMENT_ID = '0190f0f0-0000-7000-8000-000000000001';
+export const APPOINTMENT = {
+  id: APPOINTMENT_ID,
+  title: 'طبيب',
+  starts_at: '2026-11-10T09:00:00+03:00',
+  ends_at: '2026-11-10T10:00:00+03:00',
+  all_day: false,
+  tz: 'Asia/Riyadh',
+  note: 'الملف الأزرق',
+  alert_minutes: [30],
+  created_at: '2026-11-01T06:00:00Z',
+  updated_at: '2026-11-01T06:00:00Z',
+};
+
 export interface ItemSpec {
   kind: CalendarItem['kind'];
   day: string;
