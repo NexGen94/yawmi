@@ -186,6 +186,11 @@ describe('home v3: the tasks card', () => {
     await waitFor(() => expect(tasksCard().textContent).toContain('بلا اتصال'));
     expect(tasksCard().textContent).not.toContain('لا مهام لليوم');
     expect(within(tasksCard()).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+    // the tile of the strip does not count the tasks it could not read: no «0 من 0», no «لا مهام لليوم»
+    const tile = within(screen.getByRole('list', { name: 'المؤشرات' })).getAllByRole('link')[0] as HTMLElement;
+    await waitFor(() => expect(tile.getAttribute('aria-label')).toMatch(/^المهام: /));
+    expect(tile.getAttribute('aria-label')).not.toMatch(/0 من 0|لا مهام لليوم/);
+    expect(tile.getAttribute('aria-label')).toContain('تعذّرت قراءة المهام');
   });
 
   it('while the tasks are read the card shows its skeleton rows', async () => {

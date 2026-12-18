@@ -244,7 +244,9 @@ export default function HomePage() {
     settings.data?.ai_lines ?? 2,
   );
 
-  const tasksRead = tasks.state === 'error' && tasks.items.length === 0 ? undefined : tasks.state === 'loading' && tasks.items.length === 0 ? undefined : taskCounts(tasks.items, day);
+  // Nothing read and nothing on this device (an error, the first read, or no connection with no copy): the tile does
+  // not count tasks it has not seen («0 من 0، لا مهام لليوم» would say the day is empty).
+  const tasksRead = tasks.items.length === 0 && tasks.state !== 'ready' ? undefined : taskCounts(tasks.items, day);
   const habitsWeek = useMemo(
     () => (habits.loaded ? weekRate(habits.allItems, habits.logs, day) : undefined),
     [habits.loaded, habits.allItems, habits.logs, day],
