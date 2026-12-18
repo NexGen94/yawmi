@@ -25,7 +25,7 @@ import { habitIndicator } from '../../progress/indicator';
 import type { HabitState } from '../../progress/state';
 import { LinkButton } from '../home/LinkButton';
 import { Badge } from '../../ui/Badge';
-import { goalOf, MissedDayCard, PlanCard, TodayCard } from './detail-parts';
+import { goalOf, PlanCard, TodayCard } from './detail-parts';
 import { LogCard } from './LogCard';
 import { PatternsCard } from './PatternsCard';
 import { Button } from '../../ui/Button';
@@ -417,25 +417,6 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                       habits.reload();
                     }}
                   />
-                  {habit.polarity !== 'abstain' && (
-                    <MissedDayCard
-                      key={habit.code}
-                      habit={habit}
-                      today={habits.day}
-                      inForce={inForce}
-                      onLog={(input) => {
-                        // the person this log is for, decided before the await of the queue
-                        missedTicket.current = scopeTicket();
-                        return habits.logPast(habit.code, input);
-                      }}
-                      onLogged={(day, eventId) => {
-                        const ticket = missedTicket.current ?? scopeTicket();
-                        if (!ticketHolds(ticket)) return;
-                        setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId, ticket });
-                        habits.reload();
-                      }}
-                    />
-                  )}
                 </div>
                 <div class="detail-part" data-part="plan">
                   <PlanCard habit={habit} goals={goals.data} online={online} onSaved={reread} />

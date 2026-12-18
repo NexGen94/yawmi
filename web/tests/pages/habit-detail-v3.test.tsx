@@ -167,17 +167,18 @@ describe('habit detail v3: logging from the page', () => {
     expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'done', value: 15 });
   });
 
-  it('logs a missed day of the last week, with that day on the event', async () => {
+  it('logs a missed day of the last week from «السجل», with that day on the event; no separate card', async () => {
     await open([WALK], 'walk');
-    const missed = screen.getByRole('region', { name: 'تسجيل يوم فائت' });
-    const select = within(missed).getByRole('combobox', { name: 'اليوم الفائت' }) as HTMLSelectElement;
+    // V3-08 review: «تسجيل يوم فائت» is folded into «السجل»: a past day's «تعديل» logs it
+    expect(screen.queryByRole('region', { name: 'تسجيل يوم فائت' })).toBeNull();
+    const log = screen.getByRole('region', { name: 'السجل' });
     // yesterday back to seven days ago; today and the future are not offered
-    const values = Array.from(select.options).map((o) => o.value);
-    expect(values[0]).toBe('2026-11-09');
-    expect(values).toHaveLength(7);
-    expect(values).not.toContain(DAY);
-    fireEvent.change(select, { target: { value: '2026-11-07' } });
-    fireEvent.click(within(missed).getByRole('button', { name: 'تسجيل اليوم الفائت' }));
+    const edits = within(log).getAllByRole('button', { name: /^تعديل / });
+    expect(edits).toHaveLength(7);
+    expect(edits[0]?.getAttribute('aria-label')).toContain('9 نوفمبر');
+    expect(edits[6]?.getAttribute('aria-label')).toContain('3 نوفمبر');
+    fireEvent.click(within(log).getByRole('button', { name: /^تعديل .*7 نوفمبر/ }));
+    fireEvent.click(within(log).getByRole('button', { name: 'حفظ اليوم' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
     const [event] = await listPending();
     expect(event?.payload).toMatchObject({ habit_code: 'walk', status: 'done', day: '2026-11-07' });
@@ -192,9 +193,10 @@ describe('habit detail v3: logging from the page', () => {
     // Saturdays only: in the week before Tuesday 10 November the one Saturday is the 7th
     const saturdays = habit('sat', 'يوم السبت', { schedule_kind: 'weekdays', weekday_mask: 64, start_day: '2026-10-01' });
     await open([saturdays], 'sat');
-    const missed = screen.getByRole('region', { name: 'تسجيل يوم فائت' });
-    const select = within(missed).getByRole('combobox', { name: 'اليوم الفائت' }) as HTMLSelectElement;
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['2026-11-07']);
+    const log = screen.getByRole('region', { name: 'السجل' });
+    const edits = within(log).getAllByRole('button', { name: /^تعديل / });
+    expect(edits).toHaveLength(1);
+    expect(edits[0]?.getAttribute('aria-label')).toContain('7 نوفمبر');
   });
 
   it('the celebration card on the habit page offers writing the reason of a habit that has none', async () => {
@@ -240,10 +242,11 @@ describe('habit detail v3: logging from the page', () => {
 
   it('a missed day of a duration habit asks for its amount', async () => {
     await open([ENGLISH], 'english');
-    const missed = screen.getByRole('region', { name: 'تسجيل يوم فائت' });
-    const amount = within(missed).getByRole('spinbutton', { name: 'المقدار (دقيقة)' });
+    const log = screen.getByRole('region', { name: 'السجل' });
+    fireEvent.click(within(log).getByRole('button', { name: /^تعديل .*9 نوفمبر/ }));
+    const amount = within(log).getByRole('spinbutton', { name: 'المقدار (دقيقة)' });
     fireEvent.input(amount, { target: { value: '30' } });
-    fireEvent.click(within(missed).getByRole('button', { name: 'تسجيل اليوم الفائت' }));
+    fireEvent.click(within(log).getByRole('button', { name: 'حفظ اليوم' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
     const [event] = await listPending();
     expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'done', value: 30, day: '2026-11-09' });
@@ -298,7 +301,7 @@ describe('habit detail v3: three parts on a phone (A5-82)', () => {
       (screen.getByRole('region', { name }).closest('[data-part]') as HTMLElement | null)?.dataset.part;
     expect(partOf('اليوم')).toBe('overview');
     expect(partOf('درجة القوة')).toBe('overview');
-    expect(partOf('تسجيل يوم فائت')).toBe('log');
+    expect(partOf('السجل')).toBe('log');
     expect(partOf('الخطة')).toBe('plan');
     fireEvent.click(within(parts).getByRole('radio', { name: 'الخطة' }));
     expect(page.dataset.show).toBe('plan');
@@ -323,8 +326,9 @@ describe('habit detail v3: «السجل» of the last seven days', () => {
   it('lists the last seven days, today first, each with what it holds; a rest says its reason', async () => {
     await open([ENGLISH], 'english', LOGS);
     const log = screen.getByRole('region', { name: 'السجل' });
+    // today and the seven days a past log can reach (MISSED_DAYS): «تسجيل يوم فائت» is folded in here
     const items = within(log).getAllByRole('listitem');
-    expect(items).toHaveLength(7);
+    expect(items).toHaveLength(8);
     expect(items[0]?.textContent).toContain('اليوم');
     expect(items[0]?.textContent).toContain('20 من 45');
     expect(items[0]?.textContent).toContain('جارية');
@@ -374,8 +378,8 @@ describe('habit detail v3: «السجل» of the last seven days', () => {
     await open([ENGLISH], 'english', LOGS);
     const log = screen.getByRole('region', { name: 'السجل' });
     const buttons = within(log).getAllByRole('button', { name: /^تعديل / });
-    // today is logged from «اليوم»; the six past days (the habit started on 1 November) each have one
-    expect(buttons).toHaveLength(6);
+    // today is logged from «اليوم»; the seven past days a log can reach (the habit started on 1 November) each have one
+    expect(buttons).toHaveLength(7);
     fireEvent.click(buttons[0] as HTMLElement);
     fireEvent.click(within(log).getByRole('button', { name: 'تخطّي هذا اليوم' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(1));

@@ -1,5 +1,6 @@
-// «السجل» (V3-08, §3.6): the last seven days of a habit, today first, each with what it holds, and «تعديل» on each
-// past scheduled day to put another amount or a skip in its place. The server keeps one log per habit and day, so a
+// «السجل» (V3-08, §3.6): today and the seven days before it, today first, each with what it holds, and «تعديل» on
+// each past scheduled day to log it or put another amount or a skip in its place (this is also how a missed day is
+// logged: the separate «تسجيل يوم فائت» card was folded in here). The server keeps one log per habit and day, so a
 // new log replaces the old one; it takes a day up to a week back.
 
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
@@ -72,7 +73,8 @@ export function LogCard({ habit, logs, today, inForce, onLog, onLogged }: LogCar
   };
   const spec = habitSpecOf(habit, today);
   const byDay = new Map(logs.filter((l) => l.habit_code === habit.code).map((l) => [l.day, l]));
-  const days = Array.from({ length: MISSED_DAYS }, (_, i) => fromOrdinal(toOrdinal(today) - i));
+  // today and every day a past log can reach: «تعديل» on a day with nothing is how a missed day is logged
+  const days = Array.from({ length: MISSED_DAYS + 1 }, (_, i) => fromOrdinal(toOrdinal(today) - i));
   return (
     <Card title="السجل">
       <ul class="log-days" ref={list}>
