@@ -1098,6 +1098,37 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     });
   });
 
+  it('a new date that moves the row to another section hands the focus to the moved row, not to the page', async () => {
+    await open('/goals?view=due');
+    const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
+    within(row).getByRole('button', { name: 'نقل الموعد: مراجعة الميزانية' }).focus();
+    fireEvent.click(within(row).getByRole('button', { name: 'نقل الموعد: مراجعة الميزانية' }));
+    const dialog = await screen.findByRole('dialog', { name: 'نقل الموعد' });
+    fireEvent.input(within(dialog).getByLabelText('الموعد الجديد'), { target: { value: '2026-11-25' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    // from «متأخرة» to «القادمة»: the row is drawn anew there
+    await waitFor(() => expect(document.querySelector('#due-next')?.closest('section')?.querySelector('[data-due="m-late"]')).not.toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(document.querySelector('[data-due="m-late"]') as HTMLElement).getByRole('button', { name: 'نقل الموعد: مراجعة الميزانية' }),
+      ),
+    );
+  });
+
+  it('a late task moved to a coming day leaves the list: the focus goes on to the next row', async () => {
+    const FIRST = serverTask({ n: 1, title: 'إرسال التقرير', due_day: '2026-11-05', goal_ref: 'G-00000008' });
+    const SECOND = serverTask({ n: 2, title: 'تجديد الاشتراك', due_day: '2026-11-06', goal_ref: 'G-00000008' });
+    await open('/goals?view=due', { tasks: [FIRST, SECOND], habits: [] });
+    const section = await screen.findByRole('region', { name: /^مهام متأخرة/ });
+    fireEvent.click(within(section).getByRole('button', { name: 'نقل الموعد: إرسال التقرير' }));
+    const dialog = await screen.findByRole('dialog', { name: 'نقل الموعد' });
+    fireEvent.input(within(dialog).getByLabelText('الموعد الجديد'), { target: { value: '2026-11-20' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    await waitFor(() => expect(within(section).queryByText('إرسال التقرير')).toBeNull());
+    await waitFor(() => expect(section.contains(document.activeElement)).toBe(true));
+    expect(document.activeElement?.closest('li')?.textContent).toContain('تجديد الاشتراك');
+  });
+
   it('when the tasks could not be read the report never says that nothing is due: it says so, with a retry', async () => {
     await open('/goals?view=due', { goals: { ...goals(), milestones: [] }, habits: [], tasksFail: true });
     expect(await screen.findByText('تعذّرت قراءة المهام أو العادات الآن.')).toBeTruthy();

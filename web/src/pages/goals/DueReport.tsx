@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
@@ -30,10 +30,20 @@ interface Note {
 }
 
 /** A row whose date is being moved: its name, its date now, and how the new one is saved. */
+/** The row of the report a dialog was opened from: a milestone's (`due`) or a task's (`task`). */
+interface RowKey {
+  due?: string;
+  task?: string;
+}
+
 interface Moving {
   title: string;
   due: Day | null;
   save(date: Day): Promise<boolean>;
+  /** The row it was opened from, and its list item: after the save the focus goes back to the row, wherever it was
+   *  drawn anew, else on to the next one. */
+  row: RowKey;
+  from: HTMLElement | null;
 }
 
 /** What a row can do from the report itself: done, or a new date (3.7). Without it the report is read-only. */
@@ -41,7 +51,8 @@ interface RowActions {
   online: boolean;
   /** `from` is the row, so the focus can go on to the next one once it is done. */
   done(from: HTMLElement | null): void;
-  move(): void;
+  /** `from` is the row: the focus comes back to it after the new date. */
+  move(from: HTMLElement | null): void;
 }
 
 const failureOf = (failure: unknown): Note => ({ message: failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE });
@@ -84,7 +95,9 @@ function Row({
           >
             إنجاز
           </Button>
-          <Button disabled={!actions.online} aria-haspopup="dialog" aria-label={`نقل الموعد: ${title}`} onClick={() => actions.move()}>
+          <Button disabled={!actions.online} aria-haspopup="dialog" aria-label={`نقل الموعد: ${title}`}
+            onClick={(event: MouseEvent) => actions.move((event.currentTarget as HTMLElement).closest('li'))}
+          >
             نقل الموعد
           </Button>
         </span>
@@ -209,10 +222,12 @@ function LateTasks({
       onNote(failureOf(failure));
     }
   };
-  const move = (task: TaskItem): void =>
+  const move = (task: TaskItem, from: HTMLElement | null): void =>
     onMove({
       title: task.title,
       due: task.due_day,
+      row: { task: task.id },
+      from,
       save: async (date) => {
         const back = task.due_day;
         const revert = async (): Promise<void> => {
@@ -243,7 +258,7 @@ function LateTasks({
             goal={task.goal_ref === null ? undefined : nameOf(task.goal_ref)}
             due={task.due_day ?? today}
             offset={toOrdinal(task.due_day ?? today) - now}
-            actions={{ online, done: (from) => void done(task, from), move: () => move(task) }}
+            actions={{ online, done: (from) => void done(task, from), move: (from) => move(task, from) }}
           />
         ))}
       </ol>
@@ -286,6 +301,7 @@ export function DueReport({
   const [date, setDate] = useState('');
   const [dateError, setDateError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refocus, setRefocus] = useState<{ row: RowKey; fallback: () => void } | null>(null);
   const box = useRef<HTMLDivElement>(null);
 
   /** Where the focus goes once row `from` is done (it leaves the list): the next row, else the one before, else the
@@ -361,8 +377,14 @@ export function DueReport({
             const focus = focusNext(from);
             void edit(m, { done: true }, 'done', 'أُنجزت المحطة:').then((ok) => ok && focus());
           },
-          move: () =>
-            openMove({ title: m.title, due: m.due_date, save: (day) => edit(m, { due_date: day }, 'due_date', `نُقل الموعد إلى ${fmt.day(day)}:`) }),
+          move: (from) =>
+            openMove({
+              title: m.title,
+              due: m.due_date,
+              row: { due: m.page_id },
+              from,
+              save: (day) => edit(m, { due_date: day }, 'due_date', `نُقل الموعد إلى ${fmt.day(day)}:`),
+            }),
         });
   const saveDate = async (): Promise<void> => {
     if (moving === null || busy) return;
@@ -371,10 +393,40 @@ export function DueReport({
       return;
     }
     setBusy(true);
+    // where the focus goes if the row leaves the report (a task moved to a coming day): taken before the change
+    const fallback = focusNext(moving.from);
     const ok = await moving.save(date);
     setBusy(false);
-    if (ok) setMoving(null);
+    if (!ok) return;
+    setMoving(null);
+    // a task moved to today or later is no longer late: it leaves the report, so the focus goes straight on
+    const leaves = moving.row.task !== undefined && date >= today;
+    setRefocus({ row: leaves ? {} : moving.row, fallback });
   };
+  // After a new date the row may be drawn anew in another section (the dialog's opener is then gone, and the focus
+  // with it): it goes to the row's «نقل الموعد», once it is drawn (a queued task change lands a frame or two later),
+  // else on to the next row.
+  useEffect(() => {
+    if (refocus === null) return;
+    const { row, fallback } = refocus;
+    setRefocus(null);
+    let tries = 0;
+    const find = (): HTMLElement | undefined =>
+      [...(box.current?.querySelectorAll<HTMLElement>('.due-row') ?? [])]
+        .find((li) => (row.due !== undefined && li.dataset.due === row.due) || (row.task !== undefined && li.dataset.dueTask === row.task))
+        ?.querySelector<HTMLElement>('button[aria-haspopup="dialog"]') ?? undefined;
+    if (row.due === undefined && row.task === undefined) {
+      fallback();
+      return;
+    }
+    const step = (): void => {
+      const button = find();
+      if (button !== undefined) button.focus();
+      else if (++tries < 10) requestAnimationFrame(step);
+      else fallback();
+    };
+    requestAnimationFrame(step);
+  }, [refocus]);
   const extras = (
     <>
       <Dialog
