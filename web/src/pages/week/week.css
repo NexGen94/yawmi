@@ -293,6 +293,11 @@
   .wk-day-count {
     display: block;
   }
+
+  /* a seventh of a phone is narrower than a 44px target: the add's own day choice picks the day there */
+  .wk-day-pick {
+    display: none;
+  }
 }
 
 .wk-sum-line {

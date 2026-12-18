@@ -44,7 +44,9 @@ import {
   weekDays,
 } from './model';
 import { Legend, Toolbar } from './Toolbar';
-import { BUSY, daySentence, EMPTY_PERIOD, monthName, REST_SENT, REST_UNDONE, SAVED_COPY, TITLE, yearOf } from './words';
+import { BUSY, daySentence, EMPTY_PERIOD, HINT, HINT_CLOSE, monthName, REST_SENT, REST_UNDONE, SAVED_COPY, TITLE, yearOf } from './words';
+import { Icon } from '../../ui/Icon';
+import { x } from '../../ui/icons';
 import './calendar.css';
 
 const NO_ITEMS: readonly CalendarItem[] = [];
@@ -78,6 +80,37 @@ function CalendarSkeleton({ view }: { view: CalView }) {
         <Skeleton blockSize="var(--hit)" />
       </div>
     </div>
+  );
+}
+
+const HINT_KEY = 'yawmi:calendar-hint-closed';
+
+/** The first-run line of the page (V3-06 review): how a day opens and where «جديد» is. Closed once, it
+ *  stays closed on this device; a device that keeps nothing shows it again. */
+function FirstHint() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(HINT_KEY) === null;
+    } catch {
+      return true;
+    }
+  });
+  if (!open) return null;
+  const close = (): void => {
+    setOpen(false);
+    try {
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      // a device that keeps nothing shows the line again next time
+    }
+  };
+  return (
+    <p class="cal-hint">
+      <span>{HINT}</span>
+      <button type="button" class="icon-btn cal-hint-close" aria-label={HINT_CLOSE} onClick={close}>
+        <Icon icon={x} size={16} />
+      </button>
+    </p>
   );
 }
 
@@ -155,6 +188,7 @@ export default function CalendarPage() {
   };
   const askedTime = location.query?.time;
   const openNew = (time?: string): void => go(day, view, false, ['new=event', time === undefined ? '' : `time=${time}`].filter(Boolean).join('&'));
+  const openNewOf = (kind: 'event' | 'task'): void => go(day, view, false, `new=${kind}`);
   const closeNew = (): void => go(day, view);
   // A task saved from «جديد» is in the outbox: send it, then ask the calendar again. A send already out
   // reads the queue again after each batch, so it takes the task; the second flush is for a task saved
@@ -281,6 +315,7 @@ export default function CalendarPage() {
               rest={restDays?.has(day) ?? false}
               action={day === today ? <RestToday day={today} onRested={rested} onSettled={read.reload} /> : undefined}
               onAdd={openNew}
+              onNew={openNewOf}
               onOpen={openAppointment}
               onDelete={(item) => setDeleting({ item })}
             />
@@ -311,6 +346,7 @@ export default function CalendarPage() {
         onNew={() => openNew()}
       />
       <Legend />
+      <FirstHint />
       <StateFrame state={frame} stale={read.stale} onRetry={read.reload} emptyText={EMPTY_PERIOD} skeleton={<CalendarSkeleton view={view} />}>
         {body(read.items, loading, read.restDays)}
       </StateFrame>

@@ -283,3 +283,43 @@ describe('new_drawer', () => {
     expect(saved?.payload).toMatchObject({ title: 'فكرة', due_day: null, due_time: null, alert_minutes: [] });
   });
 });
+
+// V3-06 review (minors): the month cell names its first appointments and tasks as the prototype does;
+// an empty day offers «موعد جديد» and «مهمة جديدة»; a first-run hint that stays closed once closed.
+describe('v3_06_review_minors', () => {
+  it('a month cell shows its first two appointments and tasks with their times, and how many more', async () => {
+    server.items = [
+      item({ kind: 'appointment', day: '2026-11-12', title: 'طبيب', source: 'a1', status: 'open', start: '09:00' }),
+      item({ kind: 'task', day: '2026-11-12', title: 'تقرير', source: 't1' }),
+      item({ kind: 'appointment', day: '2026-11-12', title: 'اجتماع', source: 'a2', status: 'open', start: '15:00' }),
+      habit('2026-11-12', 'done', 'ماء', 'water'),
+    ];
+    await open('?view=month&day=2026-11-10');
+    await screen.findByRole('grid');
+    await waitFor(() => expect(cellOf('2026-11-12').querySelector('.cal-its')).not.toBeNull());
+    const lines = cellOf('2026-11-12').querySelector('.cal-its') as HTMLElement;
+    expect(lines.textContent).toContain('09:00 طبيب');
+    expect(lines.textContent).toContain('تقرير');
+    expect(lines.textContent).not.toContain('اجتماع');
+    expect(lines.textContent).not.toContain('ماء');
+    expect(lines.querySelector('.cal-it-more')?.textContent).toBe('+1 أخرى');
+  });
+
+  it('an empty day offers a new appointment and a new task on that day', async () => {
+    await open('?view=week&day=2026-11-12');
+    await waitFor(() => expect(panel().getByRole('button', { name: 'مهمة جديدة' })).toBeTruthy());
+    fireEvent.click(panel().getByRole('button', { name: 'مهمة جديدة' }));
+    const box = await sheet();
+    expect(within(box).getByRole('radio', { name: 'مهمة' }).getAttribute('aria-checked')).toBe('true');
+    expect(new URL(location.href).searchParams.get('day')).toBe('2026-11-12');
+  });
+
+  it('a first-run hint says how the page works and stays closed once closed', async () => {
+    localStorage.removeItem('yawmi:calendar-hint-closed');
+    await open('?view=month&day=2026-11-10');
+    const close = await screen.findByRole('button', { name: 'إخفاء التلميح' });
+    fireEvent.click(close);
+    expect(screen.queryByRole('button', { name: 'إخفاء التلميح' })).toBeNull();
+    expect(localStorage.getItem('yawmi:calendar-hint-closed')).toBe('1');
+  });
+});

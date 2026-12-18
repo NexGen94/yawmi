@@ -11,6 +11,13 @@ import { type DaySummary, habitState, type Mark } from './model';
 export const TITLE = 'التقويم';
 export const EMPTY_PERIOD = 'لا شيء في هذه الفترة. الأيام الفارغة طبيعية.';
 export const EMPTY_DAY = 'لا شيء في هذا اليوم.';
+/** The month cell's count of the items it does not name (V3-06 review, as the prototype). */
+export const moreWord = (n: number): string => `+${fmt.num(n)} أخرى`;
+/** The empty day's actions, and the first-run hint of the page (closed once, kept closed on the device). */
+export const NEW_EVENT = 'موعد جديد';
+export const NEW_TASK = 'مهمة جديدة';
+export const HINT = 'اختيار يوم يعرض ما فيه في اللوحة، و«جديد» يضيف موعداً أو مهمة. ويمكن الضغط على موعد في الخانة لتعديله.';
+export const HINT_CLOSE = 'إخفاء التلميح';
 export const EMPTY_AGENDA_DAY = 'لا شيء';
 export const NOTHING = 'لا شيء';
 export const SAVED_COPY = 'نسخة محفوظة';

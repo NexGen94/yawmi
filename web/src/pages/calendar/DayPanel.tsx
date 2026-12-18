@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
 import { Badge } from '../../ui/Badge';
+import { Button } from '../../ui/Button';
 import type { CalendarItem } from './data';
 import { Mark } from './Marks';
 import { isSession } from './model';
-import { ALL_DAY, detailOf, EMPTY_DAY, hrefOf, markOf, REST_WORD } from './words';
+import { ALL_DAY, detailOf, EMPTY_DAY, hrefOf, markOf, NEW_EVENT, NEW_TASK, REST_WORD } from './words';
 
 export interface DayPanelProps {
   day: Day;
@@ -25,6 +26,8 @@ export interface DayPanelProps {
   rest?: boolean;
   /** What the page puts under the date: «يوم راحة لهذا اليوم» on today (V3-06). */
   action?: ComponentChildren;
+  /** An empty day offers «موعد جديد» and «مهمة جديدة» on it (V3-06 review). */
+  onNew?(kind: 'event' | 'task'): void;
 }
 
 const isStored = (item: CalendarItem): boolean => item.kind === 'appointment' && item.source_ref !== null;
@@ -141,7 +144,7 @@ function Hours({ items, onAdd, headingId }: { items: readonly CalendarItem[]; on
   );
 }
 
-export function DayPanel({ day, today, items, headingId, onAdd, onOpen, onDelete, rest = false, action }: DayPanelProps) {
+export function DayPanel({ day, today, items, headingId, onAdd, onOpen, onDelete, rest = false, action, onNew }: DayPanelProps) {
   return (
     <section class="card cal-panel" aria-labelledby={headingId}>
       <div class="cal-ph">
@@ -153,7 +156,15 @@ export function DayPanel({ day, today, items, headingId, onAdd, onOpen, onDelete
       </div>
       {action}
       {items.length === 0 ? (
-        <p class="cal-quiet">{EMPTY_DAY}</p>
+        <div class="cal-empty">
+          <p class="cal-quiet">{EMPTY_DAY}</p>
+          {onNew !== undefined && (
+            <div class="cal-empty-acts">
+              <Button onClick={() => onNew('event')}>{NEW_EVENT}</Button>
+              <Button onClick={() => onNew('task')}>{NEW_TASK}</Button>
+            </div>
+          )}
+        </div>
       ) : (
         GROUPS.map((group) => {
           const mine = items.filter(group.has);

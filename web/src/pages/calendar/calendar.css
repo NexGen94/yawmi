@@ -347,7 +347,7 @@
 }
 
 @media (width >= 640px) {
-  .cal-grid[data-view='week'] .cal-its {
+  .cal-grid .cal-its {
     display: grid;
   }
 
@@ -366,6 +366,49 @@
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* the empty day: its line and «موعد جديد» «مهمة جديدة» */
+.cal-empty {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.cal-empty-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* the first-run line of the page, closed once */
+.cal-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-row);
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.cal-hint > span {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.cal-hint-close {
+  flex: none;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+}
+
+/* «+N أخرى» under the month cell's two lines */
+.cal-it-more {
+  background: none;
+  color: var(--ink-2);
+  font-weight: 600;
 }
 
 .cal-sel {

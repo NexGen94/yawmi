@@ -6,7 +6,7 @@ import { fmt } from '../../lib/format';
 import type { CalendarItem } from './data';
 import { CellMarks } from './Marks';
 import type { DaySummary } from './model';
-import { countWord, dayNumber, REST_WORD, SESSION_WORD, WEEKDAYS, WEEKDAYS_SHORT } from './words';
+import { countWord, dayNumber, moreWord, REST_WORD, SESSION_WORD, WEEKDAYS, WEEKDAYS_SHORT } from './words';
 
 export interface GridProps {
   view: 'week' | 'month';
@@ -104,7 +104,11 @@ export function Grid(props: GridProps) {
           {row.map((d) => {
             const summary = summaryOf(d);
             const out = view === 'month' && d.slice(0, 7) !== month.slice(0, 7);
-            const lines = view === 'week' ? itemsOf(d).filter((i) => i.kind !== 'habit').slice(0, 2) : [];
+            // the first two appointments, tasks and sessions by their time and title, in the week and (as the
+            // prototype does) the month; the month says how many more. A phone's month shows the marks alone.
+            const named = itemsOf(d).filter((i) => i.kind !== 'habit');
+            const lines = named.slice(0, 2);
+            const more = view === 'month' ? named.length - lines.length : 0;
             const rest = restDays?.has(d) ?? false;
             return (
               <div
@@ -130,6 +134,7 @@ export function Grid(props: GridProps) {
                     {lines.map((i) => (
                       <LineOf key={i.id} item={i} onOpen={onOpen} />
                     ))}
+                    {more > 0 && <span class="cal-it cal-it-more">{moreWord(more)}</span>}
                   </span>
                 )}
               </div>
