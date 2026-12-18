@@ -20,28 +20,44 @@ export function NewMenu({ bar = false }: { bar?: boolean }) {
   // V3-13 (D-188): the menu of the floating bar opens upward, where the notice of the toast dock stands. While it is
   // open the dock stands above it (components.css reads --dock-lift), so neither covers the other; it comes back down
   // when the menu closes. A running session draws its bar over the floating bar (layout.css), so the menu first stands
-  // clear above where that bar is drawn (--pop-lift, review of PR 220), and the dock follows the menu's new top. Read
-  // again when the window changes size.
+  // clear above where that bar is drawn (--pop-lift, review of PR 220), and the dock follows the menu's new top. In a
+  // short window (390×390) the menu keeps a gap below the top bar (--pop-max: it scrolls inside its box), and when there
+  // is no room left for the notice above it, the notice yields while the menu is open (html.dock-yields, components.css)
+  // and comes back when it closes. Read again when the window changes size.
   useLayoutEffect(() => {
     const pop = menu.current;
     if (!open || !bar || !pop) return;
     const root = document.documentElement;
     const measure = (): void => {
-      const gap = parseFloat(getComputedStyle(root).getPropertyValue('--sp-2')) || 8;
+      const style = getComputedStyle(root);
+      const gap = parseFloat(style.getPropertyValue('--sp-2')) || 8;
+      const hit = parseFloat(style.getPropertyValue('--hit')) || 44;
       pop.style.removeProperty('--pop-lift');
+      pop.style.removeProperty('--pop-max');
+      root.classList.remove('dock-yields');
       const own = pop.getBoundingClientRect();
+      const drawn = own.height > 0;
       const sess = document.querySelector('.sess-bar')?.getBoundingClientRect();
-      const lift = own.height > 0 && sess && sess.height > 0 ? Math.max(0, Math.ceil(own.bottom - (sess.top - gap))) : 0;
+      const lift = drawn && sess && sess.height > 0 ? Math.max(0, Math.ceil(own.bottom - (sess.top - gap))) : 0;
       if (lift > 0) pop.style.setProperty('--pop-lift', `${lift}px`);
-      // the top edge where the menu is drawn now, after the lift
+      // the highest the menu (and the notice) may stand: a gap below the top bar
+      const topBar = document.querySelector('.topbar')?.getBoundingClientRect();
+      const ceiling = (topBar && topBar.height > 0 ? topBar.bottom : 0) + gap;
+      const foot = own.bottom - lift;
+      if (drawn && foot - own.height < ceiling) pop.style.setProperty('--pop-max', `${Math.max(hit, Math.floor(foot - ceiling))}px`);
+      // the top edge where the menu is drawn now, after the lift and the cap
       const top = pop.getBoundingClientRect().top;
       root.style.setProperty('--dock-lift', `${Math.max(0, Math.round(window.innerHeight - top + gap))}px`);
+      // the notice (one line of a notice when there is none yet) stands a gap above the menu, under the ceiling
+      const dock = document.querySelector('.toast-dock')?.getBoundingClientRect().height ?? 0;
+      if (drawn && top - gap - Math.max(dock, hit) < ceiling) root.classList.add('dock-yields');
     };
     measure();
     window.addEventListener('resize', measure);
     return () => {
       window.removeEventListener('resize', measure);
       root.style.removeProperty('--dock-lift');
+      root.classList.remove('dock-yields');
     };
   }, [open, bar]);
 

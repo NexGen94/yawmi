@@ -327,3 +327,66 @@ test('at 390 the «+» menu opened with a session and a notice: each item can be
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 });
+
+/** A task ticked on /tasks with no session, so the page has its notice. */
+async function noticeOnly(page: Page, title = `مهمة في نافذة قصيرة ${Date.now().toString(36)}`): Promise<string> {
+  await page.goto('/tasks');
+  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+  await page.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
+  await page.getByRole('button', { name: 'إضافة', exact: true }).click();
+  await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
+  await expect(page.locator('.toast-dock .toast')).toContainText(title.slice(0, 40));
+  return title;
+}
+
+// V3-13 (review of PR 220): at 390×390 the notice stood above a tall menu and went 31.5px out of the window, over the
+// page's filters. The menu keeps between the top bar and the session bar (or its own button), scrolling inside its box;
+// each item, brought into view, can be pressed; the notice either yields while the menu is open or stands whole and
+// apart; it is back when the menu closes.
+for (const withSession of [true, false]) {
+  test(`at 390×390 ${withSession ? 'with' : 'without'} a session the «+» menu fits the window, and the notice yields or stands whole`, async ({
+    paired: page,
+  }) => {
+    test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+    await page.setViewportSize({ width: 390, height: 390 });
+    if (withSession) await sessionAndNotice(page, '390x390');
+    else await noticeOnly(page);
+    await page.locator('.bar-plus').click();
+    const menu = page.getByRole('menu', { name: 'جديد' });
+    await expect(menu).toBeVisible();
+    await settleAnimations(page);
+    const [m, top, below] = await Promise.all([
+      menu.boundingBox(),
+      page.locator('.topbar').boundingBox(),
+      withSession ? bar(page).boundingBox() : page.locator('.bar-plus').boundingBox(),
+    ]);
+    if (!m || !top || !below) throw new Error('the menu, the top bar or what is under the menu is not drawn');
+    expect(m.y, 'the menu keeps below the top bar').toBeGreaterThanOrEqual(top.y + top.height);
+    expect(m.y + m.height, `the menu keeps above ${withSession ? 'the session bar' : 'its button'}`).toBeLessThanOrEqual(below.y);
+    const items = menu.getByRole('menuitem');
+    await expect(items).toHaveCount(3);
+    for (let i = 0; i < 3; i += 1) {
+      const item = items.nth(i);
+      await item.scrollIntoViewIfNeeded();
+      const hit = await item.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const points: [number, number][] = [[0.5, 0.5], [0.1, 0.2], [0.9, 0.2], [0.1, 0.8], [0.9, 0.8]];
+        return points.every(([fx, fy]) => {
+          const at = document.elementFromPoint(r.x + r.width * fx, r.y + r.height * fy);
+          return at !== null && (at === el || el.contains(at));
+        });
+      });
+      expect(hit, `«${(await item.textContent())?.trim()}» is drawn on top where it is pressed`).toBe(true);
+    }
+    const notice = page.locator('.toast-dock .toast');
+    if (await notice.isVisible()) {
+      const t = await notice.boundingBox();
+      if (!t) throw new Error('the notice is not drawn');
+      expect(t.y, 'the notice is whole, below the top bar').toBeGreaterThanOrEqual(top.y + top.height);
+      expect(apart(t, m), 'the notice meets the menu').toBe(true);
+    }
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(notice, 'the notice is back when the menu closes').toBeVisible();
+  });
+}

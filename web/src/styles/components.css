@@ -1029,6 +1029,8 @@ input[type='checkbox']:disabled {
   /* How far NewMenu lifts the floating bar's menu so it stands clear above a running session's bar; set on the menu
      itself, which goes when it closes (layout.css .pop-up). */
   --pop-lift: initial;
+  /* The most the floating bar's menu may take, so it keeps below the top bar of a short window (NewMenu, on the menu). */
+  --pop-max: initial;
 }
 
 /* While a session runs (SessionBar sets html.has-sess) its bar stands where the dock would: the dock stands above it,
@@ -1287,6 +1289,12 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
    menu (NewMenu sets --dock-lift to the height of its top edge), so the notice and its «تراجع» stay whole (V3-13). */
 html:has(.bar-plus[aria-expanded='true']) .toast-dock {
   inset-block-end: var(--dock-lift, var(--dock-offset));
+}
+
+/* A short window (390×390) has no room for the notice above the open menu: NewMenu marks it, and the notice yields while
+   the menu is open (only then, so a mark left behind cannot hide it); it comes back when the menu closes (PR 220). */
+html.dock-yields:has(.bar-plus[aria-expanded='true']) .toast-dock {
+  visibility: hidden;
 }
 
 /* The one live region of a toast (Toast.tsx): empty it has no height; it is moved between the dock and a layer's host. */

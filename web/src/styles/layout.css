@@ -703,10 +703,13 @@
 }
 
 /* Over the button, not under it: the round button is at the foot of the screen. A running session draws its bar over
-   the floating bar: the menu stands clear above it by the height NewMenu measured (--pop-lift; review of PR 220). */
+   the floating bar: the menu stands clear above it by the height NewMenu measured (--pop-lift; review of PR 220). In a
+   short window it keeps below the top bar (--pop-max, measured too) and scrolls inside its box; its items are buttons
+   and links, so the box can be reached and scrolled from the keyboard. */
 .pop-up {
   inset-block-start: auto;
   inset-block-end: calc(100% + var(--sp-2) + var(--pop-lift, 0px));
+  max-block-size: min(70dvh, 520px, var(--pop-max, 100dvh));
 }
 
 .pop-group {
