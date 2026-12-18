@@ -136,12 +136,12 @@ describe('the week grid', () => {
     expect(within(past).queryByText('مجدولة')).toBeNull();
     // the neutral mark and no signal tone anywhere on the page
     expect(document.querySelector('[class*="signal"]')).toBeNull();
-    fireEvent.click(cellOf('2026-11-12'));
+    fireEvent.click(dayOf('2026-11-12'));
     const future = await screen.findByRole('region', { name: /^العادات/ });
     await waitFor(() => expect(within(future).getByText('مجدولة')).toBeTruthy());
     expect(within(future).queryByText('لم تُسجَّل')).toBeNull();
     // a stored `missed` is a day not logged, never a new word
-    fireEvent.click(cellOf('2026-11-06'));
+    fireEvent.click(dayOf('2026-11-06'));
     await waitFor(() => expect(within(screen.getByRole('region', { name: /^العادات/ })).getByText('لم تُسجَّل')).toBeTruthy());
     expect(document.body.textContent).not.toMatch(/فائتة|فاتت|missed/);
   });

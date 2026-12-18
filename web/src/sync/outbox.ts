@@ -845,6 +845,16 @@ export function flushedBefore(error: unknown): FlushProgress {
   return known ?? { sent: 0, quarantined: 0 };
 }
 
+/** One batch of `drain`; a batch that throws carries what the flush had done before it (`flushedBefore`). */
+async function sendNoting(size: number, send: SendFn, owner: Owner, before: FlushProgress): Promise<Step> {
+  try {
+    return await sendBatch(size, send, owner);
+  } catch (error) {
+    if (typeof error === 'object' && error !== null) progressOf.set(error, before);
+    throw error;
+  }
+}
+
 /** Send batches until the queue is empty, the network is down, or a batch is refused (thrown). */
 async function drain(batch: number, send: SendFn): Promise<FlushResult> {
   const size = Math.min(Math.max(Math.trunc(batch) || 1, 1), MAX_BATCH);
@@ -857,13 +867,7 @@ async function drain(batch: number, send: SendFn): Promise<FlushResult> {
     // flag, issue 81): nothing more goes until it is settled. What is left stays queued.
     syncScope();
     if (!canFlush()) return { sent, offline: false, quarantined: quarantinedNow };
-    let step: Step;
-    try {
-      step = await sendBatch(size, send, owner);
-    } catch (error) {
-      if (typeof error === 'object' && error !== null) progressOf.set(error, { sent, quarantined: quarantinedNow });
-      throw error;
-    }
+    const step = await sendNoting(size, send, owner, { sent, quarantined: quarantinedNow });
     if (step.kind === 'empty' || step.kind === 'stopped') return { sent, offline: false, quarantined: quarantinedNow };
     if (step.kind === 'offline') return { sent, offline: true, quarantined: quarantinedNow };
     if (step.kind === 'sent') sent += step.count;

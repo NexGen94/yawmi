@@ -47,8 +47,8 @@ const allDay = (i: CalendarItem): boolean => i.kind === 'appointment' && i.start
 
 /** The line of an item in a week or month cell. An appointment's line is a button that opens it, a
  *  task's a link to it in the tasks page (V3-06 review round 2): each a Tab stop of its own, whose keys
- *  are their own. The cell leaves their presses alone: its own click would select the day and take the
- *  focus before the drawer records its opener. An all-day appointment says so, and is set apart. */
+ *  are their own. They sit above the day's button, so a press on them does not select the day (which would
+ *  take the focus before the drawer records its opener). An all-day appointment says so, and is apart. */
 function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarItem): void }) {
   const cls = allDay(item) ? 'cal-it cal-it-open cal-it-allday' : 'cal-it cal-it-open';
   const words = (
@@ -77,10 +77,7 @@ function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarIt
       class={cls}
       data-appointment={item.source_ref}
       aria-haspopup="dialog"
-      onClick={(event) => {
-        event.stopPropagation();
-        onOpen(item);
-      }}
+      onClick={() => onOpen(item)}
     >
       {words}
     </button>
@@ -135,22 +132,18 @@ export function Grid(props: GridProps) {
                 data-day={d}
                 data-out={out ? 'true' : undefined}
                 data-rest={rest ? 'true' : undefined}
-                onClick={(event) => {
-                  // a task's link goes on up to the app's router (it listens on the window: a click stopped on
-                  // its way would load the whole app again), so the cell leaves its lines' presses alone
-                  if (event.target instanceof Element && event.target.closest('.cal-it-open') !== null) return;
-                  onSelect(d);
-                }}
               >
-                {/* the day is a button (a Tab stop, Enter and Space its own): its press reaches the cell's
-                    click, which selects the day. The name is the content, not a label: a label that leaves
-                    out the visible numbers fails WCAG 2.5.3 */}
+                {/* the day is a button (a Tab stop, Enter and Space its own) that selects it. It stretches
+                    over the whole cell (calendar.css), so the cell needs no click of its own; the lines that
+                    open something sit above it, and a task's link goes on up to the app's router. The name
+                    is the content, not a label: a label that leaves out the visible numbers fails WCAG 2.5.3 */}
                 <button
                   type="button"
                   class="cal-day"
                   data-day={d}
                   aria-pressed={d === day ? 'true' : 'false'}
                   aria-current={summary.today ? 'date' : undefined}
+                  onClick={() => onSelect(d)}
                 >
                   <span class="visually-hidden cal-name">{cellName(summary, !busy, rest)}</span>
                   <span class="cal-d" aria-hidden="true">

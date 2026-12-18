@@ -91,7 +91,8 @@ export interface Harness {
 /** `(min-width: Npx)`, `(max-width: Npx)` and an `and` of them, evaluated against `width`; any other
  *  query (pointer, motion, colour scheme) does not match. */
 function evaluates(query: string, width: number): boolean {
-  const parts = query.split(/\s+and\s+/i);
+  // split on the word «and» (a linear pattern: `\s+and\s+` can backtrack on long runs of spaces)
+  const parts = query.split(/\band\b/i);
   return parts.every((part) => {
     const m = /\((min|max)-width:\s*(\d+)px\)/.exec(part);
     if (!m) return false;

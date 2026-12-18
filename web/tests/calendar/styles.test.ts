@@ -22,3 +22,19 @@ describe('the rest hatch', () => {
     expect(css.indexOf('.cal-cell.out.rest {')).toBeGreaterThan(css.indexOf('.cal-cell.out {'));
   });
 });
+
+// V3-06 cleanup round (Sonar): the cell has no click of its own (a click on a non-interactive element).
+// The day's button stretches over the whole cell, and only the lines that open something sit above it.
+describe('the day button covers its cell', () => {
+  it('its ::after fills the cell, and the opening lines are lifted over it', () => {
+    const after = rule('.cal-day::after');
+    expect(after).toContain('position: absolute');
+    expect(after).toContain('inset: 0');
+    expect(rule('.cal-cell')).toContain('position: relative');
+    const lifted = rule('.cal-it-open');
+    expect(lifted).toContain('position: relative');
+    expect(lifted).toMatch(/z-index: [1-9]/);
+    // a ring that moved the button's box would shrink the hit area to the number while focused
+    expect(rule('.cal-day:focus-visible')).not.toContain('position');
+  });
+});

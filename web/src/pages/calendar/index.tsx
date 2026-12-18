@@ -240,6 +240,11 @@ export default function CalendarPage() {
     });
   };
 
+  // the toast's «تراجع»: a rest day's logs, else an appointment's last change, else none
+  let undoAction: { label: string; onAction(): void } | undefined;
+  if (restUndo !== null) undoAction = { label: EDIT_WORDS.undo, onAction: () => restBack(restUndo) };
+  else if (undo !== null) undoAction = { label: EDIT_WORDS.undo, onAction: () => putBack(undo) };
+
   // After a press moved the day, the new day's button takes the focus (the one that had it may be redrawn).
   // An effect left over from an earlier render sees the old day and does nothing.
   useEffect(() => {
@@ -393,13 +398,7 @@ export default function CalendarPage() {
       {toastOn && (
         <Toast
           message={note}
-          action={
-            restUndo !== null
-              ? { label: EDIT_WORDS.undo, onAction: () => restBack(restUndo) }
-              : undo === null
-                ? undefined
-                : { label: EDIT_WORDS.undo, onAction: () => putBack(undo) }
-          }
+          action={undoAction}
           onDismiss={note === '' ? undefined : () => say('')}
         />
       )}

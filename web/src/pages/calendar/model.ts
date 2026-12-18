@@ -104,7 +104,9 @@ export function agendaSpan(day: Day): Span {
 }
 
 export function spanFor(view: CalView, day: Day, weekStart: WeekStart): Span {
-  return view === 'week' ? weekSpan(day, weekStart) : view === 'month' ? monthSpan(day, weekStart) : agendaSpan(day);
+  if (view === 'week') return weekSpan(day, weekStart);
+  if (view === 'month') return monthSpan(day, weekStart);
+  return agendaSpan(day);
 }
 
 /** The days the header names: the month itself for the month view,
@@ -117,7 +119,8 @@ export function periodDays(view: CalView, day: Day, weekStart: WeekStart): { fir
 
 /** Where a step by the buttons (previous, next) goes: a month, a week or the agenda's 14 days. */
 export function stepDay(view: CalView, day: Day, direction: 1 | -1): Day {
-  return view === 'month' ? addMonths(day, direction) : addDays(day, direction * (view === 'week' ? 7 : AGENDA_DAYS));
+  if (view === 'month') return addMonths(day, direction);
+  return addDays(day, direction * (view === 'week' ? 7 : AGENDA_DAYS));
 }
 
 // ---------- keys ----------
@@ -159,28 +162,46 @@ export function habitState(status: CalendarItem['status'], day: Day, today: Day,
 
 export const isSession = (kind: CalendarItem['kind']): boolean => kind === 'focus' || kind === 'breath' || kind === 'meditation';
 
+interface Tally {
+  habits: Record<HabitState, number>;
+  tasks: { open: number; done: number; late: number };
+  appointments: number;
+  milestones: number;
+  sessions: number;
+  journal: number;
+}
+
+const newTally = (): Tally => ({
+  habits: { done: 0, rest: 0, unlogged: 0, scheduled: 0 },
+  tasks: { open: 0, done: 0, late: 0 },
+  appointments: 0,
+  milestones: 0,
+  sessions: 0,
+  journal: 0,
+});
+
+/** Count one item of `day` into the tally of its summary. */
+function countItem(tally: Tally, item: CalendarItem, day: Day, today: Day): void {
+  if (item.kind === 'habit') {
+    tally.habits[habitState(item.status, day, today, item.rest === true)]++;
+  } else if (item.kind === 'task') {
+    if (item.status === 'done') tally.tasks.done++;
+    else {
+      tally.tasks.open++;
+      if (day < today) tally.tasks.late++;
+    }
+  } else if (item.kind === 'appointment') tally.appointments++;
+  else if (item.kind === 'milestone') tally.milestones++;
+  else if (item.kind === 'journal') tally.journal++;
+  else if (isSession(item.kind)) tally.sessions++;
+}
+
 /** The one summary of `day` from the items of the span (the items of other days are ignored). */
 export function summarize(day: Day, items: readonly CalendarItem[], today: Day): DaySummary {
   const here = items.filter((i) => i.day === day);
-  const habits = { done: 0, rest: 0, unlogged: 0, scheduled: 0 };
-  const tasks = { open: 0, done: 0, late: 0 };
-  let appointments = 0;
-  let milestones = 0;
-  let sessions = 0;
-  let journal = 0;
-  for (const item of here) {
-    if (item.kind === 'habit') habits[habitState(item.status, day, today, item.rest === true)]++;
-    else if (item.kind === 'task') {
-      if (item.status === 'done') tasks.done++;
-      else {
-        tasks.open++;
-        if (day < today) tasks.late++;
-      }
-    } else if (item.kind === 'appointment') appointments++;
-    else if (item.kind === 'milestone') milestones++;
-    else if (item.kind === 'journal') journal++;
-    else if (isSession(item.kind)) sessions++;
-  }
+  const tally = newTally();
+  for (const item of here) countItem(tally, item, day, today);
+  const { habits, tasks, appointments, milestones, sessions, journal } = tally;
   const counts: Record<Mark, number> = {
     done: habits.done,
     scheduled: habits.scheduled,

@@ -95,7 +95,7 @@ function Hours({ items, onAdd, headingId }: { items: readonly CalendarItem[]; on
     if (box && morning) box.scrollTop = morning.offsetTop - box.offsetTop;
   }, []);
   return (
-    <section class="cal-group" role="region" aria-labelledby={id}>
+    <section class="cal-group" aria-labelledby={id}>
       <h3 id={id} class="cal-sh">
         الساعات
       </h3>
@@ -153,7 +153,7 @@ export function DayPanel({ day, today, items, headingId, onAdd, onOpen, onDelete
           if (mine.length === 0) return null;
           const id = `${headingId}-${group.id}`;
           return (
-            <section key={group.id} class="cal-group" role="region" aria-labelledby={id}>
+            <section key={group.id} class="cal-group" aria-labelledby={id}>
               <h3 id={id} class="cal-sh">
                 {group.label} <span class="cal-n">{fmt.num(mine.length)}</span>
               </h3>

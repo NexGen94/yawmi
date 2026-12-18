@@ -6,7 +6,7 @@ import { dayOfMonthOf, toOrdinal, weekdayOf } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import { fmt, type Noun } from '../../lib/format';
 import type { CalendarItem } from './data';
-import { type DaySummary, habitState, type Mark } from './model';
+import { type DaySummary, type HabitState, habitState, type Mark } from './model';
 
 export const TITLE = 'التقويم';
 export const EMPTY_PERIOD = 'لا شيء في هذه الفترة. الأيام الفارغة طبيعية.';
@@ -139,13 +139,13 @@ export const countWord = (n: number): string => (n === 0 ? NOTHING : fmt.count(n
 
 // ---------- one item ----------
 
+const HABIT_STATE_WORD: Record<HabitState, string> = { done: 'منجزة', rest: 'يوم راحة', unlogged: 'لم تُسجَّل', scheduled: 'مجدولة' };
+
 /** The status of an item in words (never by colour alone). */
 export function statusWord(item: CalendarItem, today: Day): string {
   switch (item.kind) {
-    case 'habit': {
-      const state = habitState(item.status, item.day, today);
-      return state === 'done' ? 'منجزة' : state === 'rest' ? 'يوم راحة' : state === 'unlogged' ? 'لم تُسجَّل' : 'مجدولة';
-    }
+    case 'habit':
+      return HABIT_STATE_WORD[habitState(item.status, item.day, today)];
     case 'task':
     case 'milestone':
       return item.status === 'done' ? 'منجزة' : item.day < today ? 'متأخرة' : 'مستحقة';

@@ -100,7 +100,8 @@ export function zonedInstant(day: Day, time: string, tz: string): string {
   const after = offsetMsAt(wall + DAY_MS, tz);
   const reads = (offset: number): boolean => offsetMsAt(wall - offset, tz) === offset;
   // in a gap neither reads back: the offset before the jump lands just after it
-  const offset = reads(before) ? before : reads(after) ? after : before;
+  let offset = before;
+  if (!reads(before) && reads(after)) offset = after;
   return isoAt(wall - offset, tz);
 }
 

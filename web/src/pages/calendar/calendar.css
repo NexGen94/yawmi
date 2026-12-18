@@ -308,9 +308,15 @@
   cursor: pointer;
 }
 
+/* the button reaches over the whole cell, so a press anywhere in it selects the day */
+.cal-day::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: '';
+}
+
 .cal-day:focus-visible {
-  position: relative;
-  z-index: 1;
   outline-offset: -3px;
 }
 
@@ -530,6 +536,8 @@ a.cal-li:hover,
 /* an appointment's line in a week cell is a button that opens it (V3-06): the keyboard reaches it in the
    selected day's cell, and it is a full target */
 .cal-it-open {
+  position: relative;
+  z-index: 1;
   display: block;
   inline-size: 100%;
   min-block-size: var(--hit);

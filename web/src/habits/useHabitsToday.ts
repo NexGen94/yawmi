@@ -375,11 +375,13 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
     [record],
   );
   const vacation = useCallback(
-    async (code: string, day?: Day): Promise<string | undefined> => {
+    (code: string, day?: Day): Promise<string | undefined> => {
       const item = itemOf(code);
+      if (!item) return Promise.resolve(undefined);
       // `day` pins the log to the day the rest was offered for, so a confirm after midnight never lands on
       // the next day (V3-06 review)
-      return item ? record(item, day === undefined ? { status: 'vacation' } : { status: 'vacation', day }) : undefined;
+      const log: LogHabitInput = day === undefined ? { status: 'vacation' } : { status: 'vacation', day };
+      return record(item, log);
     },
     [record],
   );

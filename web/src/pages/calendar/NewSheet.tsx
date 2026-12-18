@@ -330,10 +330,19 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
     >
       <form id={formId} class="cal-new-form" onSubmit={(event) => void submit(event)} noValidate>
         {!editing && <Segmented label="النوع" options={KINDS} value={kind} onChange={switchKind} />}
-        <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={(v) => (setTitle(v), setSaid(undefined))} />
-        <Field label="اليوم" type="date" value={dayText} hint={readableDay(dayText)} onInput={(v) => (setDayText(v), setSaid(undefined))} />
+        <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={(v) => {
+            setTitle(v);
+            setSaid(undefined);
+          }} />
+        <Field label="اليوم" type="date" value={dayText} hint={readableDay(dayText)} onInput={(v) => {
+            setDayText(v);
+            setSaid(undefined);
+          }} />
         {appointment ? (
-          <AppointmentTimes allDay={allDay} onAllDay={setAllDay} start={start} end={end} hints={hints} onStart={(v) => (setStart(v), setEnd((e) => (isTime(v) ? hourAfter(v) : e)))} onEnd={setEnd} />
+          <AppointmentTimes allDay={allDay} onAllDay={setAllDay} start={start} end={end} hints={hints} onStart={(v) => {
+              setStart(v);
+              setEnd((e) => (isTime(v) ? hourAfter(v) : e));
+            }} onEnd={setEnd} />
         ) : (
           <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />
         )}
