@@ -8,12 +8,13 @@ import 'fake-indexeddb/auto';
 import { fireEvent, screen, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clearAccessToken } from '../../src/api/auth';
+import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { EDIT_WORDS, NEW_WORDS } from '../../src/pages/calendar/NewSheet';
 import { A_AUTH, calls, holdThen, ID, openCalendar as open, panel, STORED, withServer as serveAppointments, writes } from '../helpers/appointment-scope';
 import { json, useCalendarHarness } from '../helpers/calendar-fixtures';
 import { becomeB } from '../helpers/scope-fixtures';
 import { settle, startAsA } from '../helpers/scope-switch';
+import { tokenFor, USER_B } from '../helpers/tokens';
 
 const server = useCalendarHarness();
 const withServer = (held?: string): void => serveAppointments(server, held);
@@ -108,5 +109,18 @@ describe('«تعديل الموعد» across a change of person', () => {
     await settle();
     expect(calls().filter((c) => c.method === 'GET')).toEqual([{ method: 'GET', path: '/v1/appointments', auth: A_AUTH }]);
     expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull();
+  });
+  it('a press while the token in memory names B (the person here still A) reads nothing, and says the sheet did not open', async () => {
+    withServer();
+    await open('?view=week');
+    // a refreshed token that names someone else, before the person here has followed it: the read must not go
+    // out under that token for A's page
+    setAccessToken(tokenFor(USER_B));
+    fireEvent.click(await panel().findByRole('button', { name: /^طبيب/ }));
+    await settle();
+
+    expect(calls().filter((c) => c.method === 'GET')).toEqual([]);
+    expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull();
+    expect(screen.getByText(EDIT_WORDS.openLost)).toBeTruthy();
   });
 });
