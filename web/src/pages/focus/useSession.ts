@@ -85,6 +85,23 @@ export interface UseFocusSession {
 const fit = (ref: string | null | undefined): string | undefined =>
   ref && ref.length <= REF_MAX ? ref : undefined;
 
+/** The event of a saved session: the real start, the end, the minutes, and what was linked or said, when it was. */
+function endedPayload(stored: FocusSessionState, end: Date, minutes: number, wrapup: Wrapup): FocusEndedPayload {
+  const step = wrapup.nextStep.trim();
+  const goalRef = fit(stored.goalRef);
+  const habitCode = fit(stored.habitCode);
+  return {
+    started_at: stored.startedAt,
+    ended_at: end.toISOString(),
+    planned_minutes: stored.plannedMinutes,
+    actual_minutes: minutes,
+    ...(goalRef ? { goal_ref: goalRef } : {}),
+    ...(habitCode ? { habit_code: habitCode } : {}),
+    ...(wrapup.rating !== null ? { focus_rating: wrapup.rating } : {}),
+    ...(step !== '' ? { next_step: step } : {}),
+  } as FocusEndedPayload;
+}
+
 /** The linked habit: the day's value grows by the minutes (hours when the unit is an hour). A session
  *  that began on an earlier day logs that day, with that day's value. */
 async function logHabitMinutes(habits: UseHabitsToday, code: string, minutes: number, startDay: string): Promise<string> {
@@ -305,20 +322,8 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
           : new Date(Math.max((endedAt ?? new Date()).getTime(), active));
         const elapsed = elapsedMinutes(stored, end);
         const minutes = recordedMinutes(elapsed);
-        const step = wrapup.nextStep.trim();
-        const goalRef = fit(stored.goalRef);
         const habitCode = fit(stored.habitCode);
-        const payload = {
-          started_at: stored.startedAt,
-          ended_at: end.toISOString(),
-          planned_minutes: stored.plannedMinutes,
-          actual_minutes: minutes,
-          ...(goalRef ? { goal_ref: goalRef } : {}),
-          ...(habitCode ? { habit_code: habitCode } : {}),
-          ...(wrapup.rating !== null ? { focus_rating: wrapup.rating } : {}),
-          ...(step !== '' ? { next_step: step } : {}),
-        };
-        await endFocus(payload as FocusEndedPayload);
+        await endFocus(endedPayload(stored, end, minutes, wrapup));
         if (!ticketHolds(ticket)) return;
         // The session ends with its event: whatever the habit log does, a second save cannot happen.
         // `clearSession` opens the database in this same step, so both deletes go where the check looked.

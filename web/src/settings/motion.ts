@@ -27,14 +27,14 @@ export function systemReducesMotion(): boolean {
 
 /** Less motion now: asked here, or by the system. */
 export function motionReduced(): boolean {
-  return (typeof document !== 'undefined' && document.documentElement.getAttribute('data-motion') === 'reduce') || systemReducesMotion();
+  return (typeof document !== 'undefined' && document.documentElement.dataset.motion === 'reduce') || systemReducesMotion();
 }
 
 /** Puts the choice on <html> (no attribute for «system»), without saving it. */
 export function applyMotion(motion: Motion): void {
   const root = document.documentElement;
-  if (motion === 'reduce') root.setAttribute('data-motion', 'reduce');
-  else root.removeAttribute('data-motion');
+  if (motion === 'reduce') root.dataset.motion = 'reduce';
+  else delete root.dataset.motion;
 }
 
 /** Saves, applies and announces the choice. */

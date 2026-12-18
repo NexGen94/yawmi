@@ -427,7 +427,8 @@ describe('the week', () => {
   it('empty: says what is missing and offers a start', async () => {
     serve();
     await openPage();
-    await screen.findByText('لا جلسات بعد.');
+    expect(await screen.findByText('لا جلسات بعد.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'بدء التأمل' }).hasAttribute('disabled')).toBe(false);
   });
 
   it('error: «تعذّر التحميل» with a retry, and the session can still be started', async () => {

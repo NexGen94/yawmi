@@ -4,7 +4,7 @@
 // «تقليل الحركة» saved on this device (src/settings/motion.ts): data-motion="reduce" before the first paint.
 (function () {
   try {
-    if (window.localStorage.getItem('yawmi.motion') === 'reduce') document.documentElement.setAttribute('data-motion', 'reduce');
+    if (window.localStorage.getItem('yawmi.motion') === 'reduce') document.documentElement.dataset.motion = 'reduce';
   } catch (e) {
     /* storage blocked: the device decides */
   }
@@ -17,14 +17,14 @@
     theme = null;
   }
   if (theme !== 'light' && theme !== 'dark') return;
-  document.documentElement.setAttribute('data-theme', theme);
+  document.documentElement.dataset.theme = theme;
   // The status bar takes the page colour of the chosen scheme: both theme-color metas carry it.
   var metas = document.querySelectorAll('meta[name="theme-color"]');
   var chosen = null;
   for (var i = 0; i < metas.length; i += 1) {
-    metas[i].setAttribute('data-content', metas[i].getAttribute('content') || '');
+    metas[i].dataset.content = metas[i].getAttribute('content') || '';
     if ((metas[i].getAttribute('media') || '').indexOf(theme) !== -1) chosen = metas[i];
   }
   if (!chosen) return;
-  for (var j = 0; j < metas.length; j += 1) metas[j].setAttribute('content', chosen.getAttribute('data-content') || '');
+  for (var j = 0; j < metas.length; j += 1) metas[j].setAttribute('content', chosen.dataset.content || '');
 })();
