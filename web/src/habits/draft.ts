@@ -20,7 +20,9 @@ export interface DraftRequest {
   fetch?: (request: Request) => Promise<Response>;
 }
 
-/** The suggested habit for the milestone or card `ref`. Never throws: a failure is `{ ok: false }`. */
+/** The suggested habit for the milestone or card `ref`. A failure is `{ ok: false }`, with one exception:
+ *  with `request.fetch` (`scopeFetch`), a token that names another person throws `UserChanged`, which the
+ *  caller's longer action turns into its own failure (SEC-7). */
 export async function requestDraft(ref: string, request: DraftRequest = {}): Promise<DraftResult> {
   const period = request.period ?? 'week';
   const body = request.kpi ? { kpi_code: request.kpi, period } : { period };
