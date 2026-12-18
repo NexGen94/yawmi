@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { fmt } from '../../lib/format';
 
@@ -27,6 +27,8 @@ export interface QuickAddProps {
   addOn: Day;
   /** Queues a new task; resolves with true when it was queued. */
   onAdd(task: { title: string; due_day: Day }): Promise<boolean>;
+  /** A day picked on the strip (`n` counts the picks): the add moves to it and its title takes the focus. */
+  pick?: { day: Day; n: number };
 }
 
 /** A task of the week: its check (its own 44px button) and its title, a link to the task in the tasks
@@ -51,7 +53,7 @@ function Row({ task, today, onTick }: { task: TaskItem; today: Day; onTick(task:
         </span>
       </button>
       <div class="task-text">
-        <a class="task-title week-task-title" href={`/tasks?task=${encodeURIComponent(task.id)}`}>
+        <a class="task-title wk-task-title" href={`/tasks?task=${encodeURIComponent(task.id)}`}>
           <bdi>{task.title}</bdi>
         </a>
         {(when !== null || task.pending) && (
@@ -82,13 +84,13 @@ interface GroupProps {
 
 function Group({ id, title, tasks, today, late, onTick }: GroupProps) {
   return (
-    <section class={late ? 'week-group week-group-late' : 'week-group'} aria-labelledby={id}>
-      <div class="week-group-head">
+    <section class={late ? 'wk-group wk-group-late' : 'wk-group'} aria-labelledby={id}>
+      <div class="wk-group-head">
         <h3 id={id}>{title}</h3>
-        {tasks.length > 0 && <span class="week-count">{fmt.num(tasks.length)}</span>}
+        {tasks.length > 0 && <span class="wk-count">{fmt.num(tasks.length)}</span>}
       </div>
       {tasks.length === 0 ? (
-        <p class="week-quiet">{DAY_EMPTY}</p>
+        <p class="wk-quiet">{DAY_EMPTY}</p>
       ) : (
         <ul class="task-list">
           {tasks.map((task) => (
@@ -103,9 +105,15 @@ function Group({ id, title, tasks, today, late, onTick }: GroupProps) {
 /** The add of the week: a title, then the day among the seven (one choice: a radio group; today when
  *  the week holds it), then the button; Enter adds. An empty title or a write the device refused is said
  *  under the field and nothing is lost. It works whatever the task list's state: the outbox takes it. */
-export function QuickAdd({ days, addOn, onAdd }: QuickAddProps) {
+export function QuickAdd({ days, addOn, onAdd, pick }: QuickAddProps) {
   const [title, setTitle] = useState('');
   const [day, setDay] = useState<Day>(addOn);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (pick === undefined || !days.includes(pick.day)) return;
+    setDay(pick.day);
+    form.current?.querySelector<HTMLInputElement>('input:not([type="radio"])')?.focus();
+  }, [pick?.n]);
   const [said, setSaid] = useState<string | undefined>();
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
@@ -123,7 +131,7 @@ export function QuickAdd({ days, addOn, onAdd }: QuickAddProps) {
     }
   };
   return (
-    <form class="task-quick week-quick" onSubmit={(event) => void submit(event)} noValidate>
+    <form ref={form} class="task-quick wk-quick" onSubmit={(event) => void submit(event)} noValidate>
       <Field
         label={ADD_LABEL}
         placeholder={ADD_PLACEHOLDER}
@@ -143,7 +151,7 @@ export function QuickAdd({ days, addOn, onAdd }: QuickAddProps) {
         value={day}
         onChange={setDay}
       />
-      <Button type="submit" class="week-quick-add">
+      <Button type="submit" class="wk-quick-add">
         {ADD}
       </Button>
     </form>
@@ -152,10 +160,10 @@ export function QuickAdd({ days, addOn, onAdd }: QuickAddProps) {
 
 /** The tasks of the week by their day, the late ones from before it first. */
 export function WeekTaskList({ grouped, today, onTick }: WeekTaskListProps) {
-  if (grouped.count === 0) return <p class="week-none">{TASKS_EMPTY}</p>;
+  if (grouped.count === 0) return <p class="wk-none">{TASKS_EMPTY}</p>;
   return (
-    <div class="week-groups">
-      {grouped.overdue.length > 0 && <Group id="week-late" title={LATE} tasks={grouped.overdue} today={today} late onTick={onTick} />}
+    <div class="wk-groups">
+      {grouped.overdue.length > 0 && <Group id="wk-late" title={LATE} tasks={grouped.overdue} today={today} late onTick={onTick} />}
       {grouped.byDay.map(({ day, tasks }) => (
         <Group
           key={day}

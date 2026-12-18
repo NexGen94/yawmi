@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 
 import { CheckRow } from '../ui/CheckRow';
+import { MoreMenu } from '../ui/MoreMenu';
 import { Badge } from '../ui/Badge';
 import { fmt } from '../lib/format';
 import { amount, lateWord, PERIOD_WORD } from './amount';
@@ -31,6 +32,9 @@ export interface HabitRowProps {
   why?: string | null;
   /** Anything the page puts at the foot of the row (the board's week strip). The row stays presentational. */
   footer?: ComponentChildren;
+  /** The home card of v3 (V3-04): one action on the row, «تخطي» and «التفاصيل» behind «⋯». Off by default, so the
+   *  habits page keeps its row as it is. */
+  menu?: boolean;
 }
 
 /** The quick increment of a count or duration habit, and how it is read aloud. */
@@ -159,7 +163,7 @@ const hasStrength = (item: HabitTodayItem): boolean => item.state !== 'archived'
 /** One habit due today: the check mark, the title and progress, the outcome code, and the quick
  *  actions. An abstain habit has no check mark: its row says «نظيف اليوم», and one tap on
  *  «تسجيل انزلاق» logs the slip. */
-export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false, strength, celebrate = false, why, footer }: HabitRowProps) {
+export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = false, strength, celebrate = false, why, footer, menu = false }: HabitRowProps) {
   const { habit } = item;
   // The celebration lasts 1.3 s from the person's own tick (never from data arriving): a class on the row.
   const [cele, setCele] = useState(false);
@@ -181,6 +185,18 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
     <button type="button" class="habit-act habit-skip" aria-label={`تخطي ${habit.title_ar}`} onClick={onSkip}>
       تخطي
     </button>
+  );
+  // With `menu`, the two less used actions sit behind «⋯»; the names stay the same, so a voice command finds them.
+  const rest = menu ? (
+    <MoreMenu label={`خيارات: ${habit.title_ar}`}>
+      {skip}
+      {details}
+    </MoreMenu>
+  ) : (
+    <>
+      {skip}
+      {details}
+    </>
   );
 
   const body = (note: ComponentChildren | undefined, markClass: string) => (
@@ -219,8 +235,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
               تسجيل انزلاق
             </button>
           )}
-          {skip}
-          {details}
+          {rest}
         </div>
         <StrengthLine value={hasStrength(item) ? strength : null} why={why} />
         {footer}
@@ -258,8 +273,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
             <bdi dir="ltr">+{fmt.num(quick.step)}</bdi>
           </button>
         )}
-        {skip}
-        {details}
+        {rest}
       </div>
       <StrengthLine value={hasStrength(item) ? strength : null} why={why} />
       {footer}

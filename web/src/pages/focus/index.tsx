@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { HourBars, hourText } from '../../charts/HourBars';
 import { combine } from '../../data/combine';
-import { type FocusPlanOut, focusTarget, hourBins, minutesOn, PRESET_MINUTES } from '../../focus/calc';
+import { clampCustom, type FocusPlanOut, focusTarget, hourBins, minutesOn, PRESET_MINUTES } from '../../focus/calc';
 import { restoreCustom } from '../../focus/custom';
 import { SESSION_WINDOW_DAYS, useFocusSessions } from '../../focus/data';
 import { useGoals, useOnline, useToday } from '../../goals/data';
@@ -29,6 +29,12 @@ import { useFocusSession } from './useSession';
 import './focus.css';
 
 const DEFAULT_MINUTES = PRESET_MINUTES[0];
+
+/** `?minutes=N` of a link (the morning hands its planned minutes on, V3-05): whole minutes, held to the custom
+ *  range; anything else is no figure. */
+function minutesParamOf(raw: string | undefined): number | undefined {
+  return raw !== undefined && /^\d{1,4}$/.test(raw) ? clampCustom(Number(raw)) : undefined;
+}
 
 /** The minutes the morning journal planned for the day, when it holds a number. */
 function plannedOf(answers: Record<string, unknown> | undefined): number | null {
@@ -66,20 +72,22 @@ export default function FocusPage() {
     else if (!running && onSessionPage) route('/focus', true);
   }, [focus.ready, running, here]);
 
-  // What the next session will be: the minutes, a plan and a goal, from the links `?plan` and `?goal`
-  // or from the person's choice. A plan fills all three.
+  // What the next session will be: the minutes, a plan and a goal, from the links `?plan`, `?goal` and
+  // `?minutes` or from the person's choice. A plan fills all three.
   const planParam = query?.plan;
+  const minutesParam = minutesParamOf(query?.minutes);
   const goalParam = query?.goal;
   const planList: FocusPlanOut[] = useMemo(() => (plans.data ?? []).filter((p) => p.active), [plans.data]);
-  const [minutes, setMinutes] = useState<number>(DEFAULT_MINUTES);
+  const [minutes, setMinutes] = useState<number>(minutesParam ?? DEFAULT_MINUTES);
   // The minutes are the remembered custom value: what is kept there is only ever a custom choice, so it comes back as
-  // «مخصص», also when it is one of the three. Any other choice (a preset, a typed value, a plan) clears it.
+  // «مخصص», also when it is one of the three. Any other choice (a preset, a typed value, a plan, a `?minutes` link)
+  // clears it.
   const [ownMinutes, setOwnMinutes] = useState(false);
   const [planId, setPlanId] = useState<string | null>(null);
   const [goalRef, setGoalRef] = useState<string | null>(goalParam ?? null);
   const appliedPlan = useRef<string | null>(null);
   // The person picked a duration or a plan: the one this device remembers must not replace it.
-  const decided = useRef(planParam !== undefined);
+  const decided = useRef(planParam !== undefined || minutesParam !== undefined);
 
   // The custom duration this device remembers for the person comes back with the page.
   useEffect(() => {

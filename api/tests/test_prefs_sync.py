@@ -33,7 +33,7 @@ from yawmi.db.pool import get_pool
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.main import create_app
 from yawmi.prefs.memory import InMemoryPrefsStore
-from yawmi.prefs.synced import SYNCED_KEYS, synced_value
+from yawmi.prefs.synced import SYNCED_KEYS, merged_home_layout, synced_value
 from yawmi.settings import Settings
 
 DEVICE_ID = uuid.UUID("00000000-0000-7000-8000-000000000881")
@@ -87,6 +87,16 @@ def test_the_synced_keys_are_the_four_of_the_task() -> None:
 @pytest.mark.parametrize("key", sorted(GOOD))
 def test_a_good_value_of_each_key_is_taken_as_it_is(key: str) -> None:
     assert synced_value({"key": key, "value": GOOD[key]}) == (key, GOOD[key])
+
+
+def test_the_v3_home_cards_are_taken_and_the_old_late_card_still_is() -> None:
+    # V3-04: the home board of v3 adds the weekly review, the closed day, the plan of the day and the
+    # goals; «late» stays accepted, so a layout saved by an older page is still taken.
+    layout = {
+        "order": ["indicators", "tasks", "habits", "review", "closed", "plan", "goals", "late"],
+        "hidden": ["plan", "late"],
+    }
+    assert synced_value({"key": "home_layout", "value": layout}) == ("home_layout", layout)
 
 
 BAD: list[tuple[str, dict[str, Any]]] = [
@@ -305,6 +315,118 @@ async def test_the_other_settings_stay_as_they_were(client: httpx.AsyncClient) -
     assert body["favorites"]["value"] == FAVORITES
 
 
+# --- V3-04: a page from before v3 cannot drop the v3 cards ------------------------------------
+# A page from before v3 knows nine cards: it keeps the layout whole as it knows it, so it writes the
+# nine and nothing else. The server keeps the cards the stored layout has and the write omits, at
+# their stored place and with their stored visibility; a card in neither is left to the page that
+# reads it (its default place, as for any layout kept before v3).
+
+V3_STORED = {
+    "order": [
+        "indicators", "tasks", "habits", "goals", "mission", "review", "quick",
+        "entries", "summary", "domains", "closed", "plan", "late",
+    ],
+    "hidden": ["plan", "late", "mission", "entries", "domains", "summary"],
+}  # fmt: skip
+OLD_NINE = {
+    "order": [
+        "indicators", "tasks", "habits", "quick", "mission", "entries", "summary", "domains", "late",
+    ],
+    "hidden": ["late", "entries", "domains", "summary"],
+}  # fmt: skip
+# the old page moved «quick» up and turned «mission» on: its choices stand for the cards it names
+MERGED = {
+    "order": [
+        "indicators", "tasks", "habits", "goals", "quick", "mission", "review",
+        "entries", "summary", "domains", "closed", "plan", "late",
+    ],
+    "hidden": ["late", "entries", "domains", "summary", "plan"],
+}  # fmt: skip
+
+
+async def test_an_old_page_keeps_the_v3_cards_where_they_were(client: httpx.AsyncClient) -> None:
+    assert (await post(client, saved("home_layout", V3_STORED, at=LATE))).status_code == 200
+    assert (await post(client, saved("home_layout", OLD_NINE, at=LATER))).status_code == 200
+    stored = (await settings(client))["home_layout"]
+    assert stored["value"] == MERGED
+    assert at(stored["updated_at"]) == at(LATER)
+
+
+async def test_two_layouts_in_one_batch_merge_in_their_order(client: httpx.AsyncClient) -> None:
+    response = await post(
+        client, saved("home_layout", V3_STORED, at=LATE), saved("home_layout", OLD_NINE, at=LATER)
+    )
+    assert response.status_code == 200, response.text
+    assert (await settings(client))["home_layout"]["value"] == MERGED
+
+
+async def test_a_v3_layout_is_taken_as_it_is_and_can_turn_a_card_back_on(
+    client: httpx.AsyncClient,
+) -> None:
+    assert (await post(client, saved("home_layout", V3_STORED, at=EARLY))).status_code == 200
+    assert (await settings(client))["home_layout"]["value"] == V3_STORED
+    assert (await post(client, saved("home_layout", OLD_NINE, at=LATE))).status_code == 200
+    plan_on = {**MERGED, "hidden": ["late", "entries", "domains", "summary"]}
+    assert (await post(client, saved("home_layout", plan_on, at=LATER))).status_code == 200
+    assert (await settings(client))["home_layout"]["value"] == plan_on
+
+
+async def test_an_old_layout_that_arrives_late_changes_nothing(client: httpx.AsyncClient) -> None:
+    assert (await post(client, saved("home_layout", V3_STORED, at=LATER))).status_code == 200
+    assert (await post(client, saved("home_layout", OLD_NINE, at=EARLY))).status_code == 200
+    stored = (await settings(client))["home_layout"]
+    assert stored["value"] == V3_STORED
+    assert at(stored["updated_at"]) == at(LATER)
+
+
+async def test_an_old_layout_with_nothing_stored_is_kept_as_it_came(
+    client: httpx.AsyncClient,
+) -> None:
+    # no v3 card is added: the v3 page puts them at their default places when it reads the layout
+    assert (await post(client, saved("home_layout", OLD_NINE))).status_code == 200
+    assert (await settings(client))["home_layout"]["value"] == OLD_NINE
+
+
+# a partial layout that hides a card it does not order: the card is put back once, never hidden twice
+PARTIAL_STORED = {"order": ["tasks", "plan"], "hidden": ["plan"]}
+PARTIAL_NEWER = {"order": ["tasks"], "hidden": ["plan"]}
+PARTIAL_MERGED = {"order": ["tasks", "plan"], "hidden": ["plan"]}
+
+
+@pytest.mark.parametrize(
+    ("stored", "incoming"),
+    [
+        (PARTIAL_STORED, PARTIAL_NEWER),
+        (
+            {"order": ["tasks", "plan", "goals"], "hidden": ["goals", "plan"]},
+            {"order": [], "hidden": ["plan"]},
+        ),
+        ({"order": [], "hidden": ["plan", "goals"]}, {"order": ["tasks"], "hidden": ["goals"]}),
+        (V3_STORED, {"order": [], "hidden": []}),
+        ("not a layout", OLD_NINE),
+    ],
+)
+def test_the_merge_of_two_valid_layouts_is_always_a_valid_layout(
+    stored: Any, incoming: Any
+) -> None:
+    merged = merged_home_layout(stored, incoming)
+    assert synced_value({"key": "home_layout", "value": merged}) == ("home_layout", merged)
+    assert set(incoming["order"]) <= set(merged["order"])
+    assert set(incoming["hidden"]) <= set(merged["hidden"])
+
+
+async def test_a_partial_layout_that_hides_a_card_it_does_not_order_is_taken(
+    client: httpx.AsyncClient,
+) -> None:
+    assert (await post(client, saved("home_layout", PARTIAL_STORED, at=LATE))).status_code == 200
+    newer = saved("home_layout", PARTIAL_NEWER, at=LATER)
+    assert (await post(client, newer)).status_code == 200
+    assert (await settings(client))["home_layout"]["value"] == PARTIAL_MERGED
+    # the same batch sent again (its answer was lost) is answered and leaves the layout as it is
+    assert (await post(client, newer)).status_code == 200
+    assert (await settings(client))["home_layout"]["value"] == PARTIAL_MERGED
+
+
 # --- Postgres: the real tenant login -----------------------------------------------------------
 
 
@@ -451,3 +573,53 @@ async def test_the_preferences_go_with_the_account(pg_client: httpx.AsyncClient,
     )
     assert left == 0
     assert set(await pg.rows(pg.b)) == {"quick_rail"}
+
+
+async def test_postgres_keeps_the_v3_cards_an_old_page_does_not_know(
+    pg_client: httpx.AsyncClient, pg: Pg
+) -> None:
+    h = pg.headers[pg.a]
+    assert (
+        await pg_post(pg_client, h, saved("home_layout", V3_STORED, at=LATE))
+    ).status_code == 200
+    assert (
+        await pg_post(pg_client, h, saved("home_layout", OLD_NINE, at=LATER))
+    ).status_code == 200
+    assert (await settings(pg_client, h))["home_layout"]["value"] == MERGED
+    # a stale old layout changes nothing; a v3 layout is taken as it is
+    assert (
+        await pg_post(pg_client, h, saved("home_layout", OLD_NINE, at=EARLY))
+    ).status_code == 200
+    assert (await settings(pg_client, h))["home_layout"]["value"] == MERGED
+    assert (
+        await pg_post(pg_client, h, saved("home_layout", V3_STORED, at=LATEST))
+    ).status_code == 200
+    assert (await settings(pg_client, h))["home_layout"]["value"] == V3_STORED
+
+
+async def test_postgres_merges_a_layout_with_its_owners_layout_only(
+    pg_client: httpx.AsyncClient, pg: Pg
+) -> None:
+    a, b = pg.headers[pg.a], pg.headers[pg.b]
+    assert (
+        await pg_post(pg_client, a, saved("home_layout", V3_STORED, at=LATE))
+    ).status_code == 200
+    # B's old page writes later: it is merged with B's own (empty) layout, never with A's
+    assert (
+        await pg_post(pg_client, b, saved("home_layout", OLD_NINE, at=LATER))
+    ).status_code == 200
+    assert (await settings(pg_client, b))["home_layout"]["value"] == OLD_NINE
+    assert (await settings(pg_client, a))["home_layout"]["value"] == V3_STORED
+
+
+async def test_postgres_takes_a_partial_layout_and_its_retry(
+    pg_client: httpx.AsyncClient, pg: Pg
+) -> None:
+    h = pg.headers[pg.a]
+    first = saved("home_layout", PARTIAL_STORED, at=LATE)
+    assert (await pg_post(pg_client, h, first)).status_code == 200
+    newer = saved("home_layout", PARTIAL_NEWER, at=LATER)
+    assert (await pg_post(pg_client, h, newer)).status_code == 200
+    assert (await settings(pg_client, h))["home_layout"]["value"] == PARTIAL_MERGED
+    assert (await pg_post(pg_client, h, newer)).status_code == 200
+    assert (await settings(pg_client, h))["home_layout"]["value"] == PARTIAL_MERGED

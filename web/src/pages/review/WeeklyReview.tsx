@@ -78,7 +78,7 @@ function FourFigures({ summary, start, today, weekStart }: { summary: WeekSummar
     { key: 'habits', label: 'العادات', value: total > 0 ? fmt.pct(reached / total) : DASH },
     { key: 'focus', label: 'التركيز', value: hours(focus.data), before: hours(focusBefore.data) },
     { key: 'mood', label: 'المزاج', value: outOf5(mood.data), before: outOf5(moodBefore.data) },
-    { key: 'mindful', label: 'التنفّس والتأمل', value: minutes(mindful.data), before: minutes(mindfulBefore.data) },
+    { key: 'mindful', label: 'التنفّس والتأمل', value: minutes(mindful.data === undefined ? undefined : Math.round(mindful.data.breath + mindful.data.meditation)), before: minutes(mindfulBefore.data) },
   ];
   return (
     <Card title="أرقام الأسبوع الأربعة">

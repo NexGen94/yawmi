@@ -10,27 +10,36 @@ import { keepChange, keepCopy, onServerValue, readStamp, stampOf } from '../sett
 import { onPersonChange } from '../sync/scope';
 
 export type HomeCardId =
-  /** The strip of indicators: habits, focus, breath and meditation, mood, health. */
+  /** The strip of indicators: tasks, habits, focus, mood, breathing and meditation. */
   | 'indicators'
-  /** Today's tasks: late first, then those due today. */
+  /** Today's tasks: late first (the late milestones of the goals with them), then those due today. */
   | 'tasks'
   /** The habits due today. */
   | 'habits'
-  /** «قيد الاستحقاق»: late milestones, goal pace and habits. */
+  /** «مراجعة الأسبوع»: on the day of the weekly review only, while the review is on. */
+  | 'review'
+  /** «أُغلق اليوم»: one line once the day is closed, with the way to edit it. */
+  | 'closed'
+  /** «خطة اليوم»: the next appointment or timed task, then what follows it today. */
+  | 'plan'
+  /** «أهدافي الجارية»: the nearest four goals of the cycle. */
+  | 'goals'
+  /** «قيد الاستحقاق»: the late list whole (habits, milestones, goals). Off by default in v3: its milestones are in the
+   *  tasks card and its habits in the habits card. */
   | 'late'
   /** «رسالتي ورؤيتي». */
   | 'mission'
-  /** «وصول سريع»: the favourite focus plans. */
-  | 'quick'
   /** «إدخالات اليوم»: the morning and evening journals. */
   | 'entries'
   /** «المجالات». */
   | 'domains'
+  /** «المفضلة من خطط التركيز»: the favourite focus plans. */
+  | 'quick'
   /** «ملخص اليوم». */
   | 'summary';
 
 export interface HomeLayout {
-  /** Every card, once, top to bottom. */
+  /** Every card, once, top to bottom: the three core cards first, in their order. */
   order: HomeCardId[];
   /** The cards the person turned off. Never a core card. */
   hidden: HomeCardId[];
@@ -38,14 +47,20 @@ export interface HomeLayout {
   compact: boolean;
 }
 
-/** The three cards the page is for. They can be moved, never hidden. */
+/** The three cards the page is for (V3-04, the prototype): pinned at the top in this order, never hidden, never
+ *  moved, so the first screen holds them whatever the person did below. */
 export const CORE_CARDS: readonly HomeCardId[] = ['indicators', 'tasks', 'habits'];
 
-/** Every card in the default order (the first screen holds the first three). */
+/** Every card in the default order (HOME.md §5): the core three, the two that show only on their day, the plan and
+ *  the goals, then the cards that start off. */
 export const HOME_CARDS: readonly HomeCardId[] = [
   'indicators',
   'tasks',
   'habits',
+  'review',
+  'closed',
+  'plan',
+  'goals',
   'late',
   'mission',
   'quick',
@@ -54,10 +69,13 @@ export const HOME_CARDS: readonly HomeCardId[] = [
   'domains',
 ];
 
-/** Off until the person turns them on: what the day pages already say, what the indicators already show (the day
- *  summary), what the quick rail of the shell already offers (the favourite plans), or the plan pages (DUPES.md).
- *  Each one is still a switch in «تخصيص». */
-const HIDDEN_BY_DEFAULT: readonly HomeCardId[] = ['entries', 'domains', 'summary', 'quick'];
+/** Off until the person turns them on: what the day pages already say (the journals, the day summary), what the
+ *  sessions already offer (the favourite plans), and the plan pages (the mission, the domains) — DUPES.md. Each one
+ *  is still a switch in «تخصيص». */
+const HIDDEN_BY_DEFAULT: readonly HomeCardId[] = ['late', 'mission', 'entries', 'domains', 'quick', 'summary'];
+
+/** The cards v3 added: a stored layout that names none of them was kept by a page before v3. */
+const V3_CARDS: readonly HomeCardId[] = ['review', 'closed', 'plan', 'goals'];
 
 export const LAYOUT_KEY = 'home-layout';
 
@@ -70,21 +88,30 @@ export function defaultLayout(): HomeLayout {
 const known = (value: unknown): value is HomeCardId => typeof value === 'string' && (HOME_CARDS as readonly string[]).includes(value);
 
 /**
- * A stored value read as a layout that is always whole: unknown ids dropped, a card named twice kept once,
- * a card missing from the order added at its default place, core cards never hidden, and anything that is not
- * a boolean read as «false». A value that is not an object is the default.
+ * A stored value read as a layout that is always whole: the core cards first in their order, unknown ids dropped, a
+ * card named twice kept once, a card missing from the order added at its default place (right after the card that
+ * comes before it by default), core cards never hidden, and anything that is not a boolean read as «false». A layout
+ * kept before v3 (it names none of the v3 cards) turns «قيد الاستحقاق» off, as the v3 default does: its milestones
+ * are now in the tasks card. A value that is not an object is the default.
  */
 export function normaliseLayout(raw: unknown): HomeLayout {
   if (typeof raw !== 'object' || raw === null) return defaultLayout();
   const value = raw as { order?: unknown; hidden?: unknown; compact?: unknown };
-  const order: HomeCardId[] = [];
+  const order: HomeCardId[] = [...CORE_CARDS];
   for (const id of Array.isArray(value.order) ? value.order : []) if (known(id) && !order.includes(id)) order.push(id);
-  // a card the stored order does not know (added since) comes in after the cards the person ordered
-  for (const id of HOME_CARDS) if (!order.includes(id)) order.push(id);
+  // a card the stored order does not know (added since) comes in after the card before it in the default order
+  HOME_CARDS.forEach((id, index) => {
+    if (order.includes(id)) return;
+    const before = HOME_CARDS.slice(0, index).reverse().find((prev) => order.includes(prev));
+    order.splice(before === undefined ? CORE_CARDS.length : order.indexOf(before) + 1, 0, id);
+  });
   const hidden: HomeCardId[] = [];
   const stored = Array.isArray(value.hidden) ? value.hidden : null;
   if (stored === null) hidden.push(...HIDDEN_BY_DEFAULT);
   else for (const id of stored) if (known(id) && !isCore(id) && !hidden.includes(id)) hidden.push(id);
+  const named = Array.isArray(value.order) ? (value.order as unknown[]) : [];
+  const beforeV3 = named.length > 0 && !V3_CARDS.some((id) => named.includes(id));
+  if (stored !== null && beforeV3 && !hidden.includes('late')) hidden.push('late');
   return { order, hidden, compact: value.compact === true };
 }
 
@@ -216,14 +243,30 @@ export function hideCard(layout: HomeLayout, id: HomeCardId, hide: boolean): Hom
   return { ...layout, hidden: hide ? [...rest, id] : rest };
 }
 
-/** A card one place up (-1) or down (+1) in the order, and no further than the ends. */
+/** A card one place up (-1) or down (+1) in the order, and no further than the ends. A core card does not move, and
+ *  no card passes above the core ones. */
 export function moveCard(layout: HomeLayout, id: HomeCardId, step: -1 | 1): HomeLayout {
+  if (isCore(id)) return layout;
   const from = layout.order.indexOf(id);
   const to = from + step;
-  if (from < 0 || to < 0 || to >= layout.order.length) return layout;
+  const first = layout.order.filter(isCore).length;
+  if (from < 0 || to < first || to >= layout.order.length) return layout;
   const order = [...layout.order];
   order.splice(from, 1);
   order.splice(to, 0, id);
+  return { ...layout, order };
+}
+
+/** A card taken from its place and put at `to` (a drag that ends on another row). Bounded like `moveCard`. */
+export function placeCard(layout: HomeLayout, id: HomeCardId, to: number): HomeLayout {
+  if (isCore(id)) return layout;
+  const from = layout.order.indexOf(id);
+  const first = layout.order.filter(isCore).length;
+  const at = Math.min(Math.max(to, first), layout.order.length - 1);
+  if (from < 0 || at === from) return layout;
+  const order = [...layout.order];
+  order.splice(from, 1);
+  order.splice(at, 0, id);
   return { ...layout, order };
 }
 

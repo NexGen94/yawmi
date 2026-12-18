@@ -94,24 +94,21 @@ describe('home: the first screen', () => {
     expect(within(tasks).queryByText('مهمة قادمة')).toBeNull();
   });
 
-  it('draws the indicators: habits as «3 من 6», and a health slot that waits («قريباً») with the sleep it has', async () => {
+  // V3-04 (§8): the tasks hold the place of health until Apple Health is read, in a later plan.
+  it('draws the indicators: habits as «3 من 6», and the tasks in the place of the health slot', async () => {
     serve({ today: todayOut(STORY_HABITS, { health: { data_quality: 'ok', recovery_7d: [], recovery_score: null, sleep_minutes: 450, strain_score: null } as never }) });
     await renderBoard();
     const strip = screen.getByRole('region', { name: 'المؤشرات' });
-    expect(within(strip).getByText(/من \d+/)).toBeTruthy();
-    const health = within(strip).getByRole('group', { name: 'الصحة' });
-    expect(within(health).getByText('قريباً')).toBeTruthy();
-    expect(within(health).getByText(/7 س 30 د/)).toBeTruthy();
-    // the two the app cannot read yet say so, and no number is made up for them
-    expect(within(health).getByText('نبض الراحة').parentElement?.textContent).toContain('—');
-    expect(within(health).getByText('الخطوات').parentElement?.textContent).toContain('—');
+    expect(within(strip).getByText('3 من 6')).toBeTruthy();
+    expect(within(strip).queryByRole('group', { name: 'الصحة' })).toBeNull();
+    expect(within(strip).getByRole('link', { name: /^المهام: / }).getAttribute('href')).toBe('/tasks');
   });
 
   it('a read that fails for one indicator leaves a dash there and the page whole', async () => {
     serve();
     await renderBoard();
     const strip = screen.getByRole('region', { name: 'المؤشرات' });
-    const mood = within(strip).getByRole('group', { name: 'المزاج' });
+    const mood = within(strip).getByRole('link', { name: /^المزاج: / });
     await waitFor(() => expect(mood.textContent).toContain('—'));
     expect(screen.getByRole('region', { name: 'العادات المستحقة' })).toBeTruthy();
   });
@@ -149,9 +146,11 @@ describe('home: «تخصيص الرئيسية»', () => {
       expect((lock as HTMLButtonElement).disabled).toBe(true);
       expect(lock.getAttribute('aria-checked')).toBe('true');
     }
-    const late = within(sheet).getByRole('switch', { name: /قيد الاستحقاق/ });
-    expect((late as HTMLButtonElement).disabled).toBe(false);
-    expect(late.getAttribute('aria-checked')).toBe('true');
+    // «أهدافي الجارية» is on by default (V3-04: the late list starts off, its milestones are in the tasks card)
+    const goalsRow = within(sheet).getByRole('switch', { name: /أهدافي الجارية/ });
+    expect((goalsRow as HTMLButtonElement).disabled).toBe(false);
+    expect(goalsRow.getAttribute('aria-checked')).toBe('true');
+    expect(within(sheet).getByRole('switch', { name: /قيد الاستحقاق/ }).getAttribute('aria-checked')).toBe('false');
     // the cards the sample took off the first screen start off
     expect(within(sheet).getByRole('switch', { name: /إدخالات اليوم/ }).getAttribute('aria-checked')).toBe('false');
   });
@@ -159,19 +158,19 @@ describe('home: «تخصيص الرئيسية»', () => {
   it('hides and shows a card at once', async () => {
     serve();
     await renderBoard();
-    expect(screen.getByRole('region', { name: 'قيد الاستحقاق' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'أهدافي الجارية' })).toBeTruthy();
     const sheet = await open();
-    fireEvent.click(within(sheet).getByRole('switch', { name: /قيد الاستحقاق/ }));
-    expect(screen.queryByRole('region', { name: 'قيد الاستحقاق' })).toBeNull();
-    fireEvent.click(within(sheet).getByRole('switch', { name: /قيد الاستحقاق/ }));
-    expect(screen.getByRole('region', { name: 'قيد الاستحقاق' })).toBeTruthy();
+    fireEvent.click(within(sheet).getByRole('switch', { name: /أهدافي الجارية/ }));
+    expect(screen.queryByRole('region', { name: 'أهدافي الجارية' })).toBeNull();
+    fireEvent.click(within(sheet).getByRole('switch', { name: /أهدافي الجارية/ }));
+    expect(screen.getByRole('region', { name: 'أهدافي الجارية' })).toBeTruthy();
   });
 
   it('hide, reorder and compact persist after a reload of the page', async () => {
     serve();
     const first = await renderBoard();
     const sheet = await open();
-    fireEvent.click(within(sheet).getByRole('switch', { name: /قيد الاستحقاق/ }));
+    fireEvent.click(within(sheet).getByRole('switch', { name: /أهدافي الجارية/ }));
     fireEvent.click(within(sheet).getByRole('button', { name: /^أعلى: وصول سريع/ }));
     fireEvent.click(within(sheet).getByRole('radio', { name: 'مضغوطة' }));
     await act(async () => {
@@ -182,11 +181,11 @@ describe('home: «تخصيص الرئيسية»', () => {
     closeDb();
 
     await renderBoard();
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'قيد الاستحقاق' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'أهدافي الجارية' })).toBeNull());
     expect(board(document.body).getAttribute('data-compact')).toBe('true');
     const stored = (await kvGet('home-layout')) as { order: string[]; hidden: string[]; compact: boolean };
     expect(stored.compact).toBe(true);
-    expect(stored.hidden).toContain('late');
+    expect(stored.hidden).toContain('goals');
     expect(stored.order.indexOf('quick')).toBe(defaultLayout().order.indexOf('quick') - 1);
   });
 
@@ -212,16 +211,17 @@ describe('home: «تخصيص الرئيسية»', () => {
     expect(before.slice(0, 3)).toEqual(['indicators', 'tasks', 'habits']);
   });
 
+  // V3-04: the three core cards are locked at the top, so the first card that moves is the one under them.
   it('the first and last card cannot go further (the button says so and keeps the focus)', async () => {
     serve();
     await renderBoard();
     const sheet = await open();
-    const first = within(sheet).getAllByRole('listitem')[0] as HTMLElement;
+    const first = within(sheet).getAllByRole('listitem')[3] as HTMLElement;
     const up = within(first).getByRole('button', { name: /^أعلى:/ });
     expect(up.getAttribute('aria-disabled')).toBe('true');
     up.focus();
     fireEvent.click(up);
-    expect(within(sheet).getAllByRole('listitem')[0]).toBe(first);
+    expect(within(sheet).getAllByRole('listitem')[3]).toBe(first);
     expect(document.activeElement).toBe(up);
   });
 
@@ -229,26 +229,26 @@ describe('home: «تخصيص الرئيسية»', () => {
     serve();
     await renderBoard();
     const sheet = await open();
-    fireEvent.click(within(sheet).getByRole('switch', { name: /قيد الاستحقاق/ }));
+    fireEvent.click(within(sheet).getByRole('switch', { name: /أهدافي الجارية/ }));
     fireEvent.click(within(sheet).getByRole('radio', { name: 'مضغوطة' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'استعادة الترتيب الافتراضي' }));
-    expect(screen.getByRole('region', { name: 'قيد الاستحقاق' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'أهدافي الجارية' })).toBeTruthy();
     expect(board(document.body).getAttribute('data-compact')).toBe('false');
     fireEvent.click(within(sheet).getByRole('button', { name: 'تراجع' }));
-    expect(screen.queryByRole('region', { name: 'قيد الاستحقاق' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'أهدافي الجارية' })).toBeNull();
     expect(board(document.body).getAttribute('data-compact')).toBe('true');
   });
 
   it('layout resets on person change', async () => {
     setCurrentUser(USER_A);
-    await kvSet('home-layout', { ...defaultLayout(), hidden: ['late', 'entries', 'domains', 'summary'], compact: true });
+    await kvSet('home-layout', { ...defaultLayout(), hidden: ['goals', 'late', 'entries', 'domains', 'summary'], compact: true });
     serve();
     await renderBoard();
     await waitFor(() => expect(board(document.body).getAttribute('data-compact')).toBe('true'));
-    expect(screen.queryByRole('region', { name: 'قيد الاستحقاق' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'أهدافي الجارية' })).toBeNull();
     // B signs in on this browser: B's own database has no layout, so the default comes back
     act(() => setCurrentUser(USER_B));
-    expect(await screen.findByRole('region', { name: 'قيد الاستحقاق' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'أهدافي الجارية' })).toBeTruthy();
     expect(board(document.body).getAttribute('data-compact')).toBe('false');
   });
 
@@ -257,12 +257,12 @@ describe('home: «تخصيص الرئيسية»', () => {
     serve();
     await renderBoard();
     const sheet = await open();
-    fireEvent.click(within(sheet).getByRole('switch', { name: /قيد الاستحقاق/ }));
+    fireEvent.click(within(sheet).getByRole('switch', { name: /أهدافي الجارية/ }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'استعادة الترتيب الافتراضي' }));
     expect(within(sheet).getByRole('button', { name: 'تراجع' })).toBeTruthy();
     // B signs in on this browser while the sheet is open
     act(() => setCurrentUser(USER_B));
-    await screen.findByRole('region', { name: 'قيد الاستحقاق' });
+    await screen.findByRole('region', { name: 'أهدافي الجارية' });
     expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
     // nothing of A's layout reached B's own database
     expect(await kvGet('home-layout')).toBeUndefined();
@@ -276,29 +276,32 @@ describe('home: «تخصيص الرئيسية»', () => {
     await renderBoard();
     await open();
     act(() => setCurrentUser(USER_B));
-    await screen.findByRole('region', { name: 'قيد الاستحقاق' });
+    await screen.findByRole('region', { name: 'أهدافي الجارية' });
     expect(screen.queryByRole('dialog', { name: 'تخصيص الرئيسية' })).toBeNull();
   });
 
   it('starts with the day summary, the quick access and the day entries off, all of them still in the sheet', async () => {
     serve();
     await renderBoard();
-    for (const card of ['summary', 'quick', 'entries', 'domains']) expect(document.querySelector(`[data-card="${card}"]`)).toBeNull();
-    for (const card of ['late', 'mission']) expect(document.querySelector(`[data-card="${card}"]`)).toBeTruthy();
+    // V3-04 (HOME.md §5): the late list and the mission start off too; the plan and the goals are on
+    for (const card of ['summary', 'quick', 'entries', 'domains', 'late', 'mission']) expect(document.querySelector(`[data-card="${card}"]`)).toBeNull();
+    for (const card of ['plan', 'goals']) expect(document.querySelector(`[data-card="${card}"]`)).toBeTruthy();
     const sheet = await open();
-    for (const name of [/ملخص اليوم/, /وصول سريع/, /إدخالات اليوم/]) {
+    for (const name of [/ملخص اليوم/, /وصول سريع/, /إدخالات اليوم/, /قيد الاستحقاق/, /رسالتي ورؤيتي/]) {
       const row = within(sheet).getByRole('switch', { name });
       expect(row.getAttribute('aria-checked')).toBe('false');
     }
   });
 
+  // V3-04: the cards under the core ones follow the kept order; the core ones stay first whatever a copy says.
   it('keeps the regions in the order of the layout, in the order of the page', async () => {
-    await kvSet('home-layout', { ...defaultLayout(), order: ['indicators', 'habits', 'tasks', 'late', 'mission', 'quick', 'entries', 'domains', 'summary'] });
+    await kvSet('home-layout', { ...defaultLayout(), order: ['indicators', 'habits', 'tasks', 'goals', 'plan'] });
     serve();
     await renderBoard();
     await waitFor(() => {
       const names = regions();
-      expect(names.indexOf('العادات المستحقة')).toBeLessThan(names.indexOf('مهام اليوم'));
+      expect(names.indexOf('أهدافي الجارية')).toBeLessThan(names.indexOf('خطة اليوم'));
+      expect(names.indexOf('مهام اليوم')).toBeLessThan(names.indexOf('العادات المستحقة'));
     });
   });
 });
@@ -329,13 +332,14 @@ describe('home: the compact density is a phone setting', () => {
     return within(tasks).getAllByRole('listitem').length;
   };
 
-  it('on a phone «مضغوطة» keeps three task rows', async () => {
+  // V3-04 (the prototype): three rows on a phone, two on a compact one.
+  it('on a phone «مضغوطة» keeps two task rows', async () => {
     await kvSet('home-layout', { ...defaultLayout(), compact: true });
     stubWidth(false);
     serve({}, FIVE);
     await renderBoard();
     await waitFor(() => expect(board(document.body).getAttribute('data-compact')).toBe('true'));
-    expect(await taskRows()).toBe(3);
+    expect(await taskRows()).toBe(2);
   });
 
   it('on a desk the same setting cuts no task row (five of five)', async () => {

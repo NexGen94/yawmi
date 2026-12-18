@@ -69,16 +69,28 @@ describe('home next step: one primary button by time of day', () => {
     expect(primaries()).toEqual([start]);
   });
 
-  it('09:00 and the morning saved with 25 planned minutes: «بدء تركيز 25 دقيقة» to /focus', async () => {
+  it('09:00 and the morning saved with 25 planned minutes: «بدء تركيز 25 دقيقة» to /focus?minutes=25', async () => {
     await renderHome(9, { journal: [morningEntry({ planned_minutes: 25 })] });
     const focus = screen.getByRole('link', { name: 'بدء تركيز 25 دقيقة' });
-    expect(focus.getAttribute('href')).toBe('/focus');
+    expect(focus.getAttribute('href')).toBe('/focus?minutes=25');
     expect(primaries()).toEqual([focus]);
   });
 
   it('09:00, the morning saved with no plan: the daily focus target of the settings', async () => {
     await renderHome(9, { journal: [morningEntry({ planned_minutes: null })], settings: { focus_daily_target_min: 90 } });
-    expect(screen.getByRole('link', { name: 'بدء تركيز 90 دقيقة' }).getAttribute('href')).toBe('/focus');
+    expect(screen.getByRole('link', { name: 'بدء تركيز 90 دقيقة' }).getAttribute('href')).toBe('/focus?minutes=90');
+  });
+
+  // V3-04 round 3: the focus page holds a link's minutes to its custom range (5 to 180, steps of 5): the button says
+  // what the session will be, not the raw figure (a daily target of 240 opened a session of 180)
+  it('a daily target of 240 says and opens 180 minutes, the most one session takes', async () => {
+    await renderHome(9, { journal: [morningEntry({ planned_minutes: null })], settings: { focus_daily_target_min: 240 } });
+    expect(screen.getByRole('link', { name: 'بدء تركيز 180 دقيقة' }).getAttribute('href')).toBe('/focus?minutes=180');
+  });
+
+  it('a planned 52 minutes says and opens 50, the step the focus page takes', async () => {
+    await renderHome(9, { journal: [morningEntry({ planned_minutes: 52 })] });
+    expect(screen.getByRole('link', { name: 'بدء تركيز 50 دقيقة' }).getAttribute('href')).toBe('/focus?minutes=50');
   });
 
   it('09:00, saved, and no minutes known anywhere: «بدء تركيز» without a number', async () => {
@@ -169,7 +181,8 @@ describe('home groups: the current one first with «الآن», none collapsed',
   it('draws all three groups expanded: no disclosure button, every row reachable', async () => {
     await renderHome(8, { journal: [] });
     const region = screen.getByRole('region', { name: 'العادات المستحقة' });
-    expect(region.querySelector('[aria-expanded]')).toBeNull();
+    // the «⋯» of a row (V3-04) is a disclosure of that row's actions, not a fold of a group
+    expect(region.querySelector('[aria-expanded]:not(.more-btn)')).toBeNull();
     for (const row of STORY_HABITS) expect(within(region).getByText(row.title_ar)).toBeTruthy();
   });
 
@@ -206,19 +219,22 @@ describe('home: the order of the sections is the order of the DOM (no CSS reorde
   /** The cards of the board, in DOM order, by their name in the layout. */
   const sections = (): string[] =>
     [...document.querySelectorAll<HTMLElement>('.home-grid > [data-card]')].filter((el) => el.childElementCount > 0).map((el) => el.dataset.card ?? '');
-  const ALL = ['indicators', 'tasks', 'habits', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+  const ALL = ['indicators', 'tasks', 'habits', 'review', 'closed', 'plan', 'goals', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
 
-  it('puts the indicators, the tasks and the habits first, then the late list, on a phone in the morning', async () => {
+  // V3-04 (HOME.md §5): under the three core cards come the plan of the day and the goals; the late list follows them
+  // (its milestones are in the tasks card, its habits in the habits card).
+  it('puts the indicators, the tasks and the habits first, then the plan and the goals, on a phone in the morning', async () => {
     setWidth(390);
     await renderHome(9, { journal: [] });
-    expect(sections().slice(0, 4)).toEqual(['indicators', 'tasks', 'habits', 'late']);
+    expect(sections().slice(0, 5)).toEqual(['indicators', 'tasks', 'habits', 'plan', 'goals']);
+    expect(sections().indexOf('late')).toBeGreaterThan(sections().indexOf('goals'));
   });
 
   it('keeps that order on a phone after 15:00 too, and the summary before the domains', async () => {
     setWidth(390);
     await renderHome(16, { journal: [morningEntry()] });
     const order = sections();
-    expect(order.slice(0, 4)).toEqual(['indicators', 'tasks', 'habits', 'late']);
+    expect(order.slice(0, 5)).toEqual(['indicators', 'tasks', 'habits', 'plan', 'goals']);
     expect(order.indexOf('summary')).toBeLessThan(order.indexOf('domains'));
     expect(order.indexOf('quick')).toBeLessThan(order.indexOf('domains'));
   });

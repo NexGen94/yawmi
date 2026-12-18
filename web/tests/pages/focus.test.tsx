@@ -108,6 +108,15 @@ describe('the session starts with one event and survives a reload', () => {
     expect(await ofType('focus_started')).toHaveLength(1);
   });
 
+  it('a link from the home with ?minutes=50 starts a 50-minute timer (V3-04)', async () => {
+    history.replaceState(null, '', '/focus?minutes=50');
+    routeFocus(fetchMock);
+    renderPage();
+    await start();
+    expect(screen.getByRole('timer').textContent).toBe('50:00');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
   it('the clock is read from the timestamps: one tick after a long sleep shows the whole gap', async () => {
     routeFocus(fetchMock);
     renderPage();
@@ -465,6 +474,50 @@ describe('the goal of the link', () => {
     await start();
     await screen.findByRole('timer');
     expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 25, goal_ref: 'abc-123' });
+  });
+});
+
+describe('the minutes of the link (V3-05: the morning hands its planned minutes on)', () => {
+  it('?minutes=90 picks 90 minutes', async () => {
+    history.replaceState(null, '', '/focus?minutes=90');
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    await start();
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 90 });
+  });
+
+  it('?minutes=175 (a planned figure that is no preset) starts that long, and the remembered custom duration does not replace it', async () => {
+    await kvSet(CUSTOM_KEY, 40);
+    history.replaceState(null, '', '/focus?minutes=175');
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await start();
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 175 });
+  });
+
+  it('a figure out of range or not a number is clamped or ignored', async () => {
+    history.replaceState(null, '', '/focus?minutes=999');
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    await start();
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 180 });
+  });
+
+  it('?minutes=abc keeps the default', async () => {
+    history.replaceState(null, '', '/focus?minutes=abc');
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    await start();
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 25 });
   });
 });
 
