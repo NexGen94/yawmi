@@ -1,12 +1,16 @@
-import { useState } from 'preact/hooks';
+import { useId, useRef, useState } from 'preact/hooks';
 
+import { toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import { type DueItem, dueReport, relativeDays } from '../../goals/due';
-import { editMilestone, EditError, FAILED_MESSAGE, OFFLINE_NOTE } from '../../goals/edits';
+import { changeOf, editMilestone, EditError, FAILED_MESSAGE, NOT_UNDOABLE, OFFLINE_NOTE, undoChange } from '../../goals/edits';
 import { NOTHING_DUE } from '../../goals/horizons';
 import { FIRST_DAY, LAST_DAY } from '../../goals/span';
-import type { MilestoneFull, MilestonePatch } from '../../goals/types';
+import type { GoalChangeOut, MilestoneFull, MilestonePatch } from '../../goals/types';
 import { fmt } from '../../lib/format';
+import { stateOf } from '../../tasks/save-task';
+import type { TaskItem } from '../../tasks/types';
+import { useTasks } from '../../tasks/useTasks';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
@@ -16,31 +20,69 @@ import { Toast } from '../../ui/Toast';
 /** How many coming milestones are listed; the late ones are always all listed. */
 export const UPCOMING_SHOWN = 12;
 
+/** What the page says after a change of a row, and the «تراجع» that gives it back. */
+interface Note {
+  message: string;
+  subject?: string;
+  undo?: () => void;
+}
+
+/** A row whose date is being moved: its name, its date now, and how the new one is saved. */
+interface Moving {
+  title: string;
+  due: Day | null;
+  save(date: Day): Promise<boolean>;
+}
+
 /** What a row can do from the report itself: done, or a new date (3.7). Without it the report is read-only. */
 interface RowActions {
   online: boolean;
-  done(m: MilestoneFull): void;
-  move(m: MilestoneFull): void;
+  /** `from` is the row, so the focus can go on to the next one once it is done. */
+  done(from: HTMLElement | null): void;
+  move(): void;
 }
 
-function Row({ item, titles, actions }: { item: DueItem; titles: ReadonlyMap<string, string>; actions?: RowActions }) {
-  const { milestone, offset } = item;
+const failureOf = (failure: unknown): Note => ({ message: failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE });
+
+/** The cells of one row, a milestone's or a task's: its name (a link for a milestone), its goal, its date, and «إنجاز»
+ *  and «نقل الموعد» when the report can change it. */
+function Row({
+  rowKey,
+  title,
+  href,
+  goal,
+  due,
+  offset,
+  actions,
+}: {
+  rowKey: { due?: string; task?: string };
+  title: string;
+  href?: string;
+  goal: string | undefined;
+  due: Day;
+  offset: number;
+  actions?: RowActions;
+}) {
   return (
-    <li class="due-row" data-due={milestone.page_id}>
+    <li class="due-row" data-due={rowKey.due} data-due-task={rowKey.task}>
       <span class="due-main">
-        <a href={`/goals/${encodeURIComponent(milestone.page_id)}`}>{milestone.title}</a>
-        {milestone.outcome_code !== null && titles.has(milestone.outcome_code) && <Badge>{titles.get(milestone.outcome_code)}</Badge>}
+        {href === undefined ? <bdi>{title}</bdi> : <a href={href}>{title}</a>}
+        {goal !== undefined && <Badge>{goal}</Badge>}
       </span>
       <span class="due-meta">
-        <span>{milestone.due_date === null ? '' : fmt.day(milestone.due_date)}</span>
+        <span>{fmt.day(due)}</span>
         <Badge tone={offset < 0 ? 'late' : 'neutral'}>{relativeDays(offset)}</Badge>
       </span>
       {actions !== undefined && (
         <span class="due-actions">
-          <Button disabled={!actions.online} aria-label={`إنجاز: ${milestone.title}`} onClick={() => actions.done(milestone)}>
+          <Button
+            disabled={!actions.online}
+            aria-label={`إنجاز: ${title}`}
+            onClick={(event: MouseEvent) => actions.done((event.currentTarget as HTMLElement).closest('li'))}
+          >
             إنجاز
           </Button>
-          <Button disabled={!actions.online} aria-haspopup="dialog" aria-label={`نقل الموعد: ${milestone.title}`} onClick={() => actions.move(milestone)}>
+          <Button disabled={!actions.online} aria-haspopup="dialog" aria-label={`نقل الموعد: ${title}`} onClick={() => actions.move()}>
             نقل الموعد
           </Button>
         </span>
@@ -49,56 +91,192 @@ function Row({ item, titles, actions }: { item: DueItem; titles: ReadonlyMap<str
   );
 }
 
-/** «الأقرب استحقاقاً»: the late milestones first (the most late first), then the coming ones by date. */
+function MilestoneRow({ item, titles, actions }: { item: DueItem; titles: ReadonlyMap<string, string>; actions?: (m: MilestoneFull) => RowActions }) {
+  const { milestone, offset } = item;
+  return (
+    <Row
+      rowKey={{ due: milestone.page_id }}
+      title={milestone.title}
+      href={`/goals/${encodeURIComponent(milestone.page_id)}`}
+      goal={milestone.outcome_code === null ? undefined : titles.get(milestone.outcome_code)}
+      // a due row always has a date: `dueReport` leaves the undated out
+      due={milestone.due_date as Day}
+      offset={offset}
+      actions={actions?.(milestone)}
+    />
+  );
+}
+/** The late tasks of the goals (3.7): open, not archived, tied to a goal, and due before today, the most late first.
+ *  «إنجاز» and «نقل الموعد» go through the tasks' outbox like on the tasks page, and «تراجع» takes the queued change
+ *  back (or sends the opposite one when it already left). */
+function LateTasks({
+  today,
+  nameOf,
+  online,
+  onNote,
+  onMove,
+  focusNext,
+}: {
+  today: Day;
+  nameOf(ref: string): string | undefined;
+  online: boolean;
+  onNote(note: Note | null): void;
+  onMove(moving: Moving): void;
+  focusNext(from: HTMLElement | null): () => void;
+}) {
+  const tasks = useTasks();
+  const heading = useId();
+  const now = toOrdinal(today);
+  const late = tasks.items
+    .filter((t) => t.goal_ref !== null && !t.done && !t.archived && t.due_day !== null && t.due_day < today)
+    .sort((a, b) => (a.due_day ?? '').localeCompare(b.due_day ?? ''));
+  if (late.length === 0) return null;
+
+  const latest = (task: TaskItem): TaskItem => tasks.items.find((t) => t.id === task.id) ?? task;
+  const undoBy = (eventId: string, revert: () => Promise<unknown>) => async (): Promise<void> => {
+    onNote(null);
+    try {
+      const left = await tasks.takeBack([eventId]);
+      if (left.length > 0) await revert();
+    } catch (failure: unknown) {
+      onNote(failureOf(failure));
+    }
+  };
+  const done = async (task: TaskItem, from: HTMLElement | null): Promise<void> => {
+    const focus = focusNext(from);
+    try {
+      const eventId = await tasks.tick(task, true);
+      onNote({ message: 'أُنجزت المهمة:', subject: task.title, undo: () => void undoBy(eventId, () => tasks.tick(latest(task), false))() });
+      focus();
+    } catch (failure: unknown) {
+      onNote(failureOf(failure));
+    }
+  };
+  const move = (task: TaskItem): void =>
+    onMove({
+      title: task.title,
+      due: task.due_day,
+      save: async (date) => {
+        const before = stateOf(task);
+        try {
+          const { eventId } = await tasks.save({ ...before, due_day: date });
+          onNote({ message: `نُقل الموعد إلى ${fmt.day(date)}:`, subject: task.title, undo: () => void undoBy(eventId, () => tasks.save(before))() });
+          return true;
+        } catch (failure: unknown) {
+          onNote(failureOf(failure));
+          return false;
+        }
+      },
+    });
+
+  return (
+    <section aria-labelledby={heading}>
+      <h3 id={heading} class="due-heading" tabIndex={-1}>{`مهام متأخرة (${fmt.num(late.length)})`}</h3>
+      <ol class="due-list">
+        {late.map((task) => (
+          <Row
+            key={task.id}
+            rowKey={{ task: task.id }}
+            title={task.title}
+            goal={task.goal_ref === null ? undefined : nameOf(task.goal_ref)}
+            due={task.due_day ?? today}
+            offset={toOrdinal(task.due_day ?? today) - now}
+            actions={{ online, done: (from) => void done(task, from), move: () => move(task) }}
+          />
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** «الأقرب استحقاقاً»: the late milestones first (the most late first), the late tasks of the goals, then the coming
+ *  milestones by date. */
 export function DueReport({
   milestones,
   today,
   titles = new Map(),
+  nameOf,
   online,
   onChanged,
+  onReread,
 }: {
   milestones: readonly MilestoneFull[];
   today: Day;
   /** The user's own names of their big goals by code: a code alone is never shown. */
   titles?: ReadonlyMap<string, string>;
-  /** With these the rows offer «إنجاز» and «نقل الموعد» (a change of the plan needs a connection). */
+  /** The name of the goal a task is tied to (an outcome, a card or a milestone). */
+  nameOf?(ref: string): string | undefined;
+  /** With these the rows offer «إنجاز» and «نقل الموعد» (a change of the plan needs a connection), and the late tasks of
+   *  the goals are listed. */
   online?: boolean;
   onChanged?(row: MilestoneFull): void;
+  /** After a change or its undo: the plan is read again, so every number on the page says the same. */
+  onReread?(): void;
 }) {
-  const [note, setNote] = useState<{ message: string; subject?: string; undo?: () => void } | null>(null);
-  const [moving, setMoving] = useState<MilestoneFull | null>(null);
+  const [note, setNote] = useState<Note | null>(null);
+  const [moving, setMoving] = useState<Moving | null>(null);
   const [date, setDate] = useState('');
   const [dateError, setDateError] = useState('');
   const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
 
-  /** One PATCH of the milestone; the row on screen becomes what the server answered. */
-  const write = async (m: MilestoneFull, patch: MilestonePatch): Promise<boolean> => {
+  /** Where the focus goes once row `from` is done (it leaves the list): the next row, else the one before, else the
+   *  first heading of the report. Taken before the change, given after it. */
+  const focusNext = (from: HTMLElement | null): (() => void) => {
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>('.due-row') ?? [])];
+    const at = from === null ? -1 : rows.indexOf(from);
+    const row = at < 0 ? undefined : (rows[at + 1] ?? rows[at - 1]);
+    const target = row?.querySelector<HTMLElement>('a, button:not([disabled])') ?? box.current?.querySelector<HTMLElement>('.due-heading') ?? null;
+    return () => requestAnimationFrame(() => target?.focus());
+  };
+
+  /** «تراجع» of a milestone's change: the change the edit made, undone through the log, so a newer change of the field
+   *  is never overwritten (the server refuses with a 409, said as `NOT_UNDOABLE`). */
+  const undoEdit = async (change: Promise<GoalChangeOut | undefined>): Promise<void> => {
+    const found = await change;
+    if (found === undefined) {
+      setNote({ message: NOT_UNDOABLE });
+      return;
+    }
     try {
-      const row = await editMilestone(m.page_id, patch);
-      onChanged?.(row);
-      return true;
+      await undoChange(found.id);
+      setNote(null);
+      onReread?.();
     } catch (failure: unknown) {
-      setNote({ message: failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE });
-      return false;
+      setNote(failureOf(failure));
     }
   };
-  const change = async (m: MilestoneFull, patch: MilestonePatch, back: MilestonePatch, message: string): Promise<boolean> => {
-    if (!(await write(m, patch))) return false;
-    setNote({ message, subject: m.title, undo: () => void write(m, back).then((ok) => ok && setNote(null)) });
+  /** One PATCH of the milestone; the row on screen becomes what the server answered, and the plan is read again. */
+  const edit = async (m: MilestoneFull, patch: MilestonePatch, field: keyof MilestonePatch, message: string): Promise<boolean> => {
+    try {
+      onChanged?.(await editMilestone(m.page_id, patch));
+    } catch (failure: unknown) {
+      setNote(failureOf(failure));
+      return false;
+    }
+    onReread?.();
+    // the change this edit wrote, looked up now: «تراجع» undoes exactly that one
+    const change = changeOf(m.page_id, field).catch(() => undefined);
+    setNote({ message, subject: m.title, undo: () => void undoEdit(change) });
     return true;
   };
-  const actions: RowActions | undefined =
+  const openMove = (next: Moving): void => {
+    setMoving(next);
+    setDate(next.due ?? '');
+    setDateError('');
+  };
+  const milestoneActions =
     onChanged === undefined
       ? undefined
-      : {
+      : (m: MilestoneFull): RowActions => ({
           online: online ?? true,
-          done: (m) => void change(m, { done: true }, { done: false }, 'أُنجزت المحطة:'),
-          move: (m) => {
-            setMoving(m);
-            setDate(m.due_date ?? '');
-            setDateError('');
+          done: (from) => {
+            const focus = focusNext(from);
+            void edit(m, { done: true }, 'done', 'أُنجزت المحطة:').then((ok) => ok && focus());
           },
-        };
+          move: () =>
+            openMove({ title: m.title, due: m.due_date, save: (day) => edit(m, { due_date: day }, 'due_date', `نُقل الموعد إلى ${fmt.day(day)}:`) }),
+        });
   const saveDate = async (): Promise<void> => {
     if (moving === null || busy) return;
     if (date === '' || date < FIRST_DAY || date > LAST_DAY) {
@@ -106,8 +284,7 @@ export function DueReport({
       return;
     }
     setBusy(true);
-    const m = moving;
-    const ok = await change(m, { due_date: date }, { due_date: m.due_date }, `نُقل الموعد إلى ${fmt.day(date)}:`);
+    const ok = await moving.save(date);
     setBusy(false);
     if (ok) setMoving(null);
   };
@@ -151,33 +328,40 @@ export function DueReport({
       />
     </>
   );
-  const { overdue, upcoming } = dueReport(milestones, today);
-  if (overdue.length === 0 && upcoming.length === 0)
-    return (
-      <>
-        <p class="due-none">{NOTHING_DUE}</p>
-        {extras}
-      </>
+  const lateTasks =
+    onChanged === undefined ? null : (
+      <LateTasks
+        today={today}
+        nameOf={nameOf ?? ((ref) => titles.get(ref))}
+        online={online ?? true}
+        onNote={setNote}
+        onMove={openMove}
+        focusNext={focusNext}
+      />
     );
+  const { overdue, upcoming } = dueReport(milestones, today);
   const shown = upcoming.slice(0, UPCOMING_SHOWN);
   return (
-    <div class="due">
+    <div class="due" ref={box}>
       {overdue.length > 0 && (
         <section aria-labelledby="due-late">
-          <h3 id="due-late" class="due-heading">{`متأخرة (${fmt.num(overdue.length)})`}</h3>
+          <h3 id="due-late" class="due-heading" tabIndex={-1}>{`متأخرة (${fmt.num(overdue.length)})`}</h3>
           <ol class="due-list">
             {overdue.map((item) => (
-              <Row key={item.milestone.page_id} item={item} titles={titles} actions={actions} />
+              <MilestoneRow key={item.milestone.page_id} item={item} titles={titles} actions={milestoneActions} />
             ))}
           </ol>
         </section>
       )}
+      {lateTasks}
       {shown.length > 0 && (
         <section aria-labelledby="due-next">
-          <h3 id="due-next" class="due-heading">القادمة</h3>
+          <h3 id="due-next" class="due-heading" tabIndex={-1}>
+            القادمة
+          </h3>
           <ol class="due-list">
             {shown.map((item) => (
-              <Row key={item.milestone.page_id} item={item} titles={titles} actions={actions} />
+              <MilestoneRow key={item.milestone.page_id} item={item} titles={titles} actions={milestoneActions} />
             ))}
           </ol>
           {upcoming.length > shown.length && (
@@ -185,6 +369,7 @@ export function DueReport({
           )}
         </section>
       )}
+      {overdue.length === 0 && upcoming.length === 0 && <p class="due-none">{NOTHING_DUE}</p>}
       {extras}
     </div>
   );

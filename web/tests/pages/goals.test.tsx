@@ -10,7 +10,7 @@ import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { DomainCards } from '../../src/goals/DomainCards';
 import GoalsPage from '../../src/pages/goals/index';
 import { fmt, setDigits } from '../../src/lib/format';
-import { clearOutbox, closeDb } from '../../src/sync/outbox';
+import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
 import {
   aggregate,
   card,
@@ -22,6 +22,7 @@ import {
   OUTCOME_TITLES,
 } from '../helpers/goals-fixtures';
 import { morningEntry, routeFetch, STORY_HABITS, STORY_LOGS, todayOut } from '../helpers/today-fixtures';
+import { type GoalTaskOut, serverTask } from '../tasks/fixtures';
 
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
@@ -40,6 +41,9 @@ let postedCards: unknown[];
 let postedMilestones: unknown[];
 let postedOutcomes: unknown[];
 let milestonePatches: { id: string; body: Record<string, unknown> }[];
+/** The undos asked of the log (`POST /v1/goal-changes/{id}/undo`), by change id. */
+let undone: string[];
+let goalReads: number;
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -65,9 +69,11 @@ interface Serve {
   settingsStatus?: number;
   /** The stored column choice (default: the server's defaults). */
   columns?: Record<string, string[]>;
+  /** The tasks of `GET /v1/tasks` (default none). */
+  tasks?: GoalTaskOut[];
 }
 
-function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS }: Serve = {}): void {
+function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS, tasks = [] }: Serve = {}): void {
   const rest = vi.fn();
   routeFetch(
     rest,
@@ -83,6 +89,7 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
     const request = input as Request;
     const url = new URL(request.url);
     if (url.pathname === '/v1/goals') {
+      goalReads += 1;
       if (fail === 'network') throw new TypeError('Failed to fetch');
       if (fail === 500) return json({ detail: 'خطأ' }, 500);
       return json(data);
@@ -103,6 +110,22 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
       milestonePatches.push({ id, body });
       const base = (data.milestones.find((m) => m.page_id === id) ?? data.milestones[0]) as Record<string, unknown>;
       return json({ ...base, ...body });
+    }
+    if (url.pathname === '/v1/tasks') return json({ items: tasks });
+    // the log holds one change per field each PATCH wrote, the newest first
+    if (url.pathname === '/v1/goal-changes' && request.method === 'GET') {
+      const target = url.searchParams.get('target_id');
+      const items = milestonePatches
+        .flatMap((p, i) => Object.keys(p.body).map((field) => ({ id: `c-${i}-${field}`, target_kind: 'milestone', target_id: p.id, field, undone_at: null })))
+        .filter((c) => target === null || c.target_id === target)
+        .reverse()
+        .map((c) => ({ ...c, at: '2026-11-10T09:00:00Z', old_value: null, new_value: null, note: '', undoable: true }));
+      return json({ items, next_before: null });
+    }
+    const undo = /^\/v1\/goal-changes\/([^/]+)\/undo$/.exec(url.pathname);
+    if (undo && request.method === 'POST') {
+      undone.push(decodeURIComponent(undo[1] ?? ''));
+      return json({ id: undo[1], undone_at: '2026-11-10T09:01:00Z' });
     }
     if (url.pathname === '/v1/settings') {
       if (request.method === 'PATCH') {
@@ -127,6 +150,8 @@ beforeEach(() => {
   postedMilestones = [];
   postedOutcomes = [];
   milestonePatches = [];
+  undone = [];
+  goalReads = 0;
   vi.stubGlobal('fetch', fetchMock);
   history.replaceState(null, '', '/goals');
 });
@@ -886,17 +911,20 @@ describe('the pace of the whole cycle (V3-07, A7-10)', () => {
 });
 
 describe('«الأقرب استحقاقاً»: done and a new date in the row (V3-07)', () => {
-  it('«إنجاز» marks the milestone done with one PATCH, says so with «تراجع», which takes it back', async () => {
+  it('«إنجاز» marks the milestone done with one PATCH and reads the plan again; «تراجع» undoes that change through the log', async () => {
     await open('/goals?view=due');
+    const reads = goalReads;
     const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'إنجاز: مراجعة الميزانية' }));
     await waitFor(() => expect(milestonePatches).toEqual([{ id: 'm-late', body: { done: true } }]));
-    const undo = await screen.findByRole('button', { name: 'تراجع' });
-    fireEvent.click(undo);
-    await waitFor(() => expect(milestonePatches[1]).toEqual({ id: 'm-late', body: { done: false } }));
+    await waitFor(() => expect(goalReads).toBeGreaterThan(reads));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    // the guarded undo of the change this edit made, never a second PATCH over whatever is there now
+    await waitFor(() => expect(undone).toEqual(['c-0-done']));
+    expect(milestonePatches).toHaveLength(1);
   });
 
-  it('«نقل الموعد» asks a new date and sends it; «تراجع» puts the old date back', async () => {
+  it('«نقل الموعد» asks a new date and sends it; «تراجع» undoes that change through the log', async () => {
     await open('/goals?view=due');
     const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'نقل الموعد: مراجعة الميزانية' }));
@@ -905,6 +933,62 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(milestonePatches).toEqual([{ id: 'm-late', body: { due_date: '2026-11-20' } }]));
     fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
-    await waitFor(() => expect(milestonePatches[1]).toEqual({ id: 'm-late', body: { due_date: '2026-11-08' } }));
+    await waitFor(() => expect(undone).toEqual(['c-0-due_date']));
+    expect(milestonePatches).toHaveLength(1);
+  });
+
+  it('after «إنجاز» the focus goes on to the next row', async () => {
+    await open('/goals?view=due');
+    const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
+    const next = document.querySelector('[data-due="m-blood"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'إنجاز: مراجعة الميزانية' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('link', { name: 'فحص الدم السنوي' })));
+  });
+
+  it('the late tasks of a goal are rows too: done is queued, «تراجع» takes it back; a task of no goal or not late is not listed', async () => {
+    const LATE = serverTask({ n: 1, title: 'إرسال التقرير', due_day: '2026-11-05', goal_ref: 'G-00000008' });
+    const LOOSE = serverTask({ n: 2, title: 'مهمة بلا هدف', due_day: '2026-11-05' });
+    const SOON = serverTask({ n: 3, title: 'مهمة قادمة', due_day: '2026-11-20', goal_ref: 'G-00000008' });
+    await open('/goals?view=due', { tasks: [LATE, LOOSE, SOON] });
+    const section = await screen.findByRole('region', { name: /^مهام متأخرة/ });
+    expect(within(section).getAllByRole('listitem').map((li) => li.querySelector('.due-main')?.textContent)).toEqual([
+      expect.stringContaining('إرسال التقرير'),
+    ]);
+    fireEvent.click(within(section).getByRole('button', { name: 'إنجاز: إرسال التقرير' }));
+    await waitFor(async () => expect((await listPending()).length).toBe(1));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+});
+
+describe('«الجارية» narrows every view (V3-07)', () => {
+  const plan = () => {
+    const base = goals();
+    return { ...base, outcomes: base.outcomes.map((o, i) => (i === 0 ? { ...o, status: 'مكتمل' } : o)) };
+  };
+
+  it('the due view leaves out the milestones of a goal that is over', async () => {
+    await open('/goals?view=due&active=1', { goals: plan() });
+    expect(document.querySelector('[data-due="m-blood"]')).toBeNull();
+    expect(document.querySelector('[data-due="m-late"]')).not.toBeNull();
+  });
+
+  it('without the filter they are listed', async () => {
+    await open('/goals?view=due', { goals: plan() });
+    expect(document.querySelector('[data-due="m-blood"]')).not.toBeNull();
+  });
+
+  it('the table of milestones leaves them out too', async () => {
+    await open('/goals?view=table&table=milestones&active=1', { goals: plan() });
+    const view = document.querySelector('.goals-view') as HTMLElement;
+    await waitFor(() => expect(within(view).getByText('مراجعة الميزانية')).toBeTruthy());
+    expect(within(view).queryByText('فحص الدم السنوي')).toBeNull();
+  });
+
+  it('a change of the roadmap\'s scale keeps the filter', async () => {
+    await open('/goals?view=timeline&active=1', { goals: plan() });
+    fireEvent.click(screen.getByRole('radio', { name: 'سنوي' }));
+    await waitFor(() => expect(location.search).toContain('scale=year'));
+    expect(location.search).toContain('active=1');
   });
 });

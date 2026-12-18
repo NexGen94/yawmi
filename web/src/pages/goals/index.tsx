@@ -18,6 +18,7 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { CycleCard } from './CycleCard';
 import { DomainCards } from '../../goals/DomainCards';
+import { goalTitle } from '../../tasks/goals';
 import { DueReport } from './DueReport';
 import { GoalsEmpty } from './GoalsEmpty';
 import { GoalsTable } from './GoalsTable';
@@ -57,11 +58,20 @@ function GoalsSkeleton() {
   );
 }
 
-/** The plan narrowed to the goals still on (`?active=1`, D-162): the big goals and cards not over. Their milestones
- *  stay whole, done ones included, so a goal's progress reads the same with the filter on. A goal past its date is
- *  still on and stays, with its «تجاوز موعده». */
-function onlyActive(plan: GoalsOut): GoalsOut {
-  return { ...plan, outcomes: activeOutcomes(plan.outcomes), cards: activeCards(plan.cards) };
+/** The plan narrowed to the goals still on (`?active=1`, D-162): the big goals and cards not over, and the milestones
+ *  of those goals. A goal on keeps all its milestones, done ones included, so its progress reads the same with the
+ *  filter on; a milestone of a goal that is over leaves every view (the due rows, the table). A milestone under no goal
+ *  stays. A goal past its date is still on and stays, with its «تجاوز موعده». */
+export function onlyActive(plan: GoalsOut): GoalsOut {
+  const outcomes = activeOutcomes(plan.outcomes);
+  const cards = activeCards(plan.cards);
+  const onOutcomes = new Set(outcomes.map((o) => o.code));
+  const onCards = new Set(cards.map((c) => c.page_id));
+  const milestones = plan.milestones.filter((m) => {
+    const owned = m.outcome_code !== null || m.card_page_ids.length > 0;
+    return !owned || (m.outcome_code !== null && onOutcomes.has(m.outcome_code)) || m.card_page_ids.some((id) => onCards.has(id));
+  });
+  return { ...plan, outcomes, cards, milestones };
 }
 
 const NEW_ITEMS: readonly { kind: NewGoalKind; label: string }[] = [
@@ -168,8 +178,10 @@ export default function GoalsPage() {
                   milestones={data.milestones}
                   today={today}
                   titles={new Map(data.outcomes.map((o) => [o.code, o.title]))}
+                  nameOf={(ref) => goalTitle(plan, ref) ?? undefined}
                   online={online}
                   onChanged={goals.replaceMilestone}
+                  onReread={() => void goals.refetch()}
                 />
               )}
               {view === 'timeline' && <Roadmap goals={data} today={today} />}
