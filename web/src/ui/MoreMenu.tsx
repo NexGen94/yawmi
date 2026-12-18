@@ -14,7 +14,7 @@ export interface MoreMenuProps {
 
 /** «⋯»: the less used actions of a row behind one button (V3-04). A disclosure, not an ARIA menu: its items are
  *  ordinary buttons and links that Tab walks through, so no arrow key is the page's (D-171). Escape closes it and gives
- *  the focus back to the button; a press outside closes it too. */
+ *  the focus back to the button, as a choice in the panel does; a press outside closes it too. */
 export function MoreMenu({ label, children }: MoreMenuProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -42,8 +42,11 @@ export function MoreMenu({ label, children }: MoreMenuProps) {
       setOpen(false);
       button.current?.focus();
     };
+    // the choice is about to be hidden: the focus goes back to «⋯», never left on a hidden control
     const onPick = (event: MouseEvent): void => {
-      if ((event.target as HTMLElement).closest('button, a')) setOpen(false);
+      if (!(event.target as HTMLElement).closest('button, a')) return;
+      setOpen(false);
+      button.current?.focus();
     };
     wrap.addEventListener('keydown', onKey);
     panel.addEventListener('click', onPick);
