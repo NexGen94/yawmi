@@ -4,7 +4,7 @@ import { useGoals } from '../../goals/data';
 import { fmt } from '../../lib/format';
 import { valueNum } from '../../lib/value';
 import { useWeekData } from '../../review/data';
-import { useFocusHours, useMoodAverage } from '../../review/figures';
+import { useFocusHours, useMindfulMinutes, useMoodAverage } from '../../review/figures';
 import { cyclePace } from '../../review/pace';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
 import type { GoalsOut } from '../../goals/types';
@@ -63,15 +63,16 @@ const outOf5 = (m: number | null | undefined): string => (m == null ? DASH : `${
 const minutes = (m: number | undefined): string => (m === undefined ? DASH : fmt.count(m, 'minute'));
 
 function FourFigures({ summary, start, today, weekStart }: { summary: WeekSummary; start: Day; today: Day; weekStart: WeekStart }) {
-  // the week before: its own seven days, read on their own (a gentle comparison, plan 3.12)
-  const prevEnd = fromOrdinal(toOrdinal(start) - 1);
+  // the week before, for the same days only: Sunday to Wednesday against Sunday to Wednesday, read on their own (a
+  // gentle comparison, plan 3.12); a whole week against a part of one would always look behind
   const prevStart = fromOrdinal(toOrdinal(start) - 7);
+  const prevEnd = fromOrdinal(toOrdinal(prevStart) + Math.min(6, Math.max(0, toOrdinal(today) - toOrdinal(start))));
   const focus = useFocusHours(start, today);
   const mood = useMoodAverage(start, today);
   const mindful = useMindfulWeek(today, weekStart);
   const focusBefore = useFocusHours(prevStart, prevEnd);
   const moodBefore = useMoodAverage(prevStart, prevEnd);
-  const mindfulBefore = useMindfulWeek(prevEnd, weekStart);
+  const mindfulBefore = useMindfulMinutes(prevStart, prevEnd);
   const { reached, total } = summary.adherence;
   const rows: { key: string; label: string; value: string; before?: string }[] = [
     { key: 'habits', label: 'العادات', value: total > 0 ? fmt.pct(reached / total) : DASH },

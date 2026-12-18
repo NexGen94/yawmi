@@ -305,6 +305,28 @@ describe('the week tab: the four figures of the plan', () => {
     await waitFor(() => expect(prev(3)).toBe('الأسبوع السابق: 5 دقائق'));
   });
 
+  it('mid-week, the week before is read for the same days only (Sunday to Wednesday against Sunday to Wednesday)', async () => {
+    vi.setSystemTime(new Date('2026-11-11T09:00:00Z')); // Wednesday, noon in Riyadh
+    const reads: string[] = [];
+    const keep = (path: string) => (c: { search: string }) => {
+      reads.push(`${path}?${c.search.replace(/^\?/, '')}`);
+      return path === '/v1/mood' ? json({ logs: [] }) : json({ items: [], next_cursor: null });
+    };
+    serve({
+      'GET /v1/focus/sessions': keep('/v1/focus/sessions'),
+      'GET /v1/breath/sessions': keep('/v1/breath/sessions'),
+      'GET /v1/mood': keep('/v1/mood'),
+    });
+    await openWeek();
+    await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    const before = (path: string): string[] =>
+      reads.filter((r) => r.startsWith(path) && r.includes('from=2026-11-01')).map((r) => new URLSearchParams(r.split('?')[1]).get('to') ?? '');
+    await waitFor(() => expect(before('/v1/focus/sessions')).toContain('2026-11-04'));
+    await waitFor(() => expect(before('/v1/mood')).toContain('2026-11-04'));
+    await waitFor(() => expect(before('/v1/breath/sessions')).toContain('2026-11-04'));
+    for (const path of ['/v1/focus/sessions', '/v1/mood', '/v1/breath/sessions']) expect(before(path)).not.toContain('2026-11-07');
+  });
+
   it('a figure whose read fails is a dash, and the others stay', async () => {
     serve({
       'GET /v1/focus/sessions': () => json({ detail: 'خطأ' }, 500),
