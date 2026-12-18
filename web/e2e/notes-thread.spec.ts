@@ -28,11 +28,18 @@ async function addNote(page: Page, text: string): Promise<void> {
 
 test('the notes of a habit: added, read back, edited, written offline and sent, deleted', async ({ page, request, context }) => {
   await pairFreshUser(page, request);
-  // a habit of this person's own, through «بداية صغيرة»; the save lands on its page
+  // a habit of this person's own, through «بداية صغيرة»: the wizard (V3-08), its small step and reminder skipped,
+  // takes the smallest template, and its last step lands on the habit's page
   await page.goto('/habits');
   await page.getByRole('link', { name: 'بداية صغيرة' }).click();
-  await page.getByRole('button', { name: 'حفظ العادة' }).click();
+  await expect(page).toHaveURL(/\/habits\/first$/);
+  await page.getByRole('button', { name: 'التالي' }).click();
+  await expect(page.getByText('الخطوة 2 من 3')).toBeVisible();
+  await page.getByRole('button', { name: 'تخطّي' }).click();
+  await expect(page.getByText('الخطوة 3 من 3')).toBeVisible();
+  await page.getByRole('button', { name: 'تخطّي' }).click();
   await expect(page).toHaveURL(/\/habits\/[^/]+$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'إطفاء الشاشات قبل النوم' })).toBeVisible();
 
   const thread = page.getByRole('region', { name: 'الملاحظات' });
   await expect(thread.getByText('لا ملاحظات بعد.')).toBeVisible();

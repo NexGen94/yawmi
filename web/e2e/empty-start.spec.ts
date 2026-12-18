@@ -4,8 +4,8 @@ import { expect, test } from './fixtures';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 
 // W15, S6: a brand-new account sees what each page is for and a way to begin, and none of the owner's
-// data (the suite seeds habits and a plan for the owner only). «بداية صغيرة» opens the editor already
-// filled with the smallest template; saving it is what creates the first habit.
+// data (the suite seeds habits and a plan for the owner only). «بداية صغيرة» opens the three-step wizard
+// «العادة الأولى» (V3-08); nothing exists until its last step creates the first habit.
 
 test('a fresh account: the empty home and habits, then the first habit through «بداية صغيرة»', async ({ page, request }) => {
   await pairFreshUser(page, request);
@@ -34,12 +34,26 @@ test('a fresh account: the empty home and habits, then the first habit through �
   await expectTargets44(page);
   await shot(page, 'empty-habits');
 
-  // «بداية صغيرة»: the editor opens filled; nothing exists until it is saved.
+  // «بداية صغيرة»: the wizard opens (V3-08); the area, then the small step, then the reminder; nothing exists
+  // until its last step.
   await page.getByRole('link', { name: 'بداية صغيرة' }).click();
-  await expect(page).toHaveURL(/\/habits\/new\?template=screens$/);
-  await expect(page.getByLabel('العنوان')).toHaveValue('إطفاء الشاشات قبل النوم');
-  await page.getByRole('button', { name: 'حفظ العادة' }).click();
+  await expect(page).toHaveURL(/\/habits\/first$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'العادة الأولى' })).toBeVisible();
+  await expect(page.getByText('الخطوة 1 من 3')).toBeVisible();
+  await expectNoSeriousA11y(page);
+  await expectTargets44(page);
+  await page.getByRole('radiogroup', { name: 'المجال' }).getByRole('radio', { name: 'النوم والراحة' }).check();
+  await page.getByRole('button', { name: 'التالي' }).click();
+  await expect(page.getByText('الخطوة 2 من 3')).toBeVisible();
+  // the smallest template of the area is offered, as the editor was filled with it before
+  const small = page.getByRole('radiogroup', { name: 'خطوة صغيرة' }).getByRole('radio', { name: /إطفاء الشاشات قبل النوم/ });
+  await small.check();
+  await expect(small).toBeChecked();
+  await page.getByRole('button', { name: 'التالي' }).click();
+  await expect(page.getByText('الخطوة 3 من 3')).toBeVisible();
+  await page.getByRole('button', { name: 'إنشاء العادة' }).click();
   await expect(page).toHaveURL(/\/habits\/[^/]+$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'إطفاء الشاشات قبل النوم' })).toBeVisible();
 
   await page.goto('/habits');
   await expect(page.getByText('إطفاء الشاشات قبل النوم').first()).toBeVisible();
