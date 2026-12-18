@@ -1,7 +1,7 @@
 // «نظرة على العادات» (V3-08, §3.6, A5-20..25): the side card of the board. A week or a month (a switch), a step back
 // and forward through the periods the page holds logs for, the habits × the days, and the period's four numbers.
 
-import { useState } from 'preact/hooks';
+import { useId, useState } from 'preact/hooks';
 
 import { DAY_WORDS } from '../../charts/Heatmap';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
@@ -45,6 +45,7 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
   const canBack = fromOrdinal(toOrdinal(before.first) + before.days - 1) >= known;
   const { rows, numbers } = overviewOf(habits, logs, period, today, known);
   const anyUnknown = rows.some((r) => r.cells.some((c) => c.state === 'unknown'));
+  const partialId = useId();
   const days = Array.from({ length: period.days }, (_, i) => fromOrdinal(toOrdinal(period.first) + i));
   const range = `${fmt.dayShort(period.first)} – ${fmt.dayShort(last)}`;
   return (
@@ -69,7 +70,7 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
           </button>
         </div>
       </div>
-      <dl class="ov-numbers">
+      <dl class="ov-numbers" aria-describedby={anyUnknown ? partialId : undefined}>
         <div>
           <dt>نسبة الإنجاز</dt>
           <dd>{numbers.rate === null ? '—' : fmt.pct(numbers.rate)}</dd>
@@ -87,6 +88,12 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
           <dd>{fmt.num(numbers.fullDays)}</dd>
         </div>
       </dl>
+      {/* a period partly before the logs the page holds: its figures are of the days read alone */}
+      {anyUnknown && (
+        <p class="detail-note" id={partialId}>
+          الأرقام من الأيام المقروءة وحدها.
+        </p>
+      )}
       {rows.length === 0 ? (
         <p class="detail-note">لا عادات سارية في هذه الفترة.</p>
       ) : (

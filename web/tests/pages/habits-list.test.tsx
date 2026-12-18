@@ -942,8 +942,19 @@ describe('habits list: V3-08 «نظرة على العادات» holds only what 
     const first = card.querySelector('.ov-grid tbody tr td');
     expect(first?.querySelector('.ov-cell')?.classList.contains('ov-unknown')).toBe(true);
     expect(first?.textContent).toBe('لم يُقرأ');
+    // round 2: the figures of a partly read period say they are of the days read, tied to the figures
+    const figures = card.querySelector('.ov-numbers') as HTMLElement;
+    const note = document.getElementById(figures.getAttribute('aria-describedby') ?? '');
+    expect(note?.textContent).toBe('الأرقام من الأيام المقروءة وحدها.');
     // August holds no day the page read
     expect(back.disabled).toBe(true);
+  });
+
+  it('a period the page read whole has no such note', async () => {
+    await open('/habits?status=all');
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    expect(card.querySelector('.ov-numbers')?.hasAttribute('aria-describedby')).toBe(false);
+    expect(card.textContent).not.toContain('الأيام المقروءة');
   });
 });
 
