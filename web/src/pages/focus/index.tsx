@@ -72,6 +72,9 @@ export default function FocusPage() {
   const goalParam = query?.goal;
   const planList: FocusPlanOut[] = useMemo(() => (plans.data ?? []).filter((p) => p.active), [plans.data]);
   const [minutes, setMinutes] = useState<number>(DEFAULT_MINUTES);
+  // The minutes are the remembered custom value: what is kept there is only ever a custom choice, so it comes back as
+  // «مخصص», also when it is one of the three. Any other choice (a preset, a typed value, a plan) clears it.
+  const [ownMinutes, setOwnMinutes] = useState(false);
   const [planId, setPlanId] = useState<string | null>(null);
   const [goalRef, setGoalRef] = useState<string | null>(goalParam ?? null);
   const appliedPlan = useRef<string | null>(null);
@@ -82,7 +85,10 @@ export default function FocusPage() {
   useEffect(() => {
     let cancelled = false;
     void restoreCustom().then((saved) => {
-      if (!cancelled && saved !== undefined && !decided.current) setMinutes(saved);
+      if (!cancelled && saved !== undefined && !decided.current) {
+        setMinutes(saved);
+        setOwnMinutes(true);
+      }
     });
     return () => {
       cancelled = true;
@@ -93,6 +99,7 @@ export default function FocusPage() {
     decided.current = true;
     setPlanId(plan.id);
     setMinutes(plan.minutes);
+    setOwnMinutes(false);
     setGoalRef(plan.goal_ref ?? goalParam ?? null);
   };
   useEffect(() => {
@@ -105,6 +112,7 @@ export default function FocusPage() {
     appliedPlan.current = planParam;
     setPlanId(found.id);
     setMinutes(found.minutes);
+    setOwnMinutes(false);
     setGoalRef(found.goal_ref ?? goalParam ?? null);
   }, [planParam, goalParam, planList]);
 
@@ -138,11 +146,12 @@ export default function FocusPage() {
       <SessionTimer
         focus={focus}
         plans={planList}
-        selection={{ minutes, plan, goalRef }}
+        selection={{ minutes, custom: ownMinutes, plan, goalRef }}
         goalTitle={goalTitle}
         onMinutes={(n) => {
           decided.current = true;
           setMinutes(n);
+          setOwnMinutes(false);
           setPlanId(null);
         }}
         onClearPlan={() => setPlanId(null)}

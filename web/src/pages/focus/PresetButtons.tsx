@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 
 import { clampCustom, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, PRESET_MINUTES, type FocusPlanOut } from '../../focus/calc';
 import { rememberCustom } from '../../focus/custom';
@@ -9,6 +9,9 @@ import { Segmented } from '../../ui/Segmented';
 export interface PresetButtonsProps {
   /** The minutes now chosen. A plan with other minutes leaves the three unselected, and «مخصص» chosen. */
   minutes: number;
+  /** The minutes are the person's own custom value (the one this device remembers): «مخصص» is chosen even when they
+   *  are one of the three. */
+  custom?: boolean;
   onMinutes(minutes: number): void;
   /** The favourite plans (`favorite` and active): each one starts a session with one tap. */
   favorites: FocusPlanOut[];
@@ -25,16 +28,14 @@ const isPreset = (n: number): boolean => (PRESET_MINUTES as readonly number[]).i
 /** The three durations (a preference, not a rule), a fourth of the person's own from 5 to 180
  *  minutes, and the favourite combinations (design 4). A plan keeps its own minutes: they are shown
  *  in the field as they are, not cut. */
-export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan, disabled = false }: PresetButtonsProps) {
-  // «مخصص» was pressed while the minutes were still one of the three: the segment is the person's choice.
-  const [armed, setArmed] = useState(false);
-  // The minutes this component handed up last. A change that is not from here (a plan, the saved
-  // custom value) is a new choice, and the field follows the minutes again.
-  const handed = useRef<number | null>(null);
-  useEffect(() => {
-    if (minutes !== handed.current) setArmed(false);
-  }, [minutes]);
-  const custom = armed || !isPreset(minutes);
+export function PresetButtons({ minutes, custom: own = false, onMinutes, favorites, onStartPlan, disabled = false }: PresetButtonsProps) {
+  // «مخصص» was pressed, or a custom value was typed or stepped (it may land on one of the three, 45 + 5 = 50): the
+  // segment is the person's choice, not the number.
+  // It holds for the minutes it was made on: a change that is not from here (a plan, the saved custom value) is a new
+  // choice, and the segment follows the minutes again. Kept with its minutes, not reset by an effect, which may run
+  // only after the next tap.
+  const [armedAt, setArmedAt] = useState<number | null>(null);
+  const custom = armedAt === minutes || own || !isPreset(minutes);
 
   // The text of the field while it is typed: «4» on the way to «40» is not cut to 5 meanwhile. Null
   // when nothing is being typed: the field shows the minutes.
@@ -43,7 +44,6 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan, disa
   const typed = useRef(false);
 
   const hand = (n: number): void => {
-    handed.current = n;
     onMinutes(n);
   };
   // `change` only fires when the text differs from what the field had (a person edited it); `focusout`
@@ -56,6 +56,7 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan, disa
     // The screen shows the kept number even when the state would not change (an emptied field).
     input.value = String(n);
     setDraft(null);
+    setArmedAt(n);
     hand(n);
     rememberCustom(n);
   };
@@ -64,16 +65,16 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan, disa
     const n = clampCustom(minutes + by);
     setDraft(null);
     typed.current = false;
+    setArmedAt(n);
     hand(n);
     rememberCustom(n);
   };
   const choose = (value: string): void => {
     if (value === CUSTOM) {
-      setArmed(true);
-      handed.current = minutes;
+      setArmedAt(minutes);
       return;
     }
-    setArmed(false);
+    setArmedAt(null);
     hand(Number(value));
   };
 

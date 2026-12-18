@@ -512,6 +512,34 @@ describe('the custom duration', () => {
     expect(customField().value).toBe('175');
   });
 
+  it('a custom value stepped onto one of the three (45, then «+5» to 50) stays «مخصص» with its field', async () => {
+    await kvSet(CUSTOM_KEY, 45);
+    routeFocus(fetchMock);
+    renderPage();
+    await waitFor(() => expect(customField().value).toBe('45'));
+    fireEvent.click(screen.getByRole('button', { name: 'زيادة 5 دقائق' }));
+    expect(customField().value).toBe('50');
+    expect(chosen()).toBe('مخصص');
+    await waitFor(async () => expect(await kvGet(CUSTOM_KEY)).toBe(50));
+    fireEvent.change(customField(), { target: { value: '25' } });
+    expect(chosen()).toBe('مخصص');
+    expect(customField().value).toBe('25');
+  });
+
+  it('a remembered custom value that is one of the three (50) comes back as «مخصص», not as «50 دقيقة»', async () => {
+    await kvSet(CUSTOM_KEY, 50);
+    routeFocus(fetchMock);
+    renderPage();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    expect(customField().value).toBe('50');
+    // and a preset picked after it is the preset
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: '50 دقيقة' }));
+    expect(chosen()).toBe('50 دقيقة');
+    expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
   it('a value out of the limits is brought to them when the field is left', async () => {
     routeFocus(fetchMock);
     renderPage();

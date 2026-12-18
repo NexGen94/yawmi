@@ -18,6 +18,8 @@ import { EXTEND_MINUTES, minutesText, OVERFLOW_OFFER_MINUTES, type UseFocusSessi
 /** What the person has chosen before starting. */
 export interface Selection {
   minutes: number;
+  /** The minutes are the custom value this device remembers: «مخصص» stays chosen even on one of the three. */
+  custom?: boolean;
   plan: FocusPlanOut | null;
   goalRef: string | null;
 }
@@ -81,7 +83,7 @@ function Idle({ focus, plans, selection, goalTitle, onMinutes, onClearPlan, onCl
         </p>
       )}
       <GoalLine goalRef={goalRef} title={goalTitle} onClear={onClearGoal} />
-      <PresetButtons minutes={minutes} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} disabled={elsewhere} />
+      <PresetButtons minutes={minutes} custom={selection.custom} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} disabled={elsewhere} />
       <div class="focus-actions">
         <Button
           variant="primary"
