@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 
 import { getWeekStart } from '../../lib/calendar';
 import { Heatmap } from '../../charts/Heatmap';
@@ -329,22 +329,27 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
     kept.reload();
   };
   // A missed day just logged: said in the page's toast, with «تراجع» while it waits in the outbox.
-  const [missed, setMissed] = useState<{ message: string; eventId?: string; ticket?: ScopeTicket } | null>(null);
+  // Its «تراجع» always carries the ticket of the person who logged it: one without the other cannot be made.
+  const [missed, setMissed] = useState<{ message: string; undo?: { eventId: string; ticket: ScopeTicket } } | null>(null);
   // Its «تراجع» is the person's who logged it: a change of person drops it (SEC-7).
   useEffect(() => onPersonChange(() => setMissed(null)), []);
-  const missedTicket = useRef<ScopeTicket | null>(null);
   // The part shown on a phone (A5-82); the two columns of a wide page show all three.
   const [part, setPart] = useState<Part>('overview');
   // A log made since (a tick, a skip, a rest) has its own note: the missed day's goes.
   useEffect(() => {
     if (habits.last) setMissed(null);
   }, [habits.last]);
-  const undoMissed = async (eventId: string): Promise<void> => {
-    if (missed?.ticket !== undefined && !ticketHolds(missed.ticket)) {
+  const undoMissed = async (undo: { eventId: string; ticket: ScopeTicket }): Promise<void> => {
+    if (!ticketHolds(undo.ticket)) {
       setMissed(null);
       return;
     }
-    const taken = await habits.undo(eventId);
+    const taken = await habits.undo(undo.eventId);
+    // the person may have changed during the undo: their page says nothing of it
+    if (!ticketHolds(undo.ticket)) {
+      setMissed(null);
+      return;
+    }
     setMissed(taken ? null : { message: 'أُرسل التسجيل؛ التصحيح بتسجيل ذلك اليوم من جديد' });
     habits.reload();
   };
@@ -354,8 +359,8 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
     const done = archive.done;
     if (done) return { message: done.message, action: done.undo && { label: 'تراجع', onAction: done.undo }, onDismiss: archive.dismiss };
     if (missed) {
-      const { eventId } = missed;
-      const action = eventId === undefined ? undefined : { label: 'تراجع', onAction: () => void undoMissed(eventId) };
+      const { undo } = missed;
+      const action = undo === undefined ? undefined : { label: 'تراجع', onAction: () => void undoMissed(undo) };
       return { message: missed.message, action, onDismiss: () => setMissed(null) };
     }
     return { message: note.message, action: note.action, onDismiss: logDismiss };
@@ -470,15 +475,15 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     logs={habits.logs}
                     today={habits.day}
                     inForce={inForce}
-                    onLog={(input) => {
-                      missedTicket.current = scopeTicket();
-                      return habits.logPast(habit.code, input);
-                    }}
-                    onLogged={(day, eventId) => {
-                      const ticket = missedTicket.current ?? scopeTicket();
-                      if (!ticketHolds(ticket)) return;
-                      setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId, ticket });
-                      habits.reload();
+                    onLog={async (input) => {
+                      // the person this log is for, taken by this save alone and checked before its note (SEC-7)
+                      const ticket = scopeTicket();
+                      const eventId = await habits.logPast(habit.code, input, ticket);
+                      if (eventId !== null && ticketHolds(ticket)) {
+                        setMissed({ message: `سُجّل ${fmt.day(input.day)}: ${habit.title_ar}`, undo: { eventId, ticket } });
+                        habits.reload();
+                      }
+                      return eventId;
                     }}
                   />
                 </div>

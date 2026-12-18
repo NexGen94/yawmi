@@ -3,7 +3,7 @@
 // page itself, and the goal the habit serves is said by its title, never by a raw `G-…` code.
 import 'fake-indexeddb/auto';
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider, Route, Router } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,6 +12,8 @@ import type { components } from '../../src/api/schema';
 import { setDigits } from '../../src/lib/format';
 import HabitDetailPage from '../../src/pages/habits/detail';
 import { closeDb, listPending } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser } from '../../src/sync/scope';
+import { USER_A, USER_B } from '../helpers/tokens';
 import { goals } from '../helpers/goals-fixtures';
 import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, type ProgressOut, routeFetch, todayOut } from '../helpers/today-fixtures';
 
@@ -197,6 +199,29 @@ describe('habit detail v3: logging from the page', () => {
     // and the page's toast offers «تراجع», which takes it back before the send
     fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+
+  // SEC-7 (round 2): a day logged from «السجل» is the person's who saved it. A change of person while it is queued
+  // leaves no «تراجع» on the page and nothing in the next person's outbox.
+  it('a change of person right after «حفظ اليوم» leaves no «تراجع» and nothing in the next outbox', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await open([WALK], 'walk');
+      const log = screen.getByRole('region', { name: 'السجل' });
+      fireEvent.click(within(log).getByRole('button', { name: /^تعديل .*7 نوفمبر/ }));
+      fireEvent.click(within(log).getByRole('button', { name: 'حفظ اليوم' }));
+      await act(async () => {
+        setCurrentUser(USER_B);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+      expect(await listPending()).toEqual([]);
+    } finally {
+      setCurrentUser(null);
+      // the change of person leaves its flag on the device: the next tests start from none
+      localStorage.clear();
+      loadScope();
+    }
   });
 
   it('offers only the days the habit was scheduled on', async () => {

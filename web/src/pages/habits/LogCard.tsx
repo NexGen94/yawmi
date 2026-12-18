@@ -26,8 +26,8 @@ export interface LogCardProps {
   logs: readonly HabitLogOut[];
   today: string;
   inForce: boolean;
+  /** Logs the day; the page says it and offers «تراجع». Null: nothing was queued (the editor stays open). */
   onLog(input: LogHabitInput & { day: string }): Promise<string | null>;
-  onLogged(day: string, eventId: string): void;
 }
 
 function weekdayOf(day: string): string {
@@ -65,7 +65,7 @@ export function dayWords(habit: HabitOut, log: HabitLogOut | undefined, day: str
   return day === today ? 'لم يُسجَّل بعد' : 'لا تسجيل';
 }
 
-export function LogCard({ habit, logs, today, inForce, onLog, onLogged }: LogCardProps) {
+export function LogCard({ habit, logs, today, inForce, onLog }: LogCardProps) {
   const [editing, setEditing] = useState<string | null>(null);
   // The day whose «تعديل» takes the focus back when its editor closes (the button is gone while it is open).
   const [back, setBack] = useState<string | null>(null);
@@ -109,7 +109,6 @@ export function LogCard({ habit, logs, today, inForce, onLog, onLogged }: LogCar
                     const eventId = await onLog({ ...input, day });
                     if (eventId === null) return;
                     close(day);
-                    onLogged(day, eventId);
                   }}
                 />
               )}

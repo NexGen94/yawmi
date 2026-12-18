@@ -112,7 +112,7 @@ function HabitsBoard() {
   const scope = parseScope(location.query?.scope);
   const note = useLogNote(habits);
   // V3-08: a grace day used in the last two days is said once, here or on «إنجازاتي», whichever opens first
-  const grace = useGraceNotice(useQuery(achievementsKey, loadAchievements).data);
+  const grace = useGraceNotice(useQuery(achievementsKey, loadAchievements));
   const goals = useGoals();
   // The habits starred in the side panel follow the habits this page holds: one that is gone or archived
   // leaves them, a renamed one is renamed there. Only on a fresh, whole reading of the day.
@@ -207,6 +207,11 @@ function HabitsBoard() {
         return;
       }
       all = (await habits.undo(id)) && all;
+    }
+    // the person may have changed during the last undo: their page says nothing of this rest
+    if (!ticketHolds(restNote.ticket)) {
+      setRestNote(null);
+      return;
     }
     setRestNote(all ? null : { ...restNote, message: REST_SENT, undoable: false });
   };

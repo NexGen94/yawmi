@@ -213,7 +213,7 @@ export default function AchievementsPage() {
   const out = query.data;
   const count = out ? earnedList(out).length : 0;
   const near = out ? out.habits.filter((h) => h.active && h.upcoming).length : 0;
-  const grace = useGraceNotice(out);
+  const grace = useGraceNotice(query);
   return (
     <>
       <div class="ach-page">
