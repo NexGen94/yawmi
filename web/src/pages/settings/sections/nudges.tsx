@@ -6,6 +6,8 @@ import { useEffect, useId, useState } from 'preact/hooks';
 
 import { fmt } from '../../../lib/format';
 import { Field } from '../../../ui/Field';
+import { Icon } from '../../../ui/Icon';
+import { bell } from '../../../ui/icons';
 import { type Option, Segmented } from '../../../ui/Segmented';
 import { sectionAnchor } from '../sections';
 import { isClock, MAX_NUDGES_PER_DAY, type Nudges, type NudgeTone, nudgeExamples, useNudges } from './nudges-store';
@@ -76,9 +78,7 @@ export function NudgesSection() {
       <ul class="nudges-examples" aria-labelledby={examplesId}>
         {nudgeExamples(nudges.tone).map((line) => (
           <li key={line} class="nudges-example">
-            <span class="nudges-mark" aria-hidden="true">
-              🔔
-            </span>
+            <Icon icon={bell} size={16} class="nudges-mark" />
             {line}
           </li>
         ))}

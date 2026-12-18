@@ -21,7 +21,6 @@ const rel = (path: string): string => relative(webRoot, path).replaceAll('\\', '
 export const EMOJI_ALLOWLIST = [
   'src/pages/mission/index.tsx',
   'src/pages/calendar/calendar.css',
-  'src/pages/settings/sections/nudges.tsx',
 ] as const;
 
 export const EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'css', 'svg', 'html', 'json'] as const;
@@ -413,14 +412,8 @@ describe('src/ writes no emoji, but the four files a later task cleans', () => {
     }
   });
 
-  it('lists exactly those three, and they exist', () => {
-    expect([...EMOJI_ALLOWLIST].sort()).toEqual(
-      [
-        'src/pages/calendar/calendar.css',
-        'src/pages/mission/index.tsx',
-        'src/pages/settings/sections/nudges.tsx',
-      ].sort(),
-    );
+  it('lists exactly those two, and they exist (V3-09 took the bell of the nudges off)', () => {
+    expect([...EMOJI_ALLOWLIST].sort()).toEqual(['src/pages/calendar/calendar.css', 'src/pages/mission/index.tsx'].sort());
     for (const name of EMOJI_ALLOWLIST) expect(existsSync(join(webRoot, name)), name).toBe(true);
   });
 
