@@ -95,7 +95,8 @@ export function PlanCard({ habit, goals, online, onSaved }: PlanCardProps) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const linked = habit.goal_ref !== null;
+  // a habit linked by its outcome alone names that goal, so it can be changed or unlinked as well
+  const linked = habit.goal_ref !== null || habit.outcome !== null;
   const title = goalOf(habit, goals);
   const save = async (ref: string | null): Promise<void> => {
     setBusy(ref ?? '');
@@ -109,7 +110,7 @@ export function PlanCard({ habit, goals, online, onSaved }: PlanCardProps) {
   };
   return (
     <Card title="الخطة">
-      <p class="detail-anchor">{linked || habit.outcome !== null ? (title ?? 'مرتبطة بهدف') : 'لا هدف مرتبط'}</p>
+      <p class="detail-anchor">{linked ? (title ?? 'مرتبطة بهدف') : 'لا هدف مرتبط'}</p>
       <div class="detail-actions">
         <Button disabled={!online || busy !== null} onClick={() => setOpen(true)}>
           {linked ? 'تغيير الهدف' : 'ربط بهدف'}

@@ -287,6 +287,16 @@ describe('habit detail v3: changing the goal', () => {
     expect(screen.queryByText(goalTitle, { selector: '.badge' })).toBeNull();
   });
 
+  it('a habit linked by its outcome alone can be unlinked too', async () => {
+    const byOutcome = { ...ENGLISH, goal_ref: null };
+    await open([byOutcome], 'english');
+    const plan = screen.getByRole('region', { name: 'الخطة' });
+    expect(plan.querySelector('.detail-anchor')?.textContent).not.toBe('لا هدف مرتبط');
+    fireEvent.click(within(plan).getByRole('button', { name: 'فك الربط' }));
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]?.body).toEqual({ goal_ref: null, outcome: null });
+  });
+
   it('offline the goal cannot be changed, and the card says why', async () => {
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     await open([ENGLISH], 'english');
