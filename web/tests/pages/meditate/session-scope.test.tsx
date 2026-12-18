@@ -40,6 +40,18 @@ vi.mock('../../../src/data/events', async (original) => {
     },
   };
 });
+// The stacks of the scope tickets taken while the page is used: none may be taken by a component while it renders.
+let ticketStacks: string[] = [];
+vi.mock('../../../src/data/cache', async (original) => {
+  const real = await original<typeof import('../../../src/data/cache')>();
+  return {
+    ...real,
+    scopeTicket: () => {
+      ticketStacks.push(new Error().stack ?? '');
+      return real.scopeTicket();
+    },
+  };
+});
 vi.mock('../../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../../src/sync/outbox')>()),
   scheduleFlush: vi.fn(),
@@ -286,6 +298,27 @@ describe('a change of person in this tab while the page holds the settle or the 
     await settle();
     expect(endCalls).toBe(0);
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+});
+
+// The person of the session is decided at «بدء التأمل», in the click, not while the session page is drawn: reading
+// the scope reads the stored person and can notify listeners, which must never happen while rendering.
+describe('the person of the session is decided at «بدء التأمل»', () => {
+  it('the session page takes no scope ticket while it is drawn', async () => {
+    render(
+      <LocationProvider>
+        <MeditatePage />
+      </LocationProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'التأمل' });
+    ticketStacks = [];
+    press('بدء التأمل');
+    await screen.findByText(/تبدأ الجلسة بعد/);
+    await at(SETTLE_MS);
+    await screen.findByRole('timer');
+
+    expect(ticketStacks.length).toBeGreaterThan(0);
+    expect(ticketStacks.filter((stack) => /\bat \S*\b(MeditateSession|SessionRoute)\b/.test(stack))).toEqual([]);
   });
 });
 

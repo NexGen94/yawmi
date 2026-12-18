@@ -2,7 +2,7 @@ import { useLocation } from 'preact-iso';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { useNow } from '../../breath/useClock';
-import { scopeTicket, ticketHolds } from '../../data/cache';
+import { ticketHolds } from '../../data/cache';
 import { createBell } from '../../meditate/bell';
 import { type Feeling, sessionSeconds } from '../../meditate/calc';
 import { ANSWERS, bellMarks, CHECKIN, CUE, MIN_RECORDED_SECONDS, POSTURE, SAFETY_TEXT, SETTLE_SECONDS } from '../../meditate/config';
@@ -51,10 +51,10 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   const bellRef = useRef(plan.player);
   const natural = useRef(false);
   const waiting = useRef<Finished | null>(null);
-  // The person this page was opened for (SEC-7): its run begins, ends and is recorded for that person or for nobody.
-  // A change of person in this tab does not hold the page and does not unmount it (the shell drops the run, the page
-  // stays), so without this the minutes would begin or be recorded under the next person with this plan.
-  const [ticket] = useState(scopeTicket);
+  // The person of the session, decided at «بدء التأمل» (SEC-7): its run begins, ends and is recorded for that person or
+  // for nobody. A change of person in this tab does not hold the page and does not unmount it (the shell drops the run,
+  // the page stays), so without this the minutes would begin or be recorded under the next person with this plan.
+  const ticket = plan.ticket;
   const [hard, setHard] = useState(false);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
