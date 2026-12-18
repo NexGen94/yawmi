@@ -126,6 +126,8 @@ describe('nav: the breadcrumbs of the top bar', () => {
   it('puts a child page under its section, which is a link', () => {
     expect(crumbsOf('/habits/abc')).toEqual([{ label: 'يومي', href: '/' }, { label: 'العادات', href: '/habits' }, { label: 'العادة' }]);
     expect(crumbsOf('/day/morning').map((c) => c.label)).toEqual(['يومي', 'اليوم', 'الصباح']);
+    // V3-10A (D-171 #6): the page of the assistant carries its name; «سؤال» is the button that opens it
+    expect(crumbsOf('/ask')).toEqual([{ label: 'يومي', href: '/' }, { label: 'مساعد يومي' }]);
   });
 
   it('puts focus, breath and meditation under «الجلسات»', () => {

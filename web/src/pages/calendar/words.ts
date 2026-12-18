@@ -33,11 +33,8 @@ export const REST_UNREAD = 'لم يُسجَّل يوم الراحة: تعذّر 
 /** «تراجع» could not take the rest back: it was sent, or another tab may be sending it (this tab cannot
  *  know which), so it is said as a maybe (V3-06 review round 2). */
 export const REST_SENT = 'تعذّر التراجع: ربما أُرسل يوم الراحة بالفعل، فبقي كما هو. يمكن تسجيل العادة اليوم فيستبدله.';
-/** Another tab was sending while «تراجع» was pressed: nothing was taken back, nor is it known to be sent;
- *  «تراجع» stays offered (V3-06 cleanup round). */
-export const REST_BUSY = 'جارٍ الإرسال، فلم يُلغَ يوم الراحة بعد. يمكن المحاولة بعد لحظة.';
-/** «تراجع» took the rest back from some habits and found the others' logs gone (sent). */
-export const REST_PARTIAL = 'أُلغي يوم الراحة لبعض العادات، وربما أُرسل لغيرها فبقي. يمكن تسجيلها اليوم فيستبدله.';
+/** «تراجع» while another tab sends, and a partial take-back: shared with the habits board. */
+export { REST_BUSY, REST_PARTIAL } from '../../habits/rest-words';
 
 export const WEEKDAYS: readonly string[] = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export const WEEKDAYS_SHORT: readonly string[] = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];

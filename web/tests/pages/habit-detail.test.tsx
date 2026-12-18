@@ -138,11 +138,14 @@ describe('habit detail: the notes', () => {
 });
 
 describe('habit detail: the strength', () => {
-  it('shows strength 0.756582 as 76, in a ring named «درجة القوة»', async () => {
+  it('shows strength 0.756582 as 76: a plain number and a bar named «درجة القوة» (V3-08 round 2, prototype V3-00)', async () => {
     await open();
-    const ring = screen.getByRole('img', { name: /درجة القوة/ });
-    expect(ring.getAttribute('aria-label')).toBe('درجة القوة: 76%');
-    expect(within(ring as unknown as HTMLElement).getByText('76%')).toBeTruthy();
+    const bar = screen.getByRole('img', { name: /درجة القوة/ });
+    expect(bar.getAttribute('aria-label')).toBe('درجة القوة: 76%');
+    expect(bar.classList.contains('bar')).toBe(true);
+    const card = screen.getByRole('region', { name: 'درجة القوة' });
+    expect(card.querySelector('.strength-figure')?.textContent).toBe('76');
+    expect(card.querySelector('.ring')).toBeNull();
   });
 
   it('says the score is not reset by a missed day: «لا تُصفَّر»', async () => {
@@ -154,7 +157,8 @@ describe('habit detail: the strength', () => {
     setDigits('arab');
     serve();
     mount();
-    expect(await screen.findByText('٧٦٪')).toBeTruthy();
+    // the score is a plain number now (round 2): no percent sign beside it
+    expect(await screen.findByText('٧٦', { selector: '.strength-figure' })).toBeTruthy();
   });
 });
 
@@ -348,10 +352,12 @@ describe('habit detail: the total', () => {
 });
 
 describe('habit detail: the rest of the page', () => {
-  it('shows the title, the identity sentence, the outcome and the anchor', async () => {
+  it('shows the title, the identity sentence and the anchor, and never the raw outcome code', async () => {
     await open();
     expect(screen.getByText('أنا شخص يتقن الإنجليزية')).toBeTruthy();
-    expect(screen.getByText('G-00000007')).toBeTruthy();
+    // V3-08 (plan §3.6): the goal is said by its title (tests/pages/habit-detail-v3.test.tsx); with the plan
+    // not served here, nothing stands in its place, and never «G-00000007».
+    expect(screen.queryByText('G-00000007')).toBeNull();
     expect(screen.getByText('خلال اليوم')).toBeTruthy();
   });
 
@@ -435,6 +441,16 @@ describe('habit detail: skip and vacation', () => {
     expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'vacation' });
   });
 
+  it('a rest confirmed just after midnight lands on the day the page shows (V3-08 round 3, as RestToday)', async () => {
+    await open();
+    // the page shows 10 November; the clock passes midnight in Riyadh before the click
+    vi.setSystemTime(new Date('2026-11-10T21:00:30Z'));
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'vacation', day: DAY });
+  });
+
   it('after a log today the rest button is off, with a line that says why, and nothing is queued', async () => {
     await open({ logs: [...LOGS, done(DAY, 25)] });
     const button = screen.getByRole('button', { name: 'يوم راحة' }) as HTMLButtonElement;
@@ -473,7 +489,7 @@ describe('habit detail: skip and vacation', () => {
     await screen.findByText('سُجّل تخطّي اليوم: الإنجليزية');
     await clearOutbox();
     fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
-    await screen.findByText('أُرسل التسجيل؛ التصحيح بتخطي اليوم');
+    expect(await screen.findByText('أُرسل التسجيل؛ التصحيح بتخطي اليوم')).toBeTruthy();
   });
 
   it('on a day the habit is not scheduled the two buttons are off, as on the list', async () => {
@@ -514,7 +530,7 @@ describe('habit detail: the four states come from the route', () => {
     await screen.findByText('تعذّر التحميل');
     serve();
     fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
-    await screen.findByRole('img', { name: /درجة القوة/ });
+    expect(await screen.findByRole('img', { name: /درجة القوة/ })).toBeTruthy();
   });
 
   it('offline with a saved copy: the copy and «نسخة محفوظة · بلا اتصال»', async () => {
@@ -531,7 +547,7 @@ describe('habit detail: the four states come from the route', () => {
   it('offline without a copy: «لا نسخة محفوظة بعد»', async () => {
     serve({}, { fail: 'network' });
     mount();
-    await screen.findByText('لا نسخة محفوظة بعد');
+    expect(await screen.findByText('لا نسخة محفوظة بعد')).toBeTruthy();
   });
 });
 

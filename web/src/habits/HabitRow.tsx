@@ -105,7 +105,8 @@ function withIdentity(item: HabitTodayItem, text: string | undefined): Component
 }
 
 function badgesOf(item: HabitTodayItem, showState: boolean): ComponentChildren | undefined {
-  const outcome = item.habit.outcome ? <Badge>{item.habit.outcome}</Badge> : null;
+  // V3-08: no raw outcome code (`G-…`) on a row; the goal is named by its title in the «لأجل …» line (`why`).
+  const outcome = null;
   // A weekly habit is «late» against its pace, not against a day: «دون وتيرة الأسبوع».
   const late = showState && item.state === 'late' ? <Badge tone="late">{lateWord(item.habit.period)}</Badge> : null;
   const word = stateBadge(item);
@@ -159,6 +160,19 @@ function StrengthLine({ value, why }: { value?: number | null; why?: string | nu
 
 /** Strength is for a habit in force: an archived, ended or upcoming one has none to show. */
 const hasStrength = (item: HabitTodayItem): boolean => item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
+
+/** The strength a row shows: none for a habit not in force. */
+const strengthOf = (item: HabitTodayItem, strength: number | null | undefined): number | null | undefined => (hasStrength(item) ? strength : null);
+
+/** Under a done row: whether its log has left the device. */
+const doneHint = (item: HabitTodayItem): string | undefined => {
+  if (!isDoneToday(item)) return undefined;
+  return item.unsent ? DONE_UNSENT : DONE_SENT;
+};
+
+/** The note of a build row: the period's goal met (with `showState`), then its progress. */
+const progressNoteOf = (item: HabitTodayItem, showState: boolean): string | undefined =>
+  [showState && item.state === 'done' ? 'تحقق هدف الفترة' : undefined, buildNote(item)].filter(Boolean).join(' · ') || undefined;
 
 /** One habit due today: the check mark, the title and progress, the outcome code, and the quick
  *  actions. An abstain habit has no check mark: its row says «نظيف اليوم», and one tap on
@@ -218,7 +232,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
       <li class="habit-row habit-static" data-code={habit.code}>
         {body(staticNote(item), 'habit-abstain-mark')}
         <div class="habit-actions">{details}</div>
-        <StrengthLine value={hasStrength(item) ? strength : null} why={why} />
+        <StrengthLine value={strengthOf(item, strength)} why={why} />
         {footer}
       </li>
     );
@@ -237,24 +251,21 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
           )}
           {rest}
         </div>
-        <StrengthLine value={hasStrength(item) ? strength : null} why={why} />
+        <StrengthLine value={strengthOf(item, strength)} why={why} />
         {footer}
       </li>
     );
   }
 
   const quick = habit.kind === 'boolean' ? undefined : STEP[habit.unit];
-  const progressNote = [showState && item.state === 'done' ? 'تحقق هدف الفترة' : undefined, buildNote(item)]
-    .filter(Boolean)
-    .join(' · ');
   return (
     <li class={cele ? 'habit-row habit-cele' : 'habit-row'} data-code={habit.code} data-done={isDoneToday(item) ? 'true' : undefined}>
       <CheckRow
         checked={isDoneToday(item)}
         label={habit.title_ar}
-        note={withIdentity(item, progressNote || undefined)}
+        note={withIdentity(item, progressNoteOf(item, showState))}
         badge={badge}
-        hint={isDoneToday(item) ? (item.unsent ? DONE_UNSENT : DONE_SENT) : undefined}
+        hint={doneHint(item)}
         // A tap on a done row never does nothing: it takes an unsent log back, else it says so.
         onToggle={(next) => {
           if (!next) return onUntick();
@@ -275,7 +286,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
         )}
         {rest}
       </div>
-      <StrengthLine value={hasStrength(item) ? strength : null} why={why} />
+      <StrengthLine value={strengthOf(item, strength)} why={why} />
       {footer}
     </li>
   );

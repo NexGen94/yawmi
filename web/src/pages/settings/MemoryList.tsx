@@ -68,7 +68,7 @@ export function MemoryList({ memory, online, mission, vision }: MemoryListProps)
         </ul>
         <h3 class="settings-subhead">الملاحظات المحفوظة</h3>
         {notes.length === 0 ? (
-          <p class="settings-note">لا ملاحظات محفوظة. «حفظ في الذاكرة» تحت جواب السؤال يضيف واحدة.</p>
+          <p class="settings-note">لا ملاحظات محفوظة.</p>
         ) : (
           <ul class="memory-list" aria-label="الملاحظات المحفوظة">
             {notes.map((item) => (

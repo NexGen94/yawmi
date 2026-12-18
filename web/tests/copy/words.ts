@@ -57,6 +57,9 @@ export const IMPERATIVE = new RegExp(
 // suffix is an explicit list: a blanket «ـك» would also match ذلك and تلك.
 const ADDRESS_WORDS = [
   'أنت|أنتِ|لك|لكِ|عليك|عليكِ|ضدك|ضدّك|بإمكانك|يمكنك|يمكنكِ|تستطيع|تستطيعين|هل تريد|هل تريدين',
+  // Present verbs of address that the app's own third person never says (V3-08 review: «أي جانب تبدأ به؟»).
+  // «تحتاج» and the bare «تختار» are left out: «الأيام المحددة تحتاج يوماً» is a third person; «وقت تختاره» is not.
+  'تبدأ به|تبدئين|تريد|تريده|تريدين|تحب|تحبين|تفضّل|تفضل|تفضلين|تفضّلين|تختاره|تختارينه|تختارها|تختارينها',
   '[لبو]?(?:مزاجك|يومك|يوميتك|يومياتك|أسبوعك|عاداتك|عادتك|بياناتك|أهدافك|هدفك|ملاحظاتك|مراجعتك|وقتك|أيامك|مشاعرك|جلستك|تركيزك|نفسك|نفسكِ|رسالتك|رؤيتك|خطتك|شهرك|سؤالك|أسئلتك|إجابتك|كلماتك)',
 ].join('|');
 export const ADDRESS = new RegExp(String.raw`(^|[\s«(])(${ADDRESS_WORDS})(?=[\s»).,:؟؛،]|$)`);
@@ -86,6 +89,8 @@ export const NOT_IMPERATIVE: readonly { file: string; text: string }[] = [
   { file: 'habits/HabitRow.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/detail.tsx', text: 'تحقق هدف الفترة' },
   { file: 'pages/habits/PeriodMarks.tsx', text: 'تحقق' },
+  // «ما تحقق»: «what was reached», the heading of the reached milestones of «إنجازاتي» (V3-08).
+  { file: 'pages/habits/achievements.tsx', text: 'ما تحقق' },
   { file: 'pages/goals/detail.tsx', text: 'سجل التعديلات' },
   // The exact D-106 string of the focus page (م10): an imperative, allowed as the one D-106 exception. It is an
   // optional link to the breathing page, never a gate.

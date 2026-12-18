@@ -45,14 +45,14 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
 
   // The «سؤال» button of the header, on the desktop and on the phone (no key opens it, D-171).
   await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
-  const panel = page.getByRole('dialog', { name: 'سؤال' });
+  const panel = page.getByRole('dialog', { name: 'مساعد يومي' });
   await expect(panel).toBeVisible();
   const field = panel.getByLabel('السؤال');
   await expect(field).toBeFocused();
-  await expect(panel.getByRole('radio', { name: '7 أيام' })).toBeChecked();
+  await expect(panel.getByRole('radio', { name: 'آخر 7 أيام' })).toBeChecked();
 
   await field.fill(QUESTION);
-  await panel.getByRole('button', { name: 'سؤال', exact: true }).click();
+  await panel.getByRole('button', { name: 'إرسال', exact: true }).click();
 
   // No consent yet: the dialog names the provider and keeps the personal-text key off.
   const consent = page.getByRole('dialog', { name: /Anthropic/ });
@@ -65,6 +65,8 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
   // The answer of the fake provider, with the cards of the sources and the days.
   await expect(panel.getByText(FAKE_LINES[0] as string)).toBeVisible();
   await expect(panel.getByText(FAKE_LINES[1] as string)).toBeVisible();
+  // the sources are folded under «المصادر (n)» (V3-10A): opened, they show their cards and days
+  await panel.getByText(/^المصادر \(\d+\)$/).click();
   await expect(panel.getByText(/^من أيام:/).or(panel.getByRole('list', { name: 'مصادر الجواب' })).first()).toBeVisible();
   const asks = await page.evaluate(() => (window as unknown as { __asks: { body: string; status: number }[] }).__asks);
   const answered = asks.filter((ask) => ask.status !== 401);
@@ -82,16 +84,65 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
   await expectNoHorizontalScroll(page);
   await shot(page, 'ask-answer');
 
-  // «حفظ في الذاكرة» keeps the answer as a note that goes with later requests.
-  await panel.getByRole('button', { name: 'حفظ في الذاكرة' }).click();
-  await expect(panel.getByText('حُفظ في الذاكرة')).toBeVisible();
-  await expect
-    .poll(async () => (await api.get<MemoryList>('/v1/ai/memory')).items.map((i) => i.kind), { timeout: SYNC_TIMEOUT })
-    .toEqual(['note']);
+  // Phase A writes nothing (D-171 #4, V3-10A fix round 1): no «حفظ في الذاكرة» under the answer, and the memory stays empty.
+  await expect(panel.getByRole('button', { name: 'حفظ في الذاكرة' })).toHaveCount(0);
+  expect((await api.get<MemoryList>('/v1/ai/memory')).items).toEqual([]);
 
   // Escape closes the panel.
   await page.keyboard.press('Escape');
   await expect(panel).toBeHidden();
+
+  // V3-10A: opened again, the conversation is still there; «توسيع إلى صفحة كاملة» moves it to /ask, which passes axe too.
+  await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
+  await expect(panel.getByText(FAKE_LINES[0] as string)).toBeVisible();
+  await panel.getByRole('button', { name: 'توسيع إلى صفحة كاملة' }).click();
+  await expect(page).toHaveURL(/\/ask$/);
+  await expect(page.getByRole('main').getByText(FAKE_LINES[0] as string)).toBeVisible();
+  await expectNoSeriousA11y(page);
+  await expectNoHorizontalScroll(page);
+  await shot(page, 'ask-page');
+
+  // V3-10A fix round 1 (item 6), measured in the browser (the unit test only proves which rules hold at each width).
+  const viewport = page.viewportSize();
+  if (viewport && viewport.width >= 900) {
+    for (const width of [1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      const card = await page.locator('.ask-main').boundingBox();
+      const scroller = await page.getByRole('region', { name: 'نص المحادثة' }).boundingBox();
+      const thread = await page.locator('.ask-main .ask-turns').boundingBox();
+      const composer = await page.locator('.ask-main .ask-composer').boundingBox();
+      if (!card || !scroller || !thread || !composer) throw new Error('the /ask card is not laid out');
+      // the card is about as tall as the window and ends inside it; the composer is in view, under the scrolling thread
+      expect(card.height).toBeGreaterThan(900 * 0.66);
+      expect(card.y + card.height).toBeLessThanOrEqual(900);
+      expect(composer.y).toBeGreaterThanOrEqual(scroller.y + scroller.height - 1);
+      expect(composer.y + composer.height).toBeLessThanOrEqual(card.y + card.height);
+      // the reading width is capped on a wide screen
+      expect(thread.width).toBeLessThanOrEqual(760);
+      expect(composer.width).toBeLessThanOrEqual(760);
+    }
+    // the thread scrolls inside the card, and can take the focus to be scrolled by keyboard
+    const body = page.getByRole('region', { name: 'نص المحادثة' });
+    expect(await body.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
+    // a short window (review round 2): the card never outgrows it and the composer stays in view
+    await page.setViewportSize({ width: 900, height: 400 });
+    const shortCard = await page.locator('.ask-main').boundingBox();
+    const shortComposer = await page.locator('.ask-main .ask-composer').boundingBox();
+    if (!shortCard || !shortComposer) throw new Error('the /ask card is not laid out at 900 × 400');
+    expect(shortCard.y + shortCard.height).toBeLessThanOrEqual(400);
+    expect(shortComposer.y).toBeGreaterThanOrEqual(0);
+    expect(shortComposer.y + shortComposer.height).toBeLessThanOrEqual(400);
+    await expect(page.getByRole('main').getByLabel('السؤال')).toBeInViewport();
+    // review round 3: the compact composer keeps the range and the send button in view, with nothing pushed sideways
+    await expect(page.getByRole('main').getByRole('combobox', { name: 'نطاق البيانات' })).toBeInViewport();
+    await expect(page.getByRole('main').getByRole('button', { name: 'إرسال' })).toBeInViewport();
+    await expectNoHorizontalScroll(page);
+    await page.setViewportSize(viewport);
+  } else {
+    // one column: «محادثة جديدة» is in the card header (the history column's own is hidden)
+    await expect(page.getByRole('region', { name: 'المحادثة الحالية' }).getByRole('button', { name: 'محادثة جديدة' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'المحادثات السابقة' }).getByRole('button', { name: 'محادثة جديدة' })).toBeHidden();
+  }
 
   await api.send('DELETE', '/v1/ai/memory');
   await api.send('DELETE', '/v1/ai/consent');
@@ -122,9 +173,9 @@ test('a slow refresh after the reload: the app waits for the token, sends no 401
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
   await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
-  const panel = page.getByRole('dialog', { name: 'سؤال' });
+  const panel = page.getByRole('dialog', { name: 'مساعد يومي' });
   await panel.getByLabel('السؤال').fill(QUESTION);
-  await panel.getByRole('button', { name: 'سؤال', exact: true }).click();
+  await panel.getByRole('button', { name: 'إرسال', exact: true }).click();
   await page.getByRole('dialog', { name: /Anthropic/ }).getByRole('button', { name: 'موافقة' }).click();
   await expect(panel.getByText(FAKE_LINES[0] as string)).toBeVisible();
   const statuses = await page.evaluate(() => (window as unknown as { __statuses: number[] }).__statuses);

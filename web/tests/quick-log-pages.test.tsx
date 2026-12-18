@@ -59,7 +59,8 @@ async function habitsPageWithQuickLog(habits = [CUPS, READ]): Promise<void> {
       <QuickLogHost />
     </LocationProvider>,
   );
-  await screen.findByText('الأكواب');
+  // the list row's label: «نظرة على العادات» names each habit again as the heading of its grid row (V3-08)
+  await screen.findByText('الأكواب', { selector: '.check-label' });
 }
 
 const pageRow = (title: string): HTMLElement => screen.getByText(title, { selector: '.check-label' }).closest('li') as HTMLElement;

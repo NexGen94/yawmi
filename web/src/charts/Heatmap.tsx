@@ -18,7 +18,7 @@ export interface HeatmapProps {
 }
 
 /** Each state has its own word and its own shape, so nothing is told by colour alone. */
-const WORDS: Record<DayState, string> = {
+export const DAY_WORDS: Record<DayState, string> = {
   done: 'منجز',
   missed: 'لم يُنجز',
   skipped: 'متخطّى',
@@ -71,7 +71,7 @@ export function Heatmap({ days, label }: HeatmapProps) {
     n === 0
       ? emptyLabel(label)
       : `${label}، ${fmt.count(n, 'day')}: ` +
-        shown.map((s, i) => `${i === 0 ? '' : 'و'}${WORDS[s]} ${fmt.num(counts[s])}`).join('، ');
+        shown.map((s, i) => `${i === 0 ? '' : 'و'}${DAY_WORDS[s]} ${fmt.num(counts[s])}`).join('، ');
 
   return (
     <div class="heatmap">
@@ -96,7 +96,7 @@ export function Heatmap({ days, label }: HeatmapProps) {
           const cy = Math.floor(i / COLS) * slot + CELL / 2;
           return (
             <g key={d.day} data-state={d.state} data-x={cx} data-y={cy}>
-              <title>{`${fmt.day(d.day)}: ${d.note ?? WORDS[d.state]}`}</title>
+              <title>{`${fmt.day(d.day)}: ${d.note ?? DAY_WORDS[d.state]}`}</title>
               <DaySymbol state={d.state} cx={cx} cy={cy} size={CELL} hatch={hatch} />
               {d.current && (
                 <rect class="heat-today" fill="none" x={cx - CELL / 2 - 2} y={cy - CELL / 2 - 2} width={CELL + 4} height={CELL + 4} rx="6" />
@@ -113,7 +113,7 @@ export function Heatmap({ days, label }: HeatmapProps) {
                 <DaySymbol state={s} cx={8} cy={8} size={16} hatch={hatch} />
               </g>
             </svg>
-            {WORDS[s]}
+            {DAY_WORDS[s]}
           </li>
         ))}
       </ul>

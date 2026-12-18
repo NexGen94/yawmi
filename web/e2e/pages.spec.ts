@@ -28,6 +28,8 @@ const CASES: readonly PageCase[] = [
   { slug: 'day-log', path: '/day/log', heading: 'الحماس والامتنان' },
   { slug: 'habits', path: '/habits', heading: 'العادات' },
   { slug: 'habit-new', path: '/habits/new', heading: /عادة جديدة/ },
+  // V3-08: the first-habit wizard
+  { slug: 'habit-first', path: '/habits/first', heading: 'العادة الأولى' },
   { slug: 'achievements', path: '/habits/achievements', heading: 'إنجازاتي' },
   { slug: 'habit-detail', path: (habit) => `/habits/${habit}`, heading: /./ },
   { slug: 'habit-edit', path: (habit) => `/habits/${habit}/edit`, heading: /./ },
@@ -49,7 +51,7 @@ const CASES: readonly PageCase[] = [
   { slug: 'focus', path: '/focus', heading: 'التركيز' },
   { slug: 'breath', path: '/breath', heading: 'التنفّس' },
   { slug: 'meditate', path: '/meditate', heading: 'التأمل' },
-  { slug: 'ask', path: '/ask', heading: 'سؤال' },
+  { slug: 'ask', path: '/ask', heading: 'مساعد يومي' },
   { slug: 'mission', path: '/mission', heading: 'رسالتي ورؤيتي' },
   { slug: 'settings', path: '/settings', heading: 'الإعدادات' },
   // W15: the public documents and the page a deleted account lands on
