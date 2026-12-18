@@ -163,16 +163,33 @@ export function undoChange(changeId: string): Promise<GoalChangeOut> {
   );
 }
 
-/** The change an edit just made to `field` of milestone `pageId`, from the log (`GET /v1/goal-changes`, the newest
- *  first): the one «تراجع» gives back through `undoChange`, so an undo is guarded by the server (a newer change of the
- *  field makes it a 409) instead of writing the old value over whatever is there now. */
-export async function changeOf(pageId: string, field: string, value: GoalChangeOut['new_value']): Promise<GoalChangeOut | undefined> {
-  const page = await send((signal, fetch) =>
+/** The newest changes of milestone `pageId` in the log (`GET /v1/goal-changes`, the newest first). */
+function milestoneChanges(pageId: string): Promise<GoalChangeOut[]> {
+  return send((signal, fetch) =>
     api.GET('/v1/goal-changes', { params: { query: { target_kind: 'milestone', target_id: pageId, limit: 10 } }, signal, fetch }),
-  );
-  // the newest change of the field that wrote this value: a newer one written elsewhere is not this edit's
+  ).then((page) => page.items);
+}
+
+/** The ids of the changes of milestone `pageId` logged so far: read before an edit, so the change it writes is told
+ *  apart from every earlier one. */
+export async function changeIds(pageId: string): Promise<ReadonlySet<string>> {
+  return new Set((await milestoneChanges(pageId)).map((c) => c.id));
+}
+
+/** The change an edit wrote to `field` of milestone `pageId`: one that was not in the log before it (`before`, from
+ *  `changeIds`) and wrote `value`. The PATCH answer carries no change id; a field sent with the value it held writes
+ *  no change at all, so then there is none, and an earlier edit is never taken for this one. «تراجع» gives it back
+ *  through `undoChange`, guarded by the server (a newer change of the field makes it a 409). */
+export async function changeAfter(
+  pageId: string,
+  field: string,
+  value: GoalChangeOut['new_value'],
+  before: ReadonlySet<string>,
+): Promise<GoalChangeOut | undefined> {
   const wrote = JSON.stringify(value);
-  return page.items.find((c) => c.field === field && c.undone_at === null && JSON.stringify(c.new_value) === wrote);
+  return (await milestoneChanges(pageId)).find(
+    (c) => !before.has(c.id) && c.field === field && c.undone_at === null && JSON.stringify(c.new_value) === wrote,
+  );
 }
 
 /** A log read from the server: the newest first. */

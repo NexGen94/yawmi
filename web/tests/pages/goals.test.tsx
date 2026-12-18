@@ -50,8 +50,17 @@ let milestonePatches: { id: string; body: Record<string, unknown> }[];
 let undone: string[];
 /** The answer to an undo: 409 when the server has a newer change of the field. */
 let undoStatus: number;
-/** Changes written by someone else (another tab, another device), logged after this page's own. */
-let foreignChanges: { id: string; target_id: string; field: string; new_value: unknown }[];
+/** The change log as the server keeps it (oldest first): one row per field a PATCH changed, none for a field sent
+ *  with the value it already had. */
+let changeLog: { id: string; target_id: string; field: string; old_value: unknown; new_value: unknown; undone_at: string | null }[];
+/** The milestones as the server holds them now (PATCHes and undos written in). */
+let held: Map<string, MilestoneFull>;
+/** A change of a milestone written elsewhere (another tab, another device): the row and the log as the server would. */
+const writeElsewhere = (id: string, field: keyof MilestoneFull, value: unknown): void => {
+  const row = held.get(id) as MilestoneFull;
+  changeLog.push({ id: `elsewhere-${changeLog.length}`, target_id: id, field, old_value: row[field], new_value: value, undone_at: null });
+  held.set(id, { ...row, [field]: value });
+};
 let goalReads: number;
 
 const json = (body: unknown, status = 200): Response =>
@@ -84,10 +93,6 @@ interface Serve {
   habits?: HabitOut[];
 }
 
-/** A milestone as the server holds it after this test's PATCHes. */
-const patched = (m: MilestoneFull): MilestoneFull =>
-  milestonePatches.filter((p) => p.id === m.page_id).reduce<MilestoneFull>((row, p) => ({ ...row, ...p.body }), m);
-
 function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS, tasks = [], habits = STORY_HABITS }: Serve = {}): void {
   const rest = vi.fn();
   routeFetch(
@@ -100,6 +105,7 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
     },
     {},
   );
+  held = new Map(data.milestones.map((m) => [m.page_id, m]));
   fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input as Request;
     const url = new URL(request.url);
@@ -107,8 +113,8 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
       goalReads += 1;
       if (fail === 'network') throw new TypeError('Failed to fetch');
       if (fail === 500) return json({ detail: 'خطأ' }, 500);
-      // the plan as the server holds it now: every milestone PATCH so far written in
-      return json({ ...data, milestones: data.milestones.map(patched) });
+      // the plan as the server holds it now: every milestone PATCH and undo so far written in
+      return json({ ...data, milestones: data.milestones.map((m) => held.get(m.page_id) ?? m) });
     }
     if ((url.pathname === '/v1/cards' || url.pathname === '/v1/milestones') && request.method === 'POST') {
       const body = (await request.clone().json()) as Record<string, unknown>;
@@ -123,29 +129,44 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
     if (url.pathname.startsWith('/v1/milestones/') && request.method === 'PATCH') {
       const body = (await request.clone().json()) as Record<string, unknown>;
       const id = decodeURIComponent(url.pathname.slice('/v1/milestones/'.length));
-      milestonePatches.push({ id, body });
-      return json(patched(data.milestones.find((m) => m.page_id === id) ?? (data.milestones[0] as MilestoneFull)));
+      const at = milestonePatches.push({ id, body }) - 1;
+      let row = held.get(id) ?? (data.milestones[0] as MilestoneFull);
+      for (const [field, value] of Object.entries(body)) {
+        const before = (row as Record<string, unknown>)[field];
+        // a field sent with the value it holds is no change: nothing is logged (local_store `_patch`)
+        if (JSON.stringify(before) === JSON.stringify(value)) continue;
+        changeLog.push({ id: `c-${at}-${field}`, target_id: id, field, old_value: before, new_value: value, undone_at: null });
+        row = { ...row, [field]: value };
+      }
+      held.set(id, row);
+      return json(row);
     }
     if (url.pathname === '/v1/tasks') return json({ items: tasks });
     // the log holds one change per field each PATCH wrote, the newest first
     if (url.pathname === '/v1/goal-changes' && request.method === 'GET') {
       const target = url.searchParams.get('target_id');
-      const items = [
-        ...milestonePatches.flatMap((p, i) =>
-          Object.entries(p.body).map(([field, value]) => ({ id: `c-${i}-${field}`, target_id: p.id, field, new_value: value })),
-        ),
-        ...foreignChanges,
-      ]
+      const items = changeLog
         .filter((c) => target === null || c.target_id === target)
         .reverse()
-        .map((c) => ({ ...c, target_kind: 'milestone', undone_at: null, at: '2026-11-10T09:00:00Z', old_value: null, note: '', undoable: true }));
+        .slice(0, Number(url.searchParams.get('limit') ?? 50))
+        .map((c) => ({ ...c, target_kind: 'milestone', at: '2026-11-10T09:00:00Z', note: '', undoable: c.undone_at === null }));
       return json({ items, next_before: null });
     }
     const undo = /^\/v1\/goal-changes\/([^/]+)\/undo$/.exec(url.pathname);
     if (undo && request.method === 'POST') {
       if (undoStatus !== 200) return json({ detail: 'تغيير أحدث' }, undoStatus);
-      undone.push(decodeURIComponent(undo[1] ?? ''));
-      return json({ id: undo[1], undone_at: '2026-11-10T09:01:00Z' });
+      const id = decodeURIComponent(undo[1] ?? '');
+      const at = changeLog.findIndex((c) => c.id === id);
+      const change = changeLog[at];
+      if (change === undefined) return json({ detail: 'لا يوجد' }, 404);
+      // only the latest change of its field that is not undone can be undone; the old value goes back
+      const newer = changeLog.slice(at + 1).some((c) => c.target_id === change.target_id && c.field === change.field && c.undone_at === null);
+      if (newer || change.undone_at !== null) return json({ detail: 'تغيير أحدث' }, 409);
+      change.undone_at = '2026-11-10T09:01:00Z';
+      const row = held.get(change.target_id) as MilestoneFull;
+      held.set(change.target_id, { ...row, [change.field]: change.old_value });
+      undone.push(id);
+      return json({ ...change, target_kind: 'milestone', at: '2026-11-10T09:00:00Z', note: '', undoable: false });
     }
     if (url.pathname === '/v1/settings') {
       if (request.method === 'PATCH') {
@@ -172,7 +193,8 @@ beforeEach(() => {
   milestonePatches = [];
   undone = [];
   undoStatus = 200;
-  foreignChanges = [];
+  changeLog = [];
+  held = new Map();
   goalReads = 0;
   vi.stubGlobal('fetch', fetchMock);
   history.replaceState(null, '', '/goals');
@@ -955,6 +977,8 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     // the guarded undo of the change this edit made, never a second PATCH over whatever is there now
     await waitFor(() => expect(undone).toEqual(['c-0-done']));
     expect(milestonePatches).toHaveLength(1);
+    // the plan is read again and the milestone is back in the list
+    await waitFor(() => expect(document.querySelector('[data-due="m-late"]')).not.toBeNull());
   });
 
   it('«نقل الموعد» asks a new date and sends it; «تراجع» undoes that change through the log', async () => {
@@ -965,9 +989,31 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     fireEvent.input(within(dialog).getByLabelText('الموعد الجديد'), { target: { value: '2026-11-20' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
     await waitFor(() => expect(milestonePatches).toEqual([{ id: 'm-late', body: { due_date: '2026-11-20' } }]));
+    await waitFor(() => expect(document.querySelector('[data-due="m-late"] .due-meta')?.textContent).toContain(fmt.day('2026-11-20')));
     fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
     await waitFor(() => expect(undone).toEqual(['c-0-due_date']));
     expect(milestonePatches).toHaveLength(1);
+    // the old date is back on the row
+    await waitFor(() => expect(document.querySelector('[data-due="m-late"] .due-meta')?.textContent).toContain(fmt.day('2026-11-08')));
+  });
+
+  it('a date saved unchanged writes nothing and offers no «تراجع»: never the undo of an earlier edit', async () => {
+    await open('/goals?view=due');
+    const move = async (day: string): Promise<void> => {
+      const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
+      fireEvent.click(within(row).getByRole('button', { name: 'نقل الموعد: مراجعة الميزانية' }));
+      const dialog = await screen.findByRole('dialog', { name: 'نقل الموعد' });
+      fireEvent.input(within(dialog).getByLabelText('الموعد الجديد'), { target: { value: day } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'نقل الموعد' })).toBeNull());
+    };
+    await move('2026-11-20');
+    await screen.findByRole('button', { name: 'تراجع' });
+    await waitFor(() => expect(document.querySelector('[data-due="m-late"] .due-meta')?.textContent).toContain(fmt.day('2026-11-20')));
+    await move('2026-11-20');
+    expect(milestonePatches).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+    expect(undone).toEqual([]);
   });
 
   it('after «إنجاز» the focus goes on to the next row', async () => {
@@ -989,16 +1035,19 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     expect(milestonePatches).toHaveLength(1);
   });
 
-  it('«تراجع» undoes the change this page wrote, not a newer one of the same field written elsewhere', async () => {
+  it('«تراجع» after a newer change of the same field written elsewhere is refused: that change stays', async () => {
     await open('/goals?view=due');
     const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'نقل الموعد: مراجعة الميزانية' }));
     const dialog = await screen.findByRole('dialog', { name: 'نقل الموعد' });
     fireEvent.input(within(dialog).getByLabelText('الموعد الجديد'), { target: { value: '2026-11-25' } });
-    foreignChanges = [{ id: 'elsewhere', target_id: 'm-late', field: 'due_date', new_value: '2026-12-01' }];
     fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
-    await waitFor(() => expect(undone).toEqual(['c-0-due_date']));
+    const undo = await screen.findByRole('button', { name: 'تراجع' });
+    writeElsewhere('m-late', 'due_date', '2026-12-01');
+    fireEvent.click(undo);
+    expect(await screen.findByText(NOT_UNDOABLE)).toBeTruthy();
+    expect(undone).toEqual([]);
+    expect(held.get('m-late')?.due_date).toBe('2026-12-01');
   });
 
   it('when the done row was the last one the focus stays in the report, never on a removed row', async () => {

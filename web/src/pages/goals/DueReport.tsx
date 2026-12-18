@@ -3,7 +3,7 @@ import { useId, useRef, useState } from 'preact/hooks';
 import { toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import { type DueItem, dueReport, relativeDays } from '../../goals/due';
-import { changeOf, editMilestone, EditError, FAILED_MESSAGE, NOT_UNDOABLE, OFFLINE_NOTE, undoChange } from '../../goals/edits';
+import { changeAfter, changeIds, editMilestone, EditError, FAILED_MESSAGE, NOT_UNDOABLE, OFFLINE_NOTE, undoChange } from '../../goals/edits';
 import { NOTHING_DUE } from '../../goals/horizons';
 import { FIRST_DAY, LAST_DAY } from '../../goals/span';
 import type { GoalChangeOut, MilestoneFull, MilestonePatch } from '../../goals/types';
@@ -307,8 +307,17 @@ export function DueReport({
       setNote(failureOf(failure));
     }
   };
-  /** One PATCH of the milestone; the row on screen becomes what the server answered, and the plan is read again. */
-  const edit = async (m: MilestoneFull, patch: MilestonePatch, field: keyof MilestonePatch, message: string): Promise<boolean> => {
+  /** One PATCH of the milestone; the row on screen becomes what the server answered, and the plan is read again. A
+   *  value the milestone already holds is no change: nothing is sent and no «تراجع» is offered (the server would log
+   *  nothing, and the undo would find an earlier edit). */
+  const edit = async (m: MilestoneFull, patch: MilestonePatch, field: keyof MilestonePatch & keyof MilestoneFull, message: string): Promise<boolean> => {
+    const value = patch[field] ?? null;
+    if (JSON.stringify(value) === JSON.stringify(m[field] ?? null)) {
+      setNote(null);
+      return true;
+    }
+    // the log as it stands before this edit: the change the edit writes is the one that was not there
+    const before = await changeIds(m.page_id).catch(() => undefined);
     try {
       onChanged?.(await editMilestone(m.page_id, patch));
     } catch (failure: unknown) {
@@ -316,8 +325,12 @@ export function DueReport({
       return false;
     }
     onReread?.();
-    // the change this edit wrote, looked up now: «تراجع» undoes exactly that one
-    const change = changeOf(m.page_id, field, patch[field] ?? null).catch(() => undefined);
+    if (before === undefined) {
+      // the log could not be read: the change is made, but which one to undo is not known, so none is offered
+      setNote({ message, subject: m.title });
+      return true;
+    }
+    const change = changeAfter(m.page_id, field, value, before).catch(() => undefined);
     setNote({ message, subject: m.title, undo: () => void undoEdit(change) });
     return true;
   };
