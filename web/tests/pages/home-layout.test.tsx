@@ -292,6 +292,32 @@ describe('home: «تخصيص الرئيسية»', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'تخصيص الرئيسية' })).toBeNull());
   });
 
+  // Isolation review of PR 212 (SHOULD 3): a change made while the sheet waits would not be awaited, so the sheet
+  // takes none: its content and buttons are inert and it says it is busy until it closes.
+  it('while «تم» waits for the save the sheet is busy and takes no change', async () => {
+    serve();
+    await renderBoard();
+    let keep!: () => void;
+    const kept = new Promise<void>((resolve) => (keep = resolve));
+    vi.spyOn(await import('../../src/home/layout'), 'layoutSaved').mockReturnValue(kept);
+    const sheet = await open();
+    expect(sheet.getAttribute('aria-busy')).not.toBe('true');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'تم' }));
+    await waitFor(() => expect(sheet.getAttribute('aria-busy')).toBe('true'));
+    const toggle = within(sheet).getByRole('switch', { name: /أهدافي الجارية/ });
+    expect(toggle.closest('[inert]')).not.toBeNull();
+    expect(within(sheet).getByRole('button', { name: 'تم' }).closest('[inert]')).not.toBeNull();
+    await act(async () => {
+      keep();
+      await kept;
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'تخصيص الرئيسية' })).toBeNull());
+    // opened again, it is not busy
+    const again = await open();
+    expect(again.getAttribute('aria-busy')).not.toBe('true');
+    expect(within(again).getByRole('switch', { name: /أهدافي الجارية/ }).closest('[inert]')).toBeNull();
+  });
+
   it('the sheet is closed when another person signs in', async () => {
     setCurrentUser(USER_A);
     serve();
