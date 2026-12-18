@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop } from './a11y';
+import { expectNoGlobalShortcut, expectNoHijriOrEmoji, expectScheme, expectStillUnderReducedMotion } from './probes';
 import { expectTargets44 } from './shots';
 
 // The checks of a11y.ts and shots.ts, run against small static pages, to prove that each of them can
@@ -135,5 +136,110 @@ test.describe('expectRingAtEveryTabStop', () => {
   test('fails at the stop that shows no ring', async ({ page }) => {
     await open(page, `<style>button:focus-visible { ${RING} } .bare:focus-visible { outline: none; }</style><div style="padding:8px"><button>أول</button><button class="bare">بلا حلقة</button></div>`);
     await expect(expectRingAtEveryTabStop(page, 10)).rejects.toThrow(/no outline|ring/);
+  });
+});
+
+// V3-11: the probes of the matrix (probes.ts), each proved able to fail on a planted defect.
+test.describe('expectNoGlobalShortcut (D-171)', () => {
+  const body = '<main><h1>عنوان</h1><button>زر</button></main>';
+
+  test('passes on a page that answers no key', async ({ page }) => {
+    await page.setContent(body);
+    await expectNoGlobalShortcut(page);
+  });
+
+  test('passes on a page whose only document listener is Escape', async ({ page }) => {
+    await page.setContent(`${body}<script>document.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault(); });</script>`);
+    await expectNoGlobalShortcut(page);
+  });
+
+  test('fails on a key that is taken (preventDefault) without doing anything visible', async ({ page }) => {
+    await page.setContent(`${body}<script>document.addEventListener('keydown', (e) => { if (e.key === 'j') e.preventDefault(); });</script>`);
+    await expect(expectNoGlobalShortcut(page)).rejects.toThrow(/«j»/);
+  });
+
+  test('fails on Ctrl+K that opens a dialog', async ({ page }) => {
+    await page.setContent(
+      `${body}<script>window.addEventListener('keydown', (e) => { if (e.ctrlKey && e.code === 'KeyK') { const d = document.createElement('div'); d.setAttribute('role', 'dialog'); d.textContent = 'بحث'; document.body.append(d); } });</script>`,
+    );
+    await expect(expectNoGlobalShortcut(page)).rejects.toThrow(/dialog/);
+  });
+
+  test('fails on the Arabic layout: «ظ» (the slash key) that moves the focus', async ({ page }) => {
+    await page.setContent(`${body}<script>document.addEventListener('keydown', (e) => { if (e.key === 'ظ') document.querySelector('button').focus(); });</script>`);
+    await expect(expectNoGlobalShortcut(page)).rejects.toThrow(/focus/);
+  });
+
+  test('fails on a key that changes the address', async ({ page }) => {
+    await page.goto('about:blank');
+    await page.setContent(`${body}<script>document.addEventListener('keydown', (e) => { if (e.key === 'g') history.pushState({}, '', '#goals'); });</script>`);
+    await expect(expectNoGlobalShortcut(page)).rejects.toThrow(/address/);
+  });
+});
+
+test.describe('expectStillUnderReducedMotion', () => {
+  test('passes on a page whose animation stops under reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setContent(
+      '<style>@keyframes spin { to { transform: rotate(1turn); } } .s { animation: spin 1s infinite; } @media (prefers-reduced-motion: reduce) { .s { animation: none; } }</style><main><div class="s">س</div></main>',
+    );
+    await expectStillUnderReducedMotion(page);
+  });
+
+  test('fails on a CSS animation that ignores reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setContent('<style>@keyframes spin { to { transform: rotate(1turn); } } .s { animation: spin 1s infinite; }</style><main><div class="s">س</div></main>');
+    await expect(expectStillUnderReducedMotion(page)).rejects.toThrow(/spin/);
+  });
+
+  test('fails on a script animation that ignores reduced motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setContent('<main><div id="x">س</div></main>');
+    await page.evaluate(() => document.getElementById('x')?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 5000 }));
+    await expect(expectStillUnderReducedMotion(page)).rejects.toThrow(/div#x/);
+  });
+});
+
+test.describe('expectNoHijriOrEmoji', () => {
+  test('passes on Gregorian dates and plain text', async ({ page }) => {
+    await page.setContent('<main><p>الخميس 17 ديسمبر 2026</p><button aria-label="التالي">←</button></main>');
+    await expectNoHijriOrEmoji(page);
+  });
+
+  test('fails on a Hijri month in the text', async ({ page }) => {
+    await page.setContent('<main><p>6 رجب 1448 هـ</p></main>');
+    await expect(expectNoHijriOrEmoji(page)).rejects.toThrow(/Hijri/);
+  });
+
+  test('fails on an emoji that only a screen reader hears (aria-label)', async ({ page }) => {
+    await page.setContent('<main><button aria-label="🔔 التنبيهات">ت</button></main>');
+    await expect(expectNoHijriOrEmoji(page)).rejects.toThrow(/🔔/);
+  });
+
+  test('fails on an emoji drawn by CSS content', async ({ page }) => {
+    await page.setContent('<style>.b::before { content: "✅"; }</style><main><p class="b">تم</p></main>');
+    await expect(expectNoHijriOrEmoji(page)).rejects.toThrow(/✅/);
+  });
+});
+
+test.describe('expectScheme', () => {
+  test('passes on a dark page at the width it claims', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.setContent('<style>body { background: #0d2a33; } @media (prefers-color-scheme: light) { body { background: #fff; } }</style><main>س</main>');
+    await expectScheme(page, { width: 390, scheme: 'dark' });
+  });
+
+  test('fails on a page pinned light while the cell asks for dark', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.setContent('<style>body { background: #fff; }</style><main>س</main>');
+    await expect(expectScheme(page, { width: 390, scheme: 'dark' })).rejects.toThrow(/brightness/);
+  });
+
+  test('fails on a window that is not the width of the cell', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setContent('<main>س</main>');
+    await expect(expectScheme(page, { width: 1440, scheme: 'light' })).rejects.toThrow(/width/);
   });
 });
