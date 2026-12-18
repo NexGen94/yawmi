@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import 'fake-indexeddb/auto';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
@@ -576,6 +578,21 @@ describe('the weekly ring and the dots', () => {
     expect(items.map((i) => i.getAttribute('data-done'))).toEqual(['true', 'false', 'true', 'false', 'false', 'false', 'false']);
     expect(items[0]?.textContent).toContain('جلسة');
     expect(items[1]?.textContent).toContain('بلا جلسة');
+  });
+
+  it('each day is a column of its own: its minutes, a bar of them and its short name, seven equal columns (V3-09)', async () => {
+    serve({ sessions: [sess({ day: '2026-11-08', duration_seconds: 300 }), sess({ day: '2026-11-08', duration_seconds: 120 }), sess({ day: '2026-11-10', duration_seconds: 60 })] });
+    await openPage();
+    const list = await screen.findByRole('list', { name: 'جلسات الأسبوع' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((i) => i.querySelector('.day-min')?.textContent)).toEqual(['7', '0', '1', '0', '0', '0', '0']);
+    expect(items.every((i) => i.querySelector('.day-bar') !== null && (i.querySelector('.day-name')?.textContent ?? '') !== '')).toBe(true);
+    // the tallest day fills the column; a day without minutes keeps a sliver, never a gap
+    expect((items[0]?.querySelector('.day-bar') as HTMLElement).style.getPropertyValue('--p')).toBe('1');
+    expect((items[1]?.querySelector('.day-bar') as HTMLElement).style.getPropertyValue('--p')).toBe('0');
+    // the columns are a grid of seven equal tracks: the marks, the minutes and the names cannot run into each other
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/breath/breath.css'), 'utf8');
+    expect(css).toMatch(/\.session-dots\s*\{[^}]*grid-template-columns:\s*repeat\(7,\s*minmax\(0,\s*1fr\)\)/);
   });
 
   it('a session finished now adds its minutes at once, before the server holds it', async () => {

@@ -1,5 +1,5 @@
 import type { BreathSessionOut } from '../../breath/calc';
-import { sessionDays, weekMinutes, weekSessionCount } from '../../breath/calc';
+import { dayMinutes, sessionDays, weekMinutes, weekSessionCount } from '../../breath/calc';
 import { Ring } from '../../charts/Ring';
 import { periodBounds } from '../../domain/periods';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
@@ -14,21 +14,37 @@ export interface WeekRingProps {
   target: number | null;
 }
 
-/** The seven days of the week of `today`, each with a mark by its shape (full or empty) and its words. */
+// The short name of a weekday under its column: the day is read from its text and named in UTC, like fmt.day.
+const weekday = new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { weekday: 'short', timeZone: 'UTC' });
+const dayName = (day: Day): string => weekday.format(new Date(`${day}T00:00:00Z`));
+
+/** The seven days of the week of `today` (V3-09, the prototype's seven bars): each a column of its own in a grid of
+ *  seven equal tracks, with its minutes, a bar of them, a mark by its shape (full or empty) and its short name, so
+ *  nothing of one day runs into the next. The words of each day stay for a screen reader. */
 export function SessionDots({ sessions, today, weekStart }: Omit<WeekRingProps, 'target'>) {
   const first = toOrdinal(periodBounds(today, 'week', weekStart).start);
   const done = new Set(sessionDays(sessions, today, weekStart));
+  const minutes = dayMinutes(sessions, today, weekStart);
+  const most = Math.max(1, ...minutes.values());
   const days = Array.from({ length: 7 }, (_, i) => fromOrdinal(first + i));
   return (
     <ul class="session-dots" aria-label="جلسات الأسبوع">
       {days.map((day) => {
         const has = done.has(day);
+        const m = minutes.get(day) ?? 0;
         return (
           <li key={day} class="session-dot" data-done={has ? 'true' : 'false'} data-today={day === today ? 'true' : 'false'}>
+            <span class="day-min num" aria-hidden="true">
+              {fmt.num(m)}
+            </span>
+            <span class="day-bar" aria-hidden="true" style={{ '--p': String(Math.round((m / most) * 100) / 100) }} />
             <svg class="session-dot-mark" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <circle class={has ? 'dot-full' : 'dot-empty'} cx="8" cy="8" r="6" />
             </svg>
-            <span class="visually-hidden">{`${fmt.day(day)}: ${has ? 'جلسة' : 'بلا جلسة'}`}</span>
+            <span class="day-name" aria-hidden="true">
+              {dayName(day)}
+            </span>
+            <span class="visually-hidden">{`${fmt.day(day)}: ${has ? `جلسة، ${fmt.count(m, 'minute')}` : 'بلا جلسة'}`}</span>
           </li>
         );
       })}

@@ -153,19 +153,60 @@
 
 /* Seven days, each a mark by its shape: a full circle for a day with a session, an empty ring for a
    day without, and a heavier ring on today. The words are in the item for screen readers. */
+/* Seven equal columns (V3-09): each day keeps its own track, so its minutes, its bar, its mark and its name never run
+   into the next day's, at any width. */
 .session-dots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--sp-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+.session-dot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+}
+
+.day-min {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  font-weight: 600;
+}
+
+/* The bar of the day's minutes, from a sliver to the full track: the tallest day of the week fills it. */
+.day-bar {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 28px;
+  block-size: calc(56px * var(--p));
+  min-block-size: 3px;
+  border-radius: 8px 8px 3px 3px;
+  background: var(--c-blue);
+}
+
+.session-dot[data-done='false'] .day-bar {
+  background: var(--c-line);
+}
+
+.day-name {
+  overflow: hidden;
+  max-inline-size: 100%;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .session-dot-mark {
   display: block;
-  inline-size: 24px;
-  block-size: 24px;
+  inline-size: 16px;
+  block-size: 16px;
 }
 
 .dot-full {
