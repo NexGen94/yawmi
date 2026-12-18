@@ -924,6 +924,70 @@ describe('habits list: V3-08 a rest from a past day, with a reason', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(0));
   });
+
+  // SEC-7: the rest is the person's who confirmed it. A change of person while its days are being queued stops the
+  // batch: nothing goes into the next person's outbox, and the first person keeps at most the day already queued.
+  it('a change of person in the middle of a multi-day rest puts nothing in the next person\'s outbox', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await openTwo();
+      fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+      const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+      fireEvent.change(within(dialog).getByRole('combobox', { name: 'من يوم' }), { target: { value: '2026-11-08' } });
+      fireEvent.click(within(dialog).getByRole('radio', { name: '3 أيام' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+      await waitFor(async () => expect((await listPending()).length).toBeGreaterThan(0));
+      await act(async () => {
+        setCurrentUser(USER_B);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(await listPending()).toEqual([]);
+      expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+      setCurrentUser(USER_A);
+      expect((await listPending()).length).toBeLessThan(6);
+    } finally {
+      setCurrentUser(null);
+      loadScope();
+    }
+  });
+
+  it('a change of person in the middle of today\'s rest puts nothing in the next person\'s outbox', async () => {
+    setCurrentUser(USER_A);
+    try {
+      await openTwo();
+      fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+      const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+      // the confirm is still on its first habit
+      await act(async () => {
+        setCurrentUser(USER_B);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      });
+      expect(await listPending()).toEqual([]);
+    } finally {
+      setCurrentUser(null);
+      loadScope();
+    }
+  });
+
+  it('«تراجع» takes back exactly the logs the rest queued, not a newer log of the same habit', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(2));
+    const undo = await screen.findByRole('button', { name: 'تراجع' });
+    // a log of the same habit and day queued after the rest, by another part of the app (the quick log)
+    const { logHabit } = await import('../../src/data/events');
+    const { emitHabitsLogged } = await import('../../src/habits/logged');
+    const later = await logHabit('rest_1', { status: 'skip' });
+    await act(async () => {
+      emitHabitsLogged({});
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    fireEvent.click(undo);
+    await waitFor(async () => expect((await listPending()).map((e) => e.id)).toEqual([later]));
+  });
 });
 
 describe('habits list: م11 the calm celebration is on for the board rows', () => {

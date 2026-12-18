@@ -68,8 +68,8 @@ interface RestNote {
   codes: string[];
   message: string;
   undoable: boolean;
-  /** The outbox ids of a rest of several days (V3-08): «تراجع» takes each back. */
-  ids?: string[];
+  /** The outbox ids the rest queued: «تراجع» takes back exactly these (SEC-7), never a newer log of the same habit. */
+  ids: string[];
   /** The person the rest was made for: «تراجع» does nothing once another person holds the tab (SEC-7). */
   ticket: ScopeTicket;
   /** When it was set, in the page's order of notes: a log note from before it does not replace it. */
@@ -173,50 +173,40 @@ function HabitsBoard() {
   // A rest day: today only, for the habits that hold nothing today.
   const candidates = restCandidates(habits.items);
   const confirmRest = async (choice?: RestChoice): Promise<void> => {
-    // The person this rest is for, decided before the first await: its «تراجع» holds only for them.
+    // The person this rest is for, decided once, before the first await (SEC-7): every log of the rest is written
+    // under this ticket and the batch stops as soon as it no longer holds, so nothing goes to the next person.
     const ticket = scopeTicket();
-    if (choice !== undefined) {
-      // V3-08: a rest from a past day, several days long, with its reason kept as the note of each log
-      const plan = restPlan(habits.items, habits.logs, choice, habits.day);
-      setRestOpen(false);
-      const ids: string[] = [];
-      for (const { code, day } of plan) {
-        keep(code);
-        const id = await habits.logPast(code, {
-          status: 'vacation',
-          day,
-          ...(choice.reason === null ? {} : { note: `يوم راحة: ${REST_REASON_WORD[choice.reason]}` }),
-        });
-        if (id !== null) ids.push(id);
-      }
-      const codes = [...new Set(plan.map((p) => p.code))];
-      // the person changed while the rest was queued: no note, and no «تراجع» for the next person
-      if (!ticketHolds(ticket)) return;
-      setRestNote({ codes, ids, ticket, at: ++order.current, message: `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`, undoable: true });
-      setRestDone((n) => n + 1);
-      return;
-    }
-    const codes = candidates.map((item) => item.habit.code);
+    // V3-08: today only, or a rest from a past day, several days long, with its reason kept as the note of each log
+    const plan = choice === undefined ? candidates.map((item) => ({ code: item.habit.code, day: habits.day })) : restPlan(habits.items, habits.logs, choice, habits.day);
+    const note = choice === undefined || choice.reason === null ? {} : { note: `يوم راحة: ${REST_REASON_WORD[choice.reason]}` };
     setRestOpen(false);
-    for (const code of codes) {
+    const ids: string[] = [];
+    for (const { code, day } of plan) {
+      if (!ticketHolds(ticket)) break;
       keep(code);
-      await habits.vacation(code);
+      const id = await habits.logPast(code, { status: 'vacation', day, ...note }, ticket);
+      if (id === null) break;
+      ids.push(id);
     }
     habits.clearLast();
+    // the person changed while the rest was queued: no note, and no «تراجع» for the next person
     if (!ticketHolds(ticket)) return;
-    setRestNote({ codes, ticket, at: ++order.current, message: `يوم راحة اليوم: ${habitsWord(codes.length)}`, undoable: true });
+    const codes = [...new Set(plan.map((p) => p.code))];
+    const message = choice === undefined ? `يوم راحة اليوم: ${habitsWord(codes.length)}` : `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`;
+    setRestNote({ codes, ids, ticket, at: ++order.current, message, undoable: true });
     setRestDone((n) => n + 1);
   };
   const undoRest = async (): Promise<void> => {
     if (restNote === null) return;
-    // Another person since the rest: nothing of theirs is taken back, and the note goes.
-    if (!ticketHolds(restNote.ticket)) {
-      setRestNote(null);
-      return;
-    }
     let all = true;
-    if (restNote.ids !== undefined) for (const id of restNote.ids) all = (await habits.undo(id)) && all;
-    else for (const code of restNote.codes) all = (await habits.release(code)) && all;
+    // exactly the logs this rest queued, each only while the person it was made for still holds the tab (SEC-7)
+    for (const id of restNote.ids) {
+      if (!ticketHolds(restNote.ticket)) {
+        setRestNote(null);
+        return;
+      }
+      all = (await habits.undo(id)) && all;
+    }
     setRestNote(all ? null : { ...restNote, message: REST_SENT, undoable: false });
   };
   // A change of person drops the rest note and its «تراجع» (the next person's logs are not this rest's).
