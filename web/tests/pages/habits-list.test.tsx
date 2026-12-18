@@ -222,7 +222,8 @@ describe('habits list: the three groups', () => {
     expect(within(night).getByText('إطفاء الشاشات')).toBeTruthy();
   });
 
-  it('each group says how many of its habits are done, and noon is «الضحى», marked «الآن»', async () => {
+  it('each group says how many of its habits are done, and 10:40 is «الضحى», marked «الآن» (the prototype)', async () => {
+    vi.setSystemTime(new Date('2026-11-10T07:40:00Z'));
     const DONE = habit('done_g', 'منجزة', { anchor: 'free' });
     const OPEN = habit('open_g', 'لم تُنجز', { anchor: 'free' });
     const WAKE = habit('wake_g', 'صباحية', { anchor: 'after_wake' });
@@ -237,6 +238,21 @@ describe('habits list: the three groups', () => {
     const wake = screen.getByRole('heading', { name: 'الصباح' }).closest('section') as HTMLElement;
     expect(within(wake).queryByText('الآن')).toBeNull();
   });
+
+  // Round 2: «الضحى» ends at 12:00; the afternoon is «المساء», as the prototype has three times of the day.
+  for (const [at, name] of [['2026-11-10T05:00:00Z', 'الصباح'], ['2026-11-10T09:00:00Z', 'المساء'], ['2026-11-10T13:00:00Z', 'المساء']] as const) {
+    it(`at ${at.slice(11, 16)} UTC «الآن» is on «${name}» alone`, async () => {
+      vi.setSystemTime(new Date(at));
+      const WAKE = habit('wake_g', 'صباحية', { anchor: 'after_wake' });
+      const FREE = habit('free_g', 'ضحوية', { anchor: 'free' });
+      const NIGHT = habit('night_g', 'مسائية', { anchor: 'before_sleep' });
+      await open('/habits?status=all', { habits: [WAKE, FREE, NIGHT], today: todayOut([WAKE, FREE, NIGHT]) });
+      for (const title of ['الصباح', 'الضحى', 'المساء']) {
+        const group = screen.getByRole('heading', { name: title }).closest('section') as HTMLElement;
+        expect(within(group).queryByText('الآن') !== null).toBe(title === name);
+      }
+    });
+  }
 
   it('the count is of the group in the scope, not of the rows the status filter leaves', async () => {
     const DONE = habit('done_g', 'منجزة', { anchor: 'free' });

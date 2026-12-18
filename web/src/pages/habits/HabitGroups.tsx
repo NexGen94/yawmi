@@ -1,4 +1,4 @@
-import { currentGroup, HABIT_GROUPS } from '../../habits/groups';
+import { boardGroupAt, HABIT_GROUPS } from '../../habits/groups';
 import { HabitRow, type HabitRowProps } from '../../habits/HabitRow';
 import type { HabitGroup, HabitTodayItem } from '../../habits/useHabitsToday';
 
@@ -23,7 +23,7 @@ const BOARD_TITLES: Record<HabitGroup, string> = { after_wake: 'الصباح', f
 export function HabitGroups({ items, counted = items, onTick, onAdd, onUntick, onSkip, extras }: HabitGroupsProps) {
   // by the hour alone: the board does not read the day's journal, so a saved morning does not move «الآن» here
   // before noon as it does on the home page
-  const now = currentGroup();
+  const now = boardGroupAt();
   return (
     <>
       {HABIT_GROUPS.map(({ key }) => {
