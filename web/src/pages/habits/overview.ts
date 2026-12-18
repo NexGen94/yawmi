@@ -54,9 +54,16 @@ function inForce(habit: HabitOut, period: OverviewPeriod): boolean {
   return habit.end_day === null || habit.end_day >= period.first;
 }
 
+/** Today is not over: a day short of its target today is still open (`none`), not a miss, so it is neither drawn nor
+ *  counted as one. A slip logged today is already a miss. */
+function openToday(habit: HabitOut, cells: GridDay[], today: Day): GridDay[] {
+  if (habit.polarity === 'abstain') return cells;
+  return cells.map((c) => (c.day === today && c.state === 'missed' ? { ...c, state: 'none' } : c));
+}
+
 export function overviewOf(habits: readonly HabitOut[], logs: readonly HabitLogOut[], period: OverviewPeriod, today: Day): { rows: OverviewRow[]; numbers: OverviewNumbers } {
   const shown = habits.filter((h) => inForce(h, period));
-  const rows = shown.map((h) => ({ code: h.code, title: h.title_ar, daily: h.period === 'day', cells: dayStates(h, logs, period.first, today, period.days) }));
+  const rows = shown.map((h) => ({ code: h.code, title: h.title_ar, daily: h.period === 'day', cells: openToday(h, dayStates(h, logs, period.first, today, period.days), today) }));
   let judged = 0;
   let done = 0;
   let longest = 0;

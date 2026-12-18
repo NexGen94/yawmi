@@ -34,3 +34,11 @@ describe('the share done by weekday', () => {
     expect(patternWords(weekdayPattern([], 'sat'))).toBe('لا أيام تُقاس في هذه المدة.');
   });
 });
+
+describe('today in the pattern', () => {
+  it('today counts only once it is done: a day not over is not a weak day', () => {
+    const cells = [cell('2026-11-03', 'done'), cell('2026-11-10', 'missed')]; // two Tuesdays, the 10th today
+    expect(weekdayPattern(cells, 'sat', '2026-11-10').find((p) => p.weekday === 2)?.rate).toBe(1);
+    expect(weekdayPattern([cell('2026-11-10', 'done')], 'sat', '2026-11-10').find((p) => p.weekday === 2)?.rate).toBe(1);
+  });
+});

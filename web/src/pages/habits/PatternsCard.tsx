@@ -40,7 +40,7 @@ export function PatternsCard({ habit, logs, today, cycleFirst }: PatternsCardPro
   const wanted = span === '7' ? t - 6 : span === '30' ? t - 29 : toOrdinal(cycleFirst);
   const first = Math.max(wanted, reach);
   const cells = dayStates(habit, logs, fromOrdinal(first), today, t - first + 1);
-  const pattern = weekdayPattern(cells, getWeekStart());
+  const pattern = weekdayPattern(cells, getWeekStart(), today);
   const label = `نسبة الإنجاز حسب اليوم: ${pattern.map((p) => `${weekdayName(p.weekday)} ${p.rate === null ? 'لا يُقاس' : fmt.pct(p.rate)}`).join('، ')}`;
   const slot = W / 7;
   return (

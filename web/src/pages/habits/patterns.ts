@@ -15,11 +15,13 @@ export interface WeekdayShare {
   rate: number | null;
 }
 
-export function weekdayPattern(cells: readonly GridDay[], weekStart: WeekStart): WeekdayShare[] {
+/** `today`, when given, counts only once it is done: a day not over is not a weak day. */
+export function weekdayPattern(cells: readonly GridDay[], weekStart: WeekStart, today?: string): WeekdayShare[] {
   const done = new Array<number>(7).fill(0);
   const judged = new Array<number>(7).fill(0);
   for (const c of cells) {
     if (c.state !== 'done' && c.state !== 'missed') continue;
+    if (c.day === today && c.state !== 'done') continue;
     const w = new Date(`${c.day}T12:00:00Z`).getUTCDay();
     judged[w] = (judged[w] ?? 0) + 1;
     if (c.state === 'done') done[w] = (done[w] ?? 0) + 1;

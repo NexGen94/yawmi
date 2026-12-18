@@ -59,3 +59,25 @@ describe('the numbers of the period', () => {
     expect(empty.numbers.rate).toBeNull();
   });
 });
+
+describe('today, while it is not over', () => {
+  const week = periodOf('week', TODAY, 0, 'sat');
+  const MINUTES = habit('english', 'الإنجليزية', { start_day: '2026-10-01', kind: 'duration', unit: 'min', target_per_period: 45 });
+  const SUGAR = habit('sugar', 'ترك السكر', { start_day: '2026-10-01', polarity: 'abstain' });
+
+  it('a day partly done today is still open: not a miss, not judged', () => {
+    const logs = [
+      { habit_code: 'english', day: '2026-11-09', status: 'done', value: 45 },
+      { habit_code: 'english', day: TODAY, status: 'done', value: 20 },
+    ] as HabitLogOut[];
+    const view = overviewOf([MINUTES], logs, week, TODAY);
+    expect(view.rows[0]?.cells[3]?.state).toBe('none');
+    // the 7th and 8th missed, the 9th done; today is not counted
+    expect(view.numbers.rate).toBeCloseTo(1 / 3);
+  });
+
+  it('a slip logged today is a miss already', () => {
+    const view = overviewOf([SUGAR], [{ habit_code: 'sugar', day: TODAY, status: 'done', value: null } as HabitLogOut], week, TODAY);
+    expect(view.rows[0]?.cells[3]?.state).toBe('missed');
+  });
+});
