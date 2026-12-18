@@ -18,7 +18,7 @@ import { exclusive } from '../auth/transition';
 import { loadFresh, reloadPage } from '../lib/navigate';
 import { setSessionUnresolved, sessionUnresolved } from '../sync/scope';
 import { closeScope } from './scope-end';
-import { clearLocalSessionData } from './session';
+import { clearLocalSessionData } from './session-core';
 
 /** The sentence shown when the server could not be reached to end the session. */
 export const START_OVER_UNREACHED = 'تعذّر إنهاء الجلسة على الخادم، فلم يتغيّر شيء. الخروج يحتاج اتصالاً بالخادم، وإعادة المحاولة متاحة عند عودته.';

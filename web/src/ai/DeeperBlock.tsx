@@ -10,7 +10,8 @@ import { Button } from '../ui/Button';
 import { ConsentNotice } from './ConsentDialog';
 import { DeeperChips } from './DeeperChips';
 import './insight.css';
-import { acceptDeeper, type DeeperOut, OPTIONS_MAX, REFUSAL_LINES, UNAVAILABLE_TEXT } from './guard';
+import { type DeeperOut } from './guard';
+import { acceptDeeper, OPTIONS_MAX, REFUSAL_LINES, UNAVAILABLE_TEXT } from './lines';
 import { unwrapAi, useAi } from './useAi';
 
 type State =

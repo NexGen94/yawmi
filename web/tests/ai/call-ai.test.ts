@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { UNAVAILABLE_TEXT } from '../../src/ai/guard';
+import { UNAVAILABLE_TEXT } from '../../src/ai/lines';
 import { AI_QUOTA_EXCEEDED, AI_RATE_LIMITED, AiHttpError, callAi } from '../../src/ai/useAi';
 
 const refuse = (status: number, detail?: string, code?: string) => () => Promise.reject(new AiHttpError(status, detail, code));

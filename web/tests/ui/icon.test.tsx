@@ -5,8 +5,12 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { Icon } from '../../src/ui/Icon';
-import * as SHAPES from '../../src/ui/icons';
+import * as FIRST_SHAPES from '../../src/ui/icons';
+import * as PAGE_SHAPES from '../../src/ui/page-icons';
 import { ICON_NAMES, ICONS, type IconName } from '../../src/ui/icon-set';
+
+// The set is split in two modules for the first-load budget (ui/page-icons.ts): together they are the 96, each name once.
+const SHAPES = { ...FIRST_SHAPES, ...PAGE_SHAPES };
 
 // V3-01: the 96 line icons of the approved prototype (design/prototype-v3, D-172), drawn by one
 // component: a 24-grid box, no fill, currentColor strokes of 1.75, round caps and joins.
@@ -38,6 +42,7 @@ function draw(name: IconName, props: { size?: 16 | 20 | 24; class?: string; labe
 describe('the icon set', () => {
   it('every shape exported by icons.ts is in the registry, and the other way round: a new icon cannot go untested', () => {
     expect(Object.keys(SHAPES).sort()).toEqual([...ICON_NAMES].sort());
+    expect(Object.keys(FIRST_SHAPES).filter((name) => name in PAGE_SHAPES), 'a name in both modules').toEqual([]);
   });
 
   it('has exactly the 96 names of the prototype, in its order', () => {
@@ -141,7 +146,7 @@ describe('the first-load budget', () => {
     walk(src);
     const offenders = files.filter((file) => {
       const text = readFileSync(file, 'utf8');
-      return /icon-set['"]/.test(text) || /import\s+\*\s+as\s+\w+\s+from\s+['"][^'"]*\/icons['"]/.test(text);
+      return /icon-set['"]/.test(text) || /import\s+\*\s+as\s+\w+\s+from\s+['"][^'"]*\/(?:page-)?icons['"]/.test(text);
     });
     // icon-set.ts itself reads the namespace: that is its job, and nothing in src imports icon-set.
     expect(offenders.map((f) => f.replace(src, '')).filter((f) => !f.endsWith('icon-set.ts'))).toEqual([]);
