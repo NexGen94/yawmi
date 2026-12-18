@@ -10,10 +10,11 @@ import { calendarKey } from '../../src/pages/calendar/data';
 import WeekPage from '../../src/pages/week';
 import { enqueue, listPending } from '../../src/sync/outbox';
 import { dueWord, SAVE_FAILED } from '../../src/tasks/words';
-import { TITLE_EMPTY } from '../../src/tasks/save-task';
+import { saveTask, TITLE_EMPTY } from '../../src/tasks/save-task';
 import { TASKS_KEY } from '../../src/tasks/useTasks';
 import { calendarOut, habit, item } from '../helpers/calendar-fixtures';
 import { EMPTY_GOALS, milestone, outcome } from '../helpers/goals-fixtures';
+import { habit as habitOut, type HabitLogOut } from '../helpers/today-fixtures';
 import { serverTask } from '../tasks/fixtures';
 import { useWeekHarness } from './harness';
 
@@ -190,6 +191,91 @@ describe('week_tasks', () => {
     await waitFor(async () => expect((await listPending()).map((e) => e.payload.title)).toEqual(['زيارة الأهل']));
   });
 
+  // V3-06 review (minors): the strip picks the add's day; a tick offers «تراجع»; each day says its count
+  it('a day of the strip picks the add\'s day and takes the focus to the title', async () => {
+    await open();
+    const card = await waitFor(() => tasksCard());
+    fireEvent.click(within(strip()).getByRole('button', { name: /إضافة مهمة: .*12 نوفمبر/ }));
+    expect((within(card).getByRole('radio', { name: /الخميس 12/ }) as HTMLElement).getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(within(card).getByLabelText('مهمة جديدة لهذا الأسبوع'));
+  });
+
+  it('a tick offers «تراجع», which puts the task back as it was', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => {
+      const saves = (await listPending()).map((e) => e.payload as { done?: boolean });
+      expect(saves.at(-1)?.done).toBe(false);
+    });
+    expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+  });
+
+  // V3-06 review round 2 (MAJOR 2): «تراجع» kept the task as it was at the tick, and a task with a save
+  // still queued is ticked by a whole `task_saved`: the undo sent the old title back. It now sets only
+  // «done» on the task as it is now, and does nothing once «done» is no longer what this page set.
+  const state = (over: { title?: string; done?: boolean }) => ({
+    id: TUESDAY.id,
+    title: over.title ?? TUESDAY.title,
+    due_day: TUESDAY.due_day,
+    goal_ref: null,
+    note: null,
+    due_time: null,
+    alert_minutes: [],
+    done: over.done ?? false,
+    archived: false,
+  });
+  const saves = async () => (await listPending()).filter((e) => e.type === 'task_saved').map((e) => e.payload as { title: string; done: boolean });
+
+  it('«تراجع» sets only «done», on the task as it is now: an edit made since stays', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    await saveTask(state({}));
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    await saveTask(state({ title: 'شراء هدية كبيرة', done: true }));
+    await within(card).findByText('شراء هدية كبيرة');
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect((await saves()).at(-1)).toMatchObject({ title: 'شراء هدية كبيرة', done: false }));
+  });
+
+  it('«تراجع» does nothing once the task is no longer as this page left it', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    await saveTask(state({}));
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    await saveTask(state({ done: false }));
+    await waitFor(() => expect(within(card).getByRole('button', { name: 'إنجاز: شراء هدية' }).getAttribute('aria-pressed')).toBe('false'));
+    const before = (await listPending()).length;
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
+    expect((await listPending()).length).toBe(before);
+  });
+
+  it('«تراجع» goes once an add says something else', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    fireEvent.input(within(card).getByLabelText('مهمة جديدة لهذا الأسبوع'), { target: { value: 'زيارة الأهل' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'إضافة' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
+  });
+
+  it('each day of the strip says how many of its tasks are done, in a short count', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    await waitFor(() => tasksCard());
+    const tuesday = within(strip()).getAllByRole('listitem')[2] as HTMLElement;
+    await waitFor(() => expect(tuesday.querySelector('.wk-day-count')?.textContent).toBe('0/1'));
+  });
+
   it('opens a task in the tasks page', async () => {
     server.tasks = [TUESDAY];
     await open();
@@ -205,7 +291,8 @@ describe('week_habits_and_goals', () => {
     const table = await screen.findByRole('table', { name: 'العادات في أيام الأسبوع' });
     const row = within(table).getByRole('rowheader', { name: 'كوب ماء' }).closest('tr') as HTMLElement;
     const cells = within(row).getAllByRole('cell');
-    expect(cells).toHaveLength(7);
+    // V3-06: seven days, then the habit's figure for the week («المنجز من الهدف»)
+    expect(cells).toHaveLength(8);
     expect(cells[1]?.textContent).toContain('منجزة');
     expect(cells[2]?.textContent).toContain('مجدولة');
     expect(cells[0]?.textContent).toContain('غير مجدولة');
@@ -249,6 +336,65 @@ describe('week_habits_and_goals', () => {
     expect(goal.getAttribute('href')).toBe('/goals/G-00000002');
     expect(within(card).getByText('إنهاء الفصل الأول')).toBeTruthy();
     expect(within(card).getByText(/الخميس 12 نوفمبر/)).toBeTruthy();
+  });
+});
+
+describe('week_v3_06', () => {
+  it('shades the day that is the weekly rest day in force, says so, and the habits resting there are not due', async () => {
+    server.restDays = ['2026-11-13'];
+    server.items = [
+      habit('2026-11-12', 'done', 'كوب ماء', 'water'),
+      item({ kind: 'habit', day: '2026-11-13', status: 'none', title: 'كوب ماء', source: 'water', rest: true }),
+    ];
+    await open();
+    await screen.findByRole('rowheader', { name: 'كوب ماء' });
+    const friday = within(strip()).getAllByRole('listitem')[5] as HTMLElement;
+    await waitFor(() => expect(friday.getAttribute('data-rest')).toBe('true'));
+    expect(friday.textContent).toContain('يوم راحة');
+    expect(friday.textContent).toContain('لا عادات');
+    const others = within(strip()).getAllByRole('listitem').filter((li) => li !== friday);
+    expect(others.every((li) => li.getAttribute('data-rest') === null)).toBe(true);
+    const row = screen.getByRole('rowheader', { name: 'كوب ماء' }).closest('tr') as HTMLElement;
+    expect(within(row).getAllByRole('cell')[5]?.textContent).toContain('يوم راحة');
+  });
+
+  it('a change of the rest day moves the shading from that day on only (the server names the days)', async () => {
+    // the server's answer after a change to Saturday from the 10th: Friday the 6th stays, Saturday the 14th
+    server.restDays = ['2026-11-06', '2026-11-14'];
+    await open();
+    await waitFor(() => expect(within(strip()).getAllByRole('listitem')[6]?.getAttribute('data-rest')).toBe('true'));
+    expect(within(strip()).getAllByRole('listitem')[5]?.getAttribute('data-rest')).toBeNull();
+  });
+
+  it('gives each weekly habit its done, target and what is left in its unit', async () => {
+    server.habits = [habitOut('english', 'الإنجليزية', { period: 'week', kind: 'duration', unit: 'min', target_per_period: 150 })];
+    server.logs = [
+      { day: '2026-11-08', habit_code: 'english', status: 'done', value: 60 },
+      { day: '2026-11-09', habit_code: 'english', status: 'done', value: 30 },
+    ] satisfies HabitLogOut[];
+    server.items = [habit('2026-11-08', 'done', 'الإنجليزية', 'english'), habit('2026-11-09', 'done', 'الإنجليزية', 'english')];
+    await open();
+    const row = (await screen.findByRole('rowheader', { name: 'الإنجليزية' })).closest('tr') as HTMLElement;
+    await waitFor(() => expect(row.textContent).toContain('90 من 150 دقيقة · بقي 60 دقيقة'));
+    expect(screen.getByRole('columnheader', { name: 'المنجز من الهدف' })).toBeTruthy();
+  });
+
+  it('lists every running goal, with no cap', async () => {
+    server.goals = {
+      ...EMPTY_GOALS,
+      outcomes: Array.from({ length: 8 }, (_, i) => outcome(`G-0000000${i + 1}`, { completion: 0.5, title: `هدف ${i + 1}` })),
+    };
+    await open();
+    const card = await screen.findByRole('region', { name: 'الأهداف' });
+    await waitFor(() => expect(within(card).getAllByRole('link', { name: /^هدف \d$/ })).toHaveLength(8));
+    expect(within(card).queryByText(/أهداف جارية أخرى/)).toBeNull();
+  });
+
+  it('says a goal late against the person\'s day, on a week gone by too', async () => {
+    server.goals = { ...EMPTY_GOALS, outcomes: [outcome('G-00000001', { completion: 0.5, target_date: '2026-11-09' })] };
+    await open('?start=2026-11-01');
+    const card = await screen.findByRole('region', { name: 'الأهداف' });
+    expect(await within(card).findByText('تجاوز موعده')).toBeTruthy();
   });
 });
 

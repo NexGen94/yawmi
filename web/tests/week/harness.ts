@@ -13,6 +13,7 @@ import { setDigits } from '../../src/lib/format';
 import { clearOutbox, closeDb } from '../../src/sync/outbox';
 import { type CalendarItem, calendarOut, json, NOW, setViewport } from '../helpers/calendar-fixtures';
 import { EMPTY_GOALS, type GoalsOut } from '../helpers/goals-fixtures';
+import { type HabitLogOut, type HabitOut, todayOut } from '../helpers/today-fixtures';
 import type { GoalTaskOut } from '../tasks/fixtures';
 
 export type Mode = 'ok' | 'network' | 'error' | 'hang';
@@ -20,6 +21,11 @@ type Source = 'calendar' | 'tasks' | 'goals';
 
 export interface WeekServer {
   items: CalendarItem[];
+  /** The weekly rest days in force the calendar names for the asked days (V3-06). */
+  restDays: string[];
+  /** `GET /v1/habits` and `GET /v1/habit-logs` (the figures of the habits, V3-06). */
+  habits: HabitOut[];
+  logs: HabitLogOut[];
   tasks: GoalTaskOut[];
   goals: GoalsOut;
   /** How each reading answers. */
@@ -34,6 +40,10 @@ const SOURCE: Record<string, Source> = { '/v1/calendar': 'calendar', '/v1/tasks'
 
 async function answer(server: WeekServer, url: URL): Promise<Response> {
   const source = SOURCE[url.pathname];
+  // the habits and their logs (the figure of each habit for the week), and the day they are read for
+  if (url.pathname === '/v1/habits') return json(server.habits);
+  if (url.pathname === '/v1/habit-logs') return json({ logs: server.logs });
+  if (url.pathname === '/v1/today') return json(todayOut(server.habits));
   if (source === undefined) return json({ detail: 'غير موجود' }, 404);
   const mode = server.mode[source];
   if (mode === 'hang') return new Promise<Response>(() => undefined);
@@ -44,12 +54,16 @@ async function answer(server: WeekServer, url: URL): Promise<Response> {
   const from = url.searchParams.get('from') ?? '';
   const to = url.searchParams.get('to') ?? '';
   server.spans.push({ from, to });
-  return json(calendarOut(from, to, server.items.filter((i) => i.day >= from && i.day <= to)));
+  const rest = server.restDays.filter((d) => d >= from && d <= to);
+  return json(calendarOut(from, to, server.items.filter((i) => i.day >= from && i.day <= to), 'sun', rest));
 }
 
 export function useWeekHarness(): WeekServer {
   const server: WeekServer = {
     items: [],
+    restDays: [],
+    habits: [],
+    logs: [],
     tasks: [],
     goals: EMPTY_GOALS,
     mode: { calendar: 'ok', tasks: 'ok', goals: 'ok' },
@@ -68,6 +82,9 @@ export function useWeekHarness(): WeekServer {
     setCalendar({ timeZone: 'Asia/Riyadh', weekStart: 'sun' });
     setViewport(1440);
     server.items = [];
+    server.restDays = [];
+    server.habits = [];
+    server.logs = [];
     server.tasks = [];
     server.goals = EMPTY_GOALS;
     server.all('ok');
