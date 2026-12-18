@@ -1,4 +1,4 @@
-import { clampCustom } from '../../focus/calc';
+import { clampCustom } from '../../focus/today';
 import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { LinkButton } from './LinkButton';
