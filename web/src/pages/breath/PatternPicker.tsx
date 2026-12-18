@@ -44,7 +44,7 @@ export function PatternPicker({ pattern, rate }: Omit<PatternPickerProps, 'onCha
 }
 
 /** «الأساليب» (plan 3.10): the six styles as cards to compare, at the foot of the page, full width. A radio group with
- *  one Tab stop; the arrow keys move and choose in the visual direction, Home and End go to the ends. Each card is
+ *  one Tab stop; the arrow keys move and choose in the visual direction (no Home and no End: D-183). Each card is
  *  named by its style and described by its «متى:» and «قد يساعد على:». */
 export function StyleGrid({ pattern, onChange }: Omit<PatternPickerProps, 'rate'>) {
   const id = useId();
@@ -52,14 +52,10 @@ export function StyleGrid({ pattern, onChange }: Omit<PatternPickerProps, 'rate'
   const suggested = suggestPattern(hourLocal(Date.now()));
   const onKeyDown = (event: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void => {
     const n = PATTERN_CODES.length;
-    let next: number;
-    if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = n - 1;
-    else {
-      const step = rowStep(event.key, event.currentTarget);
-      if (step === 0) return;
-      next = (index + step + n) % n;
-    }
+    // the arrows only: a choice group answers no Home and no End (D-171, D-183)
+    const step = rowStep(event.key, event.currentTarget);
+    if (step === 0) return;
+    const next = (index + step + n) % n;
     event.preventDefault();
     const code = PATTERN_CODES[next];
     if (code === undefined) return;

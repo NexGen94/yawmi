@@ -77,6 +77,12 @@ describe('the month grid', () => {
     const table = screen.getByRole('table');
     expect(within(table).getAllByRole('row')).toHaveLength(6); // the weekday row and five weeks
     expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
+    // V3-11 (axe «empty-table-header»): each column header holds its day's whole name as text, hidden from the
+    // eye, beside the short name drawn (aria-hidden); a name only in aria-label left the header with no text
+    for (const head of within(table).getAllByRole('columnheader')) {
+      expect(head.hasAttribute('aria-label')).toBe(false);
+      expect(head.querySelector('.visually-hidden')?.textContent).toMatch(/^ال(أحد|اثنين|ثلاثاء|أربعاء|خميس|جمعة|سبت)$/);
+    }
     const cells = within(table).getAllByRole('cell');
     expect(cells).toHaveLength(35);
     expect(cells.filter((c) => c.hasAttribute('tabindex'))).toHaveLength(0);
@@ -121,7 +127,7 @@ describe('the week grid', () => {
       setCalendar({ weekStart });
       const view = await open('?view=week&day=2026-11-10');
       const heads = await screen.findAllByRole('columnheader');
-      expect(heads[0]?.getAttribute('aria-label') ?? heads[0]?.textContent, weekStart).toBe(first);
+      expect(heads[0]?.querySelector('.visually-hidden')?.textContent, weekStart).toBe(first);
       expect(screen.getAllByRole('cell').map((c) => c.getAttribute('data-day'))[0], weekStart).toBe(from);
       await waitFor(() => expect(server.requests[0]?.from, weekStart).toBe(from));
       view.unmount();

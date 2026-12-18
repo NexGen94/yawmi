@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { pictographs } from '../e2e/text-rules';
+
 // V3-01 (D-171 #12): colours reach a screen only through the tokens, and icons are the monochrome line
 // icons of src/ui/Icon.tsx, never a colour emoji. Under src/ (every source and asset type of EXTENSIONS)
 // nothing but src/styles/tokens.css writes a colour value (a hex, a colour function such as rgb(), hsl(),
@@ -112,13 +114,6 @@ export function rawColours(text: string, kind: 'css' | 'code' = 'code'): string[
 
 const kindOf = (file: string): 'css' | 'code' => (file.endsWith('.css') ? 'css' : 'code');
 
-// A colour emoji or a pictograph used as an icon: Unicode's Extended_Pictographic and Emoji_Presentation
-// (the speech balloons, the bell, the calendar, the clocks, the arrows that are drawn as emoji), the whole
-// Miscellaneous Symbols and Dingbats blocks (the check marks, the cross), the variation selector that asks for
-// the emoji form, and the keycap. Plain text arrows (U+2190 to U+2193), the geometric bullets and the
-// copyright, registered and trade mark signs are text, and are not matched.
-const EMOJI = /\p{Extended_Pictographic}|\p{Emoji_Presentation}|[☀-➿]|️|⃣/gu;
-
 // The named HTML entities that write a symbol of the Miscellaneous Symbols and Dingbats blocks.
 const NAMED_SYMBOLS: Record<string, string> = {
   check: '✓', checkmark: '✓', cross: '✗', star: '☆', starf: '★', bigstar: '★',
@@ -146,7 +141,7 @@ export function unescaped(text: string): string {
 
 /** Every emoji a source text writes, spelled out or escaped (comments included: an emoji in a comment is the next one in a string). */
 export function emojis(text: string): string[] {
-  return [...unescaped(text).replace(/[©®™]/g, '').matchAll(EMOJI)].map((m) => m[0]);
+  return pictographs(unescaped(text));
 }
 
 /** Whether a text names the opt-in v3 font family, by its token (--font-v3) or by its name. That covers

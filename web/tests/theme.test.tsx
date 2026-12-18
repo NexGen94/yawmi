@@ -97,6 +97,15 @@ describe('ThemeToggle', () => {
     fireEvent.keyDown(radios[0] as HTMLElement, { key: 'ArrowLeft' });
     expect(html.getAttribute('data-theme')).toBe('light');
   });
+
+  // V3-11 (D-171, D-183): a choice group answers no Home and no End
+  it('Home and End are not taken and choose nothing', () => {
+    render(<ThemeToggle />);
+    const radios = screen.getAllByRole('radio');
+    for (const key of ['Home', 'End']) expect(fireEvent.keyDown(radios[0] as HTMLElement, { key }), key).toBe(true);
+    expect(html.hasAttribute('data-theme')).toBe(false);
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+  });
 });
 
 describe('Settings carries the same control', () => {
