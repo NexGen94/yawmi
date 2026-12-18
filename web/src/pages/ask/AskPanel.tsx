@@ -11,7 +11,6 @@ import {
   pageFocused,
   readAccount,
   retryTurn,
-  saveNote,
   setDraft,
   setRange,
   startTurn,
@@ -121,7 +120,6 @@ interface TurnViewProps {
 }
 
 function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy }: TurnViewProps) {
-  const { note } = turn;
   // The lines the person asked for may arrive after the reply: a reply longer than them is never shown (guard).
   const phase: TurnPhase =
     turn.phase.kind === 'ok' && acceptInsight(turn.phase.insight, maxLines) === null ? { kind: 'error', message: UNAVAILABLE_TEXT } : turn.phase;
@@ -156,26 +154,13 @@ function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy }: TurnVie
               <SourceCards cards={cards} days={days} />
             </Disclosure>
           )}
-          <div class="ask-actions">
-            <Button disabled={note.kind === 'saving' || note.kind === 'saved'} onClick={() => void saveNote(turn.id, insight)}>
-              حفظ في الذاكرة
-            </Button>
-            {last && (
+          {last && (
+            <div class="ask-actions">
               <Button disabled={busy} onClick={() => onRetry(turn)}>
                 إعادة التوليد
               </Button>
-            )}
-            {note.kind === 'saved' && (
-              <p class="ask-status" role="status">
-                حُفظ في الذاكرة
-              </p>
-            )}
-            {note.kind === 'failed' && (
-              <p class="ask-status ask-status-error" role="alert">
-                {note.message}
-              </p>
-            )}
-          </div>
+            </div>
+          )}
           {last && (
             <div class="ask-follow" role="group" aria-label="أسئلة للمتابعة">
               {FOLLOW_UPS.filter((q) => q !== turn.question)

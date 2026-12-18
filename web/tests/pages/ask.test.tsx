@@ -10,7 +10,7 @@ import { openAsk } from '../../src/ask/controller';
 import { navigate } from '../../src/lib/navigate';
 import { userToday } from '../../src/lib/today';
 import { closeDb } from '../../src/sync/outbox';
-import { card, coded, consent, consentRequired, grounded, json, memoryItem, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
+import { card, coded, consent, consentRequired, grounded, json, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
 
 // V3-10A (D-171 #4 phase A, #6): «مساعد يومي», opened by the header's «سؤال» (and the phone capsule's), a side panel over
 // the page and a full-width page at /ask. Read only: the browser sends the question and the range, nothing else.
@@ -443,27 +443,13 @@ describe('the answer', () => {
     expect(within(dialog).queryByRole('alert')).toBeNull();
   });
 
-  it('«حفظ في الذاكرة» posts the answer as a note', async () => {
-    const s = serve({ 'POST /v1/ai/memory': () => json(memoryItem('m1', 'note', 'x'), 201) });
+  it('phase A writes nothing (D-171 #4): no «حفظ في الذاكرة» under an answer, and nothing posted to the memory', async () => {
+    const s = serve();
     const dialog = await openPanel();
     await ask(dialog, 'س');
     await within(dialog).findByText(LINE_2);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ في الذاكرة' }));
-    await waitFor(() => expect(s.of('POST', '/v1/ai/memory')).toHaveLength(1));
-    expect(s.of('POST', '/v1/ai/memory')[0]?.body).toEqual({
-      kind: 'note',
-      text: 'القراءة أعلى في أيام المشي. المحطة G-00000001 متأخرة يومين.',
-    });
-    expect(await within(dialog).findByText('حُفظ في الذاكرة')).toBeTruthy();
-  });
-
-  it('a full memory is said in the words of the server', async () => {
-    serve({ 'POST /v1/ai/memory': () => coded(422, 'الذاكرة ممتلئة: 20 بنداً حدها', 'memory_full') });
-    const dialog = await openPanel();
-    await ask(dialog, 'س');
-    await within(dialog).findByText(LINE_2);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ في الذاكرة' }));
-    expect(await within(dialog).findByText('الذاكرة ممتلئة: 20 بنداً حدها')).toBeTruthy();
+    expect(within(dialog).queryByRole('button', { name: 'حفظ في الذاكرة' })).toBeNull();
+    expect(s.of('POST', '/v1/ai/memory')).toHaveLength(0);
   });
 });
 

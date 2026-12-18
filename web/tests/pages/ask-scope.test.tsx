@@ -16,7 +16,6 @@ import { App } from '../../src/app';
 import { navigate } from '../../src/lib/navigate';
 import { AskPanel } from '../../src/pages/ask/AskPanel';
 import { closeDb } from '../../src/sync/outbox';
-import { saveNote } from '../../src/ai/conversation';
 import { endScope, loadScope, setCurrentUser } from '../../src/sync/scope';
 import { consent, grounded, json, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
@@ -216,29 +215,6 @@ describe('a reply that arrives after the person changed', () => {
     expect(screen.queryByText(LEAD)).not.toBeNull();
   });
 
-  it("a «حفظ في الذاكرة» that is answered after the person changed shows no status to the next person", async () => {
-    let reply!: (response: Response) => void;
-    const gate = new Promise<Response>((resolve) => (reply = resolve));
-    const s = serve({ 'POST /v1/ai/memory': () => gate });
-    render(<AskPanel />);
-    fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
-    await screen.findByText(ANSWER);
-    fireEvent.click(screen.getByRole('button', { name: 'حفظ في الذاكرة' }));
-    await waitFor(() => expect(s.of('POST', '/v1/ai/memory')).toHaveLength(1));
-
-    await act(async () => setCurrentUser(USER_B));
-    await act(async () => {
-      reply(json({ id: '0193a000-0000-7000-8000-0000000000aa', kind: 'note', text: 'x', created_at: '2026-12-03T00:00:00Z' }));
-      await gate;
-    });
-    // The reply is parsed and applied a few ticks later: a negative check needs the time to have passed.
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    expect(screen.queryByText('حُفظ في الذاكرة')).toBeNull();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
   it('control: the same reply with the same person still in force is shown', async () => {
     serve();
     render(<AskPanel />);
@@ -251,8 +227,7 @@ describe('a reply that arrives after the person changed', () => {
 // SEC-5 round 5 (leader check 7): the question and the AI answer are one person's own text. A page that is
 // held (its session ended in this tab, or another tab moved the person) has already cleared its token; sending
 // from it would refresh, get the NEXT person's token from the shared cookie, and put A's text under B's account.
-describe('a question or a note sent from a page that no longer belongs to the person in force', () => {
-  const NOTE_BUTTON = 'حفظ في الذاكرة';
+describe('a question sent from a page that no longer belongs to the person in force', () => {
   const refreshes = (s: ReturnType<typeof serve>): number => s.of('POST', '/v1/auth/refresh').length;
 
   /** The shared cookie is B's: any refresh hands out B's token. */
@@ -272,27 +247,6 @@ describe('a question or a note sent from a page that no longer belongs to the pe
     expect(refreshes(s)).toBe(0);
     expect(screen.queryByText(LOADING)).toBeNull();
     expect(screen.queryByText(LEAD)).not.toBeNull();
-  });
-
-  it('a held page saves no note: nothing goes to the memory, no refresh', async () => {
-    const s = withB({ 'POST /v1/ai/memory': () => json({ id: '0193a000-0000-7000-8000-0000000000aa', kind: 'note', text: 'x', created_at: '2026-12-03T00:00:00Z' }) });
-    render(<AskPanel />);
-    fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
-    await screen.findByText(ANSWER);
-    await act(async () => endScope());
-    clearAccessToken();
-
-    // V3-10A: a held page is a change of person, so the conversation empties: A's answer and its button are gone
-    expect(document.body.textContent).not.toContain(ANSWER);
-    expect(screen.queryByRole('button', { name: NOTE_BUTTON })).toBeNull();
-    // and the store's own guard still holds: a save asked for from the held page (a stale handler) sends nothing
-    await act(async () => saveNote(1, grounded({ lines: [ANSWER] })));
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    expect(s.of('POST', '/v1/ai/memory')).toHaveLength(0);
-    expect(refreshes(s)).toBe(0);
-    expect(screen.queryByText('حُفظ في الذاكرة')).toBeNull();
   });
 
   it("a question whose first send is refused (401) while the shared cookie has become B's is sent once, under A's token, and never replayed", async () => {
@@ -315,24 +269,17 @@ describe('a question or a note sent from a page that no longer belongs to the pe
     expect(screen.queryByText(LOADING)).toBeNull();
   });
 
-  it("a note whose first send is refused (401) while the shared cookie has become B's is sent once, and never replayed under B's account", async () => {
-    let saves = 0;
-    const s = withB({
-      'POST /v1/ai/memory': () => {
-        saves += 1;
-        return saves === 1 ? json({ detail: 'expired' }, 401) : json({ id: '0193a000-0000-7000-8000-0000000000aa', kind: 'note', text: 'x', created_at: '2026-12-03T00:00:00Z' });
-      },
-    });
+  // V3-10A fix round 1: the note path these tests guarded (a held page, a late reply, a 401 replay under B) is gone:
+  // phase A writes nothing on the server. What stays to check is that no answer can start a memory write at all.
+  it('an answer offers no «حفظ في الذاكرة», and nothing goes to the memory through the whole turn', async () => {
+    const s = withB();
     render(<AskPanel />);
     fireEvent.input(await screen.findByLabelText('السؤال'), { target: { value: QUESTION } });
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
     await screen.findByText(ANSWER);
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
-    fireEvent.click(screen.getByRole('button', { name: NOTE_BUTTON }));
-    await waitFor(() => expect(refreshes(s)).toBe(1));
-    await new Promise((resolve) => setTimeout(resolve, 150));
-
-    expect(s.of('POST', '/v1/ai/memory')).toHaveLength(1);
-    expect(screen.queryByText('حُفظ في الذاكرة')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'حفظ في الذاكرة' })).toBeNull();
+    expect(s.of('POST', '/v1/ai/memory')).toHaveLength(0);
   });
 });

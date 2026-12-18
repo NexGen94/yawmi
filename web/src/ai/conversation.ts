@@ -2,8 +2,9 @@
 // conversation moves from the panel to the page and back without losing a turn, and a reply that lands while it
 // moves is still shown.
 //
-// Phase A is read only and keeps nothing on the server: the store lives in this tab's memory and nowhere else (no
-// localStorage, no IndexedDB). Saving conversations with their own rows is phase B (V3-10B, D-118). It is one
+// Phase A is read only and writes nothing on the server (no «حفظ في الذاكرة» here: a lasting write with no undo is
+// not phase A; notes stay in Settings): the store lives in this tab's memory and nowhere else (no localStorage, no
+// IndexedDB). Saving conversations with their own rows is phase B (V3-10B, D-118). It is one
 // person's text, so every change of person empties it (SEC-5), and a reply that arrives after that is dropped.
 
 import { useEffect, useState } from 'preact/hooks';
@@ -11,11 +12,9 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from '../api/client';
 import { onAskEnd } from '../ask/controller';
 import { mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
-import { OFFLINE_NOTE } from '../lib/notes';
 import { onPersonChange } from '../sync/scope';
 import type { GroundedInsight } from './guard';
 import type { Provider } from './providers';
-import { callAi, unwrapAi } from './useAi';
 
 export type AskRange = '7d' | '30d' | 'cycle';
 
@@ -28,14 +27,11 @@ export type TurnPhase =
   /** `code`: a 503 of the server (`ai_not_configured`, `ai_disabled`), so the screen can tell «not open yet». */
   | { kind: 'error'; message: string; code?: string };
 
-export type NoteStatus = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'failed'; message: string };
-
 export interface Turn {
   id: number;
   question: string;
   range: AskRange;
   phase: TurnPhase;
-  note: NoteStatus;
 }
 
 export interface Conversation {
@@ -159,7 +155,7 @@ export function startTurn(question: string, range: AskRange, call: () => Promise
   const ticket = scopeTicket();
   if (!mayAct()) return;
   const mine = epoch;
-  const turn: Turn = { id: nextId(), question, range, phase: { kind: 'loading' }, note: { kind: 'idle' } };
+  const turn: Turn = { id: nextId(), question, range, phase: { kind: 'loading' } };
   set({ ...state, draft: '', current: { ...state.current, turns: [...state.current.turns, turn] } });
   void call().then((phase) => land(turn.id, ticket, mine, (t) => ({ ...t, phase })));
 }
@@ -169,39 +165,8 @@ export function retryTurn(id: number, call: () => Promise<TurnPhase>): void {
   const ticket = scopeTicket();
   if (!mayAct()) return;
   const mine = epoch;
-  updateTurn(id, (t) => ({ ...t, phase: { kind: 'loading' }, note: { kind: 'idle' } }));
+  updateTurn(id, (t) => ({ ...t, phase: { kind: 'loading' } }));
   void call().then((phase) => land(id, ticket, mine, (t) => ({ ...t, phase })));
-}
-
-/** What a saved note holds (`MemoryIn.text`). */
-const NOTE_MAX = 300;
-
-/** The lines of the answer as one note of at most 300 characters: whole lines only. */
-export function noteText(insight: GroundedInsight): string {
-  let text = '';
-  for (const line of insight.lines) {
-    const next = text === '' ? line : `${text} ${line}`;
-    if (next.length > NOTE_MAX) break;
-    text = next;
-  }
-  return text;
-}
-
-/** «حفظ في الذاكرة»: the answer of a turn as one note. Same rule as the question: a held page saves nothing. */
-export async function saveNote(id: number, insight: GroundedInsight): Promise<void> {
-  const text = noteText(insight);
-  if (text === '') return;
-  const ticket = scopeTicket();
-  if (!mayAct()) return;
-  const mine = epoch;
-  const fetch = scopeFetch();
-  updateTurn(id, (t) => ({ ...t, note: { kind: 'saving' } }));
-  const result = await callAi(() => api.POST('/v1/ai/memory', { body: { kind: 'note', text }, fetch }).then(unwrapAi));
-  let note: NoteStatus;
-  if (result.kind === 'ok') note = { kind: 'saved' };
-  else if (result.kind === 'offline') note = { kind: 'failed', message: OFFLINE_NOTE };
-  else note = { kind: 'failed', message: 'message' in result ? result.message : 'تعذّر الحفظ؛ يمكن المحاولة ثانية' };
-  land(id, ticket, mine, (t) => ({ ...t, note }));
 }
 
 /** Reads, once in each epoch, whether the account is the owner's (the quota line, the calm «not open» state) and the

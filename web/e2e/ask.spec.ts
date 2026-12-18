@@ -84,12 +84,9 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
   await expectNoHorizontalScroll(page);
   await shot(page, 'ask-answer');
 
-  // «حفظ في الذاكرة» keeps the answer as a note that goes with later requests.
-  await panel.getByRole('button', { name: 'حفظ في الذاكرة' }).click();
-  await expect(panel.getByText('حُفظ في الذاكرة')).toBeVisible();
-  await expect
-    .poll(async () => (await api.get<MemoryList>('/v1/ai/memory')).items.map((i) => i.kind), { timeout: SYNC_TIMEOUT })
-    .toEqual(['note']);
+  // Phase A writes nothing (D-171 #4, V3-10A fix round 1): no «حفظ في الذاكرة» under the answer, and the memory stays empty.
+  await expect(panel.getByRole('button', { name: 'حفظ في الذاكرة' })).toHaveCount(0);
+  expect((await api.get<MemoryList>('/v1/ai/memory')).items).toEqual([]);
 
   // Escape closes the panel.
   await page.keyboard.press('Escape');

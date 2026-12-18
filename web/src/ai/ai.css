@@ -184,16 +184,6 @@
   gap: var(--sp-2);
 }
 
-.ask-status {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-note);
-}
-
-.ask-status-error {
-  color: var(--err-ink);
-}
-
 .ask-closed {
   padding: var(--sp-4);
   border: 1px solid var(--hair);
