@@ -29,7 +29,7 @@ import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { DateRangeFields } from './DateRangeFields';
-import { GoalPicker } from './GoalPicker';
+import { GoalPicker, goalTitleOf, useOverview } from './GoalPicker';
 import { IdentityField } from './IdentityField';
 import { LiveSummary } from './LiveSummary';
 import { LockedGroup } from './LockedGroup';
@@ -213,6 +213,9 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
     return undefined;
   };
 
+  // The goal by its title, never its raw code (V3-08): the picker's overview, read once by its key.
+  const overview = useOverview();
+  const goalTitle = goalTitleOf(overview.data, form.goal_ref, form.outcome);
   const errors: FormErrors = useMemo(
     () => ({ ...(attempted ? validate(form, today) : {}), ...serverErrors }),
     [attempted, form, today, serverErrors],
@@ -317,7 +320,7 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
               )}
             </>
           ) : (
-            form.goal_ref !== null && <p class="editor-source">{`مرتبطة بهدف في الخطة${form.outcome ? ` · ${form.outcome}` : ''}`}</p>
+            form.goal_ref !== null && <p class="editor-source">{`مرتبطة بهدف في الخطة${goalTitle ? ` · ${goalTitle}` : ''}`}</p>
           )}
           <Field
             label="العنوان"
@@ -407,7 +410,7 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
         </Card>
       </div>
       <div class="editor-side">
-        <LiveSummary form={form} today={today}>
+        <LiveSummary form={form} today={today} goalTitle={goalTitle}>
           {notice && (
             <p class="editor-notice" role="status">
               {notice}

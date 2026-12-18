@@ -144,14 +144,19 @@
   min-inline-size: 0;
 }
 
-.strength-body {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-5);
+/* «درجة القوة»: a plain number over its bar (V3-08 round 2, prototype V3-00) */
+.strength-figure {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-ink);
+  font-size: var(--fs-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
 }
 
-.strength-body .ring {
-  flex: none;
+.strength-card .bar {
+  display: block;
+  margin-block-end: var(--sp-3);
 }
 
 .strength-note,
@@ -766,5 +771,399 @@ li.goal-item.goal-off {
 .rhythm-value {
   min-inline-size: var(--sp-6);
   font-weight: 600;
+  text-align: center;
+}
+
+/* V3-08: a rest from a day of the last week, with a length and a reason */
+.rest-range {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-block: var(--sp-3);
+}
+
+.rest-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rest-choices legend {
+  inline-size: 100%;
+  margin-block-end: var(--sp-1);
+}
+
+.rest-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--border-control);
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+.rest-choice:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--surface-2);
+}
+
+.rest-choice:has(input:disabled) {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.rest-choice input {
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+/* V3-08: «N سارية · M مؤرشفة» beside the title */
+.habits-count {
+  margin: 0;
+  margin-inline-end: auto;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+/* V3-08 (§3.6): the board is two columns of the full width once it has room, the habits and their filters on the
+   right and «نظرة على العادات» on the left; one column on a phone, the card below the groups. */
+/* The frame is the container the query measures: a container query styles what is inside the container, never the
+   container itself, so the grid is the frame's child. */
+.habits-board-frame {
+  container-type: inline-size;
+}
+
+.habits-board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-5);
+}
+
+.habits-main,
+.habits-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+@container (min-width: 860px) {
+  .habits-board.has-side {
+    grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+  }
+}
+
+/* V3-08 (A5-82): the habit page shows one of its three parts on a phone; the two columns show them all. */
+.detail-part {
+  display: contents;
+}
+
+.detail-parts {
+  margin-block-end: var(--sp-4);
+}
+
+@media (width >= 900px) {
+  .detail-parts {
+    display: none;
+  }
+}
+
+@media (width < 900px) {
+  .detail-page[data-show='overview'] [data-part]:not([data-part='overview']),
+  .detail-page[data-show='log'] [data-part]:not([data-part='log']),
+  .detail-page[data-show='plan'] [data-part]:not([data-part='plan']) {
+    display: none;
+  }
+}
+
+/* V3-08: «نظرة على العادات». Each state has its own shape (filled, outlined, hatched, a dot), as in the habit
+   page's grid, so colour never carries it alone. */
+.ov-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-block-end: var(--sp-4);
+}
+
+.ov-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+
+.ov-step {
+  display: grid;
+  place-items: center;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+  box-shadow: inset 0 0 0 1px var(--c-border);
+  color: var(--c-ink);
+  cursor: pointer;
+}
+
+.ov-step:disabled {
+  color: var(--c-ink-2);
+  cursor: default;
+  opacity: 0.5;
+}
+
+.ov-range {
+  margin: 0;
+  font-size: var(--fs-note);
+  color: var(--c-ink-2);
+  white-space: nowrap;
+}
+
+.ov-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-4);
+}
+
+.ov-numbers > div {
+  padding: var(--sp-3);
+  border-radius: var(--radius-item);
+  background: var(--c-surface-2);
+}
+
+.ov-numbers dt {
+  font-size: var(--fs-note);
+  color: var(--c-ink-2);
+}
+
+.ov-numbers dd {
+  margin: 0;
+  font-size: var(--fs-title);
+  font-weight: 700;
+}
+
+.ov-scroll {
+  overflow-x: auto;
+}
+
+/* the scroll box takes the focus: its ring is drawn inside, where the overflow cannot clip it */
+.ov-scroll:focus-visible {
+  outline-offset: -3px;
+}
+
+
+.ov-grid {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-note);
+}
+
+.ov-grid th,
+.ov-grid td {
+  padding: var(--sp-1);
+  text-align: center;
+}
+
+.ov-grid th[scope='row'] {
+  text-align: start;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-inline-size: 10rem;
+}
+
+.ov-grid thead th {
+  color: var(--c-ink-2);
+  font-weight: 400;
+}
+
+.ov-grid .ov-today {
+  color: var(--c-ink);
+  font-weight: 700;
+}
+
+.ov-cell {
+  display: inline-block;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: var(--radius-pill);
+  vertical-align: middle;
+}
+
+.ov-month .ov-cell {
+  inline-size: 10px;
+  block-size: 10px;
+}
+
+.ov-done {
+  background: var(--c-calm);
+}
+
+.ov-missed {
+  box-shadow: inset 0 0 0 2px var(--c-ink-2);
+}
+
+.ov-skipped {
+  background: repeating-linear-gradient(45deg, var(--c-blue) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--c-blue);
+}
+
+.ov-off {
+  inline-size: 4px;
+  block-size: 4px;
+  background: var(--c-ink-2);
+}
+
+.ov-none {
+  box-shadow: inset 0 0 0 1.5px var(--c-ink-2);
+}
+
+.ov-future {
+  box-shadow: inset 0 0 0 1px var(--c-border);
+}
+
+/* a day before the logs the page read: a short dash, neither a miss nor done */
+.ov-unknown {
+  block-size: 2px;
+  border-radius: 0;
+  background: var(--c-border);
+}
+
+.ov-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-note);
+  color: var(--c-ink-2);
+}
+
+.ov-key li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+/* V3-08: «السجل», the last seven days, each a row with its day, what it holds and «تعديل». */
+.log-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-day + .log-day {
+  border-block-start: 1px solid var(--c-border);
+}
+
+.log-day-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  min-block-size: var(--hit);
+  padding-block: var(--sp-2);
+}
+
+.log-day-name {
+  min-inline-size: 7rem;
+  color: var(--c-ink-2);
+}
+
+.log-day-what {
+  flex: 1;
+}
+
+.log-day-edit-form {
+  padding-block-end: var(--sp-3);
+}
+
+/* V3-08: «الأنماط», the share done by weekday. */
+.pattern-bars {
+  display: block;
+  inline-size: 100%;
+  /* drawn at about its own size, so its labels stay the size of the page's notes on a wide card */
+  max-inline-size: 26rem;
+  block-size: auto;
+  margin-block: var(--sp-4) var(--sp-2);
+}
+
+.pattern-bar {
+  fill: var(--c-calm);
+}
+
+.pattern-none {
+  stroke: var(--c-ink-2);
+  stroke-width: 2;
+}
+
+.pattern-pct,
+.pattern-day {
+  fill: var(--c-ink-2);
+  font-size: var(--fs-min);
+}
+
+/* «ملاحظة الأسبوع» (V3-08): the plain sentences of this week, as a quiet tinted card */
+.week-note {
+  background: var(--c-blue-pale);
+}
+
+.week-note-line {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  line-height: 1.7;
+}
+
+.week-note-line + .week-note-line {
+  margin-block-start: var(--sp-2);
+}
+
+/* «اليوم» on a habit's page (V3-08, prototype V3-00): the ring of the day beside its actions */
+.today-ring-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.today-ring-actions {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+
+/* the ring of «اليوم» with the amount in its middle */
+.today-ring {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.today-ring > .ring {
+  grid-area: 1 / 1;
+}
+
+.today-ring-amount {
+  grid-area: 1 / 1;
+  max-inline-size: 5.5rem;
+  color: var(--c-ink);
+  font-size: var(--fs-note);
+  font-weight: 600;
+  line-height: 1.25;
   text-align: center;
 }
