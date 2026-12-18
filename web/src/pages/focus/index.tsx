@@ -163,6 +163,7 @@ export default function FocusPage() {
           state={state}
           stale={stale}
           empty={false}
+          emptyText="لا خطط ولا جلسات بعد"
           onRetry={() => {
             plans.reload();
             sessions.query.reload();
