@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { components } from '../../src/api/schema';
-import { drawnEnd, hourRange, lanesOf, layoutDay, liveLine, newAtHour, toMinutes } from '../../src/pages/day/timeline';
+import { drawnEnd, foldLanes, hourRange, lanesFor, lanesOf, layoutDay, liveLine, newAtHour, toMinutes } from '../../src/pages/day/timeline';
 
 type CalendarItem = components['schemas']['CalendarItem'];
 
@@ -172,5 +172,52 @@ describe('the lanes of the line', () => {
       { lane: 0, of: 1 },
       { lane: 0, of: 1 },
     ]);
+  });
+});
+
+// Re-review of ae9b8270: a lane's link is a whole 44px target, so a run of items has no more lanes than the width
+// holds at 48px each (44 and a 4px gap); the items past the last lane fold into one «+N» in that lane.
+describe('the lanes folded to the width', () => {
+  const at = (id: string, start: string, end: string) => ({
+    ...layoutDay([item({ kind: 'appointment', title: id, start, end, source_ref: id })], DAY).blocks[0]!,
+    id,
+  });
+  const six = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => at(id, '09:00', '09:20'));
+
+  it('holds as many lanes as fit 48px each, and no cap while the width is unknown', () => {
+    expect(lanesFor(222)).toBe(4);
+    expect(lanesFor(191)).toBe(3);
+    expect(lanesFor(40)).toBe(1);
+    expect(lanesFor(0)).toBe(Number.POSITIVE_INFINITY);
+  });
+
+  it('keeps every item when the run fits', () => {
+    const out = foldLanes(six.slice(0, 3), 4);
+    expect([...out.placed.keys()]).toEqual(['a', 'b', 'c']);
+    expect(out.placed.get('c')).toEqual({ lane: 2, of: 3 });
+    expect(out.more).toEqual([]);
+  });
+
+  it('folds the items past the last lane into «+N» in that lane, at the run start', () => {
+    const out = foldLanes(six, 4);
+    expect([...out.placed.keys()]).toEqual(['a', 'b', 'c']);
+    expect(out.placed.get('a')).toEqual({ lane: 0, of: 4 });
+    expect(out.more).toHaveLength(1);
+    expect(out.more[0]).toMatchObject({ lane: 3, of: 4, start: six[0]!.start });
+    expect(out.more[0]!.items.map((b) => b.id)).toEqual(['d', 'e', 'f']);
+  });
+
+  it('with one lane, «+N» stands for the whole run', () => {
+    const out = foldLanes(six.slice(0, 2), 1);
+    expect(out.placed.size).toBe(0);
+    expect(out.more[0]).toMatchObject({ lane: 0, of: 1 });
+    expect(out.more[0]!.items).toHaveLength(2);
+  });
+
+  it('folds each run on its own: a later run that fits is untouched', () => {
+    const late = at('z', '15:00', '15:30');
+    const out = foldLanes([...six, late], 4);
+    expect(out.placed.get('z')).toEqual({ lane: 0, of: 1 });
+    expect(out.more).toHaveLength(1);
   });
 });

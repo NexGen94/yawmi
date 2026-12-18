@@ -6,7 +6,7 @@ import { Icon } from '../../ui/Icon';
 import { cal, circle, fwd, leaf, square, timer } from '../../ui/icons';
 import type { IconShape } from '../../ui/Icon';
 import { useCalendarItems } from '../calendar/data';
-import { type Block, hhmm, hourRange, lanesOf, layoutDay, liveLine, newAtHour, type Shape } from './timeline';
+import { type Block, foldLanes, hhmm, hourRange, lanesFor, layoutDay, liveLine, type MoreLane, newAtHour, type Shape } from './timeline';
 
 const SHAPES: Readonly<Record<Shape, IconShape>> = { circle, square, cal, timer, leaf };
 
@@ -49,16 +49,29 @@ export function DayTimeline({ day, minute, between }: DayTimelineProps) {
   const { allDay, blocks } = useMemo(() => layoutDay(items, day), [items, day]);
   const { from, to } = hourRange(blocks);
   const live = liveLine(blocks, minute);
-  const placed = useMemo(() => lanesOf(blocks), [blocks]);
-  // each block under the hour it starts in (within the hours drawn)
+  // The width of the items' area (a ruler with its insets), so a run has no more lanes than hold a whole target
+  // each; the items past them fold into «+N» (re-review of ae9b8270). Not known yet (0): no cap.
+  const ruler = useRef<HTMLDivElement>(null);
+  const [laneWidth, setLaneWidth] = useState(0);
+  useEffect(() => {
+    const el = ruler.current;
+    if (el === null || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => setLaneWidth(Math.round(entries[0]?.contentRect.width ?? 0)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const { placed, more } = useMemo(() => foldLanes(blocks, lanesFor(laneWidth)), [blocks, laneWidth]);
+  // each drawn block, and each «+N», under the hour it starts in (within the hours drawn)
   const byHour = useMemo(() => {
-    const out = new Map<number, Block[]>();
-    for (const b of blocks) {
-      const hour = Math.min(Math.max(Math.floor(b.start / 60), from), to - 1);
-      out.set(hour, [...(out.get(hour) ?? []), b]);
-    }
+    const out = new Map<number, (Block | MoreLane)[]>();
+    const put = (start: number, entry: Block | MoreLane): void => {
+      const hour = Math.min(Math.max(Math.floor(start / 60), from), to - 1);
+      out.set(hour, [...(out.get(hour) ?? []), entry]);
+    };
+    for (const b of blocks) if (placed.has(b.id)) put(b.start, b);
+    for (const m of more) put(m.start, m);
     return out;
-  }, [blocks, from, to]);
+  }, [blocks, placed, more, from, to]);
   const hours = Array.from({ length: to - from }, (_, i) => from + i);
   // an hour with something in it (its real span) has no «+»; the drawn height of a short block is for the lanes
   // only, so the next hour keeps its «+» (GPT re-review of 22147f13)
@@ -145,6 +158,7 @@ export function DayTimeline({ day, minute, between }: DayTimelineProps) {
         )}
         <div class="tl-scroll" ref={scroller} tabIndex={0} role="group" aria-label={`ساعات اليوم من ${hhmm(from * 60)} إلى ${hhmm((to % 24) * 60)}`}>
           <div class="tl" style={{ '--tl-hours': to - from } as Record<string, number>}>
+            <div class="tl-ruler" ref={ruler} aria-hidden="true" />
             <ol class="tl-hours">
               {hours.map((hour) => (
                 <li key={hour} class="tl-hour" data-hour={hour}>
@@ -160,6 +174,19 @@ export function DayTimeline({ day, minute, between }: DayTimelineProps) {
                   {(byHour.get(hour) ?? []).length > 0 && (
                     <ul class="tl-hour-evs">
                       {(byHour.get(hour) ?? []).map((b) => {
+                        if ('items' in b) {
+                          return (
+                            <li
+                              key={b.id}
+                              class="tl-ev-slot"
+                              style={{ '--s': b.start - hour * 60, '--d': 0, '--lane': b.lane, '--lanes': b.of } as Record<string, number>}
+                            >
+                              <a class="tl-ev tl-more" href={`/calendar?day=${day}`} aria-label={`${b.items.length} أخرى عند ${hhmm(b.start)} · في التقويم`}>
+                                {`+${b.items.length}`}
+                              </a>
+                            </li>
+                          );
+                        }
                         const lane = placed.get(b.id) ?? { lane: 0, of: 1 };
                         const short = b.end - b.start < 40;
                         const cls = ['tl-ev', `tl-ev-${b.shape}`, short ? 'tl-ev-short' : '', b.done ? 'tl-ev-done' : '', live.next === b ? 'tl-ev-next' : '', live.now === b ? 'tl-ev-now' : '']

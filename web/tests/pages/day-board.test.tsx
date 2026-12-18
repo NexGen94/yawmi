@@ -353,6 +353,33 @@ describe('«خط اليوم»', () => {
   });
 });
 
+// Re-review of ae9b8270: a narrow line holds as many lanes as fit a whole target each; the items past the last
+// lane fold into one «+N» that opens the day in the calendar
+describe('«خط اليوم» on a narrow line', () => {
+  it('folds the items past the lanes the width holds into «+N», a link to the day in the calendar', async () => {
+    // the line's items are 100px wide here: two lanes of 48px
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly cb: (entries: { contentRect: { width: number } }[]) => void) {}
+        observe(): void {
+          this.cb([{ contentRect: { width: 100 } }]);
+        }
+        disconnect(): void {}
+      },
+    );
+    const titles = ['جلسة أ', 'جلسة ب', 'جلسة ج', 'جلسة د'];
+    serve({ calendar: titles.map((title, i) => cal({ kind: 'focus', title, start: '09:00', end: '09:20', id: `s${i}`, source_ref: `s${i}` })) });
+    await openBoard();
+    const line = await region('خط اليوم');
+    const more = await within(line).findByRole('link', { name: /^3 أخرى عند 09:00/ });
+    expect(more.textContent?.trim()).toBe('+3');
+    expect(more.getAttribute('href')).toBe(`/calendar?day=${DAY}`);
+    expect(within(line).getByRole('link', { name: /^جلسة أ/ })).toBeTruthy();
+    for (const hidden of titles.slice(1)) expect(within(line).queryByRole('link', { name: new RegExp(`^${hidden}`) })).toBeNull();
+  });
+});
+
 describe('the five states', () => {
   it('empty: a quiet day without tasks or habits, with the two ways to fill it', async () => {
     // a task for another day: the person has used the app, today is just quiet

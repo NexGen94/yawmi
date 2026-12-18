@@ -161,28 +161,69 @@ export function drawnEnd(block: Pick<Block, 'start' | 'end'>): number {
   return Math.max(block.end, block.start + DRAWN_MINUTES);
 }
 
-/** Lanes for blocks that overlap on screen (by their drawn extent): each block gets the first lane free at its
- *  start, and a run of overlapping blocks shares the width between its lanes. `blocks` come by start. */
-export function lanesOf(blocks: readonly Block[]): Map<string, { lane: number; of: number }> {
-  const out = new Map<string, { lane: number; of: number }>();
+/** The runs of blocks that overlap on screen (by their drawn extent), each block in the first lane free at its
+ *  start. `blocks` come by start. */
+function runsOf(blocks: readonly Block[]): { block: Block; lane: number }[][] {
+  const runs: { block: Block; lane: number }[][] = [];
   let run: { block: Block; lane: number }[] = [];
   let runEnd = -1;
-  const close = (): void => {
-    const of = run.reduce((max, r) => Math.max(max, r.lane + 1), 1);
-    for (const r of run) out.set(r.block.id, { lane: r.lane, of });
-    run = [];
-  };
   for (const block of blocks) {
-    if (block.start >= runEnd) {
-      close();
-      runEnd = -1;
+    if (block.start >= runEnd && run.length > 0) {
+      runs.push(run);
+      run = [];
     }
     const busy = new Set(run.filter((r) => drawnEnd(r.block) > block.start).map((r) => r.lane));
     let lane = 0;
     while (busy.has(lane)) lane += 1;
     run.push({ block, lane });
-    runEnd = Math.max(runEnd, drawnEnd(block));
+    runEnd = run.length === 1 ? drawnEnd(block) : Math.max(runEnd, drawnEnd(block));
   }
-  close();
+  if (run.length > 0) runs.push(run);
+  return runs;
+}
+
+/** Lanes for blocks that overlap on screen: a run of overlapping blocks shares the width between its lanes. */
+export function lanesOf(blocks: readonly Block[]): Map<string, { lane: number; of: number }> {
+  const out = new Map<string, { lane: number; of: number }>();
+  for (const run of runsOf(blocks)) {
+    const of = run.reduce((max, r) => Math.max(max, r.lane + 1), 1);
+    for (const r of run) out.set(r.block.id, { lane: r.lane, of });
+  }
   return out;
+}
+
+/** The width a lane takes: a 44px target and a 4px gap (board.css, `.tl-ev-slot`). */
+export const LANE_PX = 48;
+
+/** How many lanes the items' width holds, each a whole target; no cap while the width is not known (0). */
+export function lanesFor(width: number): number {
+  return width > 0 ? Math.max(1, Math.floor(width / LANE_PX)) : Number.POSITIVE_INFINITY;
+}
+
+/** «+N»: the items of a run that did not fit its lanes, drawn as one link in the last lane at the run start. */
+export interface MoreLane {
+  id: string;
+  start: number;
+  lane: number;
+  of: number;
+  items: Block[];
+}
+
+/** The lanes of `lanesOf`, folded to `maxLanes`: a run that needs more lanes keeps its first `maxLanes - 1`, and
+ *  the items of the others fold into one «+N» in the last lane (re-review of ae9b8270: no lane under a target). */
+export function foldLanes(blocks: readonly Block[], maxLanes: number): { placed: Map<string, { lane: number; of: number }>; more: MoreLane[] } {
+  const placed = new Map<string, { lane: number; of: number }>();
+  const more: MoreLane[] = [];
+  for (const run of runsOf(blocks)) {
+    const need = run.reduce((max, r) => Math.max(max, r.lane + 1), 1);
+    if (need <= maxLanes) {
+      for (const r of run) placed.set(r.block.id, { lane: r.lane, of: need });
+      continue;
+    }
+    const keep = Math.max(0, maxLanes - 1);
+    for (const r of run) if (r.lane < keep) placed.set(r.block.id, { lane: r.lane, of: maxLanes });
+    const items = run.filter((r) => r.lane >= keep).map((r) => r.block);
+    more.push({ id: `more-${run[0]!.block.id}`, start: run[0]!.block.start, lane: keep, of: maxLanes, items });
+  }
+  return { placed, more };
 }

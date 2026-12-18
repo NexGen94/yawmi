@@ -465,16 +465,23 @@ a.tl-live-t {
   pointer-events: none;
 }
 
-/* A lane is its share of the width, but never under a target (44px): when the share is narrower, the lanes
-   overlap like a fan, each one step further, the last one ending at the edge (re-review of 086a34a3). */
+/* The width of the items' area, read by DayTimeline: a run has no more lanes than this holds at 48px each (a
+   whole 44px target and a 4px gap), and the items past them fold into «+N» (re-review of ae9b8270; was: lanes
+   that overlapped like a fan, each exposing less than a target). */
+.tl-ruler {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--tl-gutter) var(--tl-add);
+  block-size: 0;
+  pointer-events: none;
+}
+
+/* A lane is its share of the width; the lane count keeps that share at 48px or more, so lanes never overlap. */
 .tl-ev-slot {
   position: absolute;
   inset-block-start: calc(var(--s) / 60 * var(--tl-hh) + 1px);
-  inset-inline-start: min(
-    calc(var(--lane) * 100% / var(--lanes)),
-    calc(var(--lane) * (100% - var(--hit)) / max(var(--lanes) - 1, 1))
-  );
-  inline-size: max(var(--hit), calc(100% / var(--lanes) - 4px));
+  inset-inline-start: calc(var(--lane) * 100% / var(--lanes));
+  inline-size: calc(100% / var(--lanes) - 4px);
   block-size: max(var(--hit), calc(var(--d) / 60 * var(--tl-hh) - 3px));
   pointer-events: auto;
 }
@@ -642,4 +649,12 @@ a.tl-live-t {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* «+N»: the items of a run past the lanes the width holds; a whole target that opens the day in the calendar */
+.tl-more {
+  justify-content: center;
+  align-items: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
