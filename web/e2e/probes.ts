@@ -55,6 +55,17 @@ const KEYS: readonly { code: string; latin: string; arabic: string }[] = [
  *  key the app answers with the focus on the page (it dismisses a notice, D-171), and is left out. */
 const NAMED = ['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Backspace', 'Delete', 'F1', 'F2'];
 
+/** The legacy `keyCode` (and `which`) of each physical key, by its `code`: a handler written against them
+ *  (`e.keyCode === 75`) must meet them too. A constructed KeyboardEvent leaves both 0, so they are set on it. */
+const KEY_CODES: Readonly<Record<string, number>> = {
+  ...Object.fromEntries('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((c) => [`Key${c}`, c.charCodeAt(0)])),
+  ...Object.fromEntries('0123456789'.split('').map((d) => [`Digit${d}`, 48 + Number(d)])),
+  Slash: 191, Period: 190, Comma: 188, Semicolon: 186, Quote: 222, BracketLeft: 219, BracketRight: 221,
+  Backslash: 220, Minus: 189, Equal: 187, Backquote: 192,
+  Enter: 13, Space: 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Home: 36, End: 35,
+  PageUp: 33, PageDown: 34, Backspace: 8, Delete: 46, F1: 112, F2: 113,
+};
+
 /** D-171: no key is a shortcut. With the focus on the page itself (nothing focused), every letter, digit
  *  and sign of both the US and the Arabic layout, and the keys that are not characters, plain and with
  *  Shift, Ctrl, Alt, Meta and Ctrl+Shift, are dispatched as the browser dispatches them (keydown then
@@ -63,7 +74,7 @@ const NAMED = ['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 
  *  they would from an Arabic keyboard (Playwright types the US layout only). */
 export async function expectNoGlobalShortcut(page: Page): Promise<void> {
   const report = await page.evaluate(
-    ({ keys, named }) => {
+    ({ keys, named, codes }) => {
       (document.activeElement as HTMLElement | null)?.blur();
       const before = { url: location.href, focus: document.activeElement };
       const open = (): string[] =>
@@ -83,10 +94,16 @@ export async function expectNoGlobalShortcut(page: Page): Promise<void> {
         for (const mod of mods) {
           const names = Object.keys(mod).map((m) => ({ shiftKey: 'Shift', ctrlKey: 'Ctrl', altKey: 'Alt', metaKey: 'Meta' })[m]);
           const label = `${names.map((n) => `${n}+`).join('')}«${key}»`;
-          const down = new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true, composed: true, ...mod });
+          const make = (type: string): KeyboardEvent => {
+            const event = new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true, composed: true, ...mod });
+            const legacy = codes[code] ?? 0;
+            Object.defineProperty(event, 'keyCode', { value: legacy });
+            Object.defineProperty(event, 'which', { value: legacy });
+            return event;
+          };
           const target = document.activeElement ?? document.body;
-          if (!target.dispatchEvent(down)) taken.push(label);
-          target.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true, cancelable: true, composed: true, ...mod }));
+          if (!target.dispatchEvent(make('keydown'))) taken.push(label);
+          target.dispatchEvent(make('keyup'));
           if (location.href !== before.url) return { problem: `${label} changed the address to ${location.href}` };
           if (document.activeElement !== before.focus) {
             const el = document.activeElement;
@@ -98,7 +115,7 @@ export async function expectNoGlobalShortcut(page: Page): Promise<void> {
       }
       return { problem: taken.length ? `keys taken by the page (preventDefault): ${taken.slice(0, 12).join(' ')}` : null };
     },
-    { keys: KEYS, named: NAMED },
+    { keys: KEYS, named: NAMED, codes: KEY_CODES },
   );
   expect(report.problem, 'no key is a shortcut (D-171)').toBeNull();
 }

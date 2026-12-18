@@ -165,6 +165,16 @@ test.describe('expectNoGlobalShortcut (D-171)', () => {
     await expect(expectNoGlobalShortcut(page)).rejects.toThrow(/dialog/);
   });
 
+  test('fails on a legacy handler that reads keyCode (75, the K key)', async ({ page }) => {
+    await page.setContent(`${body}<script>document.addEventListener('keydown', (e) => { if (e.keyCode === 75) e.preventDefault(); });</script>`);
+    await expect(expectNoGlobalShortcut(page)).rejects.toThrow(/«k»/);
+  });
+
+  test('fails on a legacy handler that reads which (191, the slash key)', async ({ page }) => {
+    await page.setContent(`${body}<script>document.addEventListener('keydown', (e) => { if (e.which === 191) e.preventDefault(); });</script>`);
+    await expect(expectNoGlobalShortcut(page)).rejects.toThrow(/«\/»/);
+  });
+
   test('fails on the Arabic layout: «ظ» (the slash key) that moves the focus', async ({ page }) => {
     await page.setContent(`${body}<script>document.addEventListener('keydown', (e) => { if (e.key === 'ظ') document.querySelector('button').focus(); });</script>`);
     await expect(expectNoGlobalShortcut(page)).rejects.toThrow(/focus/);
