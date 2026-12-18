@@ -4,7 +4,8 @@ import { askState, openPast, newConversation, useAskState } from '../../ai/conve
 import { openAsk } from '../../ask/controller';
 import { navigate } from '../../lib/navigate';
 import { Icon } from '../../ui/Icon';
-import { min, plus } from '../../ui/icons';
+import { plus } from '../../ui/icons';
+import { min } from '../../ui/page-icons';
 import { AskPanel } from './AskPanel';
 
 /** The title of a conversation in the list and the header: its first question. */

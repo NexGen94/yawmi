@@ -6,17 +6,20 @@
 import 'fake-indexeddb/auto';
 
 import { act, cleanup, render, waitFor } from '@testing-library/preact';
+import { IDBObjectStore } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { kvSet, scopeTicket } from '../../src/data/cache';
 import * as fav from '../../src/data/favorites';
-import { defaultLayout, hideCard, loadLayout, saveLayout } from '../../src/home/layout';
+import * as favSync from '../../src/data/favorites-sync';
+import { defaultLayout, layoutSaved, loadLayout, saveLayout } from '../../src/home/layout';
+import { hideCard } from '../../src/home/layout-edit';
 import { type HomeLayoutState, useHomeLayout } from '../../src/pages/home/useHomeLayout';
 import { useSettings } from '../../src/settings/data';
 import { applySynced } from '../../src/settings/synced-merge';
-import { closeDb, listPending } from '../../src/sync/outbox';
-import { loadScope, setCurrentUser } from '../../src/sync/scope';
-import { readNamed } from '../helpers/idb-named';
+import { clearOutbox, closeDb, enqueue, listPending } from '../../src/sync/outbox';
+import { loadScope, setCurrentUser, syncScope } from '../../src/sync/scope';
+import { keysNamed, readNamed, seedNamed } from '../helpers/idb-named';
 import { freshDevice } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
 
@@ -126,7 +129,7 @@ describe('the favorites across devices', () => {
   it('a page that prunes or renames does not queue anything (every device does that itself)', async () => {
     await kvSet('favorites', [{ kind: 'habit', ref: 'gone', title: 'قديمة' }, { kind: 'habit', ref: 'read', title: 'قراءة' }]);
     await fav.restoreFavorites();
-    fav.syncFavorites('habit', (ref) => (ref === 'read' ? 'القراءة' : undefined));
+    favSync.syncFavorites('habit', (ref) => (ref === 'read' ? 'القراءة' : undefined));
     await waitFor(async () => expect(await readNamed(A_DB, 'kv', 'favorites')).toEqual([{ kind: 'habit', ref: 'read', title: 'القراءة' }]));
     expect(await pending('favorites')).toHaveLength(0);
   });
@@ -354,6 +357,26 @@ describe('the home layout density', () => {
     await waitFor(async () => expect((await readNamed<{ order: string[] }>(B_DB, 'kv', 'home-layout'))?.order).toEqual(order));
   });
 
+  // Isolation review of PR 212 (SHOULD 2): the test above changes the person while the save reads the device; here
+  // the page has drawn and the save goes straight to the queue, and B signs in while the queue opens its database
+  // (outbox `enqueue`: the ticket is asked again right before the transaction).
+  it('a layout saved on a drawn page just before a change of person leaves nothing in either queue or kv', async () => {
+    const before = { ...defaultLayout(), hidden: ['late'] as ReturnType<typeof defaultLayout>['hidden'] };
+    await kvSet('home-layout', before);
+    await kvSet('home-layout.at', OLD);
+    const shown = await loadLayout(); // the page draws this: the save needs no read first
+    saveLayout(hideCard(shown, 'goals', true)); // the cards change: the save goes to the queue
+    setCurrentUser(USER_B);
+    await layoutSaved();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(await readNamed(A_DB, 'kv', 'home-layout')).toEqual(before);
+    expect(await readNamed(A_DB, 'kv', 'home-layout.at')).toBe(OLD);
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(await readNamed(B_DB, 'kv', 'home-layout')).toBeUndefined();
+    expect(await readNamed(B_DB, 'kv', 'home-layout.at')).toBeUndefined();
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+
   it('a change of density alone is kept on this device and not sent', async () => {
     const mine = { ...defaultLayout(), hidden: ['late'] as ReturnType<typeof defaultLayout>['hidden'] };
     await kvSet('home-layout', mine);
@@ -438,5 +461,160 @@ describe('the settings reading', () => {
     await waitFor(() => expect(view.getByTestId('fav').textContent).toBe('habit:mine:mine'));
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(view.getByTestId('fav').textContent).toBe('habit:mine:mine');
+  });
+});
+
+// The e2e of V3-04 acceptance 3 (CI, 2026-12-18 08:30 and 09:24 UTC): the page clock is fixed at 10:00Z, hours ahead of
+// the server, so the server kept each layout at its own clock plus five minutes. After the second reload the newer
+// layout (C2) was still in the outbox and the server answered the older one (C1), sent ~400 ms before; the Date of the
+// answer lags by up to a second or two (whole seconds, cached), so pushing C2's stamp back by the gap of the clocks put
+// it before C1, and the older layout was taken over the newer change. A change the server has not received is weighed
+// as the server will weigh it when it arrives: by its own stamp, with no shift.
+describe('a change of this device still in the outbox', () => {
+  const H = 3_600_000;
+  const M = 60_000;
+  const C1 = ['indicators', 'tasks', 'habits', 'review', 'closed', 'goals', 'plan', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+  const C2 = ['indicators', 'tasks', 'habits', 'review', 'closed', 'plan', 'goals', 'late', 'mission', 'quick', 'entries', 'summary', 'domains'];
+
+  /** What a reload finds: the device copy of C2 with its stamp, and C2 queued, not sent yet. */
+  async function c2Unsent(at: string): Promise<void> {
+    await kvSet('home-layout', { order: C2, hidden: ['late'], compact: false });
+    await kvSet('home-layout.at', at);
+    await enqueue('prefs_saved', { key: 'home_layout', value: { order: C2, hidden: ['late'] } }, new Date(at));
+  }
+
+  it('is not undone by an older layout of the server read with a server clock hours behind this one', async () => {
+    const serverNow = Date.now() - 3 * H;
+    await c2Unsent(new Date().toISOString());
+    // C1 reached the server 300 ms into the second the Date of the answer names
+    applySynced(server({ home_layout: { value: { order: C1, hidden: ['late'] }, updated_at: new Date(serverNow + 5 * M + 300).toISOString() } }), scopeTicket(), serverNow);
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect((await loadLayout()).order).toEqual(C2);
+    expect(await pending('home_layout')).toHaveLength(1);
+  });
+
+  it('is not undone when it reaches the server while the reading that answers the older layout is out', async () => {
+    const serverNow = Date.now() - 3 * H;
+    await c2Unsent(new Date().toISOString());
+    const body = { mission: '', vision: '', digits: 'latn', home_layout: { value: { order: C1, hidden: ['late'] }, updated_at: new Date(serverNow + 5 * M + 300).toISOString() } };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        // the launch flush sends C2 and the server takes it after this reading read its rows
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await clearOutbox();
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', Date: new Date(serverNow).toUTCString() } });
+      }),
+    );
+    function Reader() {
+      useSettings();
+      return null;
+    }
+    render(<Reader />);
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect((await loadLayout()).order).toEqual(C2);
+  });
+
+  it('gives way to a server layout stamped after it, as the server will', async () => {
+    await c2Unsent(new Date(Date.now() - 10 * M).toISOString());
+    applySynced(server({ home_layout: { value: { order: C1, hidden: ['late'] }, updated_at: new Date(Date.now() - M).toISOString() } }), scopeTicket(), Date.now());
+    await waitFor(async () => expect((await loadLayout()).order).toEqual(C1));
+  });
+});
+
+// The e2e of «رسالتي ورؤيتي» (CI, 2026-12-18 10:08 UTC): the card was turned on and the test went to the settings at once.
+// No prefs_saved reached the server, and the card was off when the home page came back: the change, its moment and its
+// event were three writes, and leaving the page cut the chain between them. They are one write now, and the sheet
+// closes once it is done.
+describe('a layout change is kept whole before the sheet says it is done', () => {
+  it('the layout, its moment and its event are written in one transaction', async () => {
+    const writes: { store: string; key: unknown; tx: unknown }[] = [];
+    const put = IDBObjectStore.prototype.put;
+    const add = IDBObjectStore.prototype.add;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      writes.push({ store: this.name, key, tx: this.transaction });
+      return put.call(this, value, key);
+    });
+    vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      writes.push({ store: this.name, key: (value as { type?: string }).type, tx: this.transaction });
+      return add.call(this, value, key);
+    });
+    saveLayout(hideCard(defaultLayout(), 'mission', false));
+    await waitFor(async () => expect(await pending('home_layout')).toHaveLength(1));
+    const value = writes.find((w) => w.store === 'kv' && w.key === 'home-layout');
+    const stamp = writes.find((w) => w.store === 'kv' && w.key === 'home-layout.at');
+    const event = writes.find((w) => w.store === 'outbox' && w.key === 'prefs_saved');
+    expect(value && stamp && event, 'all three are written').toBeTruthy();
+    expect(stamp?.tx).toBe(value?.tx);
+    expect(event?.tx).toBe(value?.tx);
+  });
+
+  it('layoutSaved settles once the change is on the device with its moment and its event', async () => {
+    saveLayout(hideCard(defaultLayout(), 'mission', false));
+    await layoutSaved();
+    expect((await readNamed<{ hidden: string[] }>(A_DB, 'kv', 'home-layout'))?.hidden).not.toContain('mission');
+    expect(typeof (await readNamed(A_DB, 'kv', 'home-layout.at'))).toBe('string');
+    expect(await pending('home_layout')).toHaveLength(1);
+  });
+
+  it('a save that does not settle holds layoutSaved a moment only', async () => {
+    let hold!: () => void;
+    const gate = new Promise<void>((resolve) => (hold = resolve));
+    // the device takes no write until the gate opens: the save stays out
+    const outbox = await import('../../src/sync/outbox');
+    const real = outbox.openDb;
+    vi.spyOn(outbox, 'openDb').mockImplementation(async () => {
+      await gate;
+      return real();
+    });
+    saveLayout(hideCard(defaultLayout(), 'mission', false));
+    const started = Date.now();
+    await layoutSaved(50);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(await Promise.race([layoutSaved(10_000).then(() => 'settled'), new Promise((resolve) => setTimeout(() => resolve('waiting'), 50))])).toBe('waiting');
+    hold();
+    await layoutSaved(10_000);
+    expect(await pending('home_layout')).toHaveLength(1);
+  });
+});
+
+// Isolation review of PR 212 (SHOULD 1): on a page held for B (another tab signed B in), the ticket is B's and the
+// queue refuses A's change; nothing of A's layout or favorites may then land in B's kv (with a fresh stamp it would
+// beat B's own value from the server), and nothing goes to either queue.
+describe("a page held for another person keeps none of this one's preferences", () => {
+  it("a layout save and a favorite pressed on A's page after another tab signed B in write nothing to B or to a queue", async () => {
+    await kvSet('home-layout', defaultLayout());
+    await fav.restoreFavorites();
+    localStorage.setItem('yawmi.user', USER_B);
+    syncScope();
+
+    saveLayout(hideCard(defaultLayout(), 'mission', false));
+    await fav.toggleFavorite({ kind: 'habit', ref: 'mine', title: 'mine' });
+    await layoutSaved();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    for (const key of ['home-layout', 'home-layout.at', 'favorites', 'favorites.at']) {
+      expect(await readNamed(B_DB, 'kv', key), key).toBeUndefined();
+    }
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+
+  // Re-review of PR 212: a page held for B that tells which of its items are live (A's habits) would drop B's
+  // favorites, or rename them, in B's kv with no stamp, so the server never repairs it.
+  it("a page held for B that syncs or renames its favorites leaves B's list as it is", async () => {
+    const theirs = [{ kind: 'habit', ref: 'theirs', title: 'theirs' }];
+    await seedNamed(B_DB, 'kv', 'favorites', theirs);
+    await fav.restoreFavorites();
+    localStorage.setItem('yawmi.user', USER_B);
+    syncScope();
+
+    // A's page knows none of B's habits, and names one of its own
+    favSync.syncFavorites('habit', () => undefined);
+    favSync.refreshFavoriteTitle('habit', 'theirs', 'renamed by A');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(await readNamed(B_DB, 'kv', 'favorites')).toEqual(theirs);
   });
 });

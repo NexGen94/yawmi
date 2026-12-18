@@ -1,6 +1,6 @@
 // Small text helpers the goals views share. A value that is not there is a dash, never 0 or NaN.
 
-import { dayKey } from '../domain/days';
+import { dayKey } from '../domain/day-key';
 import type { Day } from '../domain/types';
 import { getTimeZone } from '../lib/calendar';
 import { fmt } from '../lib/format';

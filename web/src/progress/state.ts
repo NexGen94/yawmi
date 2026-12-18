@@ -73,25 +73,3 @@ export function habitState(
 }
 
 export type StatusFilterValue = 'active' | 'done' | 'late' | 'all';
-
-/** «فعّالة» is active; «منجزة» is done and ended; «قيد الاستحقاق» is late; «الكل» is all six states. */
-export function matchesFilter(state: HabitState, filter: StatusFilterValue): boolean {
-  switch (filter) {
-    case 'active':
-      return state === 'active';
-    case 'done':
-      return state === 'done' || state === 'ended';
-    case 'late':
-      return state === 'late';
-    case 'all':
-      return true;
-  }
-}
-
-const FILTERS: readonly StatusFilterValue[] = ['active', 'done', 'late', 'all'];
-
-export function countByFilter(states: readonly HabitState[]): Record<StatusFilterValue, number> {
-  const counts: Record<StatusFilterValue, number> = { active: 0, done: 0, late: 0, all: 0 };
-  for (const state of states) for (const filter of FILTERS) if (matchesFilter(state, filter)) counts[filter] += 1;
-  return counts;
-}

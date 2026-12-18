@@ -54,7 +54,7 @@ import { useCalendarItems } from '../calendar/data';
 import { weekSpan } from '../calendar/model';
 import { weekdayName } from '../calendar/words';
 import { Icon } from '../../ui/Icon';
-import { x } from '../../ui/icons';
+import { x } from '../../ui/page-icons';
 import { DayStrip } from './DayStrip';
 import { HabitGrid } from './HabitGrid';
 import { WeekGoals } from './WeekGoals';

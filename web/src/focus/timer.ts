@@ -27,41 +27,11 @@ const SESSION_KEY = 'focus_session';
  *  pressed; the moment lives here so a reload does not let the time run on. */
 const ENDING_KEY = 'focus_ending';
 
-const MS_PER_MINUTE = 60_000;
-
 const startMs = (s: FocusSessionState): number => Date.parse(s.startedAt);
 
 /** The start as the clock reads it: the real start moved on by the pauses that are over. Every reading of the time
  *  (left, elapsed, the end by the plan) is from this; only the start the server is told is `startedAt`. */
 export const activeStartMs = (s: FocusSessionState): number => startMs(s) + (s.pausedMs ?? 0);
-
-/** The moment the clock reads: the clock itself, or the pause while the session is paused. */
-const clockMs = (s: FocusSessionState, now: Date): number => {
-  const paused = s.pausedAt === undefined ? Number.NaN : Date.parse(s.pausedAt);
-  return Number.isFinite(paused) ? Math.min(now.getTime(), paused) : now.getTime();
-};
-
-/** Seconds since the start, never negative (a clock set back reads as 0). */
-export function elapsedSeconds(s: FocusSessionState, now: Date): number {
-  const ms = clockMs(s, now) - activeStartMs(s);
-  return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 1000)) : 0;
-}
-
-/** Minutes since the start, with the seconds as a fraction, never negative. */
-export function elapsedMinutes(s: FocusSessionState, now: Date): number {
-  const ms = clockMs(s, now) - activeStartMs(s);
-  return Number.isFinite(ms) ? Math.max(0, ms / MS_PER_MINUTE) : 0;
-}
-
-/** `running` until the planned time, `overflow` from it on. */
-export function phase(s: FocusSessionState, now: Date): 'running' | 'overflow' {
-  return elapsedMinutes(s, now) >= s.plannedMinutes ? 'overflow' : 'running';
-}
-
-/** What is recorded for a session: whole minutes, to the nearest. */
-export function recordedMinutes(elapsed: number): number {
-  return Math.max(0, Math.round(elapsed));
-}
 
 /** «25:00»: minutes and seconds, two digits each, in the digits of the setting. */
 export function clockText(totalSeconds: number): string {

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, test } from 'vitest';
 
-import { dayKey } from '../src/domain/days';
+import { dayKey } from '../src/domain/day-key';
 import {
   adherence,
   challengeProgress,

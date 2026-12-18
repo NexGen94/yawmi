@@ -1,13 +1,14 @@
 import type { TargetedKeyboardEvent } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-import { defaultLayout, hideCard, isCore, moveCard, placeCard, withCompact, type HomeCardId, type HomeLayout } from '../../home/layout';
+import { defaultLayout, isCore, type HomeCardId, type HomeLayout } from '../../home/layout';
+import { hideCard, moveCard, placeCard, withCompact } from '../../home/layout-edit';
 import { fmt } from '../../lib/format';
 import { onPersonChange } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Drawer } from '../../ui/Drawer';
 import { Icon } from '../../ui/Icon';
-import { grip, lock } from '../../ui/icons';
+import { grip, lock } from '../../ui/page-icons';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
 import { CARD_TITLE, cardNote } from './cards';
@@ -15,6 +16,8 @@ import { CARD_TITLE, cardNote } from './cards';
 export interface CustomizeSheetProps {
   open: boolean;
   onClose(): void;
+  /** «تم» was pressed and the sheet waits for the save: busy, and it takes no change. */
+  closing?: boolean;
   layout: HomeLayout;
   /** The layout as it is at this moment, for a change that follows another before a render. */
   current(): HomeLayout;
@@ -41,7 +44,7 @@ function Chevron() {
  *  Enter lifts the card, the arrows move it, Space or Enter drops it, Escape puts it back; a pointer drags it. The arrow
  *  buttons are the single-pointer way to move (WCAG 2.5.7), and the arrow keys on a row move it at once. Each move is
  *  said in a status line, and a change is kept at once. «تم» closes the sheet. */
-export function CustomizeSheet({ open, onClose, layout, current, onChange }: CustomizeSheetProps) {
+export function CustomizeSheet({ open, onClose, closing = false, layout, current, onChange }: CustomizeSheetProps) {
   const [said, setSaid] = useState('');
   const [undo, setUndo] = useState<HomeLayout | null>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -188,6 +191,7 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
       open={open}
       title="تخصيص الرئيسية"
       onClose={onClose}
+      busy={closing}
       actions={
         <>
           <Button variant="primary" onClick={onClose}>

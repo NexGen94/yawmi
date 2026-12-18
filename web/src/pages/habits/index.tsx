@@ -1,7 +1,7 @@
 import { useLocation } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
-import { useSyncFavorites } from '../../data/favorites';
+import { useSyncFavorites } from '../../data/favorites-sync';
 import { useQuery } from '../../data/query';
 import { useGoals } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
@@ -12,7 +12,8 @@ import { REST_BUSY, REST_PARTIAL } from '../../habits/rest-words';
 import { fmt } from '../../lib/format';
 import { onPersonChange, type ScopeTicket, scopeTicket, ticketHolds } from '../../sync/scope';
 import { escapeOnNotice } from '../../lib/notice-key';
-import { countByFilter, matchesFilter, type StatusFilterValue } from '../../progress/state';
+import { type StatusFilterValue } from '../../progress/state';
+import { countByFilter, matchesFilter } from '../../progress/filter';
 import { Button } from '../../ui/Button';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';

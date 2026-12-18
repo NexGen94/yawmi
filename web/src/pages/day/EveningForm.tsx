@@ -18,7 +18,7 @@ import { CheckRow } from '../../ui/CheckRow';
 import { Field } from '../../ui/Field';
 import { Disclosure } from '../../ui/Disclosure';
 import { Icon } from '../../ui/Icon';
-import { moon } from '../../ui/icons';
+import { moon } from '../../ui/page-icons';
 import { Switch } from '../../ui/Switch';
 import { ActivityChips } from './ActivityChips';
 import { ClosureAi, type Summary } from './ClosureAi';

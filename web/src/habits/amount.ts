@@ -11,24 +11,6 @@ export function amount(n: number, unit: HabitUnit, position: 'plain' | 'after' =
   return n === 1 ? `${fmt.num(n)} ${text}` : text;
 }
 
-type Period = 'day' | 'week' | 'month';
-const PERIOD_NOUN: Record<Period, Noun> = { day: 'day', week: 'week', month: 'month' };
-
-/** A count of periods: «3 أيام»، «أسبوعان»، «5 أشهر»، «11 أسبوعاً». One keeps its numeral. */
-export function periodsText(n: number, period: Period, position: 'plain' | 'after' = 'plain'): string {
-  const word = PERIOD_NOUN[period];
-  const text = position === 'after' ? fmt.countAfter(n, word) : fmt.count(n, word);
-  return n === 1 ? `${fmt.num(n)} ${text}` : text;
-}
-
-/** «3 من 8 أسابيع · بقي 40 يوماً»: a challenge counts periods of the habit, and the days left in days. */
-export function challengeText(
-  challenge: { achieved: number; total: number; remaining_days: number },
-  period: Period,
-): string {
-  return `${fmt.num(challenge.achieved)} من ${periodsText(challenge.total, period, 'after')} · بقي ${periodsText(challenge.remaining_days, 'day')}`;
-}
-
 /** Where a period progress is placed in a sentence: 25 من 45 دقيقة اليوم. */
 export const PERIOD_WORD = { day: 'اليوم', week: 'هذا الأسبوع', month: 'هذا الشهر' } as const;
 

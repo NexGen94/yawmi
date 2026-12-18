@@ -10,7 +10,7 @@ import { useFocusPlans, useFocusSessions, useStoredSession } from '../../focus/d
 import { focusScore, focusTarget, minutesOn } from '../../focus/today';
 import { useGoals } from '../../goals/data';
 import { currentGroup } from '../../habits/groups';
-import type { HomeCardId } from '../../home/layout';
+import { type HomeCardId, layoutSaved } from '../../home/layout';
 import { habitSpecOf } from '../../habits/spec';
 import { countsInRing, type HabitGroup, useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
@@ -114,6 +114,8 @@ export default function HomePage() {
   const habits = useHabitsToday();
   const homeLayout = useHomeLayout();
   const [customizing, setCustomizing] = useState(false);
+  // «تم» was pressed: the sheet waits for the layout to be on the device, busy and taking no change meanwhile
+  const [closing, setClosing] = useState(false);
   // The habit groups the person opened: held here, so that a refetch (the connection returns) does not fold them again.
   const [habitFolds, setHabitFolds] = useState<Partial<Record<HabitGroup, boolean>>>({});
   // The sheet is loaded when it is first asked for: its switches and segments are not part of the first load. When
@@ -489,7 +491,17 @@ export default function HomePage() {
       {Sheet !== null && (
         <Sheet
           open={customizing}
-          onClose={() => setCustomizing(false)}
+          // «تم» and Escape close it once what it changed is on the device (a second at most): leaving the page right
+          // after cannot cut a change half kept (the e2e of «رسالتي ورؤيتي», 2026-12-18). Meanwhile it takes no change,
+          // so nothing is left out of the wait.
+          onClose={() => {
+            setClosing(true);
+            void layoutSaved().then(() => {
+              setCustomizing(false);
+              setClosing(false);
+            });
+          }}
+          closing={closing}
           layout={homeLayout.layout}
           current={homeLayout.current}
           onChange={homeLayout.set}

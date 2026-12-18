@@ -47,7 +47,7 @@ import { Legend, Toolbar } from './Toolbar';
 import { BUSY, daySentence, EMPTY_PERIOD, HINT, HINT_CLOSE, monthName, REST_BUSY, REST_PARTIAL, REST_SENT, REST_UNDONE, SAVED_COPY, TITLE, yearOf } from './words';
 import type { TakeBackTally } from '../../habits/useHabitsToday';
 import { Icon } from '../../ui/Icon';
-import { x } from '../../ui/icons';
+import { x } from '../../ui/page-icons';
 import './calendar.css';
 
 const NO_ITEMS: readonly CalendarItem[] = [];
