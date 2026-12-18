@@ -1064,3 +1064,26 @@ li.goal-item.goal-off {
 .log-day-edit-form {
   padding-block-end: var(--sp-3);
 }
+
+/* V3-08: «الأنماط», the share done by weekday. */
+.pattern-bars {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  margin-block: var(--sp-4) var(--sp-2);
+}
+
+.pattern-bar {
+  fill: var(--c-calm);
+}
+
+.pattern-none {
+  stroke: var(--c-ink-2);
+  stroke-width: 2;
+}
+
+.pattern-pct,
+.pattern-day {
+  fill: var(--c-ink-2);
+  font-size: var(--fs-min);
+}

@@ -352,3 +352,23 @@ describe('habit detail v3: «السجل» of the last seven days', () => {
     expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'skip', day: '2026-11-09' });
   });
 });
+
+describe('habit detail v3: «الأنماط»', () => {
+  it('the share done by weekday over 7 days, 30 days or the cycle, with the strongest and weakest day', async () => {
+    const logs = ['2026-11-01', '2026-11-02', '2026-11-08', '2026-11-09'].map(
+      (day) => ({ habit_code: 'walk', day, status: 'done', value: null }) as HabitLogOut,
+    );
+    await open([WALK], 'walk', logs);
+    const card = screen.getByRole('region', { name: 'الأنماط' });
+    expect(card.closest('[data-part]')?.getAttribute('data-part')).toBe('overview');
+    const span = within(card).getByRole('radiogroup', { name: 'المدة' });
+    expect(within(span).getAllByRole('radio').map((r) => r.textContent)).toEqual(['7 أيام', '30 يوماً', 'الدورة']);
+    const chart = within(card).getByRole('img', { name: /نسبة الإنجاز حسب اليوم/ });
+    // the last 7 days: 3 to 9 November; Sunday the 8th and Monday the 9th done, the rest missed
+    expect(chart.getAttribute('aria-label')).toContain('الأحد 100%');
+    expect(card.textContent).toContain('أقوى يوم');
+    fireEvent.click(within(span).getByRole('radio', { name: '30 يوماً' }));
+    // from 1 November (the habit's start): both Sundays and both Mondays done
+    expect(within(card).getByRole('img', { name: /نسبة الإنجاز حسب اليوم/ }).getAttribute('aria-label')).toContain('الاثنين 100%');
+  });
+});

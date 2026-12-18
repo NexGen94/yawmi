@@ -27,6 +27,7 @@ import { LinkButton } from '../home/LinkButton';
 import { Badge } from '../../ui/Badge';
 import { goalOf, MissedDayCard, PlanCard, TodayCard } from './detail-parts';
 import { LogCard } from './LogCard';
+import { PatternsCard } from './PatternsCard';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { FavoriteToggle } from '../../ui/FavoriteToggle';
@@ -376,6 +377,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                       )}
                     </dl>
                   </Card>
+                  {habit.polarity !== 'abstain' && <PatternsCard habit={habit} logs={habits.logs} today={habits.day} cycleFirst={grid.first} />}
                   <Card title="آخر 8 فترات">
                     <WeekBars
                       label="نسبة إنجاز آخر 8 فترات"
