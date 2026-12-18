@@ -164,6 +164,8 @@ export default function CalendarPage() {
           if (scopeHeld()) return;
           setDeleting(null);
           setEditing(null);
+          // «جديد» is in the address: it closes by leaving it
+          if (typeof askedRef.current === 'string') closeNewRef.current();
         });
       }),
     [],
@@ -212,6 +214,11 @@ export default function CalendarPage() {
   const openNew = (time?: string): void => go(day, view, false, ['new=event', time === undefined ? '' : `time=${time}`].filter(Boolean).join('&'));
   const openNewOf = (kind: 'event' | 'task'): void => go(day, view, false, `new=${kind}`);
   const closeNew = (): void => go(day, view);
+  // read by the change of person (a listener taken once): the address and the way out as they are now
+  const askedRef = useRef(asked);
+  askedRef.current = asked;
+  const closeNewRef = useRef(closeNew);
+  closeNewRef.current = closeNew;
   // A task saved from «جديد» is in the outbox: send it, then ask the calendar again. A send already out
   // reads the queue again after each batch, so it takes the task; the second flush is for a task saved
   // after that send's last (empty) read and before it settled, when flush() still returns its promise.
@@ -232,7 +239,8 @@ export default function CalendarPage() {
     const seq = (readSeq.current += 1);
     if (!toastOn) setToastOn(true);
     const ticket = scopeTicket();
-    void loadAppointment(item).then((stored) => {
+    // read with the person in force at the press, as the ticket says
+    void loadAppointment(item, scopeFetch()).then((stored) => {
       if (readSeq.current !== seq) return;
       if (askedAt !== undefined && urlNow.current !== askedAt) return;
       // read for the last person: their appointment never opens in the next person's page (SEC-7)
@@ -431,6 +439,7 @@ export default function CalendarPage() {
           kind="appointment"
           tz={timeZone}
           editing={editing.stored}
+          ticket={editing.ticket}
           onDelete={(stored) => {
             setEditing(null);
             setDeleting({ item: editing.item, stored, ticket: editing.ticket });
