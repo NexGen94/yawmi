@@ -120,21 +120,28 @@ export function PlanCard({ habit, goals, online, onSaved }: PlanCardProps) {
   return (
     <Card title="الخطة">
       <p class="detail-anchor">{linked ? (title ?? 'مرتبطة بهدف') : 'لا هدف مرتبط'}</p>
-      <div class="detail-actions">
-        <Button disabled={!online || busy !== null} onClick={() => setOpen(true)}>
-          {linked ? 'تغيير الهدف' : 'ربط بهدف'}
-        </Button>
-        {linked && (
-          <Button disabled={!online || busy !== null} onClick={() => void save(null)}>
-            فك الربط
-          </Button>
-        )}
-      </div>
-      {!online && <p class="detail-note">يحتاج تغيير الهدف إلى اتصال.</p>}
-      {error && !open && (
-        <p class="field-error" role="alert">
-          {error}
-        </p>
+      {habit.system ? (
+        // the server keeps a system habit's goal as it is (409): nothing here offers to change it
+        <p class="detail-note">عادة من النظام: هدفها ثابت.</p>
+      ) : (
+        <>
+          <div class="detail-actions">
+            <Button disabled={!online || busy !== null} onClick={() => setOpen(true)}>
+              {linked ? 'تغيير الهدف' : 'ربط بهدف'}
+            </Button>
+            {linked && (
+              <Button disabled={!online || busy !== null} onClick={() => void save(null)}>
+                فك الربط
+              </Button>
+            )}
+          </div>
+          {!online && <p class="detail-note">يحتاج تغيير الهدف إلى اتصال.</p>}
+          {error && !open && (
+            <p class="field-error" role="alert">
+              {error}
+            </p>
+          )}
+        </>
       )}
       <Dialog open={open} title="ربط العادة بهدف" onClose={() => setOpen(false)}>
         <GoalPicker selected={habit.goal_ref} busy={busy} showCodes={false} onPick={(ref) => void save(ref)} />

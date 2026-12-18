@@ -299,7 +299,8 @@ describe('habit detail v3: changing the goal', () => {
     expect(dialog.textContent).not.toMatch(/G-[0-9a-f]{8}/);
     fireEvent.click(await within(dialog).findByRole('button', { name: /قراءة كتاب/ }));
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).toEqual({ path: '/v1/habits/walk', body: { goal_ref: 'card-1' } });
+    // like the editor: a new goal drops the old outcome and acceptance criterion (round 2)
+    expect(patches[0]).toEqual({ path: '/v1/habits/walk', body: { goal_ref: 'card-1', outcome: null, ac_ref: null } });
   });
 
   it('«فك الربط» clears the goal and the outcome, and the page no longer names a goal', async () => {
@@ -309,7 +310,7 @@ describe('habit detail v3: changing the goal', () => {
     expect(goalTitle).not.toBe('لا هدف مرتبط');
     fireEvent.click(within(plan).getByRole('button', { name: 'فك الربط' }));
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]?.body).toEqual({ goal_ref: null, outcome: null });
+    expect(patches[0]?.body).toEqual({ goal_ref: null, outcome: null, ac_ref: null });
     // the page read the habit again: no goal on the plan, and no badge of the old outcome under the title
     await waitFor(() => expect(screen.getByRole('region', { name: 'الخطة' }).querySelector('.detail-anchor')?.textContent).toBe('لا هدف مرتبط'));
     expect(screen.queryByText(goalTitle, { selector: '.badge' })).toBeNull();
@@ -322,7 +323,15 @@ describe('habit detail v3: changing the goal', () => {
     expect(plan.querySelector('.detail-anchor')?.textContent).not.toBe('لا هدف مرتبط');
     fireEvent.click(within(plan).getByRole('button', { name: 'فك الربط' }));
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]?.body).toEqual({ goal_ref: null, outcome: null });
+    expect(patches[0]?.body).toEqual({ goal_ref: null, outcome: null, ac_ref: null });
+  });
+
+  it('a system habit offers no goal change: the server refuses it (409)', async () => {
+    const system = { ...ENGLISH, system: true };
+    await open([system], 'english');
+    const plan = screen.getByRole('region', { name: 'الخطة' });
+    expect(within(plan).queryByRole('button', { name: /الهدف|الربط|ربط بهدف/ })).toBeNull();
+    expect(plan.textContent).not.toBe('');
   });
 
   it('offline the goal cannot be changed, and the card says why', async () => {
