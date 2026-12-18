@@ -520,7 +520,7 @@ describe('the guide, the line that it is not a treatment, and the latest session
     expect(document.activeElement).toBe(details.querySelector('summary'));
   });
 
-  it('says under the start that meditation is a practice of attention, not a stand-in for a specialist's care', async () => {
+  it('says under the start that meditation is a practice of attention, not a stand-in for the care of a specialist', async () => {
     serve();
     await openPage();
     const line = screen.getByText('التأمل تمرين انتباه، لا بديل عن رعاية مختص.');
