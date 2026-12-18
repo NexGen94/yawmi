@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expectFocusRing, expectNoSeriousA11y, expectRingAtEveryTabStop, settleAnimations } from './a11y';
 import { expect, PROJECT_DATA, test } from './fixtures';
@@ -63,16 +63,20 @@ async function enterCell(page: Page, cell: Cell): Promise<void> {
   await page.emulateMedia({ colorScheme: cell.scheme, reducedMotion: 'no-preference' });
 }
 
-/** The checks of one cell on the page as it is now. `layer`: a dialog or a drawer is open, and must fit. */
-async function inspectCell(page: Page, cell: Cell, layer = false): Promise<void> {
+/** The checks of one cell on the page as it is now. `layer`: a layer is open (a dialog, a drawer, a sheet or the
+ *  quick log's panel): it must be whole in the window, and a dialog or a drawer must fit as expectLayerFits says. */
+async function inspectCell(page: Page, cell: Cell, layer?: Locator): Promise<void> {
   await settleLayout(page);
   await expectScheme(page, cell);
   await expectNoSeriousA11y(page);
   await expectNoHorizontalScroll(page);
   await expectTargets44(page);
   await expectNoHijriOrEmoji(page);
-  if (layer) await expectLayerFits(page);
-  else await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  if (layer) {
+    await settleAnimations(page);
+    await expect(layer, 'the layer is whole in the window').toBeInViewport({ ratio: 1 });
+    if ((await page.locator('.dialog, .drawer').count()) > 0) await expectLayerFits(page);
+  } else await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   expect(await expectRingAtEveryTabStop(page, 60), 'the page has a tab order').toBeGreaterThan(0);
 }
 
@@ -92,9 +96,12 @@ async function eachCell(page: Page, step: (cell: Cell) => Promise<void>): Promis
 }
 
 /** The two passes after the cells: with the focus on the page no key does anything (at the width the cells
- *  ended on, 390, then at 1440), and under reduced motion nothing moves. */
-async function keysAndMotion(page: Page, open: () => Promise<void>): Promise<void> {
+ *  ended on, 390, then at 1440), and under reduced motion nothing moves. `close`: the state is ended after each
+ *  pass (a running session), so it is opened again for the first. */
+async function keysAndMotion(page: Page, open: () => Promise<void>, close?: () => Promise<void>): Promise<void> {
+  if (close) await open();
   await expectNoGlobalShortcut(page);
+  await close?.();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await open();
@@ -102,6 +109,7 @@ async function keysAndMotion(page: Page, open: () => Promise<void>): Promise<voi
   await settleAnimations(page);
   await expectStillUnderReducedMotion(page);
   await expectNoGlobalShortcut(page);
+  await close?.();
 }
 
 for (const c of [...CASES, ...EXTRA]) {
@@ -165,28 +173,60 @@ test('meditate-session: the settle, the minutes and the question at 390 and 1440
   });
 });
 
-// The focus and the breathing sessions while they run (no address of their own on main). The session lives on the
-// device until it ends; it is never ended here, so nothing reaches the server.
-test('focus and breath running: 390 and 1440, light and dark; no shortcut', async ({ paired: page }) => {
-  await page.clock.install();
-  await eachCell(page, async (cell) => {
-    await page.goto('/focus');
-    await settle(page, 'التركيز');
-    await page.getByRole('button', { name: 'بدء', exact: true }).click();
-    await expect(page.getByRole('timer')).toBeVisible();
-    await inspectCell(page, cell);
-    await expectNoGlobalShortcut(page);
-    // a new browser state for the breathing page: the running focus session would hold the session bar
-    await page.evaluate(() => localStorage.clear());
-    await page.goto('/breath');
-    await settle(page, 'التنفّس');
-    await page.getByRole('button', { name: 'بدء', exact: true }).click();
-    await expect(page.getByRole('img', { name: /فقاعة التنفّس/ })).toBeVisible();
-    await inspectCell(page, cell);
-    await expectNoGlobalShortcut(page);
-    await page.evaluate(() => localStorage.clear());
+// The focus and the breathing sessions have their own routes (V3-09, D-171 #15), reached by «بدء» on the start
+// page (a cold visit goes back to it). Each cell starts one and ends it as pages.spec.ts does: the focus is
+// discarded (no record), and the breath, which has run more than a second by then, has its question skipped.
+// route: /focus/session
+// route: /breath/session
+const SESSIONS = [
+  {
+    slug: 'focus-session',
+    start: '/focus',
+    heading: 'التركيز',
+    running: (page: Page) => expect(page.getByRole('timer')).toBeVisible(),
+    end: async (page: Page) => {
+      await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+      await page.getByRole('button', { name: 'تجاهل الجلسة' }).click();
+      await expect(page).toHaveURL(/\/focus$/, { timeout: 15_000 });
+    },
+  },
+  {
+    slug: 'breath-session',
+    start: '/breath',
+    heading: 'التنفّس',
+    running: (page: Page) => expect(page.getByRole('img', { name: /فقاعة التنفّس/ })).toBeVisible(),
+    end: async (page: Page) => {
+      // a time left that is not a whole minute: more than a second has run, so ending it asks the question
+      await expect(page.getByText(/^المتبقي \d+:(?!00)\d\d$/)).toBeVisible();
+      await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+      await expect(page.getByRole('group', { name: 'الشعور بعد الجلسة' })).toBeVisible();
+      await page.getByRole('button', { name: 'تجاوز' }).click();
+      await expect(page).toHaveURL(/\/breath$/);
+    },
+  },
+] as const;
+
+for (const { slug, start, heading, running, end } of SESSIONS) {
+  test(`${slug}: running at 390 and 1440, light and dark; no shortcut; still under reduced motion`, async ({ paired: page }) => {
+    const open = async (): Promise<void> => {
+      await page.goto(start);
+      await settle(page, heading);
+      await page.getByRole('button', { name: 'بدء', exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`${start}/session$`));
+      await running(page);
+    };
+    const close = (): Promise<void> => end(page);
+    await eachCell(page, async (cell) => {
+      await open();
+      try {
+        await inspectCell(page, cell);
+      } finally {
+        await close();
+      }
+    });
+    await keysAndMotion(page, open, close);
   });
-});
+}
 
 /** «جديد» in the top bar (640 px and up) or the round «+» of the bottom bar, then `item` of its menu. */
 async function openNew(page: Page, cell: Cell, item: 'مهمة' | 'موعد' | 'تسجيل عادة'): Promise<void> {
@@ -208,7 +248,7 @@ test('the assistant panel at 390 and 1440, light and dark: fits, rings, Escape r
     const panel = page.getByRole('dialog', { name: 'مساعد يومي' });
     await expect(panel).toBeVisible();
     await expect(panel.getByLabel('السؤال')).toBeFocused();
-    await inspectCell(page, cell, true);
+    await inspectCell(page, cell, panel);
     expect(await panel.evaluate((el) => el.contains(document.activeElement)), 'Tab stays inside the panel').toBe(true);
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
@@ -228,9 +268,11 @@ test('the quick adds (task, appointment, habit log) at 390 and 1440, light and d
       await page.goto('/');
       await settle(page, 'الرئيسية');
       await openNew(page, cell, item);
-      const layer = page.getByRole('dialog', { name: dialog, exact: true });
+      // the quick log is a sheet (a dialog) on a phone and a panel beside its opener (a region) from 640 px
+      const role = item === 'تسجيل عادة' && cell.width >= 640 ? 'region' : 'dialog';
+      const layer = page.getByRole(role, { name: dialog, exact: true });
       await expect(layer).toBeVisible();
-      await inspectCell(page, cell, true);
+      await inspectCell(page, cell, layer);
       await page.keyboard.press('Escape');
       await expect(layer).toBeHidden();
     }
@@ -240,16 +282,19 @@ test('the quick adds (task, appointment, habit log) at 390 and 1440, light and d
 // The settings opened at each section: the section's heading takes the focus, shows the ring, and is not hidden
 // under the sticky bars of the window.
 test('settings at each ?section=, at 390 and 1440, light and dark: the heading has the focus, in view', async ({ paired: page }) => {
-  await eachCell(page, async (cell) => {
+  await eachCell(page, async () => {
     for (const section of SETTINGS_SECTIONS) {
       await page.goto(`/settings?section=${section}`);
       await settle(page, 'الإعدادات');
       await expect
-        .poll(() => page.evaluate(() => document.activeElement?.closest('[id]')?.id ?? document.activeElement?.tagName ?? ''), { message: section })
-        .toContain(section);
+        .poll(() => page.evaluate((id) => document.getElementById(id)?.contains(document.activeElement) ?? false, `settings-${section}`), {
+          message: `the focus is in the card of ${section}`,
+        })
+        .toBe(true);
       await settleAnimations(page);
       await expectFocusRing(page);
-      const hidden = await page.evaluate(() => {
+      // the page scrolls to the section smoothly when motion is allowed: the place that counts is where it stops
+      const hidden = (): Promise<string | null> => page.evaluate(() => {
         const el = document.activeElement as HTMLElement;
         const box = el.getBoundingClientRect();
         const bars = [...document.querySelectorAll<HTMLElement>('header, .top-bar, .bottom-bar, nav')].filter((b) => ['fixed', 'sticky'].includes(getComputedStyle(b).position));
@@ -259,7 +304,7 @@ test('settings at each ?section=, at 390 and 1440, light and dark: the heading h
         });
         return box.bottom > innerHeight || box.top < 0 ? 'outside the window' : cover ? `under ${cover.tagName.toLowerCase()}.${cover.className}` : null;
       });
-      expect(hidden, `the heading of ${section}`).toBeNull();
+      await expect.poll(hidden, { message: `the heading of ${section}`, timeout: 5_000 }).toBeNull();
     }
   });
 });
