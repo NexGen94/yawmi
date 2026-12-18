@@ -23,7 +23,7 @@ describe('the sheet of a drawer or a dialog on a phone', () => {
   });
 
   it('the phone block comes after the glass of the floating layers, so it wins at the same weight', () => {
-    expect(start).toBeGreaterThan(css.lastIndexOf('.drawer::before {', start));
+    expect(start).toBeGreaterThan(css.indexOf('.drawer::before {'));
     expect(start).toBeGreaterThan(css.indexOf('.dialog::before,'));
   });
 });
