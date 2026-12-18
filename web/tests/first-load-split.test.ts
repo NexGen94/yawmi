@@ -21,6 +21,7 @@ import * as auth from '../src/api/auth';
 import * as layout from '../src/home/layout';
 import * as focusToday from '../src/focus/today';
 import * as timer from '../src/focus/timer';
+import * as shellSession from '../src/shell/session';
 import * as dueWord from '../src/tasks/due-word';
 import * as words from '../src/tasks/words';
 
@@ -70,6 +71,8 @@ describe('the small modules of the first load', () => {
     expect([layout, focusToday].flatMap((m) => Object.keys(m)).filter((name) => lazyCards.includes(name))).toEqual([]);
     // the focus page's readings of the clock: focus/clock.ts (the session bar reads the start and the stored session)
     expect(Object.keys(timer).filter((name) => ['elapsedMinutes', 'elapsedSeconds', 'phase', 'recordedMinutes'].includes(name))).toEqual([]);
+    // what a start page says while another session runs: shell/other-running.ts
+    expect(Object.keys(shellSession).filter((name) => ['OTHER_RUNNING', 'useOtherRunning'].includes(name))).toEqual([]);
   });
 
   it('keep the push subscription flow apart from what the home page and the session use', () => {

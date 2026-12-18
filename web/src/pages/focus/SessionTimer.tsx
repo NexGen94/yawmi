@@ -7,7 +7,7 @@ import { activeStartMs, clockText } from '../../focus/timer';
 import { elapsedMinutes, elapsedSeconds, phase } from '../../focus/clock';
 import { fmt } from '../../lib/format';
 import { PausedLine } from '../../shell/PausedLine';
-import { OTHER_RUNNING, useOtherRunning } from '../../shell/session';
+import { OTHER_RUNNING, useOtherRunning } from '../../shell/other-running';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { HeroCard } from '../../ui/HeroCard';

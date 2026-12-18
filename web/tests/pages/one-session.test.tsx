@@ -13,7 +13,8 @@ import { handOver, peekPlan, resetMeditateStore } from '../../src/meditate/local
 import BreathPage from '../../src/pages/breath';
 import FocusPage from '../../src/pages/focus/index';
 import MeditatePage from '../../src/pages/meditate';
-import { liveRun, OTHER_RUNNING, resetSession } from '../../src/shell/session';
+import { liveRun, resetSession } from '../../src/shell/session';
+import { OTHER_RUNNING } from '../../src/shell/other-running';
 import { SessionBar } from '../../src/shell/SessionBar';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { routeFocus } from '../helpers/focus-fixtures';

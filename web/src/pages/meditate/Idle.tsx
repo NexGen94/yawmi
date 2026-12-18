@@ -11,7 +11,8 @@ import { type Choice, getChoice, handOver, setChoice, useMeditateStore } from '.
 import { useToday } from '../../goals/data';
 import { useOnline } from '../../lib/use-online';
 import { fmt } from '../../lib/format';
-import { OTHER_RUNNING, useOtherRunning, useRun } from '../../shell/session';
+import { useRun } from '../../shell/session';
+import { OTHER_RUNNING, useOtherRunning } from '../../shell/other-running';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
