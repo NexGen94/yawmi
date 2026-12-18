@@ -123,6 +123,13 @@ function HabitsBoard() {
   useSyncFavorites('habit', liveHabits);
   const [restOpen, setRestOpen] = useState(false);
   const [restNote, setRestNote] = useState<RestNote | null>(null);
+  // said once: a log or rest note that takes the toast puts the grace note away, so it does not come back after
+  const toastTaken = note.message !== '' || restNote !== null;
+  useEffect(() => {
+    if (toastTaken) grace.dismiss();
+    // the note taking the toast decides it; `dismiss` is a new function each render and only clears the line
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toastTaken]);
   // The order in which notes appeared on this page (log notes and rest notes).
   const order = useRef(0);
   // After a rest day every habit that qualified is resting, so the button that opened the dialog is gone and

@@ -984,6 +984,18 @@ describe('habits list: V3-08 the grace day said once', () => {
     expect(screen.queryByText(SAID)).toBeNull();
   });
 
+  it('a log note that takes the toast puts the grace note away for good: closing the log note does not bring it back', async () => {
+    await open('/habits', { achievements: kept(['2026-11-09']) });
+    await screen.findByText(SAID);
+    fireEvent.click(within(row('ترك السكر')).getByRole('button', { name: /^تسجيل انزلاق/ }));
+    await within(row('ترك السكر')).findByText('انزلاق مسجَّل اليوم');
+    expect(screen.queryByText(SAID)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await within(row('ترك السكر')).findByText('نظيف اليوم');
+    await act(() => new Promise<void>((done) => setTimeout(done, 150)));
+    expect(screen.queryByText(SAID)).toBeNull();
+  });
+
   it('says nothing when no grace day was used', async () => {
     await open('/habits', { achievements: kept([]) });
     await act(() => new Promise<void>((done) => setTimeout(done, 150)));
