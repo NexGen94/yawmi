@@ -1407,6 +1407,16 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
     animation-name: sheet-in;
   }
 
+  /* A sheet stands over the floating tabs and the round «+»: its surface is solid, as V3-00's drawer and assistant
+     are, so their colours never grey the words at its foot (V3-13: «إعدادات الذكاء» fell to 4.14:1 through the glass). */
+  .drawer {
+    background: var(--glass-solid);
+  }
+
+  .drawer::before {
+    content: none;
+  }
+
   .drawer::after {
     content: '';
     position: absolute;
