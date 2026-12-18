@@ -152,6 +152,30 @@ describe('the index of the four groups', () => {
     expect(ai.getAttribute('aria-current')).toBe('true');
   });
 
+  it('a link to a section marks its group as the current one', async () => {
+    await openAt('?section=weekly-review');
+    const nav = screen.getByRole('navigation', { name: 'أقسام الإعدادات' });
+    const current = (): string[] => [...nav.querySelectorAll('[aria-current="true"]')].map((b) => b.textContent?.trim() ?? '');
+    await waitFor(() => expect(current()).toEqual(['التذكيرات والراحة']));
+  });
+
+  it('a group not drawn (the settings could not be read) is not offered by the index', async () => {
+    const mock = fetch as ReturnType<typeof vi.fn>;
+    const served = mock.getMockImplementation() as (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+    mock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      const method = (input instanceof Request ? input.method : init?.method) ?? 'GET';
+      if (method === 'GET' && new URL(url, 'http://x').pathname === '/v1/settings') return new Response('{}', { status: 500 });
+      return served(input, init);
+    });
+    history.replaceState(null, '', '/settings');
+    render(<SettingsPage />);
+    await screen.findByRole('button', { name: 'إعادة قراءة الإعدادات' });
+    const nav = screen.getByRole('navigation', { name: 'أقسام الإعدادات' });
+    expect(document.getElementById('settings-group-ai')).toBeNull();
+    expect([...nav.querySelectorAll('button')].map((b) => b.textContent?.trim())).not.toContain('الذكاء');
+  });
+
   it('a link to a section still opens it inside its group', async () => {
     await openAt('?section=weekly-review');
     await waitFor(() => expect(scrolled).toContain(document.getElementById('settings-weekly-review')));

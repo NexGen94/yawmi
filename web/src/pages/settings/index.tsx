@@ -24,7 +24,7 @@ import { NotificationsSection } from './NotificationsSection';
 import { PrivacySection } from './PrivacySection';
 import { ProfileSection } from './ProfileSection';
 import { type AccountInfo, SessionSection } from './SessionSection';
-import { sectionAnchor, sectionFromQuery } from './sections';
+import { type SectionId, sectionAnchor, sectionFromQuery } from './sections';
 import { TargetsSection } from './TargetsSection';
 import './settings.css';
 
@@ -179,7 +179,7 @@ export default function SettingsPage(props: SettingsPageProps) {
         skeleton={skeleton}
       >
         <div class="settings-layout">
-          <GroupIndex />
+          <GroupIndex groups={settings.data === undefined ? GROUPS.filter((g) => g.id !== 'ai') : GROUPS} initial={groupOfLink()} />
           <div class="settings-groups">
             <SettingsGroup id="me" title="أنا">
               {settings.data !== undefined ? (
@@ -226,6 +226,26 @@ export default function SettingsPage(props: SettingsPageProps) {
 
 // The four groups of the page (V3-09, the prototype's index): the cards keep their own ids and `?section=` links.
 type GroupId = 'me' | 'remind' | 'ai' | 'device';
+const GROUP_OF: Record<SectionId, GroupId> = {
+  profile: 'me',
+  calendar: 'me',
+  targets: 'me',
+  notifications: 'remind',
+  nudges: 'remind',
+  'day-reminders': 'remind',
+  'rest-day': 'remind',
+  'weekly-review': 'remind',
+  ai: 'ai',
+  'ai-style': 'ai',
+  display: 'device',
+  session: 'device',
+  privacy: 'device',
+};
+/** The group of the section a `?section=` link names: the index shows it as the current one. */
+const groupOfLink = (): GroupId => {
+  const section = typeof window === 'undefined' ? null : sectionFromQuery(window.location.search);
+  return section === null ? 'me' : GROUP_OF[section];
+};
 const GROUPS: readonly { id: GroupId; title: string }[] = [
   { id: 'me', title: 'أنا' },
   { id: 'remind', title: 'التذكيرات والراحة' },
@@ -249,8 +269,8 @@ function SettingsGroup({ id, title, children }: { id: GroupId; title: string; ch
 
 /** The index of the four groups: a sticky column of 240px beside the cards on a desktop, a row of tabs above them on
  *  a phone (settings.css). A group chosen is brought into view and its heading takes the focus. */
-function GroupIndex() {
-  const [current, setCurrent] = useState<GroupId>('me');
+function GroupIndex({ groups, initial }: { groups: readonly { id: GroupId; title: string }[]; initial: GroupId }) {
+  const [current, setCurrent] = useState<GroupId>(initial);
   const go = (id: GroupId): void => {
     setCurrent(id);
     const group = document.getElementById(groupAnchor(id));
@@ -260,7 +280,7 @@ function GroupIndex() {
   };
   return (
     <nav class="settings-nav" aria-label="أقسام الإعدادات">
-      {GROUPS.map((g) => (
+      {groups.map((g) => (
         <button key={g.id} type="button" class="settings-nav-item" aria-current={current === g.id ? 'true' : undefined} onClick={() => go(g.id)}>
           {g.title}
         </button>
