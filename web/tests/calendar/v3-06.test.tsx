@@ -12,7 +12,9 @@ import { emitHabitsLogged } from '../../src/habits/logged';
 import { clearOutbox, flush, listPending } from '../../src/sync/outbox';
 import { setCurrentUser } from '../../src/sync/scope';
 import { REST_SENT, REST_UNDONE, REST_UNREAD } from '../../src/pages/calendar/words';
-import { habit, item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
+import { calendarOut, habit, item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
+import { scopeTicket as cacheTicket, writeCache } from '../../src/data/cache';
+import { calendarKey } from '../../src/pages/calendar/data';
 import { habit as habitOut } from '../helpers/today-fixtures';
 
 vi.mock('../../src/sync/outbox', async (original) => {
@@ -69,6 +71,18 @@ describe('rest_day_cells', () => {
     expect(cellOf('2026-11-07').getAttribute('data-rest')).toBeNull();
     expect(cellOf('2026-11-13').getAttribute('data-rest')).toBeNull();
     expect(cellOf('2026-11-14').getAttribute('data-rest')).toBe('true');
+  });
+
+  // V3-06 review round 2 (5): the saved copy shown on a server error kept its items but dropped its rest days
+  it('on a server error, the saved copy still shades and names its rest day', async () => {
+    await writeCache(calendarKey('2026-11-08', '2026-11-14'), calendarOut('2026-11-08', '2026-11-14', [], 'sun', ['2026-11-13']), cacheTicket());
+    server.mode = 'error';
+    await open('?view=week&day=2026-11-10');
+    await screen.findByText('نسخة محفوظة');
+    const saved = document.querySelector('.cal-saved') as HTMLElement;
+    const friday = saved.querySelector('[role="gridcell"][data-day="2026-11-13"]') as HTMLElement;
+    expect(friday.getAttribute('data-rest')).toBe('true');
+    expect(nameOf(friday)).toContain('يوم راحة');
   });
 
   it('the day panel says «يوم راحة» on a rest day', async () => {
@@ -405,6 +419,26 @@ describe('v3_06_review_minors', () => {
     expect(lines.textContent).not.toContain('اجتماع');
     expect(lines.textContent).not.toContain('ماء');
     expect(lines.querySelector('.cal-it-more')?.textContent).toBe('+1 أخرى');
+  });
+
+  // V3-06 review round 2 (5): the week cell put an all-day appointment among the timed ones, and its tasks
+  // did not open
+  it('a week cell sets the all-day appointments apart, first, and its task lines open the task', async () => {
+    server.items = [
+      item({ kind: 'appointment', day: '2026-11-12', title: 'طبيب', source: 'a1', status: 'open', start: '09:00' }),
+      item({ kind: 'appointment', day: '2026-11-12', title: 'إجازة', source: 'a3', status: 'open', start: null }),
+      item({ kind: 'task', day: '2026-11-11', title: 'تقرير', source: 't1' }),
+    ];
+    await open('?view=week&day=2026-11-10');
+    await screen.findByRole('grid');
+    await waitFor(() => expect(cellOf('2026-11-12').querySelectorAll('.cal-it')).toHaveLength(2));
+    const [first, second] = [...cellOf('2026-11-12').querySelectorAll<HTMLElement>('.cal-it')];
+    expect(first!.classList.contains('cal-it-allday')).toBe(true);
+    expect(first!.textContent).toContain('طوال اليوم');
+    expect(first!.textContent).toContain('إجازة');
+    expect(second!.textContent).toContain('09:00 طبيب');
+    const task = within(cellOf('2026-11-11')).getByRole('link', { name: /تقرير/ });
+    expect(task.getAttribute('href')).toBe('/tasks?task=t1');
   });
 
   it('an empty day offers a new appointment and a new task on that day', async () => {

@@ -6,7 +6,7 @@ import { fmt } from '../../lib/format';
 import type { CalendarItem } from './data';
 import { CellMarks } from './Marks';
 import type { DaySummary } from './model';
-import { countWord, dayNumber, moreWord, REST_WORD, SESSION_WORD, WEEKDAYS, WEEKDAYS_SHORT } from './words';
+import { ALL_DAY, countWord, dayNumber, moreWord, REST_WORD, SESSION_WORD, WEEKDAYS, WEEKDAYS_SHORT } from './words';
 
 export interface GridProps {
   view: 'week' | 'month';
@@ -45,30 +45,47 @@ function lineOf(i: CalendarItem): string {
   return i.start === null ? i.title : `${i.start} ${i.title}`;
 }
 
-/** The line of an item in a week cell; an appointment's line is a button that opens it, a Tab stop of
- *  its own. Its keys are its own: the grid leaves Enter and Space on it alone. */
+const allDay = (i: CalendarItem): boolean => i.kind === 'appointment' && i.start === null;
+
+/** The line of an item in a week or month cell. An appointment's line is a button that opens it, a
+ *  task's a link to it in the tasks page (V3-06 review round 2): each a Tab stop of its own, whose keys
+ *  are its own (the grid leaves Enter and Space on them alone), and whose press stops at the line: the
+ *  cell's own click would select the day and take the focus before the drawer records its opener. An
+ *  all-day appointment says so, and is set apart from the timed lines. */
 function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarItem): void }) {
+  const cls = allDay(item) ? 'cal-it cal-it-open cal-it-allday' : 'cal-it cal-it-open';
+  const words = (
+    <>
+      {allDay(item) && <span class="cal-it-tag">{`${ALL_DAY} · `}</span>}
+      {lineOf(item)}
+    </>
+  );
+  if (item.kind === 'task' && item.source_ref !== null) {
+    return (
+      <a class={cls} href={`/tasks?task=${encodeURIComponent(item.source_ref)}`} onClick={(event) => event.stopPropagation()}>
+        {words}
+      </a>
+    );
+  }
   if (onOpen === undefined || item.kind !== 'appointment' || item.source_ref === null) {
     return (
-      <span class="cal-it" aria-hidden="true">
-        {lineOf(item)}
+      <span class={allDay(item) ? 'cal-it cal-it-allday' : 'cal-it'} aria-hidden="true">
+        {words}
       </span>
     );
   }
   return (
     <button
       type="button"
-      class="cal-it cal-it-open"
+      class={cls}
       data-appointment={item.source_ref}
       aria-haspopup="dialog"
       onClick={(event) => {
-        // the cell's own click would select the day and take the focus first: the drawer then records
-        // the cell, not this line, as what to give the focus back to
         event.stopPropagation();
         onOpen(item);
       }}
     >
-      {lineOf(item)}
+      {words}
     </button>
   );
 }
@@ -106,7 +123,10 @@ export function Grid(props: GridProps) {
             const out = view === 'month' && d.slice(0, 7) !== month.slice(0, 7);
             // the first two appointments, tasks and sessions by their time and title, in the week and (as the
             // prototype does) the month; the month says how many more. A phone's month shows the marks alone.
-            const named = itemsOf(d).filter((i) => i.kind !== 'habit');
+            // the all-day appointments first, set apart from the timed lines (as the prototype's week)
+            const named = itemsOf(d)
+              .filter((i) => i.kind !== 'habit')
+              .sort((a, b) => Number(allDay(b)) - Number(allDay(a)));
             const lines = named.slice(0, 2);
             const more = view === 'month' ? named.length - lines.length : 0;
             const rest = restDays?.has(d) ?? false;

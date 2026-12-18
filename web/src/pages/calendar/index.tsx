@@ -357,7 +357,7 @@ export default function CalendarPage() {
       {read.state === 'error' && saved !== undefined && (
         <section class="cal-saved" aria-label={SAVED_COPY}>
           <Badge>{SAVED_COPY}</Badge>
-          {body(saved, false, null)}
+          {body(saved.items, false, saved.restDays)}
         </section>
       )}
       {typeof asked === 'string' && (

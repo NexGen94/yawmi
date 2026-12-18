@@ -281,6 +281,13 @@
   box-shadow: none;
 }
 
+/* a rest day of the weeks around the month keeps its own hatch, the other way from the adjacent one */
+.cal-cell.out.rest {
+  background-image:
+    repeating-linear-gradient(45deg, transparent 0 7px, var(--hair) 7px 8px),
+    repeating-linear-gradient(135deg, transparent 0 6px, var(--hair) 6px 7px);
+}
+
 .cal-cell.out .cal-d {
   color: var(--ink-2);
 }
@@ -404,6 +411,16 @@
   block-size: var(--hit);
 }
 
+/* an all-day appointment: above the timed lines, outlined rather than filled, and said in words */
+.cal-it.cal-it-allday {
+  border: 1px dashed var(--border-control);
+  background: var(--surface);
+}
+
+.cal-it-tag {
+  color: var(--ink-2);
+}
+
 /* «+N أخرى» under the month cell's two lines */
 .cal-it-more {
   background: none;
@@ -500,6 +517,7 @@ a.cal-li:hover,
   inline-size: 100%;
   min-block-size: var(--hit);
   border: 0;
+  text-decoration: none;
   font: inherit;
   font-size: var(--fs-small);
   text-align: start;
