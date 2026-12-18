@@ -144,11 +144,11 @@ describe('the review page: the tabs', () => {
     serve();
     await openReview();
     const tabs = screen.getByRole('radiogroup', { name: 'القسم' });
-    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['الأسبوع', 'السجل', 'المزاج']);
+    expect(within(tabs).getAllByRole('radio').map((r) => r.textContent)).toEqual(['الأسبوع', 'اليوميات', 'المزاج']);
     expect(within(tabs).getByRole('radio', { name: 'الأسبوع' }).getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(within(tabs).getByRole('radio', { name: 'السجل' }));
+    fireEvent.click(within(tabs).getByRole('radio', { name: 'اليوميات' }));
     await waitFor(() => expect(location.search).toBe('?tab=journal'));
-    expect(within(tabs).getByRole('radio', { name: 'السجل' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(tabs).getByRole('radio', { name: 'اليوميات' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(within(tabs).getByRole('radio', { name: 'المزاج' }));
     await waitFor(() => expect(location.search).toBe('?tab=mood'));
   });
@@ -827,6 +827,29 @@ describe('the mood tab', () => {
       'GET /v1/mood': () => json({ logs: storyMood }),
       ...over,
     });
+
+  // V3-09 criterion 3 (plan 3.12): «المزاج: 7 أيام / 30 يوماً», the average out of 5, the days with a mood and the
+  // days at the top grade, for the last 7 days and the last 30 days up to today (2026-11-14).
+  it('the 7 and 30 days card: the average, the days with a mood and the days at the top grade', async () => {
+    const at = (day: string, score: number) => ({ day, score, feelings: [], activities: [] });
+    const logs = [at('2026-11-14', 5), at('2026-11-13', 3), at('2026-11-08', 4), at('2026-11-04', 2), at('2026-10-10', 1)];
+    serveMood({ 'GET /v1/mood': () => json({ logs }) });
+    await openReview('/review?tab=mood');
+    const card = await screen.findByRole('region', { name: 'المزاج: 7 أيام / 30 يوماً' });
+    const span = within(card).getByRole('radiogroup', { name: 'مدة المزاج' });
+    expect(within(span).getByRole('radio', { name: '7 أيام' }).getAttribute('aria-checked')).toBe('true');
+    const figures = (): string[] => within(card).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+    expect(figures()).toEqual(['المتوسط 4 من 5', 'أيام التسجيل 3 من 7', 'أيام بأعلى درجة 1']);
+    fireEvent.click(within(span).getByRole('radio', { name: '30 يوماً' }));
+    expect(figures()).toEqual(['المتوسط 3.5 من 5', 'أيام التسجيل 4 من 30', 'أيام بأعلى درجة 1']);
+  });
+
+  it('the 7 and 30 days card without a mood in the span says so', async () => {
+    serveMood({ 'GET /v1/mood': () => json({ logs: [{ day: '2026-10-01', score: 4, feelings: [], activities: [] }] }) });
+    await openReview('/review?tab=mood');
+    const card = await screen.findByRole('region', { name: 'المزاج: 7 أيام / 30 يوماً' });
+    expect(card.textContent).toContain('لا مزاج مسجّل في هذه المدة');
+  });
 
   it('draws the year grid with a label that says the days with a mood and their average', async () => {
     serveMood();

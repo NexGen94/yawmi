@@ -2,6 +2,7 @@
 // names the day of the person, so a copy never answers for another day), and the events still in the outbox
 // are laid over what the server sent, so a journal or a mood saved without a connection counts.
 
+import { fromOrdinal, toOrdinal } from '../domain/days';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
@@ -212,7 +213,9 @@ interface MoodBundle {
 export const yearStart = (day: Day): Day => `${day.slice(0, 4)}-01-01`;
 
 async function loadMood(today: Day): Promise<MoodBundle> {
-  const from = yearStart(today);
+  // the year for its grid, and never less than the last 30 days for the «7 / 30» card (early in January)
+  const back30 = fromOrdinal(toOrdinal(today) - 29);
+  const from = back30 < yearStart(today) ? back30 : yearStart(today);
   const [habits, logs, mood] = await Promise.all([
     api.GET('/v1/habits').then(unwrap),
     api.GET('/v1/habit-logs', { params: { query: { from, to: today } } }).then(unwrap),

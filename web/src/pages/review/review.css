@@ -403,3 +403,19 @@
   inline-size: 16px;
   block-size: 16px;
 }
+
+/* «المزاج: 7 أيام / 30 يوماً» (V3-09): three figures, each a row of its label and its number. */
+.review-span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-span li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
