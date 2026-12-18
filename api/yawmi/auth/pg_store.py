@@ -4,8 +4,9 @@ UNTESTED AGAINST A DATABASE: written against the task 3 schema (`yawmi.devices`,
 `yawmi.pairing_codes`) and covered only by wiring tests with a fake pool. Run it for real once
 the schema is loaded (see the PR notes).
 
-Every statement is atomic on its own (one `UPDATE ... RETURNING`), so two concurrent refreshes
-with the same token cannot both succeed and a pairing code cannot be consumed twice.
+Every statement is atomic on its own (one `UPDATE ... RETURNING`), so concurrent refreshes with
+the same token cannot both rotate it: one rotates, and the others are answered by the grace with
+the same successor (D-186). A pairing code cannot be consumed twice.
 """
 
 from collections.abc import Mapping
@@ -15,7 +16,14 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
-from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode, StaleAccount
+from yawmi.auth.deps import (
+    Device,
+    DeviceInfo,
+    HeldSession,
+    PairingCode,
+    StaleAccount,
+    log_grace_replay,
+)
 from yawmi.auth.tokens import REFRESH_REUSE_GRACE
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
 
@@ -59,6 +67,21 @@ _ROTATE_REFRESH = """
 UPDATE yawmi.devices
 SET prev_refresh_hash = refresh_hash, refresh_hash = $3, refresh_rotated_at = now()
 WHERE id = $1 AND refresh_hash = $2 AND revoked_at IS NULL
+  AND refresh_rotated_at > now() - $4::interval
+"""
+
+# The grace (D-186): the token presented is exactly the one the device's last rotation replaced,
+# the current hash is the successor that rotation issued (`$3`, derived from the token by the
+# route: `successor_refresh`), the device is live and not a service device, and the rotation is
+# younger than the grace `$4`. The route hands that successor out again. A read: the grace is
+# idempotent, so every replay inside it (two lost replies, racing requests) gets the same
+# successor and nothing changes; only one past the grace is reuse (`_REVOKE_REUSED` below). It
+# returns the rotation's time and now for the audit line (`log_grace_replay`).
+_ACCEPT_REPLAY = """
+SELECT refresh_rotated_at AS rotated_at, now() AS at
+FROM yawmi.devices
+WHERE id = $1 AND revoked_at IS NULL AND kind <> 'service'
+  AND prev_refresh_hash = $2 AND refresh_hash = $3
   AND refresh_rotated_at > now() - $4::interval
 """
 
@@ -278,8 +301,15 @@ class AsyncpgDeviceStore:
         tag = await self._pool.execute(_ROTATE_REFRESH, device_id, old_hash, new_hash, max_age)
         if affected_rows(tag) == 1:
             return True
-        # refused: if that was a reused token, revoke the device as `revoke` does (C-27)
         async with self._pool.acquire() as conn, conn.transaction():
+            # refused: the previous token inside the grace gets its successor back (D-186)
+            replay = await conn.fetchrow(
+                _ACCEPT_REPLAY, device_id, old_hash, new_hash, REFRESH_REUSE_GRACE
+            )
+            if replay is not None:
+                log_grace_replay(device_id, replay["rotated_at"], replay["at"])
+                return True
+            # else, if that was a reused token, revoke the device as `revoke` does (C-27)
             user_id = await conn.fetchval(_REVOKE_REUSED, device_id, old_hash, REFRESH_REUSE_GRACE)
             await _drop_push_of(conn, None if user_id is None else (device_id, user_id))
         return False

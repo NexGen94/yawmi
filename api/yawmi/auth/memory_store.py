@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode
+from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode, log_grace_replay
 from yawmi.auth.tokens import REFRESH_REUSE_GRACE
 from yawmi.db.tenant import OWNER_ID
 
@@ -128,14 +128,21 @@ class InMemoryDeviceStore:
         now = self.clock()
         rotated_at = self._rotated_at.get(device_id)
         if not hmac.compare_digest(device.refresh_hash, old_hash):
-            # the token the last rotation replaced, past the grace: reuse, so revoke the device
-            # (`_REVOKE_REUSED`, C-27); any other wrong token changes nothing
             previous = self._prev_hash.get(device_id)
             reused = previous is not None and hmac.compare_digest(previous, old_hash)
-            stale = rotated_at is not None and rotated_at <= now - REFRESH_REUSE_GRACE
-            if reused and stale and device.kind != "service":
-                await self.revoke(device_id)
-            return False
+            if reused and device.kind != "service" and rotated_at is not None:
+                if rotated_at > now - REFRESH_REUSE_GRACE:
+                    if hmac.compare_digest(device.refresh_hash, new_hash):
+                        # the token the last rotation replaced, inside the grace, and the current
+                        # hash is the successor it issued: hand it out again, change nothing
+                        # (`_ACCEPT_REPLAY`, D-186)
+                        log_grace_replay(device_id, rotated_at, now)
+                        return True
+                else:
+                    # past the grace: reuse, so revoke the device
+                    # (`_REVOKE_REUSED`, C-27)
+                    await self.revoke(device_id)
+            return False  # any other wrong token changes nothing
         if rotated_at is None or rotated_at <= now - max_age:
             return False
         self._devices[device_id] = replace(device, refresh_hash=new_hash)
