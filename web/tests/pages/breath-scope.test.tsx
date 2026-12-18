@@ -21,6 +21,20 @@ import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 // A breath put aside on the bar belongs to the person who began it (D-171 #13, SEC-7): a change of person drops it,
 // and its time coming later records nothing, for anyone. Driven through the real page, the real bar and the real scope.
 
+let afterBreathEvent: (() => void) | undefined;
+vi.mock('../../src/data/events', async (original) => {
+  const real = await original<typeof import('../../src/data/events')>();
+  return {
+    ...real,
+    endBreath: async (...args: Parameters<typeof real.endBreath>) => {
+      const id = await real.endBreath(...args);
+      const hook = afterBreathEvent;
+      afterBreathEvent = undefined;
+      hook?.();
+      return id;
+    },
+  };
+});
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
   scheduleFlush: vi.fn(),
@@ -39,13 +53,14 @@ beforeEach(() => {
   clearFollowUp();
   freshDevice();
   rejections = [];
+  afterBreathEvent = undefined;
   setCurrentUser(USER_A);
   setAccessToken(tokenFor(USER_A));
   history.replaceState(null, '', '/breath');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   stubServer({
-    'GET /v1/settings': () => json(settings()),
+    'GET /v1/settings': () => json(settings({ breath_weekly_target_min: 30 })),
     'GET /v1/breath/sessions': () => json({ items: [] }),
     'PATCH /v1/settings': (call) => json(settings(call.body as object)),
   });
@@ -153,8 +168,7 @@ describe('a change of person in this tab while the question after the breath is 
     await runToQuestion();
     await act(async () => becomeB());
 
-    const calmer = screen.queryByRole('button', { name: 'أهدأ' });
-    if (calmer !== null) fireEvent.click(calmer);
+    fireEvent.click(screen.getByRole('button', { name: 'أهدأ' }));
     await settle();
 
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
@@ -190,8 +204,7 @@ describe('a change of person in this tab while the hold test runs', () => {
     await at(20_000);
     await act(async () => becomeB());
 
-    const stop = screen.queryByRole('button', { name: 'انتهاء الحبس' });
-    if (stop !== null) fireEvent.click(stop);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
     await settle();
 
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
@@ -208,5 +221,30 @@ describe('a change of person in this tab while the hold test runs', () => {
 
     await waitFor(async () => expect(await keysNamed(A_DB, 'outbox')).toHaveLength(1));
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+});
+
+// SEC-7 (isolation review): the breath of this visit joins the page's week until the server holds it. A change of
+// person in this tab does not reload the page: none of A's breaths may stay in, or be added to, B's week.
+describe("the week of this visit after a change of person in this tab", () => {
+  it("A's breath, queued and shown, is gone from the week once B is in force", async () => {
+    await runToQuestion();
+    fireEvent.click(screen.getByRole('button', { name: 'أهدأ' }));
+    await screen.findByText('1 من 30 دقيقة');
+
+    await act(async () => becomeB());
+
+    await screen.findByText('0 من 30 دقيقة');
+  });
+
+  it("a switch while A's breath is queued does not add it to B's week", async () => {
+    await runToQuestion();
+    afterBreathEvent = becomeB;
+
+    fireEvent.click(screen.getByRole('button', { name: 'أهدأ' }));
+    await settle();
+
+    expect(screen.getByText('0 من 30 دقيقة')).toBeTruthy();
+    expect(rejections).toEqual([]);
   });
 });

@@ -22,6 +22,7 @@ import { fmt } from '../../lib/format';
 import { useSettings } from '../../settings/data';
 import { useDigits } from '../../settings/digits';
 import { holdRun, OTHER_RUNNING, useOtherRunning, useRun } from '../../shell/session';
+import { onPersonChange } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { HeroCard } from '../../ui/HeroCard';
@@ -120,9 +121,19 @@ export default function BreathPage() {
   const pickPattern = (pattern: PatternCode): void => change({ pattern, rate: PATTERNS[pattern].rate });
 
   /** The session is on the screen at once, and also in the list of the week until the server holds it. */
-  const remember = useCallback((id: string, payload: BreathEndedPayload, startedMs: number): void => {
-    if (mounted.current) setLocal((list) => [...list, localSession(id, payload, startedMs)]);
+  const remember = useCallback((id: string, payload: BreathEndedPayload, startedMs: number, ticket: ScopeTicket): void => {
+    // queued for A, then B signed in over this tab: A's breath does not join B's week
+    if (mounted.current && ticketHolds(ticket)) setLocal((list) => [...list, localSession(id, payload, startedMs)]);
   }, []);
+  // Nothing of one person's week stays for the next: a pairing or a switch in this tab does not reload the page (a page
+  // held by another tab's change is reloaded, and keeps what it shows until then).
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        if (mayAct()) setLocal([]);
+      }),
+    [],
+  );
 
   // The person a test or a session is recorded for is the one in force when it began or ended (SEC-7): a change of
   // person in this tab does not hold the page, so a test stopped or a question answered after it would queue A's
@@ -133,7 +144,9 @@ export default function BreathPage() {
     testTicket.current = null;
     if (!ticketHolds(ticket) || !mayAct()) return;
     const startedMs = Date.parse(payload.started_at ?? '') || Date.now();
-    void endBreath(payload).then((id) => remember(id, payload, startedMs));
+    void endBreath(payload)
+      .then((id) => remember(id, payload, startedMs, ticket))
+      .catch(() => undefined);
   };
 
   // The session waiting for its question: it is queued when the question is answered or passed over,
@@ -146,7 +159,9 @@ export default function BreathPage() {
     (session: CheckinStage, feeling: Feeling | null, ticket: ScopeTicket): void => {
       if (!ticketHolds(ticket) || !mayAct()) return;
       const payload = breathPayload({ ...session, feeling });
-      void endBreath(payload).then((id) => remember(id, payload, session.startedMs));
+      void endBreath(payload)
+        .then((id) => remember(id, payload, session.startedMs, ticket))
+        .catch(() => undefined);
     },
     [remember],
   );
