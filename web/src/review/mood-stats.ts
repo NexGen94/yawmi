@@ -109,6 +109,25 @@ function splitMood(
   return { withDays, withoutDays };
 }
 
+// ---------- the last 7 or 30 days ----------
+
+export interface SpanFigures {
+  /** The average of the days with a mood, or null when there is none. */
+  average: number | null;
+  logged: number;
+  /** Days at the top grade (5). */
+  top: number;
+}
+
+/** The mood of the `span` days up to `today` (today included), one score a day (the last log of a day wins). */
+export function spanFigures(logs: readonly MoodLogOut[], today: Day, span: number): SpanFigures {
+  const first = fromOrdinal(toOrdinal(today) - (span - 1));
+  const byDay = new Map<Day, number>();
+  for (const log of logs) if (log.day >= first && log.day <= today) byDay.set(log.day, log.score);
+  const scores = [...byDay.values()];
+  return { average: moodAverage(scores.map((score) => ({ score }))), logged: scores.length, top: scores.filter((v) => v === 5).length };
+}
+
 // ---------- the year ----------
 
 export interface YearDay {

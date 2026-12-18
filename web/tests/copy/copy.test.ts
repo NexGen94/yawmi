@@ -167,6 +167,8 @@ describe('the scan catches what it is for (so a pass means something)', () => {
     expect(problem('اكتب ملاحظة', 'pages/day/MorningForm.tsx')).toBe('imperative');
     expect(problem('يمكنك التعديل', 'pages/day/EveningForm.tsx')).toBe('second person');
     expect(problem('أسبوع ممتاز', 'pages/review/index.tsx')).toBe('judgement');
+    expect(problem('متأخر بمحطة واحدة عن الوتيرة', 'pages/review/WeeklyReview.tsx')).toBe('gendered state');
+    expect(problem('التأخر عن الوتيرة: محطة واحدة', 'pages/review/WeeklyReview.tsx')).toBeNull();
     expect(problem('تسجيل عادة', 'pages/day/MorningForm.tsx')).toBeNull();
   });
 });

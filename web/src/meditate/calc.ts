@@ -14,8 +14,10 @@ export type Feeling = NonNullable<MeditationEndedPayload['feeling']>;
 export interface SessionInput {
   /** When the minutes began: the end of the settle, or the tap on «بدء الآن». */
   startedMs: number;
-  /** Time from the start to the end, as measured by the clock. */
+  /** Time from the start to the end, as measured by the clock, less the time it stood in pauses. */
   elapsedMs: number;
+  /** The time it stood in pauses that are over: the end is that much later, the start stays the real one (D-175). */
+  stoodMs?: number;
   plannedSeconds: number;
   feeling: Feeling | null;
 }
@@ -32,7 +34,7 @@ export function meditationPayload(input: SessionInput): MeditationEndedPayload {
   return {
     practice: PRACTICE,
     started_at: new Date(input.startedMs).toISOString(),
-    ended_at: new Date(input.startedMs + seconds * 1000).toISOString(),
+    ended_at: new Date(input.startedMs + Math.max(0, input.stoodMs ?? 0) + seconds * 1000).toISOString(),
     duration_seconds: seconds,
     completed: seconds >= input.plannedSeconds,
     feeling: input.feeling,

@@ -187,7 +187,7 @@
 .review-entry-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--sp-2);
   margin: 0 0 var(--sp-2);
   font-size: var(--fs-body);
@@ -363,10 +363,6 @@
   font-weight: 600;
 }
 
-.review-entry-title {
-  align-items: baseline;
-}
-
 .review-ritual {
   display: flex;
   flex-direction: column;
@@ -402,4 +398,54 @@
   flex: none;
   inline-size: 16px;
   block-size: 16px;
+}
+
+/* «المزاج: 7 أيام / 30 يوماً» (V3-09): three figures, each a row of its label and its number. */
+.review-span {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-span li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+/* «أرقام الأسبوع الأربعة» (V3-09): four tiles, two by two, one column on a phone. */
+.review-four {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-four li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+}
+
+@media (width < 520px) {
+  .review-four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.review-figure-prev {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+/* «وتيرة الدورة»: the verdict in words; behind is said, never painted in alarm. */
+.review-pace {
+  margin: var(--sp-2) 0 0;
+  font-weight: 600;
 }

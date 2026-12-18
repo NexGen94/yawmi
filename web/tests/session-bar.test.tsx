@@ -34,12 +34,12 @@ afterEach(() => {
 const RUNNING = { startedAt: '2026-11-10T08:50:00.000Z', plannedMinutes: 25 };
 
 describe('the running session bar', () => {
-  it('is drawn when a focus session runs, as a floating bar linking back to /focus, with the time left from the stored record', async () => {
+  it('is drawn when a focus session runs, as a floating bar linking back to /focus/session, with the time left from the stored record', async () => {
     await kvSet('focus_session', RUNNING);
     render(<SessionBar path="/" />);
     const bar = await screen.findByRole('region', { name: 'جلسة جارية' });
     expect(bar.getAttribute('data-kind')).toBe('focus');
-    expect(bar.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus');
+    expect(bar.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus/session');
     // started 20 minutes ago, 25 planned: exactly 5 minutes left
     await waitFor(() => expect(bar.querySelector('.sess-left')?.textContent).toBe('متبقٍ 05:00'));
     await waitFor(() => expect(document.documentElement.classList.contains('has-sess')).toBe(true));
@@ -89,7 +89,7 @@ describe('a session in the shell: one bar for focus, breath and meditation (D-17
     expect(startRun(BREATH, NOOP)).toBe(true);
     const { container, rerender } = render(<SessionBar path="/" />);
     expect(container.querySelector('.sess-title')?.textContent).toBe('التنفّس');
-    expect(container.querySelector('a.sess-back')?.getAttribute('href')).toBe('/breath');
+    expect(container.querySelector('a.sess-back')?.getAttribute('href')).toBe('/breath/session');
     expect(container.querySelector('.sess-left')?.textContent).toBe('متبقٍ 05:00');
     act(() => endRun());
     act(() => {
@@ -139,7 +139,7 @@ describe('a session in the shell: one bar for focus, breath and meditation (D-17
     act(() => endRun({ keepAside: true }));
     act(() => refreshFocus());
     await waitFor(() => expect(container.querySelector('.sess-title')?.textContent).toBe('التركيز'));
-    expect(container.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus');
+    expect(container.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus/session');
     // still aside on the focus page itself, since the person never returned to it
     cleanup();
     const onFocus = render(<SessionBar path="/focus" />);

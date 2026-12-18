@@ -117,8 +117,11 @@ export interface SessionInput {
   pattern: PatternCode;
   rate: number;
   startedMs: number;
-  /** Time from the start to the end, as measured by the clock. */
+  /** Time from the start to the end, as measured by the clock, less the time it stood in pauses. */
   elapsedMs: number;
+  /** The time it stood in pauses that are over: the end is that much later than the start plus the active time,
+   *  and the start stays the real one (a pause across midnight leaves the session on the day it began, D-175). */
+  stoodMs?: number;
   plannedSeconds: number;
   feeling: Feeling | null;
 }
@@ -130,7 +133,7 @@ export function breathPayload(input: SessionInput): BreathEndedPayload {
   return {
     pattern: input.pattern,
     started_at: new Date(input.startedMs).toISOString(),
-    ended_at: new Date(input.startedMs + seconds * 1000).toISOString(),
+    ended_at: new Date(input.startedMs + Math.max(0, input.stoodMs ?? 0) + seconds * 1000).toISOString(),
     breaths_per_min: normalizeRate(input.pattern, input.rate),
     duration_seconds: seconds,
     completed: seconds >= input.plannedSeconds,
