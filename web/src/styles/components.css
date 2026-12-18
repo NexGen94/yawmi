@@ -943,8 +943,8 @@ input[type='checkbox']:disabled {
   margin-block-start: var(--sp-2);
 }
 
+/* A card across its frame, as V3-00's `.card.err-card` is: a failed page keeps its width (D-159, V3-13). */
 .state-error {
-  max-inline-size: 28rem;
   padding: var(--sp-6);
   border: 1px solid var(--hair);
   border-radius: var(--r-card);

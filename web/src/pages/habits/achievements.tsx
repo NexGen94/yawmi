@@ -232,6 +232,7 @@ export default function AchievementsPage() {
           state={query.state}
           stale={query.stale}
           emptyText={out ? emptyText(out) : ''}
+          emptyCard
           empty={out !== undefined && out.habits.length === 0}
           emptyAction={
             <a class="btn btn-primary" href="/habits/new">

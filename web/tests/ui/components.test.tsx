@@ -59,6 +59,34 @@ describe('StateFrame', () => {
     expect((skeletons[0] as HTMLElement).style.blockSize).toBe('120px');
   });
 
+  // V3-13 (D-159, D-188): a page with nothing to show keeps its frame, as V3-00 does: the empty words in a card across the
+  // content (`<section class="card"><div class="empty">`), and a failed load in a card across it too (`.card.err-card`).
+  it('empty with emptyCard: the empty words are a card of the page, not a bare centred column', () => {
+    const { container } = render(
+      <StateFrame state="ready" empty emptyCard emptyText="لا عادات بعد" onRetry={noop}>
+        <p>المحتوى</p>
+      </StateFrame>,
+    );
+    const block = container.querySelector('.state-empty');
+    expect(block?.classList.contains('card')).toBe(true);
+    expect(block?.textContent).toContain('لا عادات بعد');
+  });
+
+  it('empty without emptyCard (inside a card, a dialog, a menu) stays a bare block', () => {
+    const { container } = render(
+      <StateFrame state="ready" empty emptyText="لا عادات بعد" onRetry={noop}>
+        <p>المحتوى</p>
+      </StateFrame>,
+    );
+    expect(container.querySelector('.state-empty')?.classList.contains('card')).toBe(false);
+  });
+
+  it('an error with no copy is a card across its frame, not a narrow one at the start of the line', () => {
+    const rule = /\.state-error\s*\{([^}]*)\}/.exec(css('components.css'))?.[1] ?? '';
+    expect(rule).toMatch(/background:\s*var\(--surface\)/);
+    expect(rule).not.toMatch(/max-inline-size/);
+  });
+
   it('ready: the content, not busy', () => {
     const { container } = render(
       <StateFrame state="ready" emptyText="لا عادات بعد" onRetry={noop}>

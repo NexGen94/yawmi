@@ -22,6 +22,9 @@ export interface StateFrameProps {
   emptyTitle?: string;
   /** The action that fills the page («عادة جديدة»). */
   emptyAction?: ComponentChildren;
+  /** The frame is the page's own (not inside a card, a dialog or a menu): the empty words are then a card across the
+   *  content, as V3-00 draws them (`<section class="card"><div class="empty">`), so the page keeps its width (D-159). */
+  emptyCard?: boolean;
   /** With `offline`: the children are the last saved copy, shown with a badge. Without it,
    *  offline means there is no copy yet. With `error`: the children are the saved copy, kept under a
    *  dated banner with a retry (finding A1-34); without it, error means there is no copy. */
@@ -77,7 +80,7 @@ function clock(iso: string): { text: string; iso: string } | undefined {
 /** The four states every page draws (design section 4). The outer element stays the same in
  *  every state, so moving from loading to ready changes only what is inside it. */
 export function StateFrame(props: StateFrameProps) {
-  const { state, empty, emptyText, emptyAction, stale, onRetry: retryNow, children, skeleton, staleLabel, icon, emptyTitle, cachedAt, failedText } = props;
+  const { state, empty, emptyText, emptyAction, emptyCard, stale, onRetry: retryNow, children, skeleton, staleLabel, icon, emptyTitle, cachedAt, failedText } = props;
 
   // Focus after «إعادة المحاولة»: while the request runs the button stays where it is (a page that keeps a copy keeps the
   // banner, so does the frame in `error` with `stale`). When the answer replaces what the button was in, the focus must
@@ -110,7 +113,7 @@ export function StateFrame(props: StateFrameProps) {
   });
 
   const emptyBlock = (
-    <div class="state-message state-empty">
+    <div class={`state-message state-empty${emptyCard ? ' card' : ''}`}>
       <span class="state-icon" aria-hidden="true">
         <Icon icon={icon ?? inbox} size={24} />
       </span>

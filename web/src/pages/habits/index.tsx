@@ -292,6 +292,7 @@ function HabitsBoard() {
         stale={habits.stale}
         empty={none && habits.loaded}
         emptyText="لا عادات بعد."
+        emptyCard
         emptyAction={<EmptyStart purpose={HABITS_PURPOSE} />}
         onRetry={habits.reload}
         skeleton={<ListSkeleton />}

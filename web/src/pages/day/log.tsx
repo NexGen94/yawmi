@@ -118,6 +118,7 @@ export default function DayLogPage() {
         state={journal.state}
         stale={journal.stale}
         emptyText={EMPTY.all}
+        emptyCard
         emptyAction={morningLink}
         empty={days.length === 0}
         onRetry={journal.reload}
