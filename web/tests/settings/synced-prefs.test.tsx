@@ -355,6 +355,26 @@ describe('the home layout density', () => {
     await waitFor(async () => expect((await readNamed<{ order: string[] }>(B_DB, 'kv', 'home-layout'))?.order).toEqual(order));
   });
 
+  // Isolation review of PR 212 (SHOULD 2): the test above changes the person while the save reads the device; here
+  // the page has drawn and the save goes straight to the queue, and B signs in while the queue opens its database
+  // (outbox `enqueue`: the ticket is asked again right before the transaction).
+  it('a layout saved on a drawn page just before a change of person leaves nothing in either queue or kv', async () => {
+    const before = { ...defaultLayout(), hidden: ['late'] as ReturnType<typeof defaultLayout>['hidden'] };
+    await kvSet('home-layout', before);
+    await kvSet('home-layout.at', OLD);
+    const shown = await loadLayout(); // the page draws this: the save needs no read first
+    saveLayout(hideCard(shown, 'goals', true)); // the cards change: the save goes to the queue
+    setCurrentUser(USER_B);
+    await layoutSaved();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(await readNamed(A_DB, 'kv', 'home-layout')).toEqual(before);
+    expect(await readNamed(A_DB, 'kv', 'home-layout.at')).toBe(OLD);
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(await readNamed(B_DB, 'kv', 'home-layout')).toBeUndefined();
+    expect(await readNamed(B_DB, 'kv', 'home-layout.at')).toBeUndefined();
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+
   it('a change of density alone is kept on this device and not sent', async () => {
     const mine = { ...defaultLayout(), hidden: ['late'] as ReturnType<typeof defaultLayout>['hidden'] };
     await kvSet('home-layout', mine);
