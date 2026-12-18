@@ -2,6 +2,7 @@ import { useLocation } from 'preact-iso';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { useNow } from '../../breath/useClock';
+import { type ScopeTicket, scopeTicket } from '../../data/cache';
 import { createBell } from '../../meditate/bell';
 import { type Feeling, sessionSeconds } from '../../meditate/calc';
 import { ANSWERS, bellMarks, CHECKIN, CUE, MIN_RECORDED_SECONDS, POSTURE, SAFETY_TEXT, SETTLE_SECONDS } from '../../meditate/config';
@@ -50,6 +51,8 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   const bellRef = useRef(plan.player);
   const natural = useRef(false);
   const waiting = useRef<Finished | null>(null);
+  // the person the waiting session ended for: it is recorded for that person or for nobody (SEC-7)
+  const waitingTicket = useRef<ScopeTicket | null>(null);
   const [hard, setHard] = useState(false);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -63,13 +66,18 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   // The page holds the run while it is open; leaving it puts the run aside on the session bar.
   useEffect(() => holdRun('meditate'), []);
 
-  const record = useCallback((finished: Finished, feeling: Feeling | null): void => recordMeditation(plan, finished, feeling), [plan]);
+  const record = useCallback(
+    (finished: Finished, feeling: Feeling | null, ticket?: ScopeTicket): void => recordMeditation(plan, finished, feeling, ticket),
+    [plan],
+  );
   const settle = useCallback(
     (feeling: Feeling | null): void => {
       const finished = waiting.current;
       if (finished === null) return;
+      const ticket = waitingTicket.current ?? undefined;
       waiting.current = null;
-      record(finished, feeling);
+      waitingTicket.current = null;
+      record(finished, feeling, ticket);
     },
     [record],
   );
@@ -102,6 +110,7 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
     if (finished.completed) natural.current = true;
     else bellRef.current?.cancel();
     waiting.current = finished;
+    waitingTicket.current = scopeTicket();
     setStage({ kind: 'checkin', ...finished });
   };
 

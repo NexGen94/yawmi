@@ -12,7 +12,7 @@ import { clearBreathRun, handOverToFocus, peekBreathRun, startBreathRun, useBrea
 import { type Choice, choiceFromPrefs, defaultChoice, prefsOf, sameChoice } from '../../breath/prefs';
 import { type Cue, createCue } from '../../breath/sound';
 import { type BreathEndedPayload, breathPayload, type Feeling } from '../../breath/timing';
-import { scopeTicket } from '../../data/cache';
+import { mayAct, type ScopeTicket, scopeTicket, ticketHolds } from '../../data/cache';
 import { endBreath } from '../../data/events';
 import { clearFollowUp, takeFollowUp, useFollowUp } from '../../focus/start';
 import { useOnline, useToday } from '../../goals/data';
@@ -124,7 +124,14 @@ export default function BreathPage() {
     if (mounted.current) setLocal((list) => [...list, localSession(id, payload, startedMs)]);
   }, []);
 
+  // The person a test or a session is recorded for is the one in force when it began or ended (SEC-7): a change of
+  // person in this tab does not hold the page, so a test stopped or a question answered after it would queue A's
+  // breath in B's outbox. Each recording checks the ticket taken then.
+  const testTicket = useRef<ScopeTicket | null>(null);
   const queueTest = (payload: BreathEndedPayload): void => {
+    const ticket = testTicket.current ?? scopeTicket();
+    testTicket.current = null;
+    if (!ticketHolds(ticket) || !mayAct()) return;
     const startedMs = Date.parse(payload.started_at ?? '') || Date.now();
     void endBreath(payload).then((id) => remember(id, payload, startedMs));
   };
@@ -132,10 +139,12 @@ export default function BreathPage() {
   // The session waiting for its question: it is queued when the question is answered or passed over,
   // and, if the page is left first, with no answer. One event, once.
   const waiting = useRef<CheckinStage | null>(null);
+  const waitingTicket = useRef<ScopeTicket | null>(null);
   // the start of the focus that followed this breath, while the question after it is open
   const focusStart = useRef<Promise<boolean> | null>(null);
   const record = useCallback(
-    (session: CheckinStage, feeling: Feeling | null): void => {
+    (session: CheckinStage, feeling: Feeling | null, ticket: ScopeTicket): void => {
+      if (!ticketHolds(ticket) || !mayAct()) return;
       const payload = breathPayload({ ...session, feeling });
       void endBreath(payload).then((id) => remember(id, payload, session.startedMs));
     },
@@ -145,8 +154,10 @@ export default function BreathPage() {
     (feeling: Feeling | null): void => {
       const session = waiting.current;
       if (session === null) return;
+      const ticket = waitingTicket.current ?? scopeTicket();
       waiting.current = null;
-      record(session, feeling);
+      waitingTicket.current = null;
+      record(session, feeling, ticket);
     },
     [record],
   );
@@ -209,11 +220,13 @@ export default function BreathPage() {
       elapsedMs,
       plannedSeconds: current.minutes * 60,
     };
+    // The person it is for (the answer to the question, and the focus that was waiting) is decided here, with the
+    // run's end, before any await.
+    const ticket = scopeTicket();
     waiting.current = session;
+    waitingTicket.current = ticket;
     setCheckin(session);
     // the focus that was waiting for this breath begins now, with the breath: the question after it may be answered or left.
-    // The person it is for is decided here, with the run's end, before any await.
-    const ticket = scopeTicket();
     const after = takeFollowUp();
     clearBreathRun({ keepAside: after !== null });
     if (after !== null) focusStart.current = handOverToFocus(after, ticket);
@@ -245,7 +258,10 @@ export default function BreathPage() {
   const testProps = {
     sessions,
     disabled: stage.kind !== 'idle',
-    onActive: (on: boolean) => setActive(on ? 'hold' : null),
+    onActive: (on: boolean) => {
+      if (on) testTicket.current = scopeTicket();
+      setActive(on ? 'hold' : null);
+    },
     onDone: queueTest,
   };
 

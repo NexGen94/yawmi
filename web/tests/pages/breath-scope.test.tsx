@@ -15,7 +15,7 @@ import { closeDb } from '../../src/sync/outbox';
 import { endScope, setCurrentUser, syncScope, userDbName } from '../../src/sync/scope';
 import { json, settings, stubServer } from '../helpers/ai-fixtures';
 import { keysNamed } from '../helpers/idb-named';
-import { freshDevice } from '../helpers/scope-fixtures';
+import { becomeB, freshDevice } from '../helpers/scope-fixtures';
 import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 // A breath put aside on the bar belongs to the person who began it (D-171 #13, SEC-7): a change of person drops it,
@@ -131,5 +131,82 @@ describe('a breath put aside by a person who is no longer in force', () => {
     expect(await keysNamed(A_DB, 'outbox')).toHaveLength(1);
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
     expect(liveRun()).toBeNull();
+  });
+});
+
+/** A one-minute breath run to its end on the page: the question after it is open. */
+async function runToQuestion(): Promise<void> {
+  render(<Shell open />);
+  await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
+  fireEvent.input(screen.getByRole('slider', { name: 'المدة' }), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'بدء' }));
+  await screen.findByRole('img', { name: /فقاعة التنفّس/ });
+  await at(60_000);
+  await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
+}
+
+// SEC-7 (push review): a breath that ended under A waits for its question. A change of person in this tab does not
+// hold the page, so the answer (or leaving the page) would queue A's breath in B's outbox: the person of the breath
+// is the one in force when it ended.
+describe('a change of person in this tab while the question after the breath is open', () => {
+  it('answering after the switch queues nothing for B', async () => {
+    await runToQuestion();
+    await act(async () => becomeB());
+
+    const calmer = screen.queryByRole('button', { name: 'أهدأ' });
+    if (calmer !== null) fireEvent.click(calmer);
+    await settle();
+
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('leaving the page with the question open after the switch queues nothing for B', async () => {
+    await runToQuestion();
+    await act(async () => becomeB());
+
+    await act(async () => cleanup());
+    await settle();
+
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('control: answered with A in force, the breath is queued once, for A', async () => {
+    await runToQuestion();
+
+    fireEvent.click(screen.getByRole('button', { name: 'أهدأ' }));
+
+    await waitFor(async () => expect(await keysNamed(A_DB, 'outbox')).toHaveLength(1));
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+});
+
+describe('a change of person in this tab while the hold test runs', () => {
+  it("«انتهاء الحبس» after the switch queues A's test for nobody", async () => {
+    render(<Shell open />);
+    await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    await at(20_000);
+    await act(async () => becomeB());
+
+    const stop = screen.queryByRole('button', { name: 'انتهاء الحبس' });
+    if (stop !== null) fireEvent.click(stop);
+    await settle();
+
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('control: stopped with A in force, the test is queued once, for A', async () => {
+    render(<Shell open />);
+    await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    await at(20_000);
+
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+
+    await waitFor(async () => expect(await keysNamed(A_DB, 'outbox')).toHaveLength(1));
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
   });
 });

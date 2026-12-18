@@ -199,6 +199,37 @@ describe('a session whose person changes while its event is queued (M1 c)', () =
   });
 });
 
+// SEC-7 (push review): a session that ended under A waits for its question. A change of person in this tab does not
+// hold the page, so the answer (or leaving the page) would queue A's session in B's outbox: the person of the session
+// is the one in force when it ended.
+describe('a change of person in this tab while the question after the session is open', () => {
+  it("passing the question over after the switch queues nothing for B", async () => {
+    await beginSession(5);
+    await at(SETTLE_MS + 300_000);
+    await screen.findByText(QUESTION);
+    await act(async () => becomeB());
+
+    if (screen.queryByRole('button', { name: 'تجاوز السؤال' }) !== null) press('تجاوز السؤال');
+    await settle();
+
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('leaving the page with the question open after the switch queues nothing for B', async () => {
+    await beginSession(5);
+    await at(SETTLE_MS + 300_000);
+    await screen.findByText(QUESTION);
+    await act(async () => becomeB());
+
+    await act(async () => cleanup());
+    await settle();
+
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+});
+
 describe('the saved line is shown once the event is queued (M2)', () => {
   it('a refused enqueue shows no saved line, remembers no session, and leaves no unhandled rejection', async () => {
     const store = renderHook(() => useMeditateStore());
