@@ -1,5 +1,5 @@
 import { useLocation } from 'preact-iso';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import { mergeSessions } from '../../breath/data';
 import { getWeekStart } from '../../lib/calendar';
@@ -154,7 +154,12 @@ export function MeditateIdle() {
   const shown = figure(choice.minutes);
   const weekFigure = figure(minutesOfWeek);
   const isChip = (DURATIONS as readonly number[]).includes(choice.minutes) && custom === '';
-  const bellOptions = BELLS.map((b) => ({ ...b, disabled: b.value === 'every5' && choice.minutes <= 5 }));
+  const every5Reason = useId();
+  const every5Off = choice.minutes <= 5;
+  const bellOptions = BELLS.map((b) => {
+    const off = b.value === 'every5' && every5Off;
+    return { ...b, disabled: off, describedBy: off ? every5Reason : undefined };
+  });
   const rangeText = `المدة من ${fmt.num(MIN_MINUTES)} إلى ${fmt.num(MAX_MINUTES)} دقيقة`;
 
   return (
@@ -188,7 +193,11 @@ export function MeditateIdle() {
                 value={choice.bell}
                 onChange={(bell: BellChoice) => change({ bell })}
               />
-              {choice.minutes <= 5 && <p class="med-note">«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.</p>}
+              {every5Off && (
+                <p class="med-note" id={every5Reason}>
+                  «كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.
+                </p>
+              )}
               <Switch
                 label="صوت الجرس"
                 hint="عند الإيقاف تبقى علامة الجرس على الخط."

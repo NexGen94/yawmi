@@ -178,8 +178,13 @@ describe('the idle page', () => {
     await openPage();
     fireEvent.click(radio(DURATION_GROUP, '5'));
     expect(screen.getByText('«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.')).toBeTruthy();
+    // the reason is the off choice's description, read with it
+    const every5 = radio('جرس الفاصل', 'كل 5 دقائق');
+    const reason = document.getElementById(every5.getAttribute('aria-describedby') ?? '');
+    expect(reason?.textContent).toBe('«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.');
     fireEvent.click(radio(DURATION_GROUP, '10'));
     expect(screen.queryByText('«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.')).toBeNull();
+    expect(radio('جرس الفاصل', 'كل 5 دقائق').hasAttribute('aria-describedby')).toBe(false);
   });
 });
 
