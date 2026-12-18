@@ -1,0 +1,2512 @@
+{
+  "cases": [
+    {
+      "expect": {
+        "value": {
+          "best": 6,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [],
+          "streak": 6
+        }
+      },
+      "id": "kept_streak-001",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-08"
+      },
+      "source": "يوم الراحة الافتراضي الجمعة لا يكسر السلسلة ولا يُحسب"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 7,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [
+            {
+              "day": "2026-11-07",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 7
+        }
+      },
+      "id": "kept_streak-002",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-08"
+      },
+      "source": "يوم راحة مُنجز يُحسب"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 12,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-13"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-08",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 12
+        }
+      },
+      "id": "kept_streak-003",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-12",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-15",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2026-11-10",
+            "weekday": 6
+          }
+        ],
+        "today": "2026-11-16"
+      },
+      "source": "الراحة صارت السبت من 11-10: جمعة 11-06 تبقى راحة، وجمعة 11-13 يوم سماح"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 12,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-14"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-08",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 12
+        }
+      },
+      "id": "kept_streak-004",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-12",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-15",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-16"
+      },
+      "source": "السجلات نفسها بلا تغيير: الجمعة راحة والسبت 11-14 يوم سماح"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 6,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-06"
+          ],
+          "milestones": [],
+          "streak": 6
+        }
+      },
+      "id": "kept_streak-005",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-08"
+      },
+      "source": "بلا يوم راحة: الجمعة فوات يغطيه السماح"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 6,
+          "grace_left": 0,
+          "grace_used": [
+            "2026-11-02",
+            "2026-11-04"
+          ],
+          "milestones": [],
+          "streak": 2
+        }
+      },
+      "id": "kept_streak-006",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-11",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-12"
+      },
+      "source": "يوما سماح في الشهر الأقدم أولاً، والفوات الثالث يبدأ سلسلة جديدة"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 11,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-12-02"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-28",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 11
+        }
+      },
+      "id": "kept_streak-007",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-20",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-20",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-21",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-22",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-23",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-24",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-26",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-28",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-29",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-30",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-03",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-12-04"
+      },
+      "source": "السماح يتجدد مع الشهر التقويمي"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 2,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [],
+          "streak": 2
+        }
+      },
+      "id": "kept_streak-008",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-03"
+      },
+      "source": "اليوم مفتوح حتى يُسجَّل"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 1,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [],
+          "streak": 1
+        }
+      },
+      "id": "kept_streak-009",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "count",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 3.0,
+          "unit": "session",
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 3.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-02"
+      },
+      "source": "إنجاز جزئي اليوم لا يُعد فواتاً بعد"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 19,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [
+            {
+              "day": "2026-11-07",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 19
+        }
+      },
+      "id": "kept_streak-010",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-12",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-13",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-14",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-15",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-16",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-17",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-18",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-19",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-20",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-21",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-22",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-23",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-24",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-25",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-26",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-27",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-28",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-29",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-30",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-12-01"
+      },
+      "source": "معلم الأسبوع مؤرخ ولا يتكرر مع سلسلة ثانية"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 40,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [
+            {
+              "day": "2026-11-07",
+              "kind": "week",
+              "n": 7
+            },
+            {
+              "day": "2026-11-30",
+              "kind": "month",
+              "n": 30
+            }
+          ],
+          "streak": 40
+        }
+      },
+      "id": "kept_streak-011",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-12",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-13",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-14",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-15",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-16",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-17",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-18",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-19",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-20",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-21",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-22",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-23",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-24",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-25",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-26",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-27",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-28",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-29",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-30",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-12-10",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-12-11"
+      },
+      "source": "معلما الأسبوع والشهر"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 1,
+          "grace_left": 0,
+          "grace_used": [
+            "2026-11-02",
+            "2026-11-03"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-09",
+              "kind": "return",
+              "n": 7
+            },
+            {
+              "day": "2026-11-20",
+              "kind": "return",
+              "n": 10
+            }
+          ],
+          "streak": 1
+        }
+      },
+      "id": "kept_streak-012",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-20",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-21"
+      },
+      "source": "عودة بعد كل انقطاع من 7 أيام فائتة أو أكثر: انقطاعان فعودتان"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 6,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-06"
+          ],
+          "milestones": [],
+          "streak": 6
+        }
+      },
+      "id": "kept_streak-013",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "polarity": "abstain",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": null
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-08"
+      },
+      "source": "الامتناع: الراحة لا تسري عليه، والانزلاق فوات، واليوم يُحسم في الغد"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 7,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [
+            {
+              "day": "2026-11-07",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 7
+        }
+      },
+      "id": "kept_streak-014",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "polarity": "abstain",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [],
+        "rest": [],
+        "today": "2026-11-08"
+      },
+      "source": "الامتناع بلا سجلات: سبعة أيام محفوظة ومعلم الأسبوع"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 4,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [],
+          "streak": 4
+        }
+      },
+      "id": "kept_streak-015",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "skip",
+            "value": null
+          },
+          {
+            "day": "2026-11-05",
+            "status": "vacation",
+            "value": null
+          },
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-07"
+      },
+      "source": "التخطي والإجازة محايدان، والجمعة المنجزة تُحسب"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 3,
+          "grace_left": 0,
+          "grace_used": [
+            "2026-11-04",
+            "2026-11-11"
+          ],
+          "milestones": [],
+          "streak": 3
+        }
+      },
+      "id": "kept_streak-016",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "weekdays",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": 10
+        },
+        "logs": [
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-16",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-17"
+      },
+      "source": "جدولة أيام الأسبوع: الأربعاء الفائت يوم سماح"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 7,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-13"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-15",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 7
+        }
+      },
+      "id": "kept_streak-017",
+      "input": {
+        "habit": {
+          "anchor_day": "2026-11-01",
+          "end_day": null,
+          "every_n": 2,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_n_days",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-15",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-16"
+      },
+      "source": "كل يومين: لا راحة لجدول كل n يوم، فموعد الجمعة 11-13 الفائت يغطيه يوم سماح"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 5,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [],
+          "streak": 5
+        }
+      },
+      "id": "kept_streak-018",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": "2026-11-05",
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-20"
+      },
+      "source": "تحدٍّ انتهى قبل اليوم: لا فوات بعد نهايته"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 17,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-20"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-08",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 17
+        }
+      },
+      "id": "kept_streak-019",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-12",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-14",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-15",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-16",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-17",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-18",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-19",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2026-11-14",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-21"
+      },
+      "source": "إلغاء الراحة من 11-14: جمعة 11-06 راحة وجمعة 11-13 راحة، و11-20 يوم سماح"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 2,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-02"
+          ],
+          "milestones": [],
+          "streak": 2
+        }
+      },
+      "id": "kept_streak-020",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "duration",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 30.0,
+          "unit": "min",
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 30.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 10.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 45.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-04"
+      },
+      "source": "مدة دون الهدف فوات"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 102,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [
+            {
+              "day": "2026-08-07",
+              "kind": "week",
+              "n": 7
+            },
+            {
+              "day": "2026-08-30",
+              "kind": "month",
+              "n": 30
+            },
+            {
+              "day": "2026-11-08",
+              "kind": "hundred",
+              "n": 100
+            }
+          ],
+          "streak": 102
+        }
+      },
+      "id": "kept_streak-021",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-08-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-08-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-12",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-13",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-14",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-15",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-16",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-17",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-18",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-19",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-20",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-21",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-22",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-23",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-24",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-25",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-26",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-27",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-28",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-29",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-30",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-08-31",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-12",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-13",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-14",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-15",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-16",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-17",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-18",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-19",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-20",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-21",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-22",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-23",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-24",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-25",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-26",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-27",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-28",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-29",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-09-30",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-12",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-13",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-14",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-15",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-16",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-17",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-18",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-19",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-20",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-21",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-22",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-23",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-24",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-25",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-26",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-27",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-28",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-29",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-30",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-10-31",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-10"
+      },
+      "source": "مئة يوم متصلة"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 8,
+          "grace_left": 1,
+          "grace_used": [
+            "2026-11-06"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-08",
+              "kind": "week",
+              "n": 7
+            }
+          ],
+          "streak": 8
+        }
+      },
+      "id": "kept_streak-022",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-02",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-03",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-04",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-05",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-07",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-08",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2026-11-10",
+            "weekday": 2
+          },
+          {
+            "from": "2026-11-03",
+            "weekday": 6
+          }
+        ],
+        "today": "2026-11-10"
+      },
+      "source": "تغييران قبل اليوم: الأحدث سريانه هو الساري"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 2,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [],
+          "streak": 2
+        }
+      },
+      "id": "kept_streak-023",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-11"
+      },
+      "source": "أول بداية بعد ثمانية أيام فائتة ليست عودة: العودة بعد يوم محسوب سبقها"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 4,
+          "grace_left": 0,
+          "grace_used": [
+            "2026-11-02",
+            "2026-11-03"
+          ],
+          "milestones": [
+            {
+              "day": "2026-11-09",
+              "kind": "return",
+              "n": 7
+            }
+          ],
+          "streak": 4
+        }
+      },
+      "id": "kept_streak-024",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [
+          {
+            "day": "2026-11-01",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-09",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-10",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-11",
+            "status": "done",
+            "value": 1.0
+          },
+          {
+            "day": "2026-11-12",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-13"
+      },
+      "source": "انقطاع واحد فعودة واحدة، والأيام المحسوبة بعدها لا تعيدها"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 1,
+          "grace_left": 0,
+          "grace_used": [
+            "2026-11-13",
+            "2026-11-20"
+          ],
+          "milestones": [],
+          "streak": 0
+        }
+      },
+      "id": "kept_streak-025",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "weekdays",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": 32
+        },
+        "logs": [
+          {
+            "day": "2026-11-06",
+            "status": "done",
+            "value": 1.0
+          }
+        ],
+        "rest": [],
+        "today": "2026-11-28"
+      },
+      "source": "عادة الجمعة وحدها: الراحة الافتراضية لا تسري على جدول أيام، فالجمعة الفائتة فوات"
+    },
+    {
+      "expect": {
+        "value": {
+          "best": 0,
+          "grace_left": 2,
+          "grace_used": [],
+          "milestones": [],
+          "streak": 0
+        }
+      },
+      "id": "kept_streak-026",
+      "input": {
+        "habit": {
+          "anchor_day": null,
+          "end_day": null,
+          "every_n": null,
+          "kind": "boolean",
+          "period": "day",
+          "schedule_kind": "every_day",
+          "start_day": "2026-11-01",
+          "target_per_period": 1.0,
+          "unit": null,
+          "weekday_mask": null
+        },
+        "logs": [],
+        "rest": [
+          {
+            "from": "2000-01-01",
+            "weekday": null
+          }
+        ],
+        "today": "2026-11-04"
+      },
+      "source": "بلا سلسلة لا يُصرف يوم سماح: الفوات فوات، ويبقى اليومان"
+    }
+  ],
+  "function": "kept_streak",
+  "rulesVersion": 3
+}

@@ -6,6 +6,7 @@ import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Field } from '../../ui/Field';
+import { sectionAnchor } from './sections';
 
 /** The limits of `focus_daily_target_min` and `breath_weekly_target_min` (design 7.3). */
 export const MIN_TARGET = 5;
@@ -62,7 +63,7 @@ export function TargetsSection({ settings, online, onSave }: TargetsSectionProps
   const changed = Object.keys(patch).length > 0;
 
   return (
-    <Card title="الأهداف الرقمية" class="settings-card">
+    <Card title="الأهداف الرقمية" class="settings-card" id={sectionAnchor('targets')}>
       <p class="settings-note">يبقى الحقل الفارغ بلا هدف، ولا يُقترح رقم.</p>
       {FIELDS.map(({ key, label }) => (
         <Field

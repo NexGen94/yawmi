@@ -1,22 +1,27 @@
 import { useId, useRef, useState } from 'preact/hooks';
 
 import type { Day, WeekStart } from '../../domain/types';
-import { fmt } from '../../lib/format';
 import { Button } from '../../ui/Button';
 import { Chips } from '../../ui/Chips';
 import { Dialog } from '../../ui/Dialog';
 import { Field } from '../../ui/Field';
+import { NotesThreadMount } from '../../notes-thread';
 import { type ChipId, dueChips } from '../../tasks/chips';
 import type { GoalChoice } from '../../tasks/goals';
 import { checkText, TASK_NOTE_MAX, TASK_TITLE_MAX, TaskInvalid } from '../../tasks/save-task';
 import type { TaskItem } from '../../tasks/types';
 import { SAVE_FAILED } from '../../tasks/words';
+import { AlertSelect } from '../calendar/AlertSelect';
+import { alertFields, alertMinutes, alertOptions, isTime } from '../calendar/alerts';
 
 export interface TaskFormValues {
   title: string;
   due_day: Day | null;
   goal_ref: string | null;
   note: string | null;
+  /** `HH:MM` or none; none without a day (V2-P10). */
+  due_time: string | null;
+  alert_minutes: number[];
 }
 
 export interface TaskFormProps {
@@ -46,7 +51,7 @@ function dayOf(text: string): Day | null | false {
 }
 
 /** «مهمة جديدة» and «تعديل المهمة»: a bottom sheet under 600px and a dialog above (the shared Dialog), with
- *  title, day (chips and a date field with its Hijri date), goal, note. One primary: «حفظ المهمة». */
+ *  title, day (chips and a date field), the time and two alerts once there is a day, goal, note. One primary: «حفظ المهمة». */
 export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf, onSave, onArchive, onClose }: TaskFormProps) {
   const formId = useId();
   const goalId = useId();
@@ -55,10 +60,24 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
   const [dateText, setDateText] = useState(task ? (task.due_day ?? '') : (defaults.due_day ?? ''));
   const [goal, setGoal] = useState<string>(task ? (task.goal_ref ?? '') : (defaults.goal_ref ?? ''));
   const [note, setNote] = useState(task?.note ?? '');
+  const [timeText, setTimeText] = useState(task?.due_time ?? '');
+  const [firstAlert, setFirstAlert] = useState(() => alertFields(task?.alert_minutes)[0]);
+  const [secondAlert, setSecondAlert] = useState(() => alertFields(task?.alert_minutes)[1]);
   const [said, setSaid] = useState<string | undefined>();
   // the write itself failed (the outbox could not be written): the form stays, with what was typed
   const [lost, setLost] = useState(false);
   const [busy, setBusy] = useState(false);
+  // a new note typed in the thread and not added: saving or closing warns once, then goes ahead (V2-P7)
+  const draft = useRef('');
+  const [warned, setWarned] = useState(false);
+  const holdForDraft = (): boolean => {
+    if (draft.current.trim() === '' || warned) return false;
+    setWarned(true);
+    return true;
+  };
+  const close = (): void => {
+    if (!holdForDraft()) onClose();
+  };
 
   const chips = dueChips(today, weekStart);
   const due = dayOf(dateText);
@@ -68,16 +87,22 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
 
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || holdForDraft()) return;
     setLost(false);
     if (due === false) {
       setSaid('التاريخ غير مكتمل: الصيغة سنة-شهر-يوم، مثل 2026-12-08.');
       return;
     }
+    if (timeText !== '' && !isTime(timeText)) {
+      setSaid('الوقت غير مكتمل: الصيغة ساعة:دقيقة، مثل 09:30.');
+      return;
+    }
     try {
       const text = checkText(title, note);
       setBusy(true);
-      await onSave({ ...text, due_day: due, goal_ref: goal === '' ? null : goal });
+      // a time and alerts belong to a day: a task without one keeps neither
+      const schedule = due === null ? { due_time: null, alert_minutes: [] } : { due_time: timeText === '' ? null : timeText, alert_minutes: alertMinutes(firstAlert, secondAlert) };
+      await onSave({ ...text, due_day: due, goal_ref: goal === '' ? null : goal, ...schedule });
     } catch (error: unknown) {
       if (error instanceof TaskInvalid) {
         setSaid(error.message);
@@ -107,13 +132,13 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
     <Dialog
       open
       title={task ? 'تعديل المهمة' : 'مهمة جديدة'}
-      onClose={onClose}
+      onClose={close}
       actions={
         <>
           <Button variant="primary" type="submit" form={formId} disabled={busy}>
             حفظ المهمة
           </Button>
-          <Button onClick={onClose}>إلغاء</Button>
+          <Button onClick={close}>إلغاء</Button>
           {task && (
             <Button class="task-archive" onClick={() => void archive()} disabled={busy}>
               أرشفة المهمة
@@ -152,13 +177,19 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
             label="يوم محدد"
             type="date"
             value={dateText}
-            hint={typeof due === 'string' ? fmt.hijri(due) : undefined}
             onInput={(value) => {
               setDateText(value);
               setSaid(undefined);
             }}
           />
         </div>
+        {due !== null && due !== false && (
+          <div class="task-fieldset">
+            <Field label="الوقت (اختياري)" type="time" value={timeText} onInput={(value) => (setTimeText(value), setSaid(undefined))} />
+            <AlertSelect label="التنبيه" value={firstAlert} options={alertOptions(timeText !== '')} onChange={setFirstAlert} />
+            <AlertSelect label="التنبيه الثاني" value={secondAlert} options={alertOptions(timeText !== '')} onChange={setSecondAlert} />
+          </div>
+        )}
         <div class="field">
           <label class="field-label" for={goalId}>
             الهدف (اختياري)
@@ -173,13 +204,28 @@ export function TaskForm({ task, today, weekStart, defaults, goals, goalTitleOf,
             ))}
           </select>
         </div>
-        <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
+        <Field label="ملاحظة المهمة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
         {lost && (
           <p class="field-hint" role="alert">
             {SAVE_FAILED}
           </p>
         )}
       </form>
+      {warned && (
+        <p class="field-hint" role="alert">
+          في الملاحظات نص لم يُضَف إلى السلسلة بعد: «إضافة الملاحظة» تضيفه، والضغط ثانيةً يمضي دونه.
+        </p>
+      )}
+      {task && (
+        <NotesThreadMount
+          kind="task"
+          item={task.id}
+          onDraft={(text) => {
+            draft.current = text;
+            setWarned(false);
+          }}
+        />
+      )}
     </Dialog>
   );
 }

@@ -1,8 +1,8 @@
 """`GET /v1/calendar`: the dated things of a range in one list (W5, H-12 section 6).
 
 The case names are those of the H-12 table so they trace back; the cases that belong to the
-client (`test_web_right_arrow_moves_to_the_previous_day`, `test_web_month_cell_shows_hijri_range_
-and_western_digits`) are the web task's. Both backends run the same tests; every test is a user of
+client (`test_web_right_arrow_moves_to_the_previous_day`, `test_web_month_cell_shows_gregorian_
+period_and_western_digits`, the Hijri date gone since D-159) are the web task's. Both backends run the same tests; every test is a user of
 its own (`world_harness`). The pinned server clock is 2026-11-10 12:00 UTC.
 """
 

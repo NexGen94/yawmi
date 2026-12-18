@@ -43,15 +43,16 @@ const nameOf = (cell: HTMLElement): string => cell.querySelector('.cal-name')?.t
 const dayParam = (): string => new URLSearchParams(location.search).get('day') ?? TODAY;
 
 describe('the month grid', () => {
-  it('month_cell_shows_hijri_range_and_western_digits', async () => {
+  it('month_cell_shows_gregorian_period_and_western_digits', async () => {
     await grid('?view=month&day=2026-11-10');
     const header = screen.getByRole('group', { name: 'التنقل في التقويم' });
-    expect(header.textContent).toContain('جمادى الأولى – جمادى الآخرة 1448');
+    // the Gregorian period alone (D-159): no Hijri range beside it
+    expect(header.querySelector('.cal-period')?.textContent).toBe('نوفمبر 2026');
     const cells = screen.getAllByRole('gridcell');
     expect(cells).toHaveLength(35);
     for (const cell of cells) {
+      expect(cell.querySelector('.cal-d')?.textContent, cell.getAttribute('data-day') ?? '').toMatch(/^[0-9]+$/);
       expect(cell.querySelector('.cal-num')?.textContent, cell.getAttribute('data-day') ?? '').toMatch(/^[0-9]+$/);
-      expect(cell.querySelector('.cal-hj')?.textContent, cell.getAttribute('data-day') ?? '').toMatch(/^[0-9]+$/);
     }
   });
 
@@ -80,14 +81,12 @@ describe('the month grid', () => {
     expect(document.getElementById(table.getAttribute('aria-labelledby') ?? '')?.textContent).toContain('نوفمبر 2026');
   });
 
-  it('a cell is named by its weekday and date, its Hijri date, today, and how many items it holds', async () => {
+  it('a cell is named by its weekday and date, today, and how many items it holds', async () => {
     server.items = [habit('2026-11-10', 'done'), item({ kind: 'task', day: '2026-11-10', title: 'تقرير' }), item({ kind: 'task', day: '2026-11-11', title: 'فاتورة' })];
     await grid('?view=month&day=2026-11-10');
     await waitFor(() => expect(nameOf(cellOf('2026-11-10'))).toContain('بندان'));
     const today = nameOf(cellOf('2026-11-10'));
-    expect(today).toContain(fmt.day('2026-11-10'));
-    expect(today).toContain(fmt.hijri('2026-11-10'));
-    expect(today).toContain('اليوم');
+    expect(today).toBe(`${fmt.day('2026-11-10')}، اليوم، بندان`);
     // and that is the accessible name (content, not a label)
     expect(screen.getByRole('gridcell', { name: new RegExp(fmt.day('2026-11-10')) })).toBe(cellOf('2026-11-10'));
     expect(nameOf(cellOf('2026-11-11'))).toContain('بند واحد');
@@ -152,7 +151,7 @@ describe('what a screen reader hears', () => {
     expect(heading?.tagName).toBe('H2');
     expect(heading?.getAttribute('aria-live')).toBeNull();
     expect(heading?.textContent).toContain('نوفمبر 2026');
-    // the grid is named by that heading (the Gregorian period, and the Hijri one beside it)
+    // the grid is named by that heading (the Gregorian period)
     const main = heading?.querySelector('.cal-period-main')?.textContent ?? '';
     expect(screen.getByRole('grid', { name: (name) => name.startsWith(main) })).toBe(table);
   });

@@ -43,7 +43,7 @@ def test_defaults(required_env: None) -> None:
     assert s.model_weekly == "claude-sonnet-5-5"
     assert s.send_raw_health is False
     assert not hasattr(s, "tz") and not hasattr(s, "week_start")  # each user's own (W4)
-    assert s.log_bodies is False
+    assert not hasattr(s, "log_bodies")  # C-39: no code read it, so it is gone
     assert s.cookie_secure is True
     assert s.push_enabled is False
     assert s.vapid_private_key_file is None
@@ -264,3 +264,13 @@ def test_a_short_jwt_secret_from_the_environment_is_never_echoed(
         Settings()  # type: ignore[call-arg]
     assert short not in str(exc.value)
     assert short not in repr(exc.value)
+
+
+def test_a_leftover_log_bodies_variable_neither_breaks_the_start_nor_appears(
+    required_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """C-39: deployed compose files may still pass `YAWMI_LOG_BODIES`; the API must start."""
+    monkeypatch.setenv("YAWMI_LOG_BODIES", "false")
+    s = Settings()  # type: ignore[call-arg]
+    assert not hasattr(s, "log_bodies")
+    assert "log_bodies" not in Settings.model_fields

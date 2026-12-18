@@ -17,6 +17,7 @@ import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Dialog } from '../../ui/Dialog';
 import { Field } from '../../ui/Field';
+import { sectionAnchor } from './sections';
 
 /** The word typed in the deletion dialog, besides the button: one step more than a click. */
 export const CONFIRM_WORD = 'حذف';
@@ -126,7 +127,7 @@ export function PrivacySection({ online, aiCard = true, leave = defaultLeave }: 
   );
 
   return (
-    <Card title="الخصوصية وبياناتي" class="settings-card" id="settings-privacy">
+    <Card title="الخصوصية وبياناتي" class="settings-card" id={sectionAnchor('privacy')}>
       <div class="settings-privacy-group">
         <h3 class="settings-subhead">بياناتي</h3>
         <p class="settings-note">ملف واحد بصيغة JSON فيه كل ما سُجّل في الحساب. يمكن حفظه قبل أي حذف.</p>

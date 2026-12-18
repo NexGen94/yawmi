@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Field } from '../../ui/Field';
 import { type Option, Segmented } from '../../ui/Segmented';
+import { sectionAnchor } from './sections';
 
 const WEEK_STARTS: readonly Option<SettingsOut['week_start']>[] = [
   { value: 'sat', label: 'السبت' },
@@ -52,7 +53,7 @@ export function CalendarSection({ settings, online, onSave }: CalendarSectionPro
   };
 
   return (
-    <Card title="اليوم والأسبوع" class="settings-card">
+    <Card title="اليوم والأسبوع" class="settings-card" id={sectionAnchor('calendar')}>
       <p class="settings-note">
         تُحسب الأيام والتذكيرات وحدود الأسبوع بمنطقتك الزمنية هذه، لا بساعة الجهاز.
       </p>

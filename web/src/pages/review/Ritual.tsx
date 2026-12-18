@@ -86,8 +86,7 @@ export function Ritual({ start, end, draft }: RitualProps) {
     <Card title="طقس الأسبوع">
       <div class="review-ritual">
         <p class="review-range">
-          <span>{`الفترة: من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</span>{' '}
-          <span class="review-hijri" dir="auto">{`${fmt.hijri(start)} – ${fmt.hijri(end)}`}</span>
+          <span>{`الفترة: من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</span>
         </p>
         <p class="review-ritual-note">الكتابة اختيارية. تُحفظ الإجابات على هذا الجهاز فقط، وتُمحى عند تسجيل الخروج.</p>
         {QUESTIONS.map(({ field, label, hint, mark }) => {

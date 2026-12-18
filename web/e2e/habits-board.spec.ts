@@ -98,9 +98,10 @@ test('the year grid of a habit is walked with the keyboard: one tab stop, arrows
   await expect(at).toHaveAttribute('data-i', '363');
   await expect(stops).toHaveCount(1);
 
-  // Each cell names its date, its Hijri date and a state in words.
+  // Each cell names its Gregorian date, with no Hijri date beside it (D-159), and a state in words.
   const name = (await at.getAttribute('aria-label')) ?? '';
-  expect(name).toContain('هـ');
+  expect(name).toMatch(/يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر/);
+  expect(name).not.toContain('هـ');
   expect(name).toMatch(/منجزة|لم يكتمل|يوم راحة أو تخطٍّ|غير مجدولة|لا تسجيل|لم يأتِ بعد/);
 
   await expectNoSeriousA11y(page);

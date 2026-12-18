@@ -9,6 +9,7 @@ import HomePage from '../src/pages/home/index';
 import { closeDb } from '../src/sync/outbox';
 import { card } from './helpers/ai-fixtures';
 import { morningInsight, NOON_RIYADH, routeFetch, STORY_HABITS, todayOut } from './helpers/today-fixtures';
+import { homeCardsLoaded, showAllHomeCards } from './helpers/home-layout';
 
 // m12 (D-106): the AI lines of the day summary say where they came from («لماذا هذا؟») and hide with
 // one tap («إخفاء») that a toast can take back. With no accepted insight a plain line from today's numbers
@@ -54,6 +55,7 @@ async function home(data: Parameters<typeof routeFetch>[1] = {}): Promise<void> 
   routeFetch(fetchMock, { settings: { ai_checkin: 'morning' }, today: todayOut(STORY_HABITS, { insight: insight() }), ...data });
   render(<HomePage />);
   await screen.findByText('3 من 6');
+  await homeCardsLoaded();
 }
 
 const lineBlock = (text: string): HTMLElement => (screen.getByText(text).closest('.ai-line') as HTMLElement);
@@ -97,11 +99,12 @@ describe('an AI line: where it came from is said once', () => {
     expect(screen.queryByText(/استناداً إلى/)).toBeNull();
     expect(screen.queryByText(/من أيام/)).toBeNull();
     fireEvent.click(within(lineBlock(LINE_1)).getByRole('button', { name: 'لماذا هذا؟' }));
-    // open: once, with the Hijri date beside each day
+    // open: once, each day as a short Gregorian date
     const summary = document.querySelector('.day-summary') as HTMLElement;
     expect(summary.textContent?.match(/استناداً إلى/g)).toHaveLength(1);
     expect(summary.textContent?.match(/من أيام/g)).toHaveLength(1);
-    expect(summary.textContent).toMatch(/9 نوفمبر \(.*هـ\)/);
+    expect(summary.textContent).toContain('من أيام: 9 نوفمبر، 10 نوفمبر.');
+    expect(summary.textContent).not.toContain('هـ');
   });
 });
 
@@ -230,4 +233,9 @@ describe('no accepted insight: the plain line from today\'s numbers', () => {
     await screen.findByText(/لا عادات مستحقة اليوم/);
     expect(document.querySelector('.ai-line')).toBeNull();
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });

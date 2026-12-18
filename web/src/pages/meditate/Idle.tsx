@@ -10,6 +10,7 @@ import { useMeditationSessions } from '../../meditate/data';
 import { type Choice, getChoice, handOver, setChoice, useMeditateStore } from '../../meditate/local';
 import { useOnline, useToday } from '../../goals/data';
 import { fmt } from '../../lib/format';
+import { OTHER_RUNNING, useOtherRunning, useRun } from '../../shell/session';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
@@ -49,6 +50,10 @@ export function MeditateIdle() {
   const [choice, setChoiceState] = useState<Choice>(getChoice);
   const [custom, setCustom] = useState('');
   const startRef = useRef<HTMLButtonElement | null>(null);
+  // a breath or a focus that runs: two sessions never run at once, and the one that runs is on the bar
+  const elsewhere = useOtherRunning('meditate', '/meditate');
+  // a meditation of this very page, put aside on the bar: «بدء التأمل» would start over what runs
+  const running = useRun('meditate') !== null;
 
   // Built on every render: the digits setting can arrive after the page's chunk (a cold deep link) or change later.
   const durationOptions = DURATIONS.map((m) => ({ value: String(m), label: fmt.num(m) }));
@@ -76,7 +81,7 @@ export function MeditateIdle() {
   };
 
   const start = (): void => {
-    if (typed.invalid) return;
+    if (typed.invalid || elsewhere || running) return;
     // The sound player is made inside this click: the browser allows a sound only after a gesture.
     let player = null;
     if (choice.sound) {
@@ -133,9 +138,15 @@ export function MeditateIdle() {
               />
             </div>
             <div class="med-actions">
-              <button ref={startRef} type="button" class="btn btn-primary med-start" disabled={typed.invalid} onClick={start}>
+              <button ref={startRef} type="button" class="btn btn-primary med-start" disabled={typed.invalid || elsewhere || running} onClick={start}>
                 بدء التأمل
               </button>
+              {elsewhere && <p class="med-note">{OTHER_RUNNING}</p>}
+              {running && (
+                <p class="med-note">
+                  جلسة تأمل جارية الآن، <a href="/meditate/session">العودة إلى الجلسة</a>
+                </p>
+              )}
               <p class="med-safety">{SAFETY_TEXT}</p>
               {!online && <p class="med-note">الجلسة نفسها تعمل بلا اتصال، ويتحدّث الأسبوع عند عودة الاتصال.</p>}
             </div>

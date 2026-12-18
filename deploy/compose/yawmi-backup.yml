@@ -14,7 +14,10 @@
 # Volumes (made by hand, RUNBOOK step 12, all owned by 70:70, the user this container runs as):
 #   yawmi_backup_daily   /backups: encrypted backups,
 #                        and for a short time the plaintext move dump (step 15); not yawmi_backups
-#   yawmi_backup_cfg     rclone.conf and alert_webhook (a URL with a token), files 70:70 mode 0400
+#   yawmi_backup_cfg     rclone.conf, alert_webhook (a URL with a token) and backup_pw (the
+#                        password of yawmi_backup, RUNBOOK appendix و), files 70:70 mode 0400
+# It logs in as yawmi_backup (migration 0021: reads schema yawmi, writes nothing there, makes only
+# its scratch restore-check database), never as the admin: raqib_secrets is not mounted (C-13).
 # Network yawmi_backup_egress (made by hand, RUNBOOK step 12): the only way out, for rclone and curl.
 name: yawmi-backup
 services:
@@ -23,13 +26,14 @@ services:
     # the RUNBOOK's docker exec / docker logs name it
     container_name: yawmi-backup
     pull_policy: never
-    # uid:gid 70:70, the postgres user of the image and the owner of the operator password file
-    # (mode 0400, so root with every capability dropped could not read it). Never root here.
+    # uid:gid 70:70, the postgres user of the image and the owner of the password file (mode
+    # 0400, so root with every capability dropped could not read it). Never root here.
     user: "70:70"
     restart: unless-stopped
     environment:
       PGHOST: ${YAWMI_DB_HOST:?YAWMI_DB_HOST is required}
-      PGUSER: raqib_admin
+      PGUSER: yawmi_backup
+      YAWMI_ADMIN_PW_FILE: /run/yawmi-backup/backup_pw  # the name the 0.1.0 script reads
       YAWMI_DB_NAME: ${YAWMI_DB_NAME:-yawmi}
       YAWMI_BACKUP_AGE_RECIPIENT: ${YAWMI_BACKUP_AGE_RECIPIENT:?YAWMI_BACKUP_AGE_RECIPIENT is required}
       YAWMI_BACKUP_AT: ${YAWMI_BACKUP_AT:-03:30}
@@ -44,7 +48,6 @@ services:
       - raqib
       - egress
     volumes:
-      - raqib_secrets:/run/raqib:ro
       - yawmi_backup_daily:/backups
       - yawmi_backup_cfg:/run/yawmi-backup:ro
     read_only: true
@@ -64,9 +67,6 @@ services:
         max-size: "10m"
         max-file: "3"
 volumes:
-  raqib_secrets:
-    name: raqib_secrets
-    external: true
   yawmi_backup_daily:
     name: yawmi_backup_daily
     external: true

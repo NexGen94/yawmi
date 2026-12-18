@@ -10,8 +10,8 @@ import { kvSet } from '../../src/data/cache';
 import SettingsPage from '../../src/pages/settings/index';
 import { NotificationsSection } from '../../src/pages/settings/NotificationsSection';
 import { SessionSection } from '../../src/pages/settings/SessionSection';
-import * as pushModule from '../../src/push/subscribe';
-import { PUSH_UNAVAILABLE_MESSAGE, PUSH_UNSUPPORTED_MESSAGE } from '../../src/push/subscribe';
+import * as pushModule from '../../src/push/enable';
+import { PUSH_UNAVAILABLE_MESSAGE, PUSH_UNSUPPORTED_MESSAGE } from '../../src/push/enable';
 import { closeDb } from '../../src/sync/outbox';
 
 describe('Settings Sections', () => {

@@ -115,11 +115,27 @@ async function open(data: Parameters<typeof routeFetch>[1] = {}, code = 'english
 }
 
 /** The parts of each mark of a list: the name of the period, its days, its outcome. */
-const range = (from: string, to: string): string => `${fmt.dayShort(from)} – ${fmt.dayShort(to)} (${fmt.hijri(from)} – ${fmt.hijri(to)})`;
+const range = (from: string, to: string): string => `${fmt.dayShort(from)} – ${fmt.dayShort(to)}`;
 const markParts = (list: HTMLElement): string[][] =>
   within(list)
     .getAllByRole('listitem')
     .map((li) => [...li.children].map((c) => c.textContent ?? ''));
+
+describe('habit detail: the notes', () => {
+  it('the notes written with its logged days show above its thread, and no other habit’s', async () => {
+    await open({
+      logs: [
+        { ...done('2026-11-09', 45), note: 'درس الأفعال الشاذة' },
+        done('2026-11-08', 60),
+        { habit_code: 'walk', day: '2026-11-09', status: 'done', value: null, note: 'حول الحي' },
+      ],
+    });
+    const pinned = await screen.findByRole('list', { name: 'ملاحظات الإكمال' });
+    expect(pinned.textContent).toContain('درس الأفعال الشاذة');
+    expect(pinned.textContent).not.toContain('حول الحي');
+    expect(within(pinned).getAllByRole('listitem')).toHaveLength(1);
+  });
+});
 
 describe('habit detail: the strength', () => {
   it('shows strength 0.756582 as 76, in a ring named «درجة القوة»', async () => {
@@ -294,7 +310,7 @@ describe('habit detail: the total', () => {
   it('writes 85 minutes since the start, with the date through fmt.day', async () => {
     await open();
     expect(screen.getByRole('heading', { name: 'إجمالي التكرارات' })).toBeTruthy();
-    expect(document.querySelector('.votes-total')?.textContent).toBe(`85 دقيقة منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`85 دقيقة منذ الأحد، 1 نوفمبر 2026`);
   });
 
   it('writes the date in the digits setting', async () => {
@@ -310,7 +326,7 @@ describe('habit detail: the total', () => {
     serve({ habits: [walk], progress: { walk: { ...PROGRESS, total_done: 12 } }, logs: [] });
     mount('walk');
     await screen.findByText(/12 يوماً منذ/);
-    expect(document.querySelector('.votes-total')?.textContent).toBe(`12 يوماً منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`12 يوماً منذ الأحد، 1 نوفمبر 2026`);
   });
 
   it('counts times for a count habit without a unit', async () => {
@@ -318,7 +334,7 @@ describe('habit detail: the total', () => {
     serve({ habits: [pages], progress: { pushups: { ...PROGRESS, total_done: 40 } }, logs: [] });
     mount('pushups');
     await screen.findByText(/40 مرة منذ/);
-    expect(document.querySelector('.votes-total')?.textContent).toBe(`40 مرة منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`40 مرة منذ الأحد، 1 نوفمبر 2026`);
   });
 
   it('for an abstain habit it is «أيام نظيفة», the clean days the server counts, not repetitions', async () => {
@@ -327,7 +343,7 @@ describe('habit detail: the total', () => {
     mount('no_sugar');
     await screen.findByRole('heading', { name: 'أيام نظيفة' });
     expect(screen.queryByRole('heading', { name: 'إجمالي التكرارات' })).toBeNull();
-    expect(document.querySelector('.votes-total')?.textContent).toBe(`7 أيام منذ الأحد، 1 نوفمبر 2026 (${fmt.hijri('2026-11-01')})`);
+    expect(document.querySelector('.votes-total')?.textContent).toBe(`7 أيام منذ الأحد، 1 نوفمبر 2026`);
   });
 });
 
@@ -351,8 +367,9 @@ describe('habit detail: the rest of the page', () => {
   });
 
   it('shows the streak, the adherence and the progress of the period', async () => {
-    await open();
-    expect(screen.getByText('3 أسابيع')).toBeTruthy();
+    // the streak of `/progress` shows when «إنجازاتي» cannot be read (V2-P9: otherwise the card's kept one)
+    await open({ achievements: 'fail' });
+    expect(await screen.findByText('3 أسابيع')).toBeTruthy();
     expect(screen.getByText('80%')).toBeTruthy();
     // from the logs with the outbox over them, not from the server's copy: 60 + 45 minutes this week
     expect(screen.getByText(/105 من 285 دقيقة هذا الأسبوع/)).toBeTruthy();
@@ -610,9 +627,37 @@ describe('habit detail: chains and the rest day (W10)', () => {
   });
 
   it('«السلسلة الحالية» shows the streak the server counts', async () => {
-    await open({ progress: { english: { ...PROGRESS, streak: 5 } } });
-    const term = screen.getByText('السلسلة الحالية');
+    // V2-P9: the row of `/progress` (the kept streak too since V2-F9) stands in only when «إنجازاتي» cannot be read
+    await open({ progress: { english: { ...PROGRESS, streak: 5 } }, achievements: 'fail' });
+    const term = await screen.findByText('السلسلة الحالية');
     expect(term.nextElementSibling?.textContent).toBe('5 أسابيع');
+  });
+
+  it('a habit with a kept streak shows that streak alone: no second «السلسلة الحالية» in «التقدّم» (V2-P9)', async () => {
+    const walk = habit('walk', 'المشي', { start_day: '2026-11-01' });
+    const kept = {
+      today: DAY,
+      grace_per_month: 2,
+      rest_weekday: 5,
+      celebrate: null,
+      habits: [
+        { code: 'walk', title_ar: 'المشي', unit: 'day', active: true, streak: 9, best: 9, grace_used: [], grace_left: 2, earned: [], upcoming: null },
+      ],
+    };
+    serve({ habits: [walk], logs: [], progress: { walk: { ...PROGRESS, streak: 1 } }, achievements: kept });
+    mount('walk');
+    const card = await screen.findByRole('region', { name: 'الإنجاز' });
+    await waitFor(() => expect(card.textContent).toContain('9 أيام متصلة'));
+    expect(screen.getAllByText('السلسلة الحالية')).toHaveLength(1);
+    expect(within(screen.getByRole('region', { name: 'التقدّم' })).queryByText('السلسلة الحالية')).toBeNull();
+    // the page and its card share one read of «إنجازاتي»
+    const keeps = fetchMock.mock.calls.filter(([input]) => new URL((input as Request).url).pathname === '/v1/achievements/keep');
+    expect(keeps).toHaveLength(1);
+  });
+
+  it('while «إنجازاتي» is read, the strict row is not shown (no number that flashes and goes)', async () => {
+    await open({ progress: { english: { ...PROGRESS, streak: 5 } } });
+    expect(within(screen.getByRole('region', { name: 'التقدّم' })).queryByText('السلسلة الحالية')).toBeNull();
   });
 
   it('a rest day today reads as neutral and keeps the chain: «يوم راحة اليوم: لا تُحسب، والسلسلة باقية.»', async () => {
@@ -682,17 +727,17 @@ describe('habit detail: م6 the year grid', () => {
     expect(cells()).toHaveLength(364);
     expect(screen.getAllByRole('row')).toHaveLength(7);
     expect(stops()).toHaveLength(1);
-    expect(stops()[0]?.getAttribute('aria-label')).toContain(fmt.hijri(DAY));
+    expect(stops()[0]?.getAttribute('aria-label')).toContain(fmt.day(DAY));
     expect(stops()[0]?.getAttribute('aria-current')).toBe('date');
   });
 
-  it("every cell's name holds the Gregorian date, the Hijri date and a state word", async () => {
+  it("every cell's name holds the Gregorian date, no Hijri date, and a state word", async () => {
     await open();
     await grid();
     for (const cell of [cells()[0]!, cells()[200]!, cells()[363]!]) {
       const name = cell.getAttribute('aria-label') ?? '';
       expect(name).toMatch(/نوفمبر|ديسمبر|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر/);
-      expect(name).toContain('هـ');
+      expect(name).not.toContain('هـ');
       expect(name).toMatch(/منجزة|لم يكتمل|يوم راحة أو تخطٍّ|غير مجدولة|لا تسجيل|لم يأتِ بعد/);
     }
     // 2026-11-09 was done (45 minutes), 2026-11-07 was skipped, 2026-11-06 was a vacation

@@ -29,6 +29,7 @@ from yawmi.body_limit import BodyLimitMiddleware, ByteBudget, document_body_limi
 from yawmi.caps import CapReached, cap_message
 from yawmi.db.pool import create_pool, ping, set_pool
 from yawmi.db.selfcheck import check_legacy_grants
+from yawmi.error_tracking import capture, init_error_tracking
 from yawmi.limits import MAX_PAIRING_FAILURES_GLOBAL
 from yawmi.openapi_extra import install_extra_schemas
 from yawmi.rate_limit import RateLimitMiddleware, document_rate_limit
@@ -219,6 +220,7 @@ async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
             ensure_ascii=False,
         )
     )
+    capture(exc)  # C-48: off unless YAWMI_ERROR_DSN_FILE is set; the class and stack only
     try:
         if error_rate_for(request.app).add():
             alerts_for(request.app).fire_soon("error_rate")
@@ -251,6 +253,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     reminders = None
     if app.state.use_db:
         config: Settings = app.state.settings or load_settings()
+        init_error_tracking(config)  # C-48: a no-op while YAWMI_ERROR_DSN_FILE is unset
         if app.state.jwks is None:
             app.state.jwks = jwks_for(config)  # one key cache for the process
         if config.database_url:

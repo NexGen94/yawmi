@@ -32,6 +32,7 @@ from urllib.parse import urlsplit
 import asyncpg
 import pytest
 from asyncpg import exceptions as pgerr
+from migrate_harness import backup_file, fresh_database
 
 from yawmi import admin
 from yawmi.auth.pg_store import AsyncpgDeviceStore
@@ -40,6 +41,7 @@ from yawmi.db.migrate import (
     MigrationError,
     clean_params,
     migrate,
+    run_migrate,
     strip_transaction,
 )
 from yawmi.db.tenant import OWNER_ID
@@ -69,6 +71,12 @@ EXPECTED_FILES = [
     "0017_probe_indexes.sql",
     "0019_ai_usage.sql",
     "0020_account_deletion_grants.sql",
+    "0021_backup_role.sql",
+    "0022_admin_audit.sql",
+    "0023_item_notes.sql",
+    "0024_rest_days_achievements.sql",
+    "0025_appointments.sql",
+    "0026_refresh_prev_hash.sql",
 ]
 YAWMI_TABLES_0004 = [
     "ai_insights",
@@ -116,7 +124,17 @@ YAWMI_TABLES_0009 = [
     "goal_child_weights",
 ]
 # 0019 (the AI meter) is the first table added after 0009; the 0009 fixture checks only its own
-YAWMI_TABLES = [*YAWMI_TABLES_0009, "ai_usage"]
+# 0022: the operator audit record (no user_id: a system table, insert-only for yawmi_api)
+# 0023: the notes thread (V2-P7); 0024: the rest-day changes and the earned milestones (V2-P9); 0025: the appointments (V2-P10)
+YAWMI_TABLES = [
+    *YAWMI_TABLES_0009,
+    "ai_usage",
+    "admin_audit",
+    "rest_days",
+    "achievements",
+    "appointments",
+    "item_notes",
+]
 DELETABLE = {
     "pairing_codes",
     "push_subscriptions",
@@ -138,10 +156,12 @@ DELETABLE = {
 # Tables whose DELETE belongs to yawmi_user only: since 0005 yawmi_api holds nothing on them, so
 # the checks of what yawmi_api holds right after 0002 and 0003 are re-applied do not expect it.
 DELETABLE_BY_USER_ONLY = {"goal_child_weights"}
+# 0023: owned tables the tenant may change only some columns of (a note is never re-pointed or re-dated)
+UPDATABLE_COLUMNS_ONLY = {"item_notes": {"body", "edited_at", "deleted_at"}}
 # 0005: the accounts tables (system tables, no user_id of their own on users)
 ACCOUNT_TABLES = {"users"}
 # 0005: the tables row-level security filters by user_id (all of YAWMI_TABLES but these three)
-OWNED_TABLES = set(YAWMI_TABLES) - {"devices", "pairing_codes", "sync_cursor"}
+OWNED_TABLES = set(YAWMI_TABLES) - {"devices", "pairing_codes", "sync_cursor", "admin_audit"}
 # Read in full (table-level SELECT).
 RAQIB_WHOLE = ["notion_milestones", "goals", "cycles", "kpis", "v_journal_daily"]
 # Read column by column: every column except the one named here (personal free text).
@@ -761,7 +781,9 @@ async def test_the_expected_tables_exist(migrated: asyncpg.Connection):
     )
     names = {r["table_name"] for r in rows}
     assert names == set(YAWMI_TABLES) | {"schema_migrations"} | ACCOUNT_TABLES
-    assert len(set(YAWMI_TABLES)) == 37
+    assert (
+        len(set(YAWMI_TABLES)) == 42
+    )  # 0023 item_notes, 0024 rest_days and achievements, 0025 appointments
 
 
 @needs_db
@@ -1647,16 +1669,35 @@ async def test_after_0005_yawmi_api_keeps_the_system_tables_and_yawmi_user_the_o
         "pairing_codes": {"SELECT", "INSERT", "UPDATE", "DELETE"},
         "users": {"SELECT", "INSERT", "UPDATE", "DELETE"},
         "owner_claims": {"SELECT", "INSERT", "UPDATE"},
+        "admin_audit": {"INSERT"},  # 0022: a record once written is never changed or read back
     }
     every = ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
     for table in sorted(set(YAWMI_TABLES) | ACCOUNT_TABLES):
         granted = {p for p in every if await _has(migrated, f"yawmi.{table}", p)}
         assert granted == system.get(table, set()), table
         if table in OWNED_TABLES or table == "sync_cursor":
-            for privilege in ("SELECT", "INSERT", "UPDATE"):
+            columns_only = UPDATABLE_COLUMNS_ONLY.get(table)
+            wanted = ("SELECT", "INSERT") if columns_only else ("SELECT", "INSERT", "UPDATE")
+            for privilege in wanted:
                 assert await migrated.fetchval(
                     "SELECT has_table_privilege('yawmi_user', $1, $2)", f"yawmi.{table}", privilege
                 ), (table, privilege)
+            if columns_only:
+                # stricter, not looser: no table-wide UPDATE, and exactly these columns
+                assert not await migrated.fetchval(
+                    "SELECT has_table_privilege('yawmi_user', $1, 'UPDATE')", f"yawmi.{table}"
+                ), table
+                updatable = {
+                    r["column_name"]
+                    for r in await migrated.fetch(
+                        "SELECT column_name FROM information_schema.columns"
+                        " WHERE table_schema = 'yawmi' AND table_name = $1"
+                        " AND has_column_privilege('yawmi_user', 'yawmi.' || table_name,"
+                        " column_name, 'UPDATE')",
+                        table,
+                    )
+                }
+                assert updatable == columns_only, table
             deletable = table in DELETABLE
             assert (
                 await migrated.fetchval(
@@ -2733,3 +2774,363 @@ async def test_0020_gives_the_deletion_role_the_tables_added_after_0015(
         "0020_account_deletion_grants.sql"
     ]
     assert await conn.fetchval(role_has)
+
+
+# --- 0021: the read-only backup role (C-13, D-151) ------------------------------------------------
+
+_BACKUP_RELATIONS = """
+SELECT format('%I.%I', n.nspname, c.relname) AS name, n.nspname = 'yawmi' AS mine,
+  CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('yawmi_backup', c.oid, 'SELECT')
+       ELSE has_table_privilege('yawmi_backup', c.oid, 'SELECT') END AS can_read,
+  CASE WHEN c.relkind = 'S' THEN has_sequence_privilege('yawmi_backup', c.oid, 'USAGE, UPDATE')
+       ELSE has_table_privilege('yawmi_backup', c.oid,
+              'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+         OR has_any_column_privilege('yawmi_backup', c.oid, 'INSERT, UPDATE') END AS can_write
+FROM pg_class AS c JOIN pg_namespace AS n ON n.oid = c.relnamespace
+WHERE c.relkind IN ('r', 'p', 'v', 'm', 'S')
+  AND n.nspname NOT IN ('pg_catalog', 'information_schema', 'pg_toast')
+ORDER BY 1
+"""
+
+
+async def _backup_role_privileges(conn: asyncpg.Connection) -> dict[str, list[str]]:
+    """What yawmi_backup holds in this database, as lists of offending names (empty is right)."""
+    rows = await conn.fetch(_BACKUP_RELATIONS)
+    definer = await conn.fetch(
+        "SELECT p.oid::regprocedure::text AS name FROM pg_proc AS p"
+        " WHERE p.pronamespace = 'yawmi'::regnamespace AND p.prosecdef"
+        " AND has_function_privilege('yawmi_backup', p.oid, 'EXECUTE') ORDER BY 1"
+    )
+    creates = await conn.fetch(
+        "SELECT s FROM unnest(ARRAY['yawmi', 'public']) AS s"
+        " WHERE has_schema_privilege('yawmi_backup', s, 'CREATE')"
+    )
+    return {
+        "unreadable in yawmi": [r["name"] for r in rows if r["mine"] and not r["can_read"]],
+        "writable": [r["name"] for r in rows if r["can_write"]],
+        "readable outside yawmi": [r["name"] for r in rows if not r["mine"] and r["can_read"]],
+        "security definer it may call": [r["name"] for r in definer],
+        "schemas it may create in": [r["s"] for r in creates],
+    }
+
+
+@needs_db
+async def test_0021_makes_a_read_only_backup_role_that_reads_all_of_yawmi(
+    migrated: asyncpg.Connection,
+):
+    """C-13: the backup logs in as yawmi_backup, not as the admin. It reads every table and sequence
+    of yawmi (pg_dump -n yawmi, row security off), writes nothing anywhere, reads nothing of the
+    other product's schema, and has CREATEDB only for its scratch restore-check database."""
+    conn = migrated
+    role = await conn.fetchrow(
+        "SELECT rolcanlogin, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls,"
+        " rolinherit, rolconnlimit FROM pg_roles WHERE rolname = 'yawmi_backup'"
+    )
+    assert role is not None
+    assert dict(role) == {
+        "rolcanlogin": True,
+        "rolsuper": False,
+        "rolcreatedb": True,  # the restore check makes and drops its own scratch database
+        "rolcreaterole": False,
+        "rolreplication": False,
+        "rolbypassrls": True,  # pg_dump refuses a table its policy would filter
+        "rolinherit": False,
+        "rolconnlimit": 3,
+    }
+    assert not await conn.fetchval(
+        "SELECT count(*) FROM pg_auth_members AS m JOIN pg_roles AS r ON r.oid = m.member"
+        " WHERE r.rolname = 'yawmi_backup'"
+    )  # a member of no role, so it inherits nothing
+    assert await conn.fetchval(
+        "SELECT has_database_privilege('yawmi_backup', current_database(), 'CONNECT')"
+    )
+    assert await conn.fetchval("SELECT has_schema_privilege('yawmi_backup', 'yawmi', 'USAGE')")
+    found = await _backup_role_privileges(conn)
+    assert found == {key: [] for key in found}, found
+    # the stub of the other product's schema is in this database, so "outside" was checked
+    assert await conn.fetchval("SELECT count(*) FROM pg_tables WHERE schemaname = 'raqib'")
+    # the file sets no password: the operator does, from a file (RUNBOOK appendix و)
+    text = (MIGRATIONS_DIR / "0021_backup_role.sql").read_text(encoding="utf-8")
+    assert not re.search(r"^[^-\n]*PASSWORD", text, re.MULTILINE)
+
+
+@needs_db
+async def test_0021_backup_role_is_refused_every_write_and_reads_with_row_security_off(
+    migrated: asyncpg.Connection,
+):
+    conn = migrated
+    person = uuid.uuid4()
+    await conn.execute("INSERT INTO yawmi.users (id) VALUES ($1)", person)
+    as_backup = await asyncpg.connect(DSN, user="yawmi_backup")
+    try:
+        # what pg_dump does: row security off, every row of a table with a tenant policy
+        await as_backup.execute("SET row_security = off")
+        assert await as_backup.fetchval("SELECT count(*) FROM yawmi.users WHERE id = $1", person)
+        await as_backup.fetchval("SELECT count(*) FROM yawmi.events")
+        writes = [
+            "INSERT INTO yawmi.users (id) VALUES (gen_random_uuid())",
+            "UPDATE yawmi.users SET status = 'disabled'",
+            "DELETE FROM yawmi.users",
+            "TRUNCATE yawmi.events",
+            "INSERT INTO yawmi.schema_migrations (filename) VALUES ('9999_x.sql')",
+            "CREATE TABLE yawmi.backup_probe (id int)",
+            "CREATE TABLE public.backup_probe (id int)",
+            "ALTER TABLE yawmi.users ADD COLUMN backup_probe int",
+            "DROP TABLE yawmi.events",
+            "SELECT yawmi.delete_my_account()",
+            "SELECT count(*) FROM raqib.goals",
+        ]
+        for statement in writes:
+            with pytest.raises(pgerr.InsufficientPrivilegeError):
+                await as_backup.execute(statement)
+    finally:
+        await as_backup.close()
+    assert await conn.fetchval("SELECT status FROM yawmi.users WHERE id = $1", person) == "active"
+
+
+@needs_db
+async def test_0021_grants_follow_a_table_added_later_and_its_down_file_takes_them_back(
+    tmp_path: Path,
+):
+    """The grant section is replayed after every `yawmi-admin migrate`, so the backup reads a table
+    a later migration adds without a migration of its own; the down file takes every privilege
+    of the role in this database back and removes its ledger line, and can run twice."""
+    async with fresh_database("yawmi_bk_role") as dsn:
+        sha, backup = backup_file(tmp_path)
+        await run_migrate(dsn, backup_sha256=sha, backup_file=backup, baseline=True)
+        conn = await asyncpg.connect(dsn)
+        try:
+            await conn.execute("CREATE TABLE yawmi.later_table (id uuid PRIMARY KEY)")
+            readable = "SELECT has_table_privilege('yawmi_backup', 'yawmi.later_table', 'SELECT')"
+            assert not await conn.fetchval(readable)
+            await run_migrate(dsn, backup_sha256=sha, backup_file=backup)  # nothing to apply
+            assert await conn.fetchval(readable)
+            await conn.execute("DROP TABLE yawmi.later_table")
+
+            down = (MIGRATIONS_DIR / "down" / "0021_down.sql").read_text(encoding="utf-8")
+            await conn.execute(down)
+            # the role is cluster-wide: it may stay (with a warning) while it holds CONNECT on
+            # another database of the test cluster, but then disarmed, and with nothing here
+            left = await conn.fetchrow(
+                "SELECT rolcanlogin, rolbypassrls, rolcreatedb, rolpassword IS NULL AS nopw"
+                " FROM pg_authid WHERE rolname = 'yawmi_backup'"
+            )
+            if left is not None:
+                assert dict(left) == {
+                    "rolcanlogin": False,
+                    "rolbypassrls": False,
+                    "rolcreatedb": False,
+                    "nopw": True,
+                }
+                assert not await conn.fetchval(
+                    "SELECT has_schema_privilege('yawmi_backup', 'yawmi', 'USAGE')"
+                    " OR has_table_privilege('yawmi_backup', 'yawmi.users', 'SELECT')"
+                )
+            assert not await conn.fetchval(
+                "SELECT count(*) FROM yawmi.schema_migrations"
+                " WHERE filename = '0021_backup_role.sql'"
+            )
+            await conn.execute(down)  # again: nothing left to take, no error
+            await run_migrate(dsn, backup_sha256=sha, backup_file=backup)  # back up again
+            assert await conn.fetchval(
+                "SELECT has_table_privilege('yawmi_backup', 'yawmi.users', 'SELECT')"
+            )
+        finally:
+            await conn.close()
+
+
+# --- 0022: the durable operator audit record (C-50) -----------------------------------------------
+
+_AUDIT_ROW = (
+    "INSERT INTO yawmi.admin_audit (command, ended_at, outcome, exit_code) VALUES ($1, $2, $3, $4)"
+)
+
+
+@needs_db
+async def test_0022_yawmi_api_may_insert_an_audit_record_and_never_change_or_remove_one(
+    migrated: asyncpg.Connection, api_pw: str
+):
+    """C-50: the login `yawmi-admin` uses writes a record and can do nothing else with the table:
+    no UPDATE, no DELETE, no TRUNCATE, and no reading it back (SELECT, RETURNING)."""
+    as_api = await asyncpg.connect(DSN, user="yawmi_api", password=api_pw)
+    try:
+        await as_api.execute(_AUDIT_ROW, "revoke", NOW, "ok", 0)
+        await as_api.execute(_AUDIT_ROW, "convert-mirror", NOW, "error", None)
+        refused = (
+            "UPDATE yawmi.admin_audit SET outcome = 'failed', exit_code = 1",
+            "DELETE FROM yawmi.admin_audit",
+            "TRUNCATE yawmi.admin_audit",
+            "SELECT count(*) FROM yawmi.admin_audit",
+            _AUDIT_ROW.replace("$4)", "$4) RETURNING id"),
+        )
+        for sql in refused:
+            args = ("devices", NOW, "ok", 0) if "$1" in sql else ()
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await as_api.execute(sql, *args)
+        # through the tenant role the API switches to, nothing at all
+        async with as_api.transaction():
+            await as_api.execute("SET LOCAL ROLE yawmi_user")
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await as_api.execute(_AUDIT_ROW, "devices", NOW, "ok", 0)
+    finally:
+        await as_api.close()
+    rows = await migrated.fetch(
+        "SELECT command, ended_at, outcome, exit_code FROM yawmi.admin_audit ORDER BY command"
+    )
+    assert [tuple(r) for r in rows] == [
+        ("convert-mirror", NOW, "error", None),
+        ("revoke", NOW, "ok", 0),
+    ]
+    for role in ("yawmi_user", "yawmi_push_release", "yawmi_account_delete"):
+        for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+            assert not await migrated.fetchval(
+                "SELECT has_table_privilege($1, 'yawmi.admin_audit', $2)", role, privilege
+            ), (role, privilege)
+    assert await migrated.fetchval(
+        "SELECT has_table_privilege('yawmi_backup', 'yawmi.admin_audit', 'SELECT')"
+    )  # 0021's grants reach it: the backup keeps the record
+
+
+@needs_db
+@pytest.mark.parametrize(
+    ("command", "outcome", "exit_code"),
+    [
+        ("revoke --id x", "ok", 0),  # never an argument
+        ("Revoke", "ok", 0),
+        ("revoke", "done", 0),
+        ("revoke", "ok", 1),
+        ("revoke", "failed", 0),
+        ("revoke", "error", 1),
+        ("revoke", "ok", None),
+        ("revoke", "failed", 256),
+    ],
+)
+async def test_0022_an_audit_record_holds_a_command_kind_and_a_coherent_outcome_only(
+    migrated: asyncpg.Connection, command: str, outcome: str, exit_code: int | None
+):
+    with pytest.raises(asyncpg.CheckViolationError):
+        await migrated.execute(_AUDIT_ROW, command, NOW, outcome, exit_code)
+
+
+@needs_db
+async def test_0022_down_file_removes_the_table_and_its_ledger_line(migrated: asyncpg.Connection):
+    down = (MIGRATIONS_DIR / "down" / "0022_down.sql").read_text(encoding="utf-8")
+    await migrated.execute(down)
+    assert await migrated.fetchval("SELECT to_regclass('yawmi.admin_audit')") is None
+    assert not await migrated.fetchval(
+        "SELECT count(*) FROM yawmi.schema_migrations WHERE filename = '0022_admin_audit.sql'"
+    )
+    await migrated.execute(down)  # again: nothing left, no error
+
+
+@needs_db
+async def test_0022_on_a_baseline_built_to_0020_admin_reports_stored_false_until_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """The rehearsal and RUNBOOK step 15.2 build with `--baseline --to 0020`. Until 0022 runs the
+    table is not there: the record is not stored and `yawmi-admin` says so, without failing. Once
+    the rest is applied, the next command's record is in the table."""
+    from yawmi import admin
+
+    async with fresh_database("yawmi_audit_0020") as dsn:
+        sha, backup = backup_file(tmp_path)
+        await run_migrate(dsn, backup_sha256=sha, backup_file=backup, baseline=True, to="0020")
+        monkeypatch.setenv("YAWMI_DATABASE_URL", dsn)
+        conn = await asyncpg.connect(dsn)
+        try:
+            assert await conn.fetchval("SELECT to_regclass('yawmi.admin_audit')") is None
+            assert not await asyncio.to_thread(admin.store_audit, "migrate", 0, NOW)
+            await run_migrate(dsn, backup_sha256=sha, backup_file=backup)
+            assert await asyncio.to_thread(admin.store_audit, "migrate", 0, NOW)
+            assert await asyncio.to_thread(admin.store_audit, "revoke", None, NOW)
+            rows = await conn.fetch(
+                "SELECT command, ended_at, outcome, exit_code FROM yawmi.admin_audit"
+                " ORDER BY command"
+            )
+            assert [tuple(r) for r in rows] == [
+                ("migrate", NOW, "ok", 0),
+                ("revoke", NOW, "error", None),
+            ]
+        finally:
+            await conn.close()
+
+
+# --- 0026: the hash a rotation replaced (C-27 fix) -------------------------------------------------
+
+
+@needs_db
+async def test_0026_devices_keep_a_nullable_previous_refresh_hash_the_api_may_write(
+    migrated: asyncpg.Connection,
+):
+    """Reuse is a rotated token presented again: the store compares with this column (C-27 fix).
+    The API's login writes it as it writes `refresh_hash`; a tenant role may change neither."""
+    row = await migrated.fetchrow(
+        "SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+        "WHERE table_schema = 'yawmi' AND table_name = 'devices' "
+        "AND column_name = 'prev_refresh_hash'"
+    )
+    assert row is not None
+    assert (row["data_type"], row["is_nullable"], row["column_default"]) == ("text", "YES", None)
+    for privilege in ("SELECT", "INSERT", "UPDATE"):
+        assert await migrated.fetchval(
+            "SELECT has_column_privilege('yawmi_api', 'yawmi.devices', 'prev_refresh_hash', $1)",
+            privilege,
+        ), privilege
+    for role in ("yawmi_user", "yawmi_push_release", "yawmi_account_delete"):
+        for privilege in ("INSERT", "UPDATE"):
+            assert not await migrated.fetchval(
+                "SELECT has_column_privilege($1, 'yawmi.devices', 'prev_refresh_hash', $2)",
+                role,
+                privilege,
+            ), (role, privilege)
+
+
+@needs_db
+async def test_0026_on_a_populated_database_leaves_every_device_as_it_was(tmp_path: Path):
+    """Built to 0022 with a live device, then migrated: the device keeps its hash, its clock and its
+    pairing, and has no previous hash until its next rotation. The down file drops the column and
+    the ledger line, twice without error, and the up file can run again."""
+    async with fresh_database("yawmi_prev_hash_0022") as dsn:
+        sha, backup = backup_file(tmp_path)
+        await run_migrate(dsn, backup_sha256=sha, backup_file=backup, baseline=True, to="0022")
+        conn = await asyncpg.connect(dsn)
+        try:
+            user, device = uuid.uuid4(), uuid.uuid4()
+            await conn.execute("INSERT INTO yawmi.users (id) VALUES ($1)", user)
+            await conn.execute(
+                "INSERT INTO yawmi.devices (id, name, kind, refresh_hash, paired_at,"
+                " refresh_rotated_at, user_id) VALUES ($1, 'phone', 'iphone', 'h1', $2, $2, $3)",
+                device,
+                NOW,
+                user,
+            )
+            before = await conn.fetchrow("SELECT * FROM yawmi.devices WHERE id = $1", device)
+            await run_migrate(dsn, backup_sha256=sha, backup_file=backup)
+            after = dict(await conn.fetchrow("SELECT * FROM yawmi.devices WHERE id = $1", device))
+            assert after.pop("prev_refresh_hash") is None
+            assert after == dict(before)
+            assert await conn.fetchval(
+                "SELECT count(*) FROM yawmi.schema_migrations"
+                " WHERE filename = '0026_refresh_prev_hash.sql'"
+            )
+
+            down = (MIGRATIONS_DIR / "down" / "0026_down.sql").read_text(encoding="utf-8")
+            await conn.execute(down)
+            await conn.execute(down)  # again: nothing left, no error
+            assert not await conn.fetchval(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'yawmi'"
+                " AND table_name = 'devices' AND column_name = 'prev_refresh_hash'"
+            )
+            assert not await conn.fetchval(
+                "SELECT count(*) FROM yawmi.schema_migrations"
+                " WHERE filename = '0026_refresh_prev_hash.sql'"
+            )
+            assert dict(
+                await conn.fetchrow("SELECT * FROM yawmi.devices WHERE id = $1", device)
+            ) == (dict(before))
+            await run_migrate(dsn, backup_sha256=sha, backup_file=backup)  # up again
+            assert await conn.fetchval(
+                "SELECT prev_refresh_hash IS NULL FROM yawmi.devices WHERE id = $1", device
+            )
+        finally:
+            await conn.close()

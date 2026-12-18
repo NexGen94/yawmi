@@ -22,12 +22,13 @@ from yawmi.goals.deps import (
     require_goal_ref,
 )
 from yawmi.goals.models import GoalTaskList, GoalTaskOut, TaskIn, TaskPatch
-from yawmi.goals.tasks_store import TaskStatusFilter
+from yawmi.goals.tasks_store import TaskStatusFilter, TimeWithoutDay
 from yawmi.journal import check_optional_date_range
 from yawmi.paging import encode_cursor
 from yawmi.text import is_storable
 
 _INVALID_REF = "مرجع الهدف غير صالح"
+TIME_WITHOUT_DAY = "الوقت والتنبيه يحتاجان يوم الاستحقاق"
 
 router = APIRouter(
     prefix="/v1",
@@ -88,7 +89,10 @@ async def list_all_tasks(
     "/tasks",
     status_code=201,
     summary="إضافة مهمة",
-    description="مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين.",
+    description=(
+        "مهمة مستقلة أو مرتبطة بهدف (`goal_ref` اختياري) مع موعد وملاحظة اختياريين، ووقت"
+        " (`due_time` HH:mm) وتنبيهين (`alert_minutes`) لا يكونان إلا مع `due_day`."
+    ),
     responses={**NOT_FOUND_REF, **cap_response("task"), **INVALID},
 )
 async def create_standalone_or_goal_task(
@@ -97,7 +101,13 @@ async def create_standalone_or_goal_task(
     if body.goal_ref is not None:
         await require_goal_ref(await get_goals_reader(request, tenant), body.goal_ref)
     return await tasks.create(
-        body.goal_ref, body.title, body.due_day, event_models.server_now(), note=body.note
+        body.goal_ref,
+        body.title,
+        body.due_day,
+        event_models.server_now(),
+        note=body.note,
+        due_time=body.due_time,
+        alert_minutes=body.alert_minutes,
     )
 
 
@@ -105,7 +115,8 @@ async def create_standalone_or_goal_task(
     "/tasks/{task_id}",
     summary="تعديل مهمة أو إنجازها أو أرشفتها",
     description=(
-        "حقل واحد على الأقل. يقبل `note` و`goal_ref`، والقيمة `null` تمسح الاختياري منها."
+        "حقل واحد على الأقل. يقبل `note` و`goal_ref` و`due_time`، والقيمة `null` تمسح الاختياري"
+        " منها، و`alert_minutes: []` تمسح التنبيهين. مسح `due_day` يمسح الوقت والتنبيهين."
         " لا حذف: الإغلاق بـ`archived`."
     ),
     responses={**NOT_FOUND_TASK, **cap_response("task"), **INVALID},
@@ -126,7 +137,12 @@ async def patch_any_task(
         if not await tasks.exists(task_id):
             raise HTTPException(status_code=404, detail=TASK_NOT_FOUND)
         await require_goal_ref(await get_goals_reader(request, tenant), changes["goal_ref"])
-    task = await tasks.patch(task_id, changes, event_models.server_now())
+    try:
+        task = await tasks.patch(task_id, changes, event_models.server_now())
+    except TimeWithoutDay:
+        raise RequestValidationError(
+            [{"loc": ("body",), "type": "time_without_day", "msg": TIME_WITHOUT_DAY}]
+        ) from None
     if task is None:
         raise HTTPException(status_code=404, detail=TASK_NOT_FOUND)
     return task

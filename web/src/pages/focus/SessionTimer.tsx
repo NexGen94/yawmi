@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Plant } from '../../charts/Plant';
 import { Ring } from '../../charts/Ring';
 import { type FocusPlanOut, plantStage } from '../../focus/calc';
-import { clockText, elapsedMinutes, elapsedSeconds, phase } from '../../focus/timer';
+import { activeStartMs, clockText, elapsedMinutes, elapsedSeconds, phase } from '../../focus/timer';
 import { fmt } from '../../lib/format';
+import { PausedLine } from '../../shell/PausedLine';
+import { OTHER_RUNNING, useOtherRunning } from '../../shell/session';
 import { Button } from '../../ui/Button';
 import { Field } from '../../ui/Field';
 import { HeroCard } from '../../ui/HeroCard';
@@ -54,6 +56,8 @@ function Idle({ focus, plans, selection, goalTitle, onMinutes, onClearPlan, onCl
     void focus.start({ minutes: p.minutes, goalRef: p.goal_ref, habitCode: p.habit_code, planId: p.id });
   };
   const saved = focus.saved;
+  // a breath or a meditation that runs: two sessions never run at once, and the one that runs is on the bar
+  const elsewhere = useOtherRunning('focus', '/focus');
   return (
     <div class="focus-idle">
       <div role="status" class="focus-saved">
@@ -77,17 +81,19 @@ function Idle({ focus, plans, selection, goalTitle, onMinutes, onClearPlan, onCl
         </p>
       )}
       <GoalLine goalRef={goalRef} title={goalTitle} onClear={onClearGoal} />
-      <PresetButtons minutes={minutes} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} />
+      <PresetButtons minutes={minutes} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} disabled={elsewhere} />
       <div class="focus-actions">
         <Button
           variant="primary"
           class="btn-start"
+          disabled={elsewhere}
           onClick={() =>
             void focus.start({ minutes, goalRef, habitCode: plan?.habit_code ?? null, planId: plan?.id ?? null })
           }
         >
           بدء
         </Button>
+        {elsewhere && <p class="focus-note">{OTHER_RUNNING}</p>}
       </div>
     </div>
   );
@@ -125,6 +131,7 @@ function Active({ focus, plans, goalTitle }: SessionTimerProps) {
       <p class="visually-hidden" role="status">
         {current === 'overflow' ? 'انتهى الوقت المقرر' : ''}
       </p>
+      {session.pausedAt !== undefined && <PausedLine />}
       <div class="focus-actions">
         <Button variant="primary" onClick={() => void focus.beginEnding()}>
           إنهاء
@@ -152,7 +159,7 @@ function Wrapup({ focus, refocus }: Pick<SessionTimerProps, 'focus'> & { refocus
   const [step, setStep] = useState('');
   const { session, endedAt } = focus;
   if (session === null || endedAt === null) return null;
-  const end = new Date(Math.max(endedAt.getTime(), Date.parse(session.startedAt)));
+  const end = new Date(Math.max(endedAt.getTime(), activeStartMs(session)));
   const elapsed = elapsedMinutes(session, end);
   const recorded = Math.round(elapsed);
   const stage = plantStage(elapsed, session.plannedMinutes);
