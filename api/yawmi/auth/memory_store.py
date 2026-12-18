@@ -34,6 +34,7 @@ class InMemoryDeviceStore:
         self._codes: dict[str, tuple[PairingCode, bool]] = {}  # code -> (row, used)
         self._devices: dict[UUID, Device] = {}
         self._rotated_at: dict[UUID, datetime] = {}  # the column `refresh_rotated_at`
+        self._prev_hash: dict[UUID, str] = {}  # the column `prev_refresh_hash` (0026)
 
     async def add_pairing_code(
         self, code: str, kind: str, expires_at: datetime, user_id: UUID = OWNER_ID
@@ -127,14 +128,18 @@ class InMemoryDeviceStore:
         now = self.clock()
         rotated_at = self._rotated_at.get(device_id)
         if not hmac.compare_digest(device.refresh_hash, old_hash):
-            # a reused token: revoke the device, past the grace (`_REVOKE_REUSED`, C-27)
+            # the token the last rotation replaced, past the grace: reuse, so revoke the device
+            # (`_REVOKE_REUSED`, C-27); any other wrong token changes nothing
+            previous = self._prev_hash.get(device_id)
+            reused = previous is not None and hmac.compare_digest(previous, old_hash)
             stale = rotated_at is not None and rotated_at <= now - REFRESH_REUSE_GRACE
-            if stale and device.kind != "service":
+            if reused and stale and device.kind != "service":
                 await self.revoke(device_id)
             return False
         if rotated_at is None or rotated_at <= now - max_age:
             return False
         self._devices[device_id] = replace(device, refresh_hash=new_hash)
+        self._prev_hash[device_id] = device.refresh_hash
         self._rotated_at[device_id] = now
         return True
 
@@ -149,6 +154,7 @@ class InMemoryDeviceStore:
             refresh_hash=None,
             revoked_at=device.revoked_at or self.clock(),
         )
+        self._prev_hash.pop(device_id, None)
         if self.on_revoke is not None:
             self.on_revoke(device_id)
         return True

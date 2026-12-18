@@ -26,10 +26,13 @@ const lazy = lazyPage;
 // bundle; every other page is lazy() (scripts/check-budget.mjs fails if index.html loads one).
 // Page tasks replace their page files and leave this one alone.
 const DayPage = lazy(() => import('./pages/day'));
+const DayLogPage = lazy(() => import('./pages/day/log'));
 const CalendarPage = lazy(() => import('./pages/calendar'));
+const WeekPage = lazy(() => import('./pages/week'));
 const HabitsPage = lazy(() => import('./pages/habits'));
 const HabitEditorPage = lazy(() => import('./pages/habits/editor'));
 const HabitDetailPage = lazy(() => import('./pages/habits/detail'));
+const AchievementsPage = lazy(() => import('./pages/habits/achievements'));
 const TasksPage = lazy(() => import('./pages/tasks'));
 const GoalsPage = lazy(() => import('./pages/goals'));
 const GoalDetailPage = lazy(() => import('./pages/goals/detail'));
@@ -38,6 +41,7 @@ const FocusPage = lazy(() => import('./pages/focus'));
 const BreathPage = lazy(() => import('./pages/breath'));
 const MeditatePage = lazy(() => import('./pages/meditate'));
 const AskPage = lazy(() => import('./pages/ask'));
+const MissionPage = lazy(() => import('./pages/mission'));
 const SettingsPage = lazy(() => import('./pages/settings'));
 const PairPage = lazy(() => import('./pages/pair'));
 const LoginPage = lazy(() => import('./pages/login'));
@@ -60,9 +64,12 @@ export function App() {
           <Route path="/day" component={DayPage} />
           <Route path="/day/morning" component={DayPage} />
           <Route path="/day/evening" component={DayPage} />
+          <Route path="/day/log" component={DayLogPage} />
           <Route path="/calendar" component={CalendarPage} />
+          <Route path="/week" component={WeekPage} />
           <Route path="/habits" component={HabitsPage} />
           <Route path="/habits/new" component={HabitEditorPage} />
+          <Route path="/habits/achievements" component={AchievementsPage} />
           <Route path="/habits/:code" component={HabitDetailPage} />
           <Route path="/habits/:code/edit" component={HabitEditorPage} />
           <Route path="/tasks" component={TasksPage} />
@@ -74,6 +81,7 @@ export function App() {
           <Route path="/meditate" component={MeditatePage} />
           <Route path="/meditate/session" component={MeditatePage} />
           <Route path="/ask" component={AskPage} />
+          <Route path="/mission" component={MissionPage} />
           <Route path="/settings" component={SettingsPage} />
           <Route path="/pair" component={PairPage} />
           <Route path="/login" component={LoginPage} />

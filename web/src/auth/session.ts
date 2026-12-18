@@ -10,7 +10,8 @@
 
 import { askPersistentStorage, authedFetch, sessionTimeouts, setAccessToken, setLastDeviceId, tokenUser, Unauthorized } from '../api/auth';
 import type { components } from '../api/schema';
-import { kvSetFor, scopeTicket } from '../data/cache';
+import { kvDeleteFor, kvSetFor, scopeTicket } from '../data/cache';
+import { UNSENT_CUT_KEY } from '../sync/outbox';
 import { setCurrentUser, startScope, userFromToken } from '../sync/scope';
 
 export type Me = components['schemas']['Me'];
@@ -79,13 +80,19 @@ export async function establishSession(session: NewSession): Promise<Me | null> 
   if (session.token !== undefined) setAccessToken(session.token);
   setLastDeviceId(session.deviceId);
   // `identify()` can end with this tab working for someone else (a refresh that names B); the device
-  // record of this new session is then skipped, not written into B's database and not thrown (SEC-7).
+  // record of this new session is written for the scope taken here, never into B's database, and a
+  // write after the change is skipped, not thrown (SEC-7).
   const ticket = scopeTicket();
+  // The session is in force from here, whatever `identify()` answers (V2-F7): its device id replaces an earlier
+  // session's (none: the earlier one goes, as a revoked session's wipe compares it), and a revoked session's cut
+  // (`cutUnsent` in sync/outbox.ts) ends, so its writes are its own, during the identity check and after a failed one.
+  if (session.deviceId) await kvSetFor(DEVICE_ID_KEY, session.deviceId, ticket);
+  else await kvDeleteFor(DEVICE_ID_KEY, ticket);
+  await kvDeleteFor(UNSENT_CUT_KEY, ticket);
   let me: Me | null = null;
   if (tokenUser() !== null) {
     me = await identify();
   }
-  if (session.deviceId) await kvSetFor(DEVICE_ID_KEY, session.deviceId, ticket);
   await kvSetFor(DEVICE_NAME_KEY, session.deviceName, ticket);
   // Not awaited: some browsers prompt, and the sign-in must not wait on that (`pair` already asked).
   if (session.token !== undefined) askPersistentStorage();

@@ -45,7 +45,8 @@ describe('the empty start on home', () => {
     routeFetch(fetchMock, { habits: [], logs: [], today: todayOut([]) });
     render(<HomePage />);
     expect(await screen.findByRole('heading', { name: 'البداية' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'بداية صغيرة' })).toBeTruthy();
+    // the list of templates is a chunk of its own: the card keeps its heading until it arrives
+    expect(await screen.findByRole('link', { name: 'بداية صغيرة' })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: /.+/ }).filter((l) => l.getAttribute('href')?.startsWith('/habits/new?template='))).toHaveLength(
       Math.min(4, HABIT_TEMPLATES.length) + 1, // the first templates, and «بداية صغيرة»
     );

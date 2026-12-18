@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 
 import { readCache } from '../../src/data/cache';
 import { todayQueryKey } from '../../src/habits/todayData';
-import { setDigits } from '../../src/lib/format';
+import { fmt, setDigits } from '../../src/lib/format';
 import { goals as plan } from '../helpers/goals-fixtures';
 import HomePage from '../../src/pages/home/index';
 import { clearOutbox, closeDb, enqueue, listPending } from '../../src/sync/outbox';
@@ -30,10 +30,12 @@ import {
   todayOut,
   WAKE_1,
 } from '../helpers/today-fixtures';
+import { homeCardsLoaded, showAllHomeCards } from '../helpers/home-layout';
 
 const mocks = vi.hoisted(() => ({
   setBadge: vi.fn(async (_n: number) => undefined),
   dayChange: null as null | ((day: string) => void),
+  subscribers: new Set<(day: string) => void>(),
 }));
 
 // A real tick starts a 5 s flush timer that would outlive the test.
@@ -44,10 +46,13 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 vi.mock('../../src/push/subscribe', () => ({ setBadge: mocks.setBadge }));
 vi.mock('../../src/lib/today', async (original) => ({
   ...(await original<typeof import('../../src/lib/today')>()),
+  // Every subscriber hears the day change (the page and its cards each follow the day), as at midnight.
   onDayChange: (cb: (day: string) => void) => {
-    mocks.dayChange = cb;
+    mocks.subscribers.add(cb);
+    mocks.dayChange = (day: string) => mocks.subscribers.forEach((listener) => listener(day));
     return () => {
-      mocks.dayChange = null;
+      mocks.subscribers.delete(cb);
+      if (mocks.subscribers.size === 0) mocks.dayChange = null;
     };
   },
 }));
@@ -80,6 +85,7 @@ async function renderStory(data: Parameters<typeof routeFetch>[1] = {}): Promise
   routeFetch(fetchMock, data);
   render(<HomePage />);
   await screen.findByText('3 من 6');
+  await homeCardsLoaded();
 }
 
 describe('home: the ink card', () => {
@@ -90,9 +96,10 @@ describe('home: the ink card', () => {
     expect(ring.getAttribute('aria-label')).toContain('50');
   });
 
-  it('shows the date, the Hijri date and the day of the cycle', async () => {
+  it('shows the date, Gregorian alone, and the day of the cycle', async () => {
     await renderStory();
     expect(screen.getByText(/الثلاثاء/)).toBeTruthy();
+    expect(document.querySelector('.home-date')?.textContent).toBe(fmt.day(DAY));
     expect(screen.getByText(/الدورة 1/)).toBeTruthy();
     // the length is the plan's: with no plan in this story, no length (and never the old constant 56)
     expect(screen.getByText(/اليوم 11$/)).toBeTruthy();
@@ -332,7 +339,7 @@ describe('home: the four states come from the route', () => {
     render(<HomePage />);
     await screen.findByText('لا عادات مستحقة اليوم');
     expect(screen.getByRole('link', { name: 'عادة جديدة' }).getAttribute('href')).toBe('/habits/new');
-    expect(screen.getByText('لم تُحفظ بعد')).toBeTruthy();
+    expect(await screen.findByText('لم تُحفظ بعد')).toBeTruthy();
   });
 
   it('error: «تعذّر التحميل» with a retry that reloads', async () => {
@@ -466,18 +473,34 @@ describe('home: the note stays until the next action or a dismissal', () => {
     expect(undo.tabIndex).toBeGreaterThanOrEqual(0);
   });
 
-  it('Escape dismisses the notice and focus stays where it was', async () => {
+  it('Escape on the notice dismisses it and the focus goes back to the habit', async () => {
     await renderStory();
     const tick = within(row('إطفاء الشاشات')).getByRole('button', { pressed: false });
     tick.focus();
     fireEvent.keyDown(tick, { key: 'Enter' });
     fireEvent.click(tick);
     await screen.findByText('سُجّل: إطفاء الشاشات');
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const undo = screen.getByRole('button', { name: 'تراجع' });
+    undo.focus(); // Tab to the note
+    fireEvent.keyDown(undo, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByText('سُجّل: إطفاء الشاشات')).toBeNull());
-    expect(row('إطفاء الشاشات').contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(row('إطفاء الشاشات').contains(document.activeElement)).toBe(true));
     // The tick itself stays: only the note went.
     await screen.findByText('4 من 6');
+  });
+
+  it('Escape pressed anywhere else (the page, a field) leaves the notice alone: no key is the page\'s from afar (D-171)', async () => {
+    await renderStory();
+    const tick = within(row('إطفاء الشاشات')).getByRole('button', { pressed: false });
+    tick.focus();
+    fireEvent.click(tick);
+    await screen.findByText('سُجّل: إطفاء الشاشات');
+    const down = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(down);
+    tick.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(screen.queryByText('سُجّل: إطفاء الشاشات')).not.toBeNull();
+    expect(down.defaultPrevented).toBe(false);
   });
 
   it('after «تراجع» used by the keyboard focus returns to the habit, never to the page body', async () => {
@@ -606,4 +629,9 @@ describe('home: details', () => {
     expect(source).not.toMatch(/from\s+['"][./]*push\/subscribe['"]/);
     expect(source).toMatch(/import\(['"][./]*push\/subscribe['"]\)/);
   });
+});
+
+// the board hides some cards until they are asked for (home/layout.ts): these tests read them
+beforeEach(async () => {
+  await showAllHomeCards();
 });

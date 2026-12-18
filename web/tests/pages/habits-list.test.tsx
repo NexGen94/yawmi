@@ -153,7 +153,7 @@ describe('habits list: what each row says', () => {
   it('«الكل» holds all six states: an upcoming habit says when it starts, an archived one says so', async () => {
     await open('/habits?status=all');
     expect(titles()).toHaveLength(10);
-    expect(within(row('عادة قادمة')).getByText(`تبدأ في الأحد، 15 نوفمبر 2026 (${fmt.hijri('2026-11-15')})`)).toBeTruthy();
+    expect(within(row('عادة قادمة')).getByText('تبدأ في الأحد، 15 نوفمبر 2026')).toBeTruthy();
     expect(within(row('عادة قديمة')).getByText('مؤرشفة')).toBeTruthy();
     expect(within(row('مراجعة الخطة')).getByText('قيد الاستحقاق')).toBeTruthy();
     // a weekly habit is behind its pace, not late against a day
@@ -632,14 +632,15 @@ describe('habits list: the head offers the new habit and the library', () => {
 describe('habits list: the week strip (the 7 days ending today)', () => {
   const strip = (title: string): HTMLElement[] => Array.from(row(title).querySelectorAll<HTMLElement>('.week-strip > li'));
 
-  it('has 7 cells ending today, each with a state word and its Hijri date, none focusable', async () => {
+  it('has 7 cells ending today, each with a state word and its Gregorian date alone, none focusable', async () => {
     await open();
     const cells = strip('شرب الماء');
     expect(cells).toHaveLength(7);
     expect(cells[5]?.textContent).toContain('منجزة'); // the 9th: logged
     expect(cells[6]?.textContent).toContain('لا تسجيل'); // today: nothing yet
-    expect(cells[6]?.textContent).toContain(fmt.hijri(DAY));
-    expect(cells[0]?.textContent).toContain(fmt.hijri('2026-11-04'));
+    expect(cells[6]?.textContent).toContain(fmt.day(DAY));
+    expect(cells[0]?.textContent).toContain(fmt.day('2026-11-04'));
+    expect(cells.map((cell) => cell.textContent ?? '').filter((text) => text.includes('هـ'))).toEqual([]);
     for (const cell of cells) {
       expect(cell.textContent ?? '').toMatch(/منجزة|لم يكتمل|يوم راحة أو تخطٍّ|غير مجدولة|لا تسجيل|لم يأتِ بعد/);
       expect(cell.tabIndex).toBeLessThan(0);
@@ -705,6 +706,22 @@ describe('habits list: م5 a rest day, today only', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'لاحقاً' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await types()).toEqual([]);
+  });
+
+  it('the rest-day note closes with Escape on it, and Escape anywhere else leaves it (D-171)', async () => {
+    await openFive();
+    await confirm();
+    const undo = await screen.findByRole('button', { name: 'تراجع' });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const away = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(away);
+    expect(away.defaultPrevented).toBe(false);
+    expect(screen.queryByRole('button', { name: 'تراجع' })).not.toBeNull();
+    undo.focus();
+    fireEvent.keyDown(undo, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
   });
 
   it('confirming queues exactly two vacation logs, and the toast offers «تراجع»', async () => {

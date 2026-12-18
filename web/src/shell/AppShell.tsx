@@ -6,7 +6,6 @@ import { useSessionGuard } from '../auth/guard';
 import { isSignedOutPath, PAIR_PATH } from '../auth/paths';
 import { installTabSync } from '../auth/tabs';
 import { installUnauthorizedWipe } from '../data/session';
-import { installShortcuts } from '../lib/keys';
 import { dropOfferedSettings, useSettings } from '../settings/data';
 import { AskDrawer } from './AskDrawer';
 import { BottomBar } from './BottomBar';
@@ -14,7 +13,6 @@ import { QuickLogHost } from './QuickLog';
 import { SectionSwitch } from './SectionSwitch';
 import { SessionBar } from './SessionBar';
 import { SessionLock } from './SessionLock';
-import { ShortcutsDialog } from './ShortcutsDialog';
 import { Sidebar } from './Sidebar';
 import { SyncAlert } from './SyncAlert';
 import { TopBar } from './TopBar';
@@ -53,7 +51,6 @@ function SessionCalendar() {
 export function AppShell(props: { children?: ComponentChildren }) {
   const { path } = useLocation();
 
-  useEffect(() => installShortcuts(), []);
   // A session refused by the server (revoked, or its cookie dead): this browser's copy of the data
   // goes, then the sign-in (R-handover M-10, #66).
   useEffect(() => installUnauthorizedWipe(), []);
@@ -97,22 +94,23 @@ export function AppShell(props: { children?: ComponentChildren }) {
       <div class="shell-body">
         {/* No header before pairing: unpaired, «سؤال» cannot answer (R-handover m-6). Nor the notice
             about refused events: sending them again needs a session. */}
-        {/* On /ask the header keeps the theme control but not «سؤال»: the page is the question, and a
-            second «سؤال» above it opens the same thing twice (R-handover m-2). */}
+        {/* On /ask the header has no «سؤال»: the page is the question, and a second one above it opens the
+            same thing twice (R-handover m-2). */}
         {!pairing && <TopBar narrow={!wide} ask={path !== '/ask'} path={path} />}
         {!pairing && <SyncAlert onDayPage={path === '/day' || path.startsWith('/day/')} />}
         <main id="main" class="page" tabIndex={-1}>
-          {!wide && !pairing && <SectionSwitch path={path} />}
+          {!pairing && <SectionSwitch path={path} wide={wide} />}
           {props.children}
         </main>
-        {!wide && !pairing && <SessionBar key={path} path={path} place="bar" />}
         {!wide && !pairing && <BottomBar path={path} />}
       </div>
+      {/* One bar for a session that runs, whatever the width: floating over the page, above the bottom bar on a
+          phone (D-171 #13). Not on the pages without a session. */}
+      {!pairing && <SessionBar path={path} />}
       {/* Not on the pages without a session: the drawer holds one person's question and answer, and
           those pages are where one person leaves and the next arrives (SEC-5 round 4). */}
       {!pairing && <AskDrawer />}
       {!pairing && <QuickLogHost />}
-      {!pairing && <ShortcutsDialog />}
       <SessionLock />
     </div>
   );

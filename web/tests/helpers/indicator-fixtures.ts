@@ -31,6 +31,7 @@ export const SETTINGS: SettingsOut = {
   late_notice_time: '20:00',
   mission: '',
   vision: '',
+  weekly_review_enabled: true,
 };
 
 export function indicator(over: Partial<IndicatorIO> = {}): IndicatorIO {

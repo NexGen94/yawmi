@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: SettingsOut = {
   late_notice_time: '20:00',
   mission: '',
   vision: '',
+  weekly_review_enabled: true,
 };
 
 export const settings = (over: Partial<SettingsOut> = {}): SettingsOut => ({ ...DEFAULT_SETTINGS, ...over });

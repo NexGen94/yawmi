@@ -1,5 +1,6 @@
 import { expectNoSeriousA11y } from './a11y';
 import { clockStartInsideDay, expect, riyadhDay, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
+import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, shot } from './shots';
 
 interface SessionList {
@@ -96,6 +97,8 @@ test('a favourite plan opens from the home page and starts with its own minutes'
 
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
+  // The quick access starts off on the home board (the shell's quick rail offers the same): this test turns it on.
+  await showHomeCard(page, /وصول سريع/);
   const quick = page.getByRole('region', { name: 'وصول سريع' });
   await quick.getByRole('link', { name: `${title} · 50 دقيقة` }).click();
 

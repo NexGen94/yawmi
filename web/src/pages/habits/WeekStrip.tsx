@@ -1,10 +1,10 @@
-import { dayWithHijri } from '../../habits/dates';
 import type { HabitOut } from '../../habits/types';
 import { toOrdinal, fromOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import type { HabitLogOut } from '../../data/pending';
 import { dayStates } from './dayStates';
 import { dayWord } from './dayWords';
+import { fmt } from '../../lib/format';
 
 export interface WeekStripProps {
   habit: HabitOut;
@@ -24,7 +24,7 @@ export function WeekStrip({ habit, logs, today }: WeekStripProps) {
       {cells.map((cell) => (
         <li key={cell.day} class="week-cell" data-state={cell.state} data-today={cell.current ? 'true' : undefined}>
           <span class="week-mark" aria-hidden="true" />
-          <span class="visually-hidden">{`${dayWithHijri(cell.day)}: ${dayWord(cell.state, abstain)}`}</span>
+          <span class="visually-hidden">{`${fmt.day(cell.day)}: ${dayWord(cell.state, abstain)}`}</span>
         </li>
       ))}
     </ol>

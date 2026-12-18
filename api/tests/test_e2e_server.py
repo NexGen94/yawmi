@@ -232,6 +232,26 @@ async def test_a_fresh_pair_code_belongs_to_a_new_ordinary_user(
     assert (await client.get("/v1/me", headers=owner_headers)).json()["is_owner"] is True
 
 
+async def test_a_second_device_of_a_fresh_user(client: httpx.AsyncClient) -> None:
+    """V2-P8: the sync spec needs two browsers of one person who is not the owner. A fresh code names
+    its user, and `?user=` pairs another device of that same user."""
+    fresh = (await client.post("/__e2e/pair-code", params={"fresh": "true"})).json()
+    again = (await client.post("/__e2e/pair-code", params={"user": fresh["user_id"]})).json()
+    ids = []
+    for code in (fresh["code"], again["code"]):
+        paired = await client.post(
+            "/v1/devices/pair", json={"code": code, "name": "متصفح الحاسوب", "kind": "web"}
+        )
+        assert paired.status_code == 200, paired.text
+        headers = {"Authorization": f"Bearer {paired.json()['access_token']}"}
+        ids.append((await client.get("/v1/me", headers=headers)).json()["id"])
+    assert ids == [fresh["user_id"], fresh["user_id"]]
+    assert again["user_id"] == fresh["user_id"] != str(OWNER_ID)
+    # a user the server does not know gets no code
+    unknown = await client.post("/__e2e/pair-code", params={"user": str(uuid4())})
+    assert unknown.status_code == 404
+
+
 async def test_thirty_issue_and_pair_cycles_never_count_a_failure(
     app: FastAPI, client: httpx.AsyncClient
 ) -> None:

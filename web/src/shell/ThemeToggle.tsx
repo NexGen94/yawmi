@@ -1,16 +1,13 @@
 import type { TargetedKeyboardEvent } from 'preact';
 
 import { type Theme, useTheme } from '../settings/theme';
+import { Icon, type IconShape } from '../ui/Icon';
+import { monitor, moon, sun } from '../ui/icons';
 
-const OPTIONS: readonly { value: Theme; label: string; icon: string }[] = [
-  // Half a disc: follows the system.
-  { value: 'system', label: 'تلقائي', icon: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17zM12 3.5v17' },
-  {
-    value: 'light',
-    label: 'فاتح',
-    icon: 'M12 8a4 4 0 1 1 0 8a4 4 0 0 1 0-8M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4',
-  },
-  { value: 'dark', label: 'داكن', icon: 'M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10z' },
+const OPTIONS: readonly { value: Theme; label: string; icon: IconShape }[] = [
+  { value: 'system', label: 'تلقائي', icon: monitor },
+  { value: 'light', label: 'فاتح', icon: sun },
+  { value: 'dark', label: 'داكن', icon: moon },
 ];
 
 /** «المظهر»: system, light or dark, as a radio group (one Tab stop, arrows move and choose). In the
@@ -55,9 +52,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
           onClick={() => choose(option.value)}
           onKeyDown={(event) => onKeyDown(event, i)}
         >
-          <svg class="theme-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d={option.icon} />
-          </svg>
+          <Icon icon={option.icon} size={20} class="theme-icon" />
           {!compact && <span>{option.label}</span>}
         </button>
       ))}

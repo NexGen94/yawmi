@@ -98,6 +98,31 @@ def auth_header() -> dict[str, str]:
     return bearer(DEVICE_ID)
 
 
+async def test_the_time_of_the_last_zone_change_is_kept(
+    client: httpx.AsyncClient, backend: Backend
+) -> None:
+    # V2-P9: a rest change made soon after a zone change is floored (the zone can bring today back)
+    assert await backend.prefs.zone_changed_at() is None
+    resp = await client.patch("/v1/settings", json={"mission": "م"}, headers=auth_header())
+    assert resp.status_code == 200, resp.text
+    assert await backend.prefs.zone_changed_at() is None
+    resp = await client.patch(
+        "/v1/settings", json={"time_zone": "Pacific/Auckland"}, headers=auth_header()
+    )
+    assert resp.status_code == 200, resp.text
+    changed = await backend.prefs.zone_changed_at()
+    assert changed is not None and changed.tzinfo is not None
+    resp = await client.patch("/v1/settings", json={"vision": "ر"}, headers=auth_header())
+    assert resp.status_code == 200, resp.text
+    assert await backend.prefs.zone_changed_at() == changed
+    # the same zone sent again is no change: the time stays the first one
+    resp = await client.patch(
+        "/v1/settings", json={"time_zone": "Pacific/Auckland"}, headers=auth_header()
+    )
+    assert resp.status_code == 200, resp.text
+    assert await backend.prefs.zone_changed_at() == changed
+
+
 async def test_initial_settings_returns_defaults(
     client: httpx.AsyncClient, backend: Backend
 ) -> None:
@@ -113,6 +138,7 @@ async def test_initial_settings_returns_defaults(
     assert data["day_reminders"] == {"morning": None, "evening": None, "weekly": None}
     assert data["late_notice_enabled"] is True
     assert data["late_notice_time"] == "20:00"
+    assert data["weekly_review_enabled"] is True  # V2-P9
     assert data["goal_columns"]["outcomes"] == [
         "code",
         "title",
@@ -230,6 +256,7 @@ NON_NULLABLE_KEYS = (
     "late_notice_enabled",
     "late_notice_time",
     "goal_columns",
+    "weekly_review_enabled",
 )
 NULLABLE_KEYS = ("focus_daily_target_min", "breath_weekly_target_min", "breath_prefs")
 
@@ -266,6 +293,8 @@ async def test_null_clears_a_key_that_may_be_empty(
         ("ai_lines", 2.5),
         ("late_notice_enabled", "yes"),
         ("late_notice_enabled", 1),
+        ("weekly_review_enabled", "no"),
+        ("weekly_review_enabled", 0),
         ("late_notice_time", 2000),
         ("mission", 7),
         ("day_reminders", "soon"),
