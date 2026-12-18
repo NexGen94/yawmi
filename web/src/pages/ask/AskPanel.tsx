@@ -86,6 +86,8 @@ function SettingsLink({ onLeave, class: cls }: LeaveProps & { class: string }) {
 
 // What the answer reads (api/yawmi/ai/grounding.py): the habits, the milestones and goals, and the recorded days
 // (journal, mood, focus, breath). Never the task list, so no line here promises it.
+/** Where the thread of the page scrolls on its own: the media of ai.css's window-tall card. */
+const THREAD_SCROLLS = '(min-width: 900px) and (min-height: 560px)';
 /** The short window of ai.css: the card scrolls as a whole and its composer is compact. */
 const SHORT_WINDOW = '(min-width: 900px) and (max-height: 559.98px)';
 
@@ -272,18 +274,21 @@ export function AskBody({ onExpand, onLeave, scroll = false }: AskBodyProps) {
   const asker = useAsk();
   const busy = isBusy(s);
   const turns = s.current.turns;
+  // The thread scrolls on its own only on the page, in a window wide and tall enough (ai.css); elsewhere the card or
+  // the page scrolls, and the thread is no region to focus.
+  const scrolls = useMedia(THREAD_SCROLLS) && scroll;
   const root = useRef<HTMLDivElement>(null);
   const latest = turns.at(-1);
   // A new turn, and its answer when it lands, are brought into view at the end of the thread.
   useEffect(() => {
     const el = root.current;
-    if (scroll && el && latest) el.scrollTop = el.scrollHeight;
-  }, [scroll, latest?.id, latest?.phase.kind]);
+    if (scrolls && el && latest) el.scrollTop = el.scrollHeight;
+  }, [scrolls, latest?.id, latest?.phase.kind]);
   return (
     <div
       class="ask-body"
       ref={root}
-      {...(scroll ? { tabIndex: 0, role: 'region', 'aria-label': 'نص المحادثة' } : {})}
+      {...(scrolls ? { tabIndex: 0, role: 'region', 'aria-label': 'نص المحادثة' } : {})}
     >
       {onExpand && (
         <div class="ask-tools">

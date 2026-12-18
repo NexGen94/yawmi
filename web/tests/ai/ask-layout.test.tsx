@@ -169,4 +169,13 @@ describe('/ask in a short window: the composer is compact enough to fit under th
     expect(styleOf(root, '.ask-main .ask-composer .field-textarea').maxBlockSize).not.toBe(hit());
     expect(styleOf(root, '.ask-main .ask-privacy-text').whiteSpace).not.toBe('nowrap');
   });
+
+  it('the thread is a focusable scrolling region only where it scrolls', () => {
+    const tall = at(1440, 900);
+    expect(one(tall, '.ask-main .ask-body').getAttribute('role')).toBe('region');
+    cleanup();
+    const short = at(900, 400);
+    expect(one(short, '.ask-main .ask-body').hasAttribute('tabindex')).toBe(false);
+    expect(one(short, '.ask-main .ask-body').hasAttribute('role')).toBe(false);
+  });
 });
