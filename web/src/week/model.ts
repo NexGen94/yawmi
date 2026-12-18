@@ -130,11 +130,26 @@ const LOGGED_STATUSES: ReadonlySet<string> = new Set(['done', 'skip', 'vacation'
 export function withLogs(items: readonly CalendarItem[], logs: readonly HabitLogOut[]): CalendarItem[] {
   const byKey = new Map<string, string>();
   for (const log of logs) if (LOGGED_STATUSES.has(log.status)) byKey.set(`${log.habit_code}|${log.day}`, log.status);
-  return items.map((item) => {
+  const seen = new Set<string>();
+  const sibling = new Map<string, CalendarItem>();
+  const out = items.map((item) => {
     if (item.kind !== 'habit' || item.source_ref === null) return item;
-    const status = byKey.get(`${item.source_ref}|${item.day}`);
+    const key = `${item.source_ref}|${item.day}`;
+    seen.add(key);
+    if (!sibling.has(item.source_ref)) sibling.set(item.source_ref, item);
+    const status = byKey.get(key);
     return status === undefined || status === item.status ? item : { ...item, status: status as CalendarItem['status'] };
   });
+  // a log on a day the server had no item for (off the habit's days, not sent yet): the server names a
+  // logged day too, so it is drawn as the server will draw it, from a row the page already has
+  for (const [key, status] of byKey) {
+    if (seen.has(key)) continue;
+    const [code, day] = key.split('|') as [string, Day];
+    const like = sibling.get(code);
+    if (like === undefined) continue;
+    out.push({ ...like, id: `habit:${code}:${day}`, day, rest: false, status: status as CalendarItem['status'] });
+  }
+  return out;
 }
 
 export function habitGrid(items: readonly CalendarItem[], days: readonly Day[], today: Day): HabitRow[] {
@@ -235,11 +250,12 @@ function anchorOf(days: readonly Day[], today: Day): Day {
  *  `/habits` (`periodProgress`), so the two pages give one figure. A daily habit is its days: done of
  *  the days due, where the rest day in force, a skip and a vacation are not due (`habitGrid`). An
  *  abstain habit counts its kept days: those gone by with no slip logged. */
-/** The period's target with the real rest days of the period taken out, as a clipped period is
- *  (min(T, max(1, ceil(T·k/L)))): only for an every-day build habit, the one the rest day applies to
- *  (`rest_applies` on the server). The rest days known are those of the week shown. */
+/** The week's target with its real rest days taken out, as a clipped period is
+ *  (min(T, max(1, ceil(T·k/L)))): only for a weekly every-day build habit, the one the rest day applies
+ *  to (`rest_applies` on the server). A month keeps its own target: the page knows one week's rest days. */
 function withoutRest(target: number, habit: HabitOut, restDays: ReadonlySet<Day> | null, start: Day, end: Day): number {
-  if (restDays === null || habit.polarity === 'abstain' || habit.schedule_kind !== 'every_day') return target;
+  // a week's only: the rest days known are those of the week shown, so a month's would count one of its four
+  if (restDays === null || habit.period !== 'week' || habit.polarity === 'abstain' || habit.schedule_kind !== 'every_day') return target;
   const first = toOrdinal(start);
   const last = toOrdinal(end);
   const resting = [...restDays].filter((day) => toOrdinal(day) >= first && toOrdinal(day) <= last).length;

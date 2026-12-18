@@ -11,8 +11,8 @@ import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 
 // V2-F10: an appointment opens in the sheet from its row (day panel, agenda) or its line in a week cell;
 // the sheet sends what changed and offers «حذف الموعد», and the toast after a delete offers «تراجع».
-// The question's primary and the sheet's «حفظ» take one press while their request is out. The hours of
-// the day are one tab stop. «مخصص…» takes a number and a unit, checked under the field.
+// The question's primary and the sheet's «حفظ» take one press while their request is out. Every hour
+// of the day is a tab stop (D-171). «مخصص…» takes a number and a unit, checked under the field.
 
 const server = useCalendarHarness();
 
@@ -224,24 +224,22 @@ describe('calendar_edit', () => {
 });
 
 describe('calendar_hours', () => {
-  it('the hours are one tab stop, and the arrows, Home and End move between them', async () => {
+  // V3-06 review (D-171): every hour is a Tab stop, and the arrows, Home and End move nothing (it was one
+  // roving stop, a vertical toolbar moved by those keys)
+  it('every hour is a tab stop, and the arrows, Home and End move nothing', async () => {
     withServer();
     await open('?view=week');
     await screen.findByRole('grid');
     const hours = await panel().findAllByRole('button', { name: /^إضافة في/ });
-    expect(hours.filter((b) => b.tabIndex === 0).map((b) => b.textContent)).toEqual(['08:00']);
+    expect(hours).toHaveLength(24);
+    expect(hours.every((b) => b.tabIndex === 0)).toBe(true);
     const eight = panel().getByRole('button', { name: 'إضافة في 08:00' });
     eight.focus();
-    fireEvent.keyDown(eight, { key: 'ArrowDown' });
-    expect(document.activeElement?.textContent).toBe('09:00');
-    fireEvent.keyDown(document.activeElement as Element, { key: 'End' });
-    expect(document.activeElement?.textContent).toBe('23:00');
-    fireEvent.keyDown(document.activeElement as Element, { key: 'Home' });
-    expect(document.activeElement?.textContent).toBe('00:00');
-    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowUp' });
-    expect(document.activeElement?.textContent).toBe('00:00');
-    expect(hours.filter((b) => b.tabIndex === 0).map((b) => b.textContent)).toEqual(['00:00']);
-    expect(panel().getByRole('toolbar', { name: 'الساعات' })).toBeTruthy();
+    for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End']) {
+      expect(fireEvent.keyDown(eight, { key }), key).toBe(true);
+      expect(document.activeElement).toBe(eight);
+    }
+    expect(panel().queryByRole('toolbar')).toBeNull();
   });
 });
 

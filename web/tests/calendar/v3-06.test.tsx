@@ -6,12 +6,12 @@ import { describe, expect, it, vi } from 'vitest';
 import CalendarPage from '../../src/pages/calendar';
 import { CUSTOM_WORDS } from '../../src/pages/calendar/AlertSelect';
 import { alertOptions, alertWords } from '../../src/pages/calendar/alerts';
-import { NEW_WORDS } from '../../src/pages/calendar/NewSheet';
+import { EDIT_WORDS, NEW_WORDS } from '../../src/pages/calendar/NewSheet';
 import { logHabit } from '../../src/data/events';
 import { emitHabitsLogged } from '../../src/habits/logged';
 import { flush, listPending } from '../../src/sync/outbox';
 import { setCurrentUser } from '../../src/sync/scope';
-import { habit, item, useCalendarHarness } from '../helpers/calendar-fixtures';
+import { habit, item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 import { habit as habitOut } from '../helpers/today-fixtures';
 
 vi.mock('../../src/sync/outbox', async (original) => {
@@ -101,15 +101,42 @@ describe('week_appointment_lines', () => {
     // Enter on the line is the button's own: the grid does not take it
     expect(fireEvent.keyDown(line, { key: 'Enter' })).toBe(true);
     expect(fireEvent.keyDown(line, { key: ' ' })).toBe(true);
-    // a press reads the day's appointments to open «تعديل الموعد» on this one, and does not reach the cell
-    // (selecting the day would move the focus before the drawer records its opener)
+    // a press on another day's line reads that day's appointments and opens «تعديل الموعد» on this one;
+    // it does not reach the cell (selecting the day would take the focus before the drawer records its
+    // opener), and closing gives the focus back to the line
+    const calendar = server.fetchMock as unknown as (input: RequestInfo | URL) => Promise<Response>;
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL((input as Request).url);
+        if (url.pathname !== '/v1/appointments') return calendar(input);
+        asked.push(url.searchParams.get('from') ?? '');
+        const row = {
+          id: 'a2',
+          title: 'اجتماع',
+          starts_at: '2026-11-11T11:00:00+03:00',
+          ends_at: '2026-11-11T12:00:00+03:00',
+          all_day: false,
+          tz: 'Asia/Riyadh',
+          note: null,
+          alert_minutes: [],
+          created_at: '2026-11-01T06:00:00Z',
+          updated_at: '2026-11-01T06:00:00Z',
+        };
+        return json({ items: url.searchParams.get('from') === '2026-11-11' ? [row] : [], next_cursor: null });
+      }),
+    );
     const other = within(cellOf('2026-11-11')).getByRole('button', { name: /اجتماع/ });
+    other.focus();
     fireEvent.click(other);
     expect(new URL(location.href).searchParams.get('day')).toBe('2026-11-10');
-    fireEvent.click(line);
-    await waitFor(() =>
-      expect(server.fetchMock.mock.calls.some(([input]) => new URL((input as Request).url).pathname === '/v1/appointments')).toBe(true),
-    );
+    const box = await screen.findByRole('dialog', { name: EDIT_WORDS.title });
+    expect(asked).toEqual(['2026-11-11']);
+    expect(value(box, 'العنوان')).toBe('اجتماع');
+    fireEvent.keyDown(box, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(other));
   });
 });
 

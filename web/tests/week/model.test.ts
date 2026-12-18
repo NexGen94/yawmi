@@ -321,6 +321,13 @@ describe('grid_and_figures_one_source', () => {
     expect(row!.done).toBe(1);
   });
 
+  it('a log not yet sent on a day the server had no item for shows in the grid too', () => {
+    const items = [habit('2026-11-09', 'done', 'ماء', 'water')];
+    const [row] = habitGrid(withLogs(items, [log('water', TODAY, 'done')]), days, TODAY);
+    expect(row!.cells.find((c) => c.day === TODAY)?.state).toBe('done');
+    expect(row!.done).toBe(2);
+  });
+
   it('keeps the server\'s status where no log says otherwise, and a rest stays a rest', () => {
     const items = [habit('2026-11-09', 'done', 'ماء', 'water'), resting('2026-11-13', 'none')];
     const out = withLogs(items, [log('other', '2026-11-09', 'skip')]);
@@ -338,6 +345,12 @@ describe('habit_figure_rest', () => {
     const [row] = habitGrid([habit('2026-11-08', 'done', 'خطوات', 'steps')], days, TODAY);
     expect(habitFigure(row!, daily7, [], days, TODAY, 'sun', rest)).toMatchObject({ target: 6, remaining: 6 });
     expect(habitFigure(row!, daily7, [], days, TODAY, 'sun', null)).toMatchObject({ target: 7 });
+  });
+
+  it('leaves a monthly habit\'s target as it is (the page knows the rest days of one week only)', () => {
+    const monthly = habitOut('read', 'قراءة', { period: 'month', target_per_period: 30 });
+    const [row] = habitGrid([habit('2026-11-08', 'done', 'قراءة', 'read')], days, TODAY);
+    expect(habitFigure(row!, monthly, [], days, TODAY, 'sun', rest)?.target).toBe(30);
   });
 
 });

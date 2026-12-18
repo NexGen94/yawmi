@@ -30,8 +30,8 @@ test('every_day_is_a_tab_stop_and_the_arrows_do_nothing', async ({ paired: page 
   }
   await expect(page).toHaveURL(/day=2026-11-11/);
 
-  // Tab goes to the next day (the start of a right-to-left row is the earlier day)
-  await page.keyboard.press('Tab');
+  // Tab goes on through the day's appointment lines (if it has any) to the next day
+  for (let i = 0; i < 4 && (await focusedDay(page)) !== '2026-11-12'; i += 1) await page.keyboard.press('Tab');
   await expect.poll(() => focusedDay(page)).toBe('2026-11-12');
 });
 

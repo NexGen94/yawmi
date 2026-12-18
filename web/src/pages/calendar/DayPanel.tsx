@@ -1,5 +1,5 @@
-import type { ComponentChildren, TargetedKeyboardEvent } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef } from 'preact/hooks';
 
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
@@ -83,47 +83,29 @@ const GROUPS: readonly { id: string; label: string; has(item: CalendarItem): boo
 const FIRST_SHOWN_HOUR = 8;
 const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
 
-/** The hour a key moves to from `at`: ArrowDown and ArrowUp by one, Home and End to the ends; `null` for
- *  any other key. */
-export function hourStep(key: string, at: number): number | null {
-  if (key === 'ArrowDown') return Math.min(at + 1, HOURS.length - 1);
-  if (key === 'ArrowUp') return Math.max(at - 1, 0);
-  if (key === 'Home') return 0;
-  return key === 'End' ? HOURS.length - 1 : null;
-}
-
 /** The hours of the day, each a button that adds at that hour, with what starts in it beside it
- *  (appointments and timed tasks). One stop in the tab order (08:00, then the hour last moved to), and the
- *  arrows, Home and End move between the hours (a vertical toolbar), so Tab goes past the 24 at once. */
+ *  (appointments and timed tasks). Every hour is a Tab stop, with no keys of its own (D-171). */
 function Hours({ items, onAdd, headingId }: { items: readonly CalendarItem[]; onAdd(time: string): void; headingId: string }) {
   const id = `${headingId}-hours`;
   const list = useRef<HTMLUListElement>(null);
-  const [at, setAt] = useState(FIRST_SHOWN_HOUR);
   // the list opens on the working day (08:00 at the top), as a calendar's day view does
   useEffect(() => {
     const box = list.current;
     const morning = box?.children[FIRST_SHOWN_HOUR] as HTMLElement | undefined;
     if (box && morning) box.scrollTop = morning.offsetTop - box.offsetTop;
   }, []);
-  const onKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>): void => {
-    const next = hourStep(event.key, at);
-    if (next === null) return;
-    event.preventDefault();
-    setAt(next);
-    list.current?.querySelectorAll<HTMLButtonElement>('.cal-hr-add')[next]?.focus();
-  };
   return (
     <section class="cal-group" role="region" aria-labelledby={id}>
       <h3 id={id} class="cal-sh">
         الساعات
       </h3>
-      <div role="toolbar" aria-orientation="vertical" aria-labelledby={id} onKeyDown={onKeyDown}>
+      <div>
         <ul ref={list} class="cal-hours">
-          {HOURS.map((hour, index) => {
+          {HOURS.map((hour) => {
             const here = items.filter((i) => i.start !== null && i.start.slice(0, 2) === hour.slice(0, 2));
             return (
               <li key={hour} class="cal-hr">
-                <button type="button" class="cal-hr-add" tabIndex={index === at ? 0 : -1} aria-label={`إضافة في ${hour}`} onFocus={() => setAt(index)} onClick={() => onAdd(hour)}>
+                <button type="button" class="cal-hr-add" aria-label={`إضافة في ${hour}`} onClick={() => onAdd(hour)}>
                   {hour}
                 </button>
                 {here.length > 0 && (

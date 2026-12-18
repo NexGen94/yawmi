@@ -213,6 +213,17 @@ describe('week_tasks', () => {
     expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
   });
 
+  it('«تراجع» goes once an add says something else', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    fireEvent.input(within(card).getByLabelText('مهمة جديدة لهذا الأسبوع'), { target: { value: 'زيارة الأهل' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'إضافة' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull());
+  });
+
   it('each day of the strip says how many of its tasks are done, in a short count', async () => {
     server.tasks = [TUESDAY];
     await open();

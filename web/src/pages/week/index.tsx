@@ -190,19 +190,22 @@ export default function WeekPage() {
   );
   const go = (next: string): void => location.route(weekAddress(next, today, weekStart), true);
 
+  // the last tick, offered back with «تراجع» (V3-06 review): the task as it is now, and what it was
+  const [lastTick, setLastTick] = useState<{ task: TaskItem; done: boolean } | null>(null);
   const onAdd = async (task: { title: string; due_day: string }): Promise<boolean> => {
     try {
       await tasks.add({ title: task.title, due_day: task.due_day, goal_ref: null, note: null });
+      // «تراجع» is for the last tick only, beside its own note
+      setLastTick(null);
       setNote(added(task.due_day, task.title));
       return true;
     } catch {
       // said under the field, where it was typed (WeekTasks), and the title is kept
+      setLastTick(null);
       setNote('');
       return false;
     }
   };
-  // the last tick, offered back with «تراجع» (V3-06 review): the task as it is now, and what it was
-  const [lastTick, setLastTick] = useState<{ task: TaskItem; done: boolean } | null>(null);
   const onTick = (task: TaskItem): void => {
     const done = !task.done;
     setLastTick(null);
@@ -222,6 +225,7 @@ export default function WeekPage() {
       () => setNote(ticked(!done, task.title)),
       () => setNote(SAVE_FAILED),
     );
+    // (the untick's own failure is said; nothing is left to take back)
   };
   const [pick, setPick] = useState<{ day: Day; n: number } | undefined>(undefined);
 
