@@ -34,4 +34,15 @@ describe('callAi and the limits of the AI meter', () => {
   it('a 502 that carries one of the two codes is not «limited»', async () => {
     expect((await callAi(refuse(502, 'x', AI_QUOTA_EXCEEDED))).kind).toBe('unavailable');
   });
+
+  // V3-10A: the assistant tells «not open to this account yet» (503 ai_not_configured, D-168) apart from a passing failure
+  it('a 503 keeps the code of the server beside its words; other statuses do not carry one', async () => {
+    expect(await callAi(refuse(503, 'الخدمة الذكية غير مفعّلة', 'ai_not_configured'))).toEqual({
+      kind: 'unavailable',
+      message: 'الخدمة الذكية غير مفعّلة',
+      code: 'ai_not_configured',
+    });
+    expect(await callAi(refuse(503, undefined, 'ai_disabled'))).toEqual({ kind: 'unavailable', message: UNAVAILABLE_TEXT, code: 'ai_disabled' });
+    expect(await callAi(refuse(502, 'x', 'ai_not_configured'))).not.toHaveProperty('code');
+  });
 });
