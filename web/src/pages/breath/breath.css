@@ -300,6 +300,20 @@
   gap: var(--sp-2);
 }
 
+.style-card-tag {
+  padding: 2px var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: var(--c-blue-pale);
+  color: var(--c-ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+/* on the chosen card (itself pale blue) the tag stands on white */
+.style-card[data-checked='true'] .style-card-tag {
+  background: var(--c-surface);
+}
+
 .style-card-rate,
 .style-card-line {
   color: var(--c-ink-2);

@@ -831,6 +831,18 @@ describe('the grid of the styles and the safety line', () => {
     expect(within(group).getAllByRole('radio').filter((r) => r.tabIndex === 0)).toHaveLength(1);
   });
 
+  it('the style the hour asks for carries «مقترح لهذه الساعة», and no other card does', async () => {
+    serve();
+    await openPage();
+    const group = screen.getByRole('radiogroup', { name: 'الأسلوب' });
+    const tags = group.querySelectorAll('.style-card-tag');
+    expect(tags).toHaveLength(1);
+    expect(tags[0]?.textContent).toBe('مقترح لهذه الساعة');
+    // Noon in Riyadh: the hour asks for «تركيز»; the tag is part of what its radio says
+    const focus = within(group).getByRole('radio', { name: 'تركيز' });
+    expect(focus.getAttribute('aria-describedby')).toContain(tags[0]?.id ?? 'none');
+  });
+
   it('the safety text is a line under «بدء», and there is no band at the top', async () => {
     serve();
     await openPage();

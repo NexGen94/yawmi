@@ -1,5 +1,5 @@
 import { PATTERN_CODES, PATTERN_COPY, PATTERNS, type PatternCode } from '../../breath/patterns';
-import { cycle } from '../../breath/timing';
+import { cycle, hourLocal, suggestPattern } from '../../breath/timing';
 import { fmt } from '../../lib/format';
 import type { TargetedKeyboardEvent } from 'preact';
 import { useId } from 'preact/hooks';
@@ -48,6 +48,8 @@ export function PatternPicker({ pattern, rate }: Omit<PatternPickerProps, 'onCha
  *  named by its style and described by its «متى:» and «قد يساعد على:». */
 export function StyleGrid({ pattern, onChange }: Omit<PatternPickerProps, 'rate'>) {
   const id = useId();
+  // the style the hour asks for (the same rule as the first choice), named on its card
+  const suggested = suggestPattern(hourLocal(Date.now()));
   const onKeyDown = (event: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void => {
     const n = PATTERN_CODES.length;
     let next: number;
@@ -83,7 +85,7 @@ export function StyleGrid({ pattern, onChange }: Omit<PatternPickerProps, 'rate'
                   role="radio"
                   class="style-card-radio"
                   aria-checked={code === pattern ? 'true' : 'false'}
-                  aria-describedby={`${id}-${code}-rate ${id}-${code}-when ${id}-${code}-helps`}
+                  aria-describedby={`${code === suggested ? `${id}-tag ` : ''}${id}-${code}-rate ${id}-${code}-when ${id}-${code}-helps`}
                   tabIndex={code === pattern ? 0 : -1}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -93,6 +95,11 @@ export function StyleGrid({ pattern, onChange }: Omit<PatternPickerProps, 'rate'
                 >
                   {style.label}
                 </button>
+                {code === suggested && (
+                  <span class="style-card-tag" id={`${id}-tag`}>
+                    مقترح لهذه الساعة
+                  </span>
+                )}
                 <span class="style-card-rate num" id={`${id}-${code}-rate`}>
                   {`${fmt.num(style.inhale)}:${fmt.num(style.exhale)} · ${fmt.num(style.rate)} نفَس/د`}
                 </span>
