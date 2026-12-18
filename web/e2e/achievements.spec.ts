@@ -63,6 +63,10 @@ test('«إنجازاتي»: a week reached yesterday is kept, listed and celebra
   // V3-08: «ما تحقق», one row per milestone: its name, then the habit and the day
   const earned = page.getByRole('region', { name: 'ما تحقق' });
   const mine = earned.getByRole('listitem').filter({ hasText: title });
+  // the card lists the newest six; other projects of the suite's one user may have kept a week the same day
+  const older = earned.getByRole('button', { name: /^عرض الأقدم/ });
+  await expect(earned.getByRole('listitem').first()).toBeVisible();
+  if (await older.isVisible()) await older.click();
   await expect(mine).toContainText('7 أيام متصلة');
   // One calm card for a milestone of yesterday, titled by the milestone (it may name another habit of the suite's
   // one user, so it is found by its place, not its title).
@@ -80,6 +84,8 @@ test('«إنجازاتي»: a week reached yesterday is kept, listed and celebra
 
   // Once a day on this device: the page again shows the milestone and no second celebration.
   await page.reload();
+  await expect(earned.getByRole('listitem').first()).toBeVisible();
+  if (await older.isVisible()) await older.click();
   await expect(mine).toContainText('7 أيام متصلة');
   await settle(page);
   // the celebration asks the device store after the page is drawn: give it the time to answer

@@ -93,5 +93,8 @@ describe('days before the logs the page holds', () => {
     expect(cells[11]?.state).toBe('done');
     // judged from the 12th to the 31st: 20 days, 2 done
     expect(view.numbers.rate).toBeCloseTo(2 / 20);
+    // a day not known is neither a full day nor part of a run
+    expect(view.numbers.fullDays).toBe(2);
+    expect(view.numbers.longest).toBe(2);
   });
 });
