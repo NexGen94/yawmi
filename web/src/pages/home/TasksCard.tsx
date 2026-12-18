@@ -8,8 +8,10 @@ import { dueWord } from '../../tasks/due-word';
 import { goalTitle } from '../../tasks/goals';
 import type { TaskItem } from '../../tasks/types';
 import type { UseTasks } from '../../tasks/useTasks';
+import { scopeTicket, ticketHolds } from '../../sync/scope';
 import { Icon } from '../../ui/Icon';
 import { clock, plus, target } from '../../ui/icons';
+import { Skeleton } from '../../ui/Skeleton';
 
 type GoalsOut = components['schemas']['GoalsOut'];
 type LateMilestone = Extract<LateItem, { kind: 'milestone' }>;
@@ -23,6 +25,15 @@ export interface TasksCardProps {
   milestones: readonly LateMilestone[];
   /** The plan, for the name of the goal a task serves. */
   goals: GoalsOut | undefined;
+  /** Shows what a tick did in the page's one note, with «تراجع» (as the tasks page does). */
+  onNote?(note: TaskNote): void;
+}
+
+export interface TaskNote {
+  message: string;
+  /** The task's title, isolated in the note. */
+  subject: string;
+  undo(): void;
 }
 
 function TaskLine({ task, today, goals, onTick }: { task: TaskItem; today: string; goals: GoalsOut | undefined; onTick(task: TaskItem): void }) {
@@ -56,6 +67,12 @@ function TaskLine({ task, today, goals, onTick }: { task: TaskItem; today: strin
               {dueWord(task.due_day, today).text}
             </span>
           ) : null}
+          {task.pending && (
+            <span class="chip home-task-wait">
+              بانتظار الإرسال
+              <span class="visually-hidden">، محفوظة على هذا الجهاز</span>
+            </span>
+          )}
           {!task.done && task.due_time && <span class="chip">{`مجدولة ${task.due_time}`}</span>}
           {goal !== null && (
             <span class="chip goal-chip">
@@ -92,7 +109,7 @@ function MilestoneLine({ item }: { item: LateMilestone }) {
 /** «مهام اليوم» (the prototype): the late tasks and the late milestones of the goals first, then those due today, in the
  *  order of their days. A tick keeps its row where it stood; when the last one is done the card says so and keeps the
  *  done ones behind «منجزة اليوم» (§8). A task of another day is on the tasks page. */
-export function TasksCard({ tasks, today, limit, milestones, goals }: TasksCardProps) {
+export function TasksCard({ tasks, today, limit, milestones, goals, onNote }: TasksCardProps) {
   const { open, finished, late, due } = useMemo(() => {
     const buckets = bucketTasks(tasks.items, today);
     const doneToday = buckets.done.filter((t) => doneDayOf(t) === today);
@@ -128,11 +145,36 @@ export function TasksCard({ tasks, today, limit, milestones, goals }: TasksCardP
       ];
   const shown = limit === null ? rows : rows.slice(0, limit);
   const failed = tasks.state === 'error' && tasks.items.length === 0;
+  // no connection on the first reading and no copy on this device: say so, never «لا مهام لليوم»
+  const offline = tasks.state === 'offline' && tasks.items.length === 0;
+  const loading = tasks.state === 'loading' && tasks.items.length === 0;
   const total = open + finished.length;
-  const tick = (t: TaskItem): void => void tasks.tick(t, !t.done);
+  const itemsRef = useRef(tasks.items);
+  itemsRef.current = tasks.items;
+  /** «تراجع»: the tick leaves the outbox while it is there, else the opposite tick is queued (as on the tasks page). */
+  const undoTick = async (task: TaskItem, done: boolean, eventId: string): Promise<void> => {
+    const ticket = scopeTicket();
+    const left = await tasks.takeBack([eventId]);
+    // another person on this device partway: their tick must not be queued for this one
+    if (!left.includes(eventId) || !ticketHolds(ticket)) return;
+    await tasks.tick(itemsRef.current.find((t) => t.id === task.id) ?? task, !done);
+  };
+  const tick = (t: TaskItem): void => {
+    const done = !t.done;
+    void tasks
+      .tick(t, done)
+      .then((eventId) =>
+        onNote?.({
+          message: done ? 'أُنجزت' : 'أُعيدت إلى المفتوحة',
+          subject: t.title,
+          undo: () => void undoTick(t, done, eventId).catch(() => undefined),
+        }),
+      )
+      .catch(() => undefined);
+  };
 
   return (
-    <section class="card home-tasks" aria-labelledby={titleId}>
+    <section class="card home-tasks" aria-labelledby={titleId} aria-busy={loading ? 'true' : undefined}>
       <div class="home-card-head">
         <h2 id={titleId} class="card-title">
           مهام اليوم
@@ -142,15 +184,19 @@ export function TasksCard({ tasks, today, limit, milestones, goals }: TasksCardP
           {open > 0 ? `عرض الكل (${fmt.num(open)})` : 'كل المهام'}
         </a>
       </div>
-      {failed ? (
+      {failed || offline ? (
         <div class="state-message">
-          <p class="state-text">تعذّرت قراءة المهام الآن.</p>
+          <p class="state-text">{offline ? 'بلا اتصال: لا نسخة من المهام على هذا الجهاز بعد.' : 'تعذّرت قراءة المهام الآن.'}</p>
           <button type="button" class="btn btn-quiet" onClick={tasks.reload}>
             إعادة المحاولة
           </button>
         </div>
-      ) : tasks.state === 'loading' && tasks.items.length === 0 ? (
-        <p class="state-text">جارٍ القراءة…</p>
+      ) : loading ? (
+        <div class="home-task-skeleton">
+          <Skeleton blockSize="44px" />
+          <Skeleton blockSize="44px" />
+          <Skeleton blockSize="44px" />
+        </div>
       ) : (
         <>
           {rows.length === 0 && !allDone && <p class="state-text home-task-none">لا مهام لليوم</p>}

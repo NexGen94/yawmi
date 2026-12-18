@@ -137,6 +137,13 @@ describe('home v3: the five indicators are links (§8: tasks in place of health)
     expect(within(list).queryByText('الصحة')).toBeNull();
   });
 
+  it('with no habit yet the habits tile says 0, not a dash (a dash is for a read that failed)', async () => {
+    serve({ data: { habits: [] } });
+    render(<HomePage />);
+    const tiles = within(await screen.findByRole('list', { name: 'المؤشرات' }));
+    await waitFor(() => expect(tiles.getAllByRole('link')[1]?.getAttribute('aria-label')).toMatch(/^العادات: 0، /));
+  });
+
   it('says the tasks done of today and how many are left and late', async () => {
     await renderHome();
     const tasks = within(screen.getByRole('list', { name: 'المؤشرات' })).getAllByRole('link')[0] as HTMLElement;
@@ -157,6 +164,41 @@ describe('home v3: the five indicators are links (§8: tasks in place of health)
 });
 
 describe('home v3: the tasks card', () => {
+  it('a tick says so with «تراجع», marks the row as waiting to be sent, and «تراجع» opens the task again', async () => {
+    await renderHome();
+    const check = within(tasksCard()).getByRole('button', { name: 'إنجاز: مهمة اليوم' });
+    fireEvent.click(check);
+    const undo = await screen.findByRole('button', { name: 'تراجع' });
+    expect(screen.getByRole('status').textContent).toContain('أُنجزت');
+    await waitFor(() => expect(tasksCard().querySelector('[data-task][data-pending]')?.textContent).toContain('بانتظار الإرسال'));
+    fireEvent.click(undo);
+    await waitFor(() => expect(within(tasksCard()).getByRole('button', { name: 'إنجاز: مهمة اليوم' }).getAttribute('aria-pressed')).toBe('false'));
+  });
+
+  it('with no connection and no copy on this device it says so, not «لا مهام لليوم»', async () => {
+    serve();
+    const base = fetchMock.getMockImplementation() as (input: RequestInfo | URL) => Promise<Response>;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) => {
+      if (new URL((input as Request).url).pathname === '/v1/tasks') throw new TypeError('Failed to fetch');
+      return base(input);
+    });
+    render(<HomePage />);
+    await waitFor(() => expect(tasksCard().textContent).toContain('بلا اتصال'));
+    expect(tasksCard().textContent).not.toContain('لا مهام لليوم');
+    expect(within(tasksCard()).getByRole('button', { name: 'إعادة المحاولة' })).toBeTruthy();
+  });
+
+  it('while the tasks are read the card shows its skeleton rows', async () => {
+    serve();
+    const base = fetchMock.getMockImplementation() as (input: RequestInfo | URL) => Promise<Response>;
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL((input as Request).url).pathname === '/v1/tasks' ? new Promise<Response>(() => undefined) : base(input),
+    );
+    render(<HomePage />);
+    await waitFor(() => expect(tasksCard().querySelector('.skeleton')).not.toBeNull());
+    expect(tasksCard().getAttribute('aria-busy')).toBe('true');
+  });
+
   it('puts the late milestones of the goals with the late tasks, each a link to its page with its sentence', async () => {
     await renderHome({
       data: {
@@ -287,6 +329,13 @@ describe('home v3: the customize sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'تخصيص الرئيسية' }));
     return screen.findByRole('dialog', { name: 'تخصيص الرئيسية' });
   }
+
+  it('says the order and the cards shown follow the account, and the density stays on this device', async () => {
+    const sheet = await openSheet();
+    const intro = sheet.querySelector('.sheet-intro')?.textContent ?? '';
+    expect(intro).toContain('حسابك');
+    expect(intro).toContain('لهذا الجهاز');
+  });
 
   it('locks the three core cards at the top: no grip, no arrows, and a word that says so', async () => {
     const sheet = await openSheet();

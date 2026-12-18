@@ -130,8 +130,8 @@ export default function HomePage() {
   useShareHabits(habits);
   const quickLogOpen = useQuickLogOpen();
   const now = useNow();
-  // The note after an AI line is hidden: shown in the page's one toast, replaced by the next log.
-  const [aiNote, setAiNote] = useState<{ message: string; undo(): void } | null>(null);
+  // The note after an AI line is hidden, or after a task is ticked: shown in the page's one toast, replaced by the next log.
+  const [aiNote, setAiNote] = useState<{ message: string; subject?: string; undo(): void } | null>(null);
   // A log made after a line was hidden replaces that note: the page has one toast, and the latest action owns it.
   useEffect(() => {
     setAiNote(null);
@@ -261,6 +261,7 @@ export default function HomePage() {
       tasks={tasksRead}
       done={done}
       due={due}
+      habitsRead={habits.loaded}
       others={habits.items.filter((i) => i.dueToday && !countsInRing(i.habit)).length}
       habitsWeek={habitsWeek}
       focus={focus}
@@ -269,7 +270,7 @@ export default function HomePage() {
     />
   );
   const lateMilestones = lateList.filter((item): item is Extract<LateItem, { kind: 'milestone' }> => item.kind === 'milestone');
-  const tasksCard = <TasksCard tasks={tasks} today={day} limit={tasksLimit} milestones={lateMilestones} goals={goals.data} />;
+  const tasksCard = <TasksCard tasks={tasks} today={day} limit={tasksLimit} milestones={lateMilestones} goals={goals.data} onNote={setAiNote} />;
   const next = (
     <div class="home-next">
       <NextStep now={now} morningSaved={morningSaved} closed={entries.closed} focusMinutes={focusMinutes} />
@@ -494,6 +495,7 @@ export default function HomePage() {
       {aiNote !== null ? (
         <Toast
           message={aiNote.message}
+          subject={aiNote.subject}
           action={{
             label: 'تراجع',
             onAction: () => {

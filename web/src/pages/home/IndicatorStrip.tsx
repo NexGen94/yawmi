@@ -23,6 +23,8 @@ export interface IndicatorStripProps {
   tasks: TaskCounts | undefined;
   done: number;
   due: number;
+  /** The habits of today are read: until then the tile shows a dash, and once read with none due, 0. */
+  habitsRead: boolean;
   /** Habits due today that the ring does not count (abstain habits). */
   others: number;
   /** «7 أيام: 74%»: the share of the last seven days; null when there is no such day; undefined while unread. */
@@ -128,7 +130,7 @@ const ofWords = (value: number, total: number | null): string => (total === null
  *  with a ring and one number. A read that fails leaves a dash on its tile, never a number it does not have. Health
  *  waits for Apple Health in a later plan: the tasks hold its place (§8). */
 export function IndicatorStrip(props: IndicatorStripProps) {
-  const { day, weekStart, tasks, done, due, others, habitsWeek, focus, focusYesterday, breathTarget } = props;
+  const { day, weekStart, tasks, done, due, habitsRead, others, habitsWeek, focus, focusYesterday, breathTarget } = props;
   const titleId = useId();
   const mindful = useMindfulWeek(day, weekStart);
   const mood = useMoodToday(day);
@@ -139,9 +141,10 @@ export function IndicatorStrip(props: IndicatorStripProps) {
   const tasksSub =
     tasks === undefined ? 'تعذّرت قراءة المهام' : tasks.total === 0 ? 'لا مهام لليوم' : `${fmt.num(tasks.left)} متبقية · ${fmt.num(tasks.late)} متأخرة`;
 
-  const habitsFigure = due > 0 ? `${fmt.num(done)} من ${fmt.num(due)}` : DASH;
-  const habitsSub =
-    due === 0 && others > 0
+  const habitsFigure = !habitsRead ? DASH : due > 0 ? `${fmt.num(done)} من ${fmt.num(due)}` : fmt.num(0);
+  const habitsSub = !habitsRead
+    ? `7 أيام: ${DASH}`
+    : due === 0 && others > 0
       ? 'عادات اليوم كلها امتناع'
       : due === 0
         ? 'لا عادات اليوم'

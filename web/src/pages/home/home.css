@@ -339,6 +339,15 @@ p.summary-note {
   color: var(--primary);
 }
 
+.t-meta .home-task-wait {
+  color: var(--ink-2);
+}
+
+.home-task-skeleton {
+  display: grid;
+  gap: var(--sp-2);
+}
+
 .t-impact {
   color: var(--ink-2);
 }
