@@ -327,6 +327,9 @@ a.tl-live-t {
 .tl-card {
   --tl-hh: 60px;
   --tl-gutter: 56px;
+  /* the column of an hour's «+» at the inline end: no item is drawn over it, so «+» keeps a whole target even
+     under a short item drawn taller than it lasts (final re-review of 68708173) */
+  --tl-add: calc(var(--hit) + 4px);
   position: sticky;
   inset-block-start: var(--sp-4);
   display: flex;
@@ -449,12 +452,13 @@ a.tl-live-t {
   opacity: 1;
 }
 
-/* the items of an hour, drawn from its top line over the hours below (above their lines and labels) */
+/* the items of an hour, drawn from its top line over the hours below (above their lines and labels), short of
+   the «+» column */
 .tl-hour-evs {
   position: absolute;
   z-index: 1;
   inset-block-start: 0;
-  inset-inline: var(--tl-gutter) 0;
+  inset-inline: var(--tl-gutter) var(--tl-add);
   margin: 0;
   padding: 0;
   list-style: none;

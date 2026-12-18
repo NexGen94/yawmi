@@ -96,3 +96,40 @@ test('/day at 390: every part of the board is the full width, in reading order',
   expect(tops).toEqual([...tops].sort((a, b) => a - b));
   await expectNoHorizontalScroll(page);
 });
+
+// Final re-review of 68708173 (minor): a short appointment just before an hour (10:55–10:59) is drawn 44px tall,
+// over the top of the next hour; that hour's «+» still has a whole 44px target, and the appointment's own link
+// is not hidden. Measured with hit tests, on a calendar answered by the test (nothing written to the account).
+test('/day: a short item before an hour leaves that hour a full «+» target and keeps its own link', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one wide project is enough for a measure of targets');
+  const day = riyadhToday();
+  const short = { category: null, day, start: '10:55', end: '10:59', goal_ref: null, id: 'e2e-short', kind: 'appointment', minutes: null, part: null, source_ref: 'e2e-short', status: 'open', title: 'مكالمة قصيرة' };
+  await page.route('**/v1/calendar?**', (route) => route.fulfill({ json: { from: day, to: day, days: 1, items: [short] } }));
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/day');
+  const line = page.getByRole('region', { name: 'خط اليوم' });
+  const plus = line.getByRole('link', { name: 'موعد جديد عند 11:00' });
+  const item = line.getByRole('link', { name: /مكالمة قصيرة/ });
+  await expect(plus).toBeAttached({ timeout: SYNC_TIMEOUT });
+  await expect(item).toBeVisible();
+  await plus.scrollIntoViewIfNeeded();
+  const hits = await page.evaluate(() => {
+    const plusEl = document.querySelector<HTMLElement>('a[aria-label="موعد جديد عند 11:00"]')!;
+    const itemEl = [...document.querySelectorAll<HTMLElement>('a.tl-ev')].find((a) => a.textContent?.includes('مكالمة قصيرة'))!;
+    const hit = (x: number, y: number, el: HTMLElement): boolean => el.contains(document.elementFromPoint(x, y));
+    // the largest square of «+» that no item covers: every point of some 44×44 square inside the slot hits the slot
+    const r = plusEl.getBoundingClientRect();
+    let square = false;
+    for (let top = r.top; top + 44 <= r.bottom + 0.5 && !square; top += 2) {
+      for (let left = r.left; left + 44 <= r.right + 0.5 && !square; left += 2) {
+        let all = true;
+        for (let dy = 1; dy < 44 && all; dy += 6) for (let dx = 1; dx < 44 && all; dx += 6) all = hit(left + dx, top + dy, plusEl);
+        square = all;
+      }
+    }
+    const i = itemEl.getBoundingClientRect();
+    return { square, itemHit: hit(i.left + i.width / 2, i.top + i.height / 2, itemEl) };
+  });
+  expect(hits.square, 'a whole 44px target of the 11:00 «+»').toBe(true);
+  expect(hits.itemHit, 'the appointment link is not hidden').toBe(true);
+});
