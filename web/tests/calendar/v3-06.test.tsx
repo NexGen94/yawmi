@@ -42,7 +42,7 @@ async function open(search: string): Promise<void> {
 }
 
 const cellOf = (day: string): HTMLElement => {
-  const found = screen.getAllByRole('gridcell').find((c) => c.getAttribute('data-day') === day);
+  const found = screen.getAllByRole('cell').find((c) => c.getAttribute('data-day') === day);
   if (!found) throw new Error(`no cell for ${day}`);
   return found;
 };
@@ -55,7 +55,7 @@ describe('rest_day_cells', () => {
   it.each(['month', 'week'])('%s view: the rest day in force is shaded and named, and no other day', async (view) => {
     server.restDays = ['2026-11-13'];
     await open(`?view=${view}&day=2026-11-10`);
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     await waitFor(() => expect(cellOf('2026-11-13').getAttribute('data-rest')).toBe('true'));
     expect(nameOf(cellOf('2026-11-13'))).toContain('يوم راحة');
     expect(cellOf('2026-11-12').getAttribute('data-rest')).toBeNull();
@@ -66,7 +66,7 @@ describe('rest_day_cells', () => {
     // Saturday from the 10th on: Friday the 6th stays a rest day, Saturday the 7th stays a working day
     server.restDays = ['2026-11-06', '2026-11-14', '2026-11-21', '2026-11-28'];
     await open('?view=month&day=2026-11-10');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     await waitFor(() => expect(cellOf('2026-11-06').getAttribute('data-rest')).toBe('true'));
     expect(cellOf('2026-11-07').getAttribute('data-rest')).toBeNull();
     expect(cellOf('2026-11-13').getAttribute('data-rest')).toBeNull();
@@ -80,7 +80,7 @@ describe('rest_day_cells', () => {
     await open('?view=week&day=2026-11-10');
     await screen.findByText('نسخة محفوظة');
     const saved = document.querySelector('.cal-saved') as HTMLElement;
-    const friday = saved.querySelector('[role="gridcell"][data-day="2026-11-13"]') as HTMLElement;
+    const friday = saved.querySelector('[role="cell"][data-day="2026-11-13"]') as HTMLElement;
     expect(friday.getAttribute('data-rest')).toBe('true');
     expect(nameOf(friday)).toContain('يوم راحة');
   });
@@ -95,7 +95,7 @@ describe('rest_day_cells', () => {
 describe('the keys and the summary', () => {
   it('there is no line of keys and the grid is described by nothing (D-171)', async () => {
     await open('?view=month&day=2026-11-10');
-    const grid = await screen.findByRole('grid');
+    const grid = await screen.findByRole('table');
     expect(document.querySelector('.cal-keys')).toBeNull();
     expect(screen.queryByText(/PageDown/)).toBeNull();
     expect(grid.getAttribute('aria-describedby')).toBeNull();
@@ -309,7 +309,7 @@ describe('rest_today', () => {
   it('is offered on today only', async () => {
     server.habits = [habitOut('water', 'كوب ماء')];
     await open('?view=week&day=2026-11-12');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     expect(panel().queryByRole('button', { name: /يوم راحة لهذا اليوم/ })).toBeNull();
   });
 });
@@ -411,7 +411,7 @@ describe('v3_06_review_minors', () => {
       habit('2026-11-12', 'done', 'ماء', 'water'),
     ];
     await open('?view=month&day=2026-11-10');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     await waitFor(() => expect(cellOf('2026-11-12').querySelector('.cal-its')).not.toBeNull());
     const lines = cellOf('2026-11-12').querySelector('.cal-its') as HTMLElement;
     expect(lines.textContent).toContain('09:00 طبيب');
@@ -430,7 +430,7 @@ describe('v3_06_review_minors', () => {
       item({ kind: 'task', day: '2026-11-11', title: 'تقرير', source: 't1' }),
     ];
     await open('?view=week&day=2026-11-10');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     await waitFor(() => expect(cellOf('2026-11-12').querySelectorAll('.cal-it')).toHaveLength(2));
     const [first, second] = [...cellOf('2026-11-12').querySelectorAll<HTMLElement>('.cal-it')];
     expect(first!.classList.contains('cal-it-allday')).toBe(true);

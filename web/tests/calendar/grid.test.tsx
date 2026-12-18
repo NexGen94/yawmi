@@ -27,17 +27,19 @@ async function open(search: string): Promise<ReturnType<typeof render>> {
 
 async function grid(search: string): Promise<HTMLElement> {
   await open(search);
-  return screen.findByRole('grid');
+  return screen.findByRole('table');
 }
 
 const cellOf = (day: string): HTMLElement => {
-  const found = screen.getAllByRole('gridcell').find((c) => c.getAttribute('data-day') === day);
+  const found = screen.getAllByRole('cell').find((c) => c.getAttribute('data-day') === day);
   if (!found) throw new Error(`no cell for ${day}`);
   return found;
 };
 
 /** The day the address names; no `day` is today (the address leaves it out). */
 /** What a screen reader says for a cell: its content, the visually hidden name. */
+/** The button of a day (V3-06 review round 2): what Tab reaches and Enter or Space presses. */
+const dayOf = (day: string): HTMLButtonElement => cellOf(day).querySelector('button.cal-day') as HTMLButtonElement;
 const nameOf = (cell: HTMLElement): string => cell.querySelector('.cal-name')?.textContent ?? '';
 
 const dayParam = (): string => new URLSearchParams(location.search).get('day') ?? TODAY;
@@ -48,7 +50,7 @@ describe('the month grid', () => {
     const header = screen.getByRole('group', { name: 'التنقل في التقويم' });
     // the Gregorian period alone (D-159): no Hijri range beside it
     expect(header.querySelector('.cal-period')?.textContent).toBe('نوفمبر 2026');
-    const cells = screen.getAllByRole('gridcell');
+    const cells = screen.getAllByRole('cell');
     expect(cells).toHaveLength(35);
     for (const cell of cells) {
       expect(cell.querySelector('.cal-d')?.textContent, cell.getAttribute('data-day') ?? '').toMatch(/^[0-9]+$/);
@@ -65,18 +67,23 @@ describe('the month grid', () => {
     await waitFor(() => expect(cellOf('2026-11-05').querySelector('.cal-num')?.textContent).toBe('٥'));
   });
 
-  it('grid_roles_and_every_day_a_tab_stop', async () => {
+  // V3-06 review round 2 (6): a `grid` promises arrow keys, which the calendar has not had since D-171. It
+  // is a table now: every day is a button (a Tab stop of its own, pressed with Enter or Space), selected
+  // by `aria-pressed`, today by `aria-current` (it was a grid of focusable gridcells with aria-selected)
+  it('table_roles_and_every_day_a_button', async () => {
     await grid('?view=month&day=2026-11-10');
-    expect(screen.getAllByRole('grid')).toHaveLength(1);
-    const table = screen.getByRole('grid');
+    expect(screen.queryByRole('grid')).toBeNull();
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    const table = screen.getByRole('table');
     expect(within(table).getAllByRole('row')).toHaveLength(6); // the weekday row and five weeks
     expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
-    const cells = within(table).getAllByRole('gridcell');
+    const cells = within(table).getAllByRole('cell');
     expect(cells).toHaveLength(35);
-    // V3-06 review (D-171): every day is a Tab stop (it was one roving stop moved by the arrows)
-    expect(cells.filter((c) => c.getAttribute('tabindex') === '0')).toHaveLength(35);
-    expect(cells.filter((c) => c.getAttribute('aria-current') === 'date').map((c) => c.getAttribute('data-day'))).toEqual([TODAY]);
-    expect(cells.filter((c) => c.getAttribute('aria-selected') === 'true').map((c) => c.getAttribute('data-day'))).toEqual(['2026-11-10']);
+    expect(cells.filter((c) => c.hasAttribute('tabindex'))).toHaveLength(0);
+    const days = cells.map((c) => c.querySelector('button.cal-day') as HTMLButtonElement);
+    expect(days.every((b) => b !== null && b.type === 'button' && b.tabIndex === 0)).toBe(true);
+    expect(days.filter((b) => b.getAttribute('aria-current') === 'date').map((b) => b.getAttribute('data-day'))).toEqual([TODAY]);
+    expect(days.filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.getAttribute('data-day'))).toEqual(['2026-11-10']);
     expect(table.getAttribute('aria-labelledby')).toBeTruthy();
     expect(document.getElementById(table.getAttribute('aria-labelledby') ?? '')?.textContent).toContain('نوفمبر 2026');
   });
@@ -87,8 +94,8 @@ describe('the month grid', () => {
     await waitFor(() => expect(nameOf(cellOf('2026-11-10'))).toContain('بندان'));
     const today = nameOf(cellOf('2026-11-10'));
     expect(today).toBe(`${fmt.day('2026-11-10')}، اليوم، بندان`);
-    // and that is the accessible name (content, not a label)
-    expect(screen.getByRole('gridcell', { name: new RegExp(fmt.day('2026-11-10')) })).toBe(cellOf('2026-11-10'));
+    // and that is the accessible name of the day's button (content, not a label)
+    expect(screen.getByRole('button', { name: new RegExp(`^${fmt.day('2026-11-10')}`) })).toBe(dayOf('2026-11-10'));
     expect(nameOf(cellOf('2026-11-11'))).toContain('بند واحد');
     expect(nameOf(cellOf('2026-11-12'))).toContain('لا شيء');
     expect(nameOf(cellOf('2026-11-12'))).not.toContain('اليوم');
@@ -115,7 +122,7 @@ describe('the week grid', () => {
       const view = await open('?view=week&day=2026-11-10');
       const heads = await screen.findAllByRole('columnheader');
       expect(heads[0]?.getAttribute('aria-label') ?? heads[0]?.textContent, weekStart).toBe(first);
-      expect(screen.getAllByRole('gridcell').map((c) => c.getAttribute('data-day'))[0], weekStart).toBe(from);
+      expect(screen.getAllByRole('cell').map((c) => c.getAttribute('data-day'))[0], weekStart).toBe(from);
       await waitFor(() => expect(server.requests[0]?.from, weekStart).toBe(from));
       view.unmount();
     }
@@ -153,7 +160,7 @@ describe('what a screen reader hears', () => {
     expect(heading?.textContent).toContain('نوفمبر 2026');
     // the grid is named by that heading (the Gregorian period)
     const main = heading?.querySelector('.cal-period-main')?.textContent ?? '';
-    expect(screen.getByRole('grid', { name: (name) => name.startsWith(main) })).toBe(table);
+    expect(screen.getByRole('table', { name: (name) => name.startsWith(main) })).toBe(table);
   });
 });
 
@@ -170,12 +177,11 @@ describe("today is the person's own day, not Riyadh's", () => {
     await grid('?view=month');
     expect(
       screen
-        .getAllByRole('gridcell')
-        .filter((c) => c.getAttribute('aria-current') === 'date')
+        .getAllByRole('cell')
+        .filter((c) => c.querySelector('button.cal-day')?.getAttribute('aria-current') === 'date')
         .map((c) => c.getAttribute('data-day')),
     ).toEqual([expected]);
-    expect(cellOf(expected).getAttribute('aria-selected')).toBe('true');
-    expect(cellOf(expected).getAttribute('tabindex')).toBe('0');
+    expect(dayOf(expected).getAttribute('aria-pressed')).toBe('true');
     // the span asked for holds that day, and the live sentence is about it
     const asked = server.requests[0];
     expect(asked && asked.from <= expected && expected <= asked.to).toBe(true);
@@ -183,30 +189,27 @@ describe("today is the person's own day, not Riyadh's", () => {
   });
 });
 
-describe('the keys of the grid (D-171: Tab, Enter, Space, Esc only)', () => {
-  it('every day is in the Tab order, and the arrows, Home, End and the page keys move nothing', async () => {
+describe('the keys of the calendar (D-171: Tab, Enter, Space, Esc only)', () => {
+  it('every day is a button in the Tab order, and the arrows, Home, End and the page keys move nothing', async () => {
     await grid('?view=month&day=2026-11-10');
-    const cells = screen.getAllByRole('gridcell');
-    expect(cells.every((c) => c.getAttribute('tabindex') === '0')).toBe(true);
-    cellOf('2026-11-10').focus();
+    dayOf('2026-11-10').focus();
     for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp']) {
-      expect(fireEvent.keyDown(cellOf('2026-11-10'), { key }), key).toBe(true);
+      expect(fireEvent.keyDown(dayOf('2026-11-10'), { key }), key).toBe(true);
     }
     expect(dayParam()).toBe('2026-11-10');
-    expect(document.activeElement?.getAttribute('data-day')).toBe('2026-11-10');
+    expect(document.activeElement).toBe(dayOf('2026-11-10'));
   });
 
-  it('Enter and Space select the day of the focused cell and leave the focus on it; there is no Escape binding', async () => {
+  it('pressing a day selects it and leaves the focus on it; there is no Escape binding', async () => {
     await grid('?view=month&day=2026-11-10');
-    const cell = cellOf('2026-11-13');
-    cell.focus();
-    fireEvent.keyDown(cell, { key: 'Enter' });
+    dayOf('2026-11-13').focus();
+    // Enter and Space on a button are its click
+    fireEvent.click(dayOf('2026-11-13'));
     await waitFor(() => expect(dayParam()).toBe('2026-11-13'));
     expect(screen.getByRole('heading', { level: 2, name: new RegExp(fmt.day('2026-11-13')) })).toBeTruthy();
-    expect(document.activeElement?.getAttribute('data-day')).toBe('2026-11-13');
-    fireEvent.keyDown(cellOf('2026-11-13'), { key: ' ' });
-    expect(dayParam()).toBe('2026-11-13');
-    fireEvent.keyDown(cellOf('2026-11-13'), { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(dayOf('2026-11-13')));
+    expect(dayOf('2026-11-13').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.keyDown(dayOf('2026-11-13'), { key: 'Escape' });
     expect(dayParam()).toBe('2026-11-13');
   });
 });

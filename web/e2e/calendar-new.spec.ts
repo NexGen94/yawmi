@@ -34,7 +34,7 @@ test('an empty hour opens «جديد» on its day and hour, and the appointment 
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('status').filter({ hasText: `أُضيف الموعد: ${title}` })).toBeVisible();
 
-  const cell = page.locator(`[role="gridcell"][data-day="${DAY}"]`);
+  const cell = page.locator(`[role="cell"][data-day="${DAY}"]`);
   await expect(cell).toContainText(`14:00 ${title}`);
   const panel = page.locator('.cal-panel');
   await expect(panel.getByRole('heading', { name: /المواعيد/ })).toBeVisible();

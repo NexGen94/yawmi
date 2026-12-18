@@ -41,7 +41,7 @@ describe('the word for an open task', () => {
         <CalendarPage />
       </LocationProvider>,
     );
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     await waitFor(() => expect(document.querySelector('.cal-sel')?.textContent ?? '').toContain('مهمة'));
     const sentence = document.querySelector('.cal-sel')?.textContent ?? '';
     expect(sentence).toContain('متأخرة');
@@ -62,7 +62,7 @@ describe('the «اليوم» button', () => {
         <CalendarPage />
       </LocationProvider>,
     );
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     return screen.getByRole('button', { name: /^اليوم/ });
   }
 

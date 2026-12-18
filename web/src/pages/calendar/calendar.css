@@ -292,7 +292,22 @@
   color: var(--ink-2);
 }
 
-.cal-cell:focus-visible {
+/* the day's own button (V3-06 review round 2): its number, a 44px target, the Tab stop of the day */
+.cal-day {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-row);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cal-day:focus-visible {
+  position: relative;
   z-index: 1;
   outline-offset: -3px;
 }

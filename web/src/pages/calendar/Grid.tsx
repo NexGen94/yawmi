@@ -1,4 +1,4 @@
-import type { Ref, TargetedKeyboardEvent } from 'preact';
+import type { Ref } from 'preact';
 
 import { WEEK_START_DAY } from '../../domain/periods';
 import type { Day, WeekStart } from '../../domain/types';
@@ -27,10 +27,8 @@ export interface GridProps {
   busy: boolean;
   gridRef: Ref<HTMLDivElement>;
   onSelect(day: Day): void;
-  /** A press on an appointment's line in a week cell opens it. The line is a button, in the tab order in
-   *  the selected day's cell only (so Tab still crosses the grid in one stop and the lines of that day). */
+  /** A press on an appointment's line in a cell opens it. The line is a button of its own, in the Tab order. */
   onOpen?(item: CalendarItem): void;
-  onKeyDown(event: TargetedKeyboardEvent<HTMLDivElement>): void;
 }
 
 /** The name of a cell for a screen reader: the weekday and date, «اليوم», «يوم راحة» on the weekly rest
@@ -49,7 +47,7 @@ const allDay = (i: CalendarItem): boolean => i.kind === 'appointment' && i.start
 
 /** The line of an item in a week or month cell. An appointment's line is a button that opens it, a
  *  task's a link to it in the tasks page (V3-06 review round 2): each a Tab stop of its own, whose keys
- *  are its own (the grid leaves Enter and Space on them alone), and whose press stops at the line: the
+ *  are their own, and whose press stops at the line: the
  *  cell's own click would select the day and take the focus before the drawer records its opener. An
  *  all-day appointment says so, and is set apart from the timed lines. */
 function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarItem): void }) {
@@ -90,21 +88,21 @@ function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarIt
   );
 }
 
-/** The week and month views: a grid whose every day and every appointment line is a Tab stop; its only
- *  keys are Enter and Space on a cell (D-171, V3-06 review). The cells are drawn from the person's week
- *  and the days alone, so they stay (and keep the focus) while a span's answer is on its way. */
+/** The week and month views: a table (V3-06 review round 2: a `grid` would promise arrow keys, which
+ *  D-171 removed) whose every day is a button and every appointment or task line a button or link, each
+ *  a Tab stop pressed with Enter or Space. The cells are drawn from the person's week and the days alone,
+ *  so they stay (and keep the focus) while a span's answer is on its way. */
 export function Grid(props: GridProps) {
-  const { view, rows, weekStart, day, month, summaryOf, itemsOf, labelledBy, restDays, busy, gridRef, onSelect, onOpen, onKeyDown } = props;
+  const { view, rows, weekStart, day, month, summaryOf, itemsOf, labelledBy, restDays, busy, gridRef, onSelect, onOpen } = props;
   const first = WEEK_START_DAY[weekStart];
   return (
     <div
       ref={gridRef}
       class="cal-grid"
-      role="grid"
+      role="table"
       data-view={view}
       aria-labelledby={labelledBy}
       aria-busy={busy ? 'true' : 'false'}
-      onKeyDown={onKeyDown}
     >
       <div class="cal-row cal-head-row" role="row">
         {Array.from({ length: 7 }, (_, i) => {
@@ -134,20 +132,27 @@ export function Grid(props: GridProps) {
               <div
                 key={d}
                 class={['cal-cell', d === day && 'sel', summary.today && 'today', out && 'out', rest && 'rest'].filter(Boolean).join(' ')}
-                role="gridcell"
+                role="cell"
                 data-day={d}
                 data-out={out ? 'true' : undefined}
                 data-rest={rest ? 'true' : undefined}
-                tabIndex={0}
-                aria-selected={d === day ? 'true' : 'false'}
-                aria-current={summary.today ? 'date' : undefined}
                 onClick={() => onSelect(d)}
               >
-                {/* the name is the content, not a label: a label that leaves out the visible numbers fails WCAG 2.5.3 */}
-                <span class="visually-hidden cal-name">{cellName(summary, !busy, rest)}</span>
-                <span class="cal-d" aria-hidden="true">
-                  <b class="cal-num">{dayNumber(d)}</b>
-                </span>
+                {/* the day is a button (a Tab stop, Enter and Space its own): its press reaches the cell's
+                    click, which selects the day. The name is the content, not a label: a label that leaves
+                    out the visible numbers fails WCAG 2.5.3 */}
+                <button
+                  type="button"
+                  class="cal-day"
+                  data-day={d}
+                  aria-pressed={d === day ? 'true' : 'false'}
+                  aria-current={summary.today ? 'date' : undefined}
+                >
+                  <span class="visually-hidden cal-name">{cellName(summary, !busy, rest)}</span>
+                  <span class="cal-d" aria-hidden="true">
+                    <b class="cal-num">{dayNumber(d)}</b>
+                  </span>
+                </button>
                 <CellMarks marks={summary.marks} counts={view === 'week'} />
                 {lines.length > 0 && (
                   <span class="cal-its">

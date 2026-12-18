@@ -4,7 +4,6 @@
 import { useLocation } from 'preact-iso';
 import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
 
-import type { TargetedKeyboardEvent } from 'preact';
 
 import { fmt } from '../../lib/format';
 import { useToday } from '../../lib/use-today';
@@ -241,31 +240,16 @@ export default function CalendarPage() {
     });
   };
 
-  // After a key moved the day, the new cell takes the focus (the cell that had it may be gone). An effect
-  // left over from an earlier render sees the old day and does nothing.
+  // After a press moved the day, the new day's button takes the focus (the one that had it may be redrawn).
+  // An effect left over from an earlier render sees the old day and does nothing.
   useEffect(() => {
     const target = wantFocus.current;
     if (target === null || target !== day) return;
-    const cell = gridRef.current?.querySelector<HTMLElement>(`[data-day="${target}"]`);
+    const cell = gridRef.current?.querySelector<HTMLElement>(`button.cal-day[data-day="${target}"]`);
     if (!cell) return;
     wantFocus.current = null;
     cell.focus();
   }, [day, view, frame]);
-
-  const onKeyDown = (event: TargetedKeyboardEvent<HTMLDivElement>): void => {
-    if (event.altKey || event.ctrlKey || event.metaKey || view === 'agenda') return;
-    const from = event.target instanceof Element ? event.target.closest('[role="gridcell"]')?.getAttribute('data-day') : null;
-    // a move still waiting for its cell to be drawn is where the next key starts (keys can outrun a frame)
-    const at = wantFocus.current ?? parseDay(from) ?? day;
-    // Enter and Space select the focused cell's day; on a button inside a cell (an appointment's line)
-    // they are the button's own, so the grid leaves them alone. The grid has no other key (D-171): every
-    // day and every appointment is a Tab stop.
-    if (event.key === 'Enter' || event.key === ' ') {
-      if (event.target instanceof Element && event.target.closest('button') !== null) return;
-      event.preventDefault();
-      go(at, view, true);
-    }
-  };
 
   const period = periodDays(view, day, weekStart);
   const rows = view === 'month' ? monthWeeks(day, weekStart) : view === 'week' ? [weekDays(day, weekStart)] : [];
@@ -303,7 +287,6 @@ export default function CalendarPage() {
                 gridRef={gridRef}
                 onSelect={(d) => go(d, view, true)}
                 onOpen={openAppointment}
-                onKeyDown={onKeyDown}
               />
               <p class="cal-sel" aria-live="polite">
                 <b>{fmt.day(day)}</b>: {loading ? '…' : daySentence(selected)}

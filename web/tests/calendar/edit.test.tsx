@@ -90,7 +90,7 @@ const value = (box: HTMLElement, label: string): string => (within(box).getByLab
 
 async function openFromPanel(): Promise<HTMLElement> {
   await open('?view=week');
-  await screen.findByRole('grid');
+  await screen.findByRole('table');
   fireEvent.click(await panel().findByRole('button', { name: /^طبيب/ }));
   return sheet();
 }
@@ -154,7 +154,7 @@ describe('calendar_edit', () => {
   it('the row’s «حذف» reads the appointment first, so its toast offers «تراجع» too', async () => {
     withServer();
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(await panel().findByRole('button', { name: 'حذف الموعد: طبيب' }));
     const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
     fireEvent.click(within(ask).getByRole('button', { name: 'حذف الموعد' }));
@@ -166,7 +166,7 @@ describe('calendar_edit', () => {
     let release = (): void => undefined;
     const calls = withServer({ hold: new Promise<void>((resolve) => (release = resolve)) });
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(await panel().findByRole('button', { name: 'حذف الموعد: طبيب' }));
     const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
     const confirm = within(ask).getByRole('button', { name: 'حذف الموعد' });
@@ -196,7 +196,7 @@ describe('calendar_edit', () => {
   it('an appointment deleted elsewhere is said, and no sheet opens', async () => {
     withServer({ gone: true });
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(await panel().findByRole('button', { name: /^طبيب/ }));
     expect(await screen.findByText(EDIT_WORDS.openGone)).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -212,7 +212,7 @@ describe('calendar_edit', () => {
   it('a click on its line in the week cell opens it too', async () => {
     withServer();
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     const line = await waitFor(() => {
       const found = document.querySelector(`[data-appointment="${ID}"]`);
       expect(found).not.toBeNull();
@@ -229,7 +229,7 @@ describe('calendar_hours', () => {
   it('every hour is a tab stop, and the arrows, Home and End move nothing', async () => {
     withServer();
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     const hours = await panel().findAllByRole('button', { name: /^إضافة في/ });
     expect(hours).toHaveLength(24);
     expect(hours.every((b) => b.tabIndex === 0)).toBe(true);
@@ -294,7 +294,7 @@ describe('calendar_undo', () => {
   /** Deletes the appointment from its row, and returns the toast's «تراجع». */
   async function deleteFromRow(): Promise<HTMLElement> {
     await open('?view=week');
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     fireEvent.click(await panel().findByRole('button', { name: 'حذف الموعد: طبيب' }));
     const ask = await screen.findByRole('dialog', { name: 'حذف الموعد؟' });
     fireEvent.click(within(ask).getByRole('button', { name: 'حذف الموعد' }));
