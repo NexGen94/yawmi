@@ -417,6 +417,10 @@ export function DueReport({
   );
   const late = onChanged === undefined ? [] : lateTasksOf(tasks.items, today, goalRefs);
   const lateHabits = onChanged === undefined ? [] : lateHabitsOf(habits.allItems, goalRefs);
+  // the late tasks and habits are part of the report only when it is editable; then a failed reading is said
+  const failed = (state: string): boolean => state === 'error' || state === 'offline';
+  const unread = onChanged !== undefined && (failed(tasks.state) || failed(habits.state));
+  const reading = onChanged !== undefined && (tasks.state === 'loading' || habits.state === 'loading');
   const lateTasks =
     late.length === 0 ? null : (
       <LateTasks
@@ -461,7 +465,23 @@ export function DueReport({
           )}
         </section>
       )}
-      {overdue.length === 0 && upcoming.length === 0 && late.length === 0 && lateHabits.length === 0 && <p class="due-none">{NOTHING_DUE}</p>}
+      {overdue.length === 0 && upcoming.length === 0 && late.length === 0 && lateHabits.length === 0 &&
+        (unread ? (
+          // what is late is not known: never «لا شيء مستحق» over tasks or habits that could not be read
+          <div class="due-unread">
+            <p>تعذّرت قراءة المهام أو العادات الآن.</p>
+            <Button
+              onClick={() => {
+                tasks.reload();
+                habits.reload();
+              }}
+            >
+              إعادة المحاولة
+            </Button>
+          </div>
+        ) : (
+          !reading && <p class="due-none">{NOTHING_DUE}</p>
+        ))}
       {extras}
     </div>
   );

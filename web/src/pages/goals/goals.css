@@ -408,6 +408,19 @@
   font-size: var(--fs-body);
 }
 
+/* The tasks or the habits could not be read: what is late is not known, so it is said, with a retry. */
+.due-unread {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: center;
+}
+
+.due-unread p {
+  margin: 0;
+  color: var(--ink-2);
+}
+
 /* ---------- Horizons ---------- */
 
 .horizons {

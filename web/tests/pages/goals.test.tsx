@@ -91,9 +91,11 @@ interface Serve {
   tasks?: GoalTaskOut[];
   /** The habits of the day's reading (default the story's). */
   habits?: HabitOut[];
+  /** `GET /v1/tasks` fails with a 500. */
+  tasksFail?: boolean;
 }
 
-function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS, tasks = [], habits = STORY_HABITS }: Serve = {}): void {
+function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS, tasks = [], habits = STORY_HABITS, tasksFail = false }: Serve = {}): void {
   const rest = vi.fn();
   routeFetch(
     rest,
@@ -141,7 +143,7 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
       held.set(id, row);
       return json(row);
     }
-    if (url.pathname === '/v1/tasks') return json({ items: tasks });
+    if (url.pathname === '/v1/tasks') return tasksFail ? json({ detail: 'خطأ' }, 500) : json({ items: tasks });
     // the log holds one change per field each PATCH wrote, the newest first
     if (url.pathname === '/v1/goal-changes' && request.method === 'GET') {
       const target = url.searchParams.get('target_id');
@@ -532,8 +534,9 @@ describe('الأقرب استحقاقاً', () => {
   });
 
   it('says there is nothing due when there is nothing', async () => {
-    await open('/goals?view=due', { goals: goals({ milestones: [milestone('a', 'منجزة', { done: true, due_date: '2026-11-01' })] }) });
-    expect(screen.getByText('لا شيء مستحق')).toBeTruthy();
+    await open('/goals?view=due', { goals: goals({ milestones: [milestone('a', 'منجزة', { done: true, due_date: '2026-11-01' })] }), habits: [] });
+    // said once the tasks and the habits are read too: nothing late among them either
+    expect(await screen.findByText('لا شيء مستحق')).toBeTruthy();
   });
 });
 
@@ -1093,6 +1096,17 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
       expect(names(section)).not.toContain('عادة هدف منتهٍ');
       expect(names(section)).toContain('عادة هدف جارٍ');
     });
+  });
+
+  it('when the tasks could not be read the report never says that nothing is due: it says so, with a retry', async () => {
+    await open('/goals?view=due', { goals: { ...goals(), milestones: [] }, habits: [], tasksFail: true });
+    expect(await screen.findByText('تعذّرت قراءة المهام أو العادات الآن.')).toBeTruthy();
+    expect(document.querySelector('.due-none')).toBeNull();
+    const reads = fetchMock.mock.calls.filter(([input]) => new URL((input as Request).url).pathname === '/v1/tasks').length;
+    fireEvent.click(within(document.querySelector('.due') as HTMLElement).getByRole('button', { name: 'إعادة المحاولة' }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([input]) => new URL((input as Request).url).pathname === '/v1/tasks').length).toBeGreaterThan(reads),
+    );
   });
 
   it('with late tasks and no milestone the report does not say that nothing is due', async () => {
