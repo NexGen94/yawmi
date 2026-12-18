@@ -164,4 +164,30 @@ describe('«العادة الأولى»: three steps', () => {
     await screen.findByText('الخطوة 3 من 3');
     expect(posted).toHaveLength(0);
   });
+
+  it('never asks for notification permission, even with a reminder time: the browser asks once, from the settings', async () => {
+    const requestPermission = vi.fn(async () => 'granted' as NotificationPermission);
+    vi.stubGlobal('Notification', Object.assign(function Notification() {}, { permission: 'default', requestPermission }));
+    const subscribe = vi.fn();
+    vi.stubGlobal('PushManager', function PushManager() {});
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: { ready: Promise.resolve({ pushManager: { subscribe, getSubscription: async () => null } }) },
+    });
+    try {
+      mount();
+      await screen.findByRole('heading', { level: 1, name: 'العادة الأولى' });
+      fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المجال' })).getByRole('radio', { name: 'النوم والراحة' }));
+      next();
+      fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'خطوة صغيرة' })).getByRole('radio', { name: /إطفاء الشاشات قبل النوم/ }));
+      next();
+      fireEvent.input(await screen.findByLabelText('وقت التذكير'), { target: { value: '22:30' } });
+      fireEvent.click(screen.getByRole('button', { name: 'إنشاء العادة' }));
+      await screen.findByRole('heading', { name: 'صفحة u_new' });
+      expect(requestPermission).not.toHaveBeenCalled();
+      expect(subscribe).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, 'serviceWorker');
+    }
+  });
 });
