@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'preact/hooks';
+
 import { askState, openPast, newConversation, useAskState } from '../../ai/conversation';
 import { openAsk } from '../../ask/controller';
 import { navigate } from '../../lib/navigate';
@@ -19,12 +21,20 @@ function collapse(): void {
  *  this session. Nothing is kept past the session in phase A (V3-10B saves them). */
 export default function AskPage() {
   const s = useAskState();
+  const head = useRef<HTMLHeadingElement>(null);
+  // The entry chosen in the list leaves it (it is the current one now): the focus goes to the heading it became.
+  const chose = useRef(false);
+  useEffect(() => {
+    if (!chose.current) return;
+    chose.current = false;
+    head.current?.focus();
+  }, [s.current.id]);
   return (
     <div class="ask-page">
       <h1 class="visually-hidden">مساعد يومي</h1>
       <section class="ask-main" aria-label="المحادثة الحالية">
         <div class="ask-main-head">
-          <h2 class="ask-main-title">{titleOf(s.current.turns)}</h2>
+          <h2 class="ask-main-title" ref={head} tabIndex={-1}>{titleOf(s.current.turns)}</h2>
           <button type="button" class="icon-btn" aria-label="تصغير إلى لوحة جانبية" title="تصغير إلى لوحة جانبية" onClick={collapse}>
             <Icon icon={min} />
           </button>
@@ -41,7 +51,11 @@ export default function AskPage() {
           <ul class="ask-history-list">
             {s.past.map((c) => (
               <li key={c.id}>
-                <button type="button" class="ask-history-item" onClick={() => openPast(c.id)}>
+                <button type="button" class="ask-history-item" onClick={() => {
+                    chose.current = true;
+                    openPast(c.id);
+                  }}
+                >
                   {titleOf(c.turns)}
                 </button>
               </li>

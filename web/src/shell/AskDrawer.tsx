@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { endAsk, onAskOpen } from '../ask/controller';
 import { navigate } from '../lib/navigate';
@@ -75,13 +75,18 @@ export function AskDrawer() {
     };
   }, [open, mod, nonce]);
 
-  // The panel arrives after the drawer opened (the first time): the focus goes to its field then.
+  // The focus goes to the question field each time the panel opens. Opened again (the chunk is there), the layer has
+  // just put it on the first control of the body, the tools row: it moves on to the field. Opened the first time, the
+  // panel arrives later, and it moves then, unless the person already went into the panel's own content meanwhile.
+  const seen = useRef({ open: false, mod: null as AskModule | null });
   useEffect(() => {
+    const before = seen.current;
+    seen.current = { open, mod };
     if (!open || mod === null) return;
     const field = document.querySelector<HTMLElement>('.drawer .field-input');
-    // Unless the person already moved into the panel's own content.
-    const inBody = document.activeElement?.closest('.drawer [data-layer-body]') ?? null;
-    if (field && inBody === null) field.focus();
+    if (!field) return;
+    if (!before.open) field.focus();
+    else if (before.mod === null && document.activeElement?.closest('.drawer [data-layer-body]') == null) field.focus();
   }, [open, mod]);
 
   /** «توسيع إلى صفحة كاملة»: the same conversation on /ask, which keeps where it came from for «تصغير». */

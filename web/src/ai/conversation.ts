@@ -127,10 +127,14 @@ export const pageFocused = (): void => set({ ...state, focusPage: false });
 /** A turn is out and not answered yet: nothing else is sent meanwhile. */
 export const isBusy = (s: AskState): boolean => s.current.turns.some((t) => t.phase.kind === 'loading');
 
-/** «محادثة جديدة»: the current one goes to the history of this session (when it has a turn), an empty one starts. */
+/** «محادثة جديدة»: the current one goes to the history of this session (when it has a turn), an empty one starts,
+ *  and the field starts empty with it (text typed and not sent belongs to the conversation left). */
 export function newConversation(): void {
-  if (state.current.turns.length === 0) return;
-  set({ ...state, current: empty(), past: [state.current, ...state.past] });
+  if (state.current.turns.length === 0) {
+    if (state.draft !== '') set({ ...state, draft: '' });
+    return;
+  }
+  set({ ...state, draft: '', current: empty(), past: [state.current, ...state.past] });
 }
 
 /** Opens an earlier conversation of this session; the current one (when it has a turn) takes its place in the list. */

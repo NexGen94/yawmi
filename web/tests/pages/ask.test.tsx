@@ -241,6 +241,39 @@ describe('the panel moves to the full page and back', () => {
     expect(await within(screen.getByRole('main')).findByText(LINE_2)).toBeTruthy();
   });
 
+  it('opened again, the panel puts the focus in the question field, not on its first tool', async () => {
+    serve();
+    const dialog = await openPanel();
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByLabelText('السؤال')));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
+    const again = await screen.findByRole('dialog', { name: DIALOG });
+    await waitFor(() => expect(document.activeElement).toBe(within(again).getByLabelText('السؤال')));
+  });
+
+  it('«محادثة جديدة» starts with an empty field, even before the first question', async () => {
+    serve();
+    const dialog = await openPanel();
+    const field = within(dialog).getByLabelText('السؤال') as HTMLTextAreaElement;
+    fireEvent.input(field, { target: { value: 'نص لم يُرسل' } });
+    await waitFor(() => expect(field.value).toBe('نص لم يُرسل'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'محادثة جديدة' }));
+    await waitFor(() => expect((within(dialog).getByLabelText('السؤال') as HTMLTextAreaElement).value).toBe(''));
+  });
+
+  it('choosing an earlier conversation on the page moves the focus to the heading of the conversation', async () => {
+    serve();
+    const main = await openPage();
+    await ask(main, 'ما حالة أهدافي؟');
+    await within(main).findByText(LINE_2);
+    const history_ = screen.getByRole('region', { name: 'المحادثات السابقة' });
+    fireEvent.click(within(history_).getByRole('button', { name: 'محادثة جديدة' }));
+    fireEvent.click(await within(history_).findByRole('button', { name: /ما حالة أهدافي؟/ }));
+    const current = screen.getByRole('region', { name: 'المحادثة الحالية' });
+    await waitFor(() => expect(document.activeElement).toBe(within(current).getByRole('heading', { level: 2, name: 'ما حالة أهدافي؟' })));
+  });
+
   it('the page says when no conversation is kept yet: the history lives in this session only', async () => {
     serve();
     await openPage();
