@@ -244,15 +244,26 @@ function HabitsBoard() {
     if (!note.message) return;
     setRestNote((rest) => (rest !== null && noteSeen.current.message && noteSeen.current.at > rest.at ? null : rest));
   }, [note.message]);
+  // As in useLogNote, the Escape listener lives as long as the page and reads through a ref whether a rest note is
+  // showing: one attached by an effect keyed on the note came after paint, so an Escape pressed the moment the note
+  // appeared was lost.
+  const restShowing = useRef(false);
+  restShowing.current = restNote !== null;
   useEffect(() => {
-    if (restNote === null) return;
     const onKey = (event: KeyboardEvent): void => {
-      if (escapeOnNotice(event)) setRestNote(null);
+      if (restShowing.current && escapeOnNotice(event)) setRestNote(null);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [restNote]);
+  }, []);
 
+  // the toast speaks for the rest note first, then the log note, then the grace note
+  const restAction = restNote?.undoable ? { label: 'تراجع', onAction: () => void undoRest() } : undefined;
+  const toastAction = restNote ? restAction : note.action;
+  let toastDismiss: (() => void) | undefined;
+  if (restNote) toastDismiss = () => setRestNote(null);
+  else if (note.message) toastDismiss = note.dismiss;
+  else if (grace.message) toastDismiss = grace.dismiss;
   return (
     <>
       <div class="habits-head">
@@ -348,8 +359,8 @@ function HabitsBoard() {
       />
       <Toast
         message={restNote?.message ?? (note.message || (grace.message ?? ''))}
-        action={restNote ? (restNote.undoable ? { label: 'تراجع', onAction: () => void undoRest() } : undefined) : note.action}
-        onDismiss={restNote ? () => setRestNote(null) : note.message ? note.dismiss : grace.message ? grace.dismiss : undefined}
+        action={toastAction}
+        onDismiss={toastDismiss}
       />
     </>
   );

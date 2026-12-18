@@ -136,7 +136,9 @@ describe('a pause across midnight', () => {
     // the bar says it stands once it has read the pause: the button it shows is the one pressed next
     await screen.findByRole('button', { name: 'استئناف الجلسة' });
     await clock(5);
-    press('استئناف الجلسة');
+    // the store holds the pause before the bar has read it back (the bar reads it again once told): wait for the
+    // bar to say it, as a person waits for the button to turn into «استئناف»
+    fireEvent.click(await screen.findByRole('button', { name: 'استئناف الجلسة' }));
     await waitFor(async () => expect((await loadSession())?.pausedAt).toBeUndefined());
     // the start the session began at has not moved
     expect((await loadSession())?.startedAt).toBe(new Date(begun).toISOString());
@@ -247,7 +249,7 @@ describe('the route of the session', () => {
     const before = history.length;
     await startSession();
     await waitFor(() => expect(location.pathname).toBe('/focus/session'));
-    expect(history.length).toBe(before);
+    expect(history).toHaveLength(before);
     await at(10);
     press('إنهاء');
     fireEvent.click(await screen.findByRole('button', { name: 'حفظ الجلسة' }));
