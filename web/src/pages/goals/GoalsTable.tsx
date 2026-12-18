@@ -105,7 +105,7 @@ export function GoalsTable({ goals, table, columns, online, columnsKnown, column
   return (
     <div class="goals-table">
       <div class="goals-table-controls">
-        <Segmented label="الجدول" options={TABLE_OPTIONS} value={table} onChange={onTable} />
+        <Segmented label="الجدول" tabEach options={TABLE_OPTIONS} value={table} onChange={onTable} />
         <ColumnChooser table={table} columns={offered} shown={shown} online={online} known={columnsKnown} loading={columnsLoading} onSave={onSaveColumns} />
       </div>
       {rows.length === 0 ? (

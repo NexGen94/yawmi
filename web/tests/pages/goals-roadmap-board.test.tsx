@@ -119,38 +119,17 @@ describe('a goal reached by the keyboard', () => {
   });
 });
 
-describe('panning the axis from the keyboard', () => {
-  it('Shift with an arrow moves the plot that way by a fixed step, and the focus stays on its goal', () => {
+describe('no key pans the axis (D-171: only Tab, Enter, Space and Esc)', () => {
+  it('Shift with an arrow, Page Down and Page Up leave the plot where it is, and the focus on its goal', () => {
     open();
     const scroll = measure();
     bars()[0]!.focus();
-    fireEvent.keyDown(bars()[0]!, { key: 'ArrowLeft', shiftKey: true });
-    expect(scroll()).toBe(-120);
+    for (const press of [{ key: 'PageDown' }, { key: 'PageUp' }, { key: 'ArrowLeft', shiftKey: true }, { key: 'ArrowRight', shiftKey: true }]) {
+      fireEvent.keyDown(bars()[0]!, press);
+      // each key on its own: none of them moves the plot
+      expect(scroll()).toBe(0);
+    }
     expect(document.activeElement).toBe(bars()[0]);
-    fireEvent.keyDown(bars()[0]!, { key: 'ArrowRight', shiftKey: true });
-    fireEvent.keyDown(bars()[0]!, { key: 'ArrowRight', shiftKey: true });
-    expect(scroll()).toBe(120);
-    expect(document.activeElement).toBe(bars()[0]);
-  });
-
-  it('Page Down goes on in time (to the left, right to left) by the part of the panel in sight, Page Up back', () => {
-    open();
-    const scroll = measure();
-    bars()[0]!.focus();
-    fireEvent.keyDown(bars()[0]!, { key: 'PageDown' });
-    // 400 wide, 100 of names, a margin of 16 at each side: 268
-    expect(scroll()).toBe(-268);
-    fireEvent.keyDown(bars()[0]!, { key: 'PageUp' });
-    expect(scroll()).toBe(0);
-    expect(document.activeElement).toBe(bars()[0]);
-  });
-
-  it('in a left-to-right page Page Down goes to the right', () => {
-    open('/goals?view=timeline', (child) => <div dir="ltr">{child}</div>);
-    const scroll = measure();
-    bars()[0]!.focus();
-    fireEvent.keyDown(bars()[0]!, { key: 'PageDown' });
-    expect(scroll()).toBe(268);
   });
 });
 

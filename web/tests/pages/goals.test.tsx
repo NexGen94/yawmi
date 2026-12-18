@@ -814,6 +814,12 @@ describe('creating cards and milestones', () => {
 });
 
 describe('the head of the goals page (V3-07)', () => {
+  it('every view is its own Tab stop (D-171)', async () => {
+    await open('/goals');
+    const views = screen.getByRole('radiogroup', { name: 'العرض' });
+    expect(within(views).getAllByRole('radio').every((r) => r.getAttribute('tabindex') === '0')).toBe(true);
+  });
+
   it('links to «رسالتي ورؤيتي»', async () => {
     await open('/goals');
     expect(screen.getByRole('link', { name: 'رسالتي ورؤيتي' }).getAttribute('href')).toBe('/mission');

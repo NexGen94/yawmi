@@ -60,7 +60,7 @@ export function Board({ map, today, scale, panel, side }: BoardProps) {
               href={row.href}
               data-goal={row.id}
               data-inverted={row.inverted ? 'true' : 'false'}
-              tabindex={index === nav.focused ? 0 : -1}
+              tabindex={0}
               aria-label={barName(row, names.get(row.id) ?? '')}
               onClick={(event) => nav.onClick(event, row.href)}
               onKeyDown={(event) => nav.onKeyDown(event, index, row.href)}

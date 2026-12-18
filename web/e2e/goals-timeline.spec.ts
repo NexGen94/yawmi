@@ -133,11 +133,16 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await expect(page.getByRole('radio', { name: 'سنوي' })).toHaveAttribute('aria-checked', 'true');
   await expect(board).toHaveAttribute('data-scale', 'year');
 
-  // One keyboard stop for the goals: Tab from the scale lands on the first, the arrows move, Enter opens.
+  // Every goal is a Tab stop (D-171): Tab from the scale lands on the first, Tab again on the second; the arrows also
+  // move, Enter opens.
   await page.getByRole('radio', { name: 'سنوي' }).focus();
   await page.keyboard.press('Tab');
   await expect(board.locator('[data-goal]').first()).toBeFocused();
   await expectFocusRing(page);
+  await page.keyboard.press('Tab');
+  await expect(board.locator('[data-goal]').nth(1)).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(board.locator('[data-goal]').first()).toBeFocused();
   // the ring of the last row, at the panel's bottom edge, is drawn whole: one shot to look at
   await page.keyboard.press('End');
   await expect(board.locator('[data-goal]').last()).toBeFocused();
@@ -189,17 +194,14 @@ test('on a phone the panel scrolls by itself and the categories stay at its side
   await page.mouse.up();
   expect(await scroll()).toBe(resting);
 
-  // The keyboard pans the axis without a pointer: Page Down on in time (to the left), Page Up back, Shift with an
-  // arrow a step that way; the focus stays on its goal.
+  // No key pans the axis (D-171): Page Down and Shift with an arrow leave it, and the focus stays on its goal. Tab
+  // walks the goals instead, each brought out from under the column of names.
   await openRoadmap(page, 'day');
   await first.focus();
   const start = await scroll();
   await page.keyboard.press('PageDown');
-  await expect.poll(scroll).toBeLessThan(start);
-  await page.keyboard.press('PageUp');
-  await expect.poll(scroll).toBe(start);
   await page.keyboard.press('Shift+ArrowLeft');
-  await expect.poll(scroll).toBe(start - 120);
+  expect(await scroll()).toBe(start);
   await expect(first).toBeFocused();
   await expectNoHorizontalScroll(page);
 });

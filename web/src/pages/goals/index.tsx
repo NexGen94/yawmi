@@ -145,7 +145,7 @@ export default function GoalsPage() {
           <div class="goals-body">
             {/* The five views wrap onto more rows on a phone: nothing in the switch scrolls. */}
             <div class="goals-switch">
-              <Segmented label="العرض" options={VIEWS} value={view} onChange={(value) => choose({ view: value })} />
+              <Segmented label="العرض" tabEach options={VIEWS} value={view} onChange={(value) => choose({ view: value })} />
               <button type="button" class="chip" aria-pressed={active ? 'true' : 'false'} onClick={() => choose({ active: !active })}>
                 {`الجارية (${fmt.num(activeCount)})`}
               </button>

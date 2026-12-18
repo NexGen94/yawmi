@@ -857,6 +857,19 @@ describe('«تحت هذا الهدف»: the habits and tasks of a goal in one pl
     await waitFor(() => expect(server.called('PATCH', '/v1/habits/stretch').map((c) => c.body)[1]).toEqual({ goal_ref: 'c-english', outcome: null }));
   });
 
+  it('every habit in the picker is its own Tab stop (D-171): no arrow is needed to reach one', async () => {
+    const dialog = await pick('G-00000001', [...HABITS, habit('read', 'القراءة اليومية', {}), habit('calm', 'التأمل', { outcome: 'G-00000002' })]);
+    const radios = within(dialog).getAllByRole('radio') as HTMLInputElement[];
+    expect(radios.length).toBe(2);
+    expect(new Set(radios.map((r) => r.name)).size).toBe(radios.length);
+  });
+
+  it('the switch «الكل | عادات | مهام» is a Tab stop per option', async () => {
+    await open();
+    const tabs = within(under()).getByRole('radiogroup', { name: 'عرض ما تحت الهدف' });
+    expect(within(tabs).getAllByRole('radio').map((r) => r.getAttribute('tabindex'))).toEqual(['0', '0', '0']);
+  });
+
   it('a habit under no goal is linked, not moved: no «تُنقل من», and the note says it was linked', async () => {
     const dialog = await pick('G-00000001', [...HABITS, READ]);
     expect(within(dialog).getByRole('radio', { name: /القراءة اليومية/ }).closest('label')?.textContent).not.toContain('تُنقل من');

@@ -140,7 +140,7 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
         <p class="under-goal-title" aria-hidden="true">
           تحت هذا الهدف
         </p>
-        <Segmented label="عرض ما تحت الهدف" options={TABS} value={tab} onChange={(value) => setTab(value as Tab)} />
+        <Segmented label="عرض ما تحت الهدف" tabEach options={TABS} value={tab} onChange={(value) => setTab(value as Tab)} />
         <MenuButton label="إضافة" items={menu} />
       </div>
       {tab !== 'tasks' && (
@@ -178,7 +178,9 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
               const from = goalNameOf(plan, linkOfHabit(habit));
               return (
                 <label key={habit.code} class="under-goal-option">
-                  <input type="radio" name={name} value={habit.code} checked={chosen === habit.code} onChange={() => setChosen(habit.code)} />
+                  {/* a name of its own: each habit is a Tab stop and Space chooses it (D-171, no arrow needed);
+                      only the chosen one is checked, and the fieldset still groups them */}
+                  <input type="radio" name={`${name}-${habit.code}`} value={habit.code} checked={chosen === habit.code} onChange={() => setChosen(habit.code)} />
                   <span class="under-goal-option-text">
                     <bdi>{habit.title_ar}</bdi>
                     {from !== undefined && (

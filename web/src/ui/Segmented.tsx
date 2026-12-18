@@ -21,6 +21,10 @@ export interface SegmentedProps<T extends string> {
   /** Draws `label` above the group, for a choice whose meaning is not clear from its options alone
    *  («5» «5.5» «6»): the group is named by that text. */
   showLabel?: boolean;
+  /** Every enabled option is its own Tab stop, chosen by Enter or Space (D-171: no key beyond Tab, Enter, Space and
+   *  Esc is needed). Off by default: the group is then one stop, as the WAI radio group pattern has it. The arrows,
+   *  Home and End still work either way. */
+  tabEach?: boolean;
 }
 
 /** Up to this many options are one track; more are separate chips that wrap (Task 24: a track of
@@ -30,7 +34,7 @@ const MAX_TRACK = 4;
 /** One choice among a few, as a radio group: one Tab stop, arrow keys move and select (in the
  *  visual direction: ArrowLeft goes forward in RTL), Home and End jump to the ends. The selected
  *  segment is white with a blue border. */
-export function Segmented<T extends string>({ label, options, value, onChange, disabled = false, showLabel = false }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ label, options, value, onChange, disabled = false, showLabel = false, tabEach = false }: SegmentedProps<T>) {
   const labelId = useId();
   const selected = Math.max(
     0,
@@ -78,7 +82,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
           class="segment"
           disabled={disabled || option.disabled}
           aria-checked={i === selected && option.value === value ? 'true' : 'false'}
-          tabIndex={i === selected ? 0 : -1}
+          tabIndex={tabEach ? (option.disabled ? -1 : 0) : i === selected ? 0 : -1}
           onClick={() => onChange(option.value)}
           onKeyDown={(event) => onKeyDown(event, i)}
         >

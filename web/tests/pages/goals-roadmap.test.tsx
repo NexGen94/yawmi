@@ -108,13 +108,13 @@ describe('the bars', () => {
 });
 
 describe('the keyboard', () => {
-  it('one stop: the first goal; the arrows move between the goals, Home and End jump, Enter opens', async () => {
+  it('every goal is a Tab stop (D-171); the arrows also move between the goals, Home and End jump, Enter opens', async () => {
     open();
-    expect(bars().map((b) => b.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1']);
+    expect(bars().map((b) => b.getAttribute('tabindex'))).toEqual(['0', '0', '0', '0']);
     bars()[0]!.focus();
     fireEvent.keyDown(bars()[0]!, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(bars()[1]);
-    expect(bars().map((b) => b.getAttribute('tabindex'))).toEqual(['-1', '0', '-1', '-1']);
+    expect(bars().map((b) => b.getAttribute('tabindex'))).toEqual(['0', '0', '0', '0']);
     // in a right-to-left page ArrowLeft goes forward, ArrowRight back
     fireEvent.keyDown(bars()[1]!, { key: 'ArrowLeft' });
     expect(document.activeElement).toBe(bars()[2]);
