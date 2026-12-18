@@ -243,7 +243,8 @@
   field-sizing: content;
 }
 
-.ask-range-select {
+/* the range of a short window (AskFoot): sized to its words, beside the field rather than across the row */
+.ask-input .ask-range-select {
   flex: none;
   inline-size: auto;
   min-block-size: var(--hit);

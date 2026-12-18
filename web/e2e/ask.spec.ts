@@ -133,6 +133,10 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
     expect(shortComposer.y).toBeGreaterThanOrEqual(0);
     expect(shortComposer.y + shortComposer.height).toBeLessThanOrEqual(400);
     await expect(page.getByRole('main').getByLabel('السؤال')).toBeInViewport();
+    // review round 3: the compact composer keeps the range and the send button in view, with nothing pushed sideways
+    await expect(page.getByRole('main').getByRole('combobox', { name: 'نطاق البيانات' })).toBeInViewport();
+    await expect(page.getByRole('main').getByRole('button', { name: 'إرسال' })).toBeInViewport();
+    await expectNoHorizontalScroll(page);
     await page.setViewportSize(viewport);
   } else {
     // one column: «محادثة جديدة» is in the card header (the history column's own is hidden)
