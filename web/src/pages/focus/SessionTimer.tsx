@@ -138,9 +138,7 @@ function Active({ focus, plans, goalTitle }: SessionTimerProps) {
         </div>
       </div>
       <GoalLine goalRef={session.goalRef ?? null} title={goalTitle} />
-      <p class="visually-hidden" role="status">
-        {current === 'overflow' ? 'انتهى الوقت المقرر' : ''}
-      </p>
+      <output class="visually-hidden">{current === 'overflow' ? 'انتهى الوقت المقرر' : ''}</output>
       {session.pausedAt !== undefined && <PausedLine />}
       <div class="focus-actions">
         <Button variant="primary" onClick={() => void focus.beginEnding()}>
@@ -222,9 +220,7 @@ function Discarded({ focus, refocus }: Pick<SessionTimerProps, 'focus'> & { refo
   }, []);
   return (
     <div class="focus-idle" ref={undo}>
-      <p class="focus-name" role="status">
-        أُلغيت الجلسة
-      </p>
+      <output class="focus-name focus-undone">أُلغيت الجلسة</output>
       <div class="focus-actions">
         <Button
           variant="primary"

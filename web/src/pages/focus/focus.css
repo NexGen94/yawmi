@@ -53,6 +53,11 @@
   font-size: var(--fs-body);
 }
 
+/* «أُلغيت الجلسة» is an output (a status): a line of its own, as the paragraph it was. */
+.focus-undone {
+  display: block;
+}
+
 .focus-saved p + p {
   margin-block-start: var(--sp-1);
   color: var(--c-ink-2);

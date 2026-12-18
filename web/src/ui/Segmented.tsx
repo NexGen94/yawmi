@@ -46,7 +46,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
     if (event.key === 'Home' || event.key === 'End') {
       // The ends of the enabled options: a disabled one is never where the keys land.
       const enabled = options.map((o, i) => (o.disabled ? -1 : i)).filter((i) => i >= 0);
-      const end = event.key === 'Home' ? enabled[0] : enabled[enabled.length - 1];
+      const end = event.key === 'Home' ? enabled[0] : enabled.at(-1);
       if (end === undefined) return;
       next = end;
     } else {

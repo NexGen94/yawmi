@@ -75,10 +75,10 @@ export function StyleGrid({ pattern, onChange }: Omit<PatternPickerProps, 'rate'
         {PATTERN_CODES.map((code, i) => {
           const style = PATTERNS[code];
           const [when, helps] = PATTERN_COPY[code];
-          // The card is the pointer's target; the radio inside it is the keyboard's and the screen reader's, named by
-          // the style alone and described by its two lines.
+          // The radio is the only control: named by the style alone and described by its two lines, its hit area covers
+          // the whole card (breath.css), so the pointer chooses anywhere on the card through it.
           return (
-            <div key={code} class="style-card" data-checked={code === pattern ? 'true' : 'false'} onClick={() => onChange(code)}>
+            <div key={code} class="style-card" data-checked={code === pattern ? 'true' : 'false'}>
               <span class="style-card-head">
                 <button
                   type="button"
@@ -87,10 +87,7 @@ export function StyleGrid({ pattern, onChange }: Omit<PatternPickerProps, 'rate'
                   aria-checked={code === pattern ? 'true' : 'false'}
                   aria-describedby={`${code === suggested ? `${id}-tag ` : ''}${id}-${code}-rate ${id}-${code}-when ${id}-${code}-helps`}
                   tabIndex={code === pattern ? 0 : -1}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onChange(code);
-                  }}
+                  onClick={() => onChange(code)}
                   onKeyDown={(event) => onKeyDown(event, i)}
                 >
                   {style.label}

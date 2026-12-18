@@ -183,7 +183,7 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
 
   const soundButton = (
     <button type="button" class="btn btn-quiet med-sound" aria-pressed={sound ? 'true' : 'false'} onClick={toggleSound}>
-      صوت الجرس
+      <span>صوت الجرس</span>
       <span class="med-sound-state" aria-hidden="true">
         {sound ? 'يعمل' : 'مكتوم'}
       </span>
@@ -280,13 +280,13 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
           </div>
         ) : (
           <>
-            <div class="med-answers" role="group" aria-labelledby="med-question">
+            <fieldset class="med-answers" aria-labelledby="med-question">
               {ANSWERS.map((a) => (
                 <Button key={a.feeling} onClick={() => (a.feeling === 'tense' ? setHard(true) : answer(a.feeling))}>
                   {a.label}
                 </Button>
               ))}
-            </div>
+            </fieldset>
             <p class="med-note">{CHECKIN.note}</p>
             <div class="med-actions">
               <Button onClick={() => answer(null)}>{CHECKIN.skip}</Button>

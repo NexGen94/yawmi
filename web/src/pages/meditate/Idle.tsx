@@ -33,17 +33,19 @@ const GUIDE_STEPS = [
 /** «كيف أتأمل؟» (plan 3.11): four short steps for a beginner, in a disclosure that Escape closes, the focus going back
  *  to its summary. */
 function Guide() {
-  const onKeyDown = (event: TargetedKeyboardEvent<HTMLDetailsElement>): void => {
-    const details = event.currentTarget;
-    if (event.key !== 'Escape' || !details.open) return;
+  // on the summary, the one control of the disclosure and where the focus is while it is open
+  const onKeyDown = (event: TargetedKeyboardEvent<HTMLElement>): void => {
+    const summary = event.currentTarget;
+    const details = summary.closest('details');
+    if (event.key !== 'Escape' || details === null || !details.open) return;
     event.preventDefault();
     event.stopPropagation();
     details.open = false;
-    details.querySelector<HTMLElement>('summary')?.focus();
+    summary.focus();
   };
   return (
-    <details class="disclosure med-guide" onKeyDown={onKeyDown}>
-      <summary class="disclosure-summary">
+    <details class="disclosure med-guide">
+      <summary class="disclosure-summary" onKeyDown={onKeyDown}>
         <span>كيف أتأمل؟</span>
       </summary>
       <ol class="disclosure-body med-guide-steps">
@@ -221,9 +223,9 @@ export function MeditateIdle() {
             </div>
           </HeroCard>
           {store.saved !== null && (
-            <p class="med-saved" role="status">
+            <output class="med-saved">
               {store.saved.offline ? 'حُفظت الجلسة على هذا الجهاز وتُرسل عند عودة الاتصال.' : 'حُفظت الجلسة.'}
-            </p>
+            </output>
           )}
         </div>
         <div class="med-side">

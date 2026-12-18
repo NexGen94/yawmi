@@ -22,7 +22,7 @@ type RestOut = components['schemas']['RestOut'];
 export const restDaysKey = 'rest-days';
 const NONE = 'none';
 
-async function loadRest(signal: AbortSignal): Promise<RestOut> {
+function loadRest(signal: AbortSignal): Promise<RestOut> {
   return api.GET('/v1/rest-days', { signal }).then(unwrap);
 }
 
@@ -52,6 +52,19 @@ const nameOf = (weekday: number | null): string => (weekday == null ? '«بلا 
  *  was less than a week ago: the days already passed keep their judgement. The select shows the latest
  *  change (the one chosen), and a change that waits says when it takes effect; choosing the day in force
  *  again cancels it. */
+/** The rest day before it is read: a placeholder while it loads, then the failure and a retry. */
+function RestUnread({ loading, reload }: { loading: boolean; reload: () => void }) {
+  if (loading) return <Skeleton blockSize="64px" />;
+  return (
+    <>
+      <p class="settings-note" role="alert">
+        تعذّرت قراءة يوم الراحة.
+      </p>
+      <Button onClick={reload}>إعادة المحاولة</Button>
+    </>
+  );
+}
+
 export function RestDaySection({ online }: { online: boolean }) {
   const query = useQuery(restDaysKey, loadRest);
   const [current, setCurrent] = useState<RestOut | undefined>(undefined);
@@ -95,16 +108,7 @@ export function RestDaySection({ online }: { online: boolean }) {
   return (
     <Card title="يوم الراحة" class="settings-card" id={sectionAnchor('rest-day')}>
       {rest === undefined ? (
-        query.state === 'loading' ? (
-          <Skeleton blockSize="64px" />
-        ) : (
-          <>
-            <p class="settings-note" role="alert">
-              تعذّرت قراءة يوم الراحة.
-            </p>
-            <Button onClick={query.reload}>إعادة المحاولة</Button>
-          </>
-        )
+        <RestUnread loading={query.state === 'loading'} reload={query.reload} />
       ) : (
         <>
           <p class="settings-note">

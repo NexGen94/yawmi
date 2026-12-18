@@ -261,6 +261,7 @@
 }
 
 .style-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
@@ -285,6 +286,14 @@
   font-weight: 600;
   text-align: start;
   cursor: pointer;
+}
+
+/* The radio's hit area is the whole card: a click anywhere on it is a click on the radio. */
+.style-card-radio::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
 }
 
 .style-card[data-checked='true'] {

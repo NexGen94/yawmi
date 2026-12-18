@@ -33,6 +33,7 @@ export function SessionDots({ sessions, today, weekStart }: Omit<WeekRingProps, 
       {days.map((day) => {
         const has = done.has(day);
         const m = minutes.get(day) ?? 0;
+        const said = has ? `جلسة، ${fmt.count(m, 'minute')}` : 'بلا جلسة';
         return (
           <li key={day} class="session-dot" data-done={has ? 'true' : 'false'} data-today={day === today ? 'true' : 'false'}>
             <span class="day-min num" aria-hidden="true">
@@ -45,12 +46,19 @@ export function SessionDots({ sessions, today, weekStart }: Omit<WeekRingProps, 
             <span class="day-name" aria-hidden="true">
               {dayName(day)}
             </span>
-            <span class="visually-hidden">{`${fmt.day(day)}: ${has ? `جلسة، ${fmt.count(m, 'minute')}` : 'بلا جلسة'}`}</span>
+            <span class="visually-hidden">{`${fmt.day(day)}: ${said}`}</span>
           </li>
         );
       })}
     </ul>
   );
+}
+
+/** The line under the week's minutes: the first session, none this week, or how many. */
+function weekNote(all: number, thisWeek: number): string {
+  if (all === 0) return 'أول جلسة في دقيقتين';
+  if (thisWeek === 0) return 'بلا جلسات هذا الأسبوع';
+  return `${fmt.count(thisWeek, 'session')} هذا الأسبوع`;
 }
 
 /** The minutes of the six styles this week: «18 من 30 دقيقة» with a ring when a weekly target is
@@ -64,9 +72,7 @@ export function WeekRing({ sessions, today, weekStart, target }: WeekRingProps) 
       {target !== null && <Ring value={minutes / target} label="دقائق التنفّس هذا الأسبوع" size={112} figure={false} />}
       <div class="week-figures">
         <p class="week-minutes num">{target !== null ? `${fmt.num(minutes)} من ${fmt.count(target, 'minute')}` : fmt.stat(minutes, 'minute')}</p>
-        <p class="breath-note">
-          {sessions.length === 0 ? 'أول جلسة في دقيقتين' : count === 0 ? 'بلا جلسات هذا الأسبوع' : `${fmt.count(count, 'session')} هذا الأسبوع`}
-        </p>
+        <p class="breath-note">{weekNote(sessions.length, count)}</p>
       </div>
       <SessionDots sessions={sessions} today={today} weekStart={weekStart} />
     </div>

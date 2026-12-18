@@ -14,16 +14,15 @@ import { Switch } from '../../ui/Switch';
 import { sectionAnchor } from './sections';
 
 export type DayReminderKey = 'morning' | 'evening' | 'weekly';
-type Key = DayReminderKey;
 type DayReminders = NonNullable<SettingsOut['day_reminders']>;
 
 /** The weekly review is on the last day of the plan's week, Saturday (bit 6), unless the person picks another. */
-const DEFAULT_MASK: Record<Key, number> = { morning: ALL_DAYS, evening: ALL_DAYS, weekly: 0b1000000 };
-const LABEL: Record<Key, string> = { morning: 'الصباح', evening: 'المساء', weekly: 'المراجعة' };
+const DEFAULT_MASK: Record<DayReminderKey, number> = { morning: ALL_DAYS, evening: ALL_DAYS, weekly: 0b1000000 };
+const LABEL: Record<DayReminderKey, string> = { morning: 'الصباح', evening: 'المساء', weekly: 'المراجعة' };
 const DAY_OPTIONS = WEEKDAYS.map((name) => ({ value: name, label: name }));
 
 interface RowProps {
-  which: Key;
+  which: DayReminderKey;
   value: ReminderIn | null | undefined;
   disabled: boolean;
   /** Saves the reminder (`null`: no reminder at that time of day); true when the server took it. */
@@ -160,7 +159,7 @@ export interface DayRemindersSectionProps {
  *  A2). */
 /** Saves one of the three reminders: a nested `day_reminders` replaces the stored one whole, so the
  *  three keys are always sent together, the two others as they are. */
-export function saveDayReminder(settings: SettingsOut, onSave: (patch: SettingsPatch) => Promise<boolean>, which: Key) {
+export function saveDayReminder(settings: SettingsOut, onSave: (patch: SettingsPatch) => Promise<boolean>, which: DayReminderKey) {
   const current: DayReminders = settings.day_reminders ?? {};
   return (next: ReminderIn | null): Promise<boolean> =>
     onSave({
@@ -175,7 +174,7 @@ export function saveDayReminder(settings: SettingsOut, onSave: (patch: SettingsP
 
 export function DayRemindersSection({ settings, online, onSave }: DayRemindersSectionProps) {
   const current: DayReminders = settings.day_reminders ?? {};
-  const saveOne = (which: Key) => saveDayReminder(settings, onSave, which);
+  const saveOne = (which: DayReminderKey) => saveDayReminder(settings, onSave, which);
   // The weekly review's day and time are in its own section («المراجعة الأسبوعية», V2-P9).
   return (
     <Card title="تذكيرات اليوم والمتأخرات" class="settings-card" id={sectionAnchor('day-reminders')}>

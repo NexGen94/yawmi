@@ -521,7 +521,10 @@ describe('the guide, the line that it is not a treatment, and the latest session
     expect(details).not.toBeNull();
     details.open = true;
     expect(within(details).getAllByRole('listitem')).toHaveLength(4);
-    fireEvent.keyDown(within(details).getAllByRole('listitem')[0] as HTMLElement, { key: 'Escape' });
+    // the summary is the one stop of the disclosure: the keyboard is there while it is open
+    const stop = details.querySelector('summary') as HTMLElement;
+    stop.focus();
+    fireEvent.keyDown(stop, { key: 'Escape' });
     expect(details.open).toBe(false);
     expect(document.activeElement).toBe(details.querySelector('summary'));
   });

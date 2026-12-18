@@ -187,7 +187,7 @@
 .review-entry-title {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   gap: var(--sp-2);
   margin: 0 0 var(--sp-2);
   font-size: var(--fs-body);
@@ -361,10 +361,6 @@
   margin: 0 0 var(--sp-3);
   font-size: var(--fs-body);
   font-weight: 600;
-}
-
-.review-entry-title {
-  align-items: baseline;
 }
 
 .review-ritual {

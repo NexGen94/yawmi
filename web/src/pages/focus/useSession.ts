@@ -197,7 +197,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
   }, [running]);
 
   // One of each action at a time: a double tap on «بدء» or «حفظ الجلسة» makes one event.
-  const once = useCallback(async (key: string, work: () => Promise<void>): Promise<void> => {
+  const once = useCallback(async (key: string, work: () => void | Promise<void>): Promise<void> => {
     if (busy.current.has(key)) return;
     busy.current.add(key);
     try {
@@ -267,7 +267,7 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
   // «تجاهل الجلسة» can be taken back for the usual window: nothing is removed until it has passed.
   const discard = useCallback(
     () =>
-      once('discard', async () => {
+      once('discard', () => {
         const ticket = scopeTicket();
         if (!mayAct()) return;
         if (discardTimer.current !== null) clearTimeout(discardTimer.current);
