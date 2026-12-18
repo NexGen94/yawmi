@@ -26,6 +26,7 @@ import type { HabitState } from '../../progress/state';
 import { LinkButton } from '../home/LinkButton';
 import { Badge } from '../../ui/Badge';
 import { goalOf, MissedDayCard, PlanCard, TodayCard } from './detail-parts';
+import { LogCard } from './LogCard';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { FavoriteToggle } from '../../ui/FavoriteToggle';
@@ -146,7 +147,8 @@ function useArchive(code: string, reload: () => void) {
 /** The notes written with this habit's logged days, oldest first: they stay above its notes thread. */
 function loggedNotes(logs: readonly HabitLogOut[], code: string): PinnedNote[] {
   return logs
-    .filter((log) => log.habit_code === code && log.note)
+    // a rest's reason («يوم راحة: سفر») is said on its day in «السجل», not as a completion note
+    .filter((log) => log.habit_code === code && log.note && log.status !== 'vacation')
     .map((log) => ({ day: log.day, text: log.note ?? '' }))
     .sort((a, b) => a.day.localeCompare(b.day));
 }
@@ -397,6 +399,22 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
               </div>
               <div class="detail-col">
                 <div class="detail-part" data-part="log">
+                  <LogCard
+                    habit={habit}
+                    logs={habits.logs}
+                    today={habits.day}
+                    inForce={inForce}
+                    onLog={(input) => {
+                      missedTicket.current = scopeTicket();
+                      return habits.logPast(habit.code, input);
+                    }}
+                    onLogged={(day, eventId) => {
+                      const ticket = missedTicket.current ?? scopeTicket();
+                      if (!ticketHolds(ticket)) return;
+                      setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId, ticket });
+                      habits.reload();
+                    }}
+                  />
                   {habit.polarity !== 'abstain' && (
                     <MissedDayCard
                       key={habit.code}

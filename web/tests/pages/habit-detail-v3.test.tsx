@@ -297,3 +297,58 @@ describe('habit detail v3: three parts on a phone (A5-82)', () => {
     expect(cards[0]?.getAttribute('aria-labelledby')).toBe(screen.getByRole('region', { name: 'اليوم' }).getAttribute('aria-labelledby'));
   });
 });
+
+describe('habit detail v3: «السجل» of the last seven days', () => {
+  const LOGS: HabitLogOut[] = [
+    { habit_code: 'english', day: DAY, status: 'done', value: 20 },
+    { habit_code: 'english', day: '2026-11-09', status: 'done', value: 45, note: 'درس الأفعال' },
+    { habit_code: 'english', day: '2026-11-08', status: 'vacation', value: null, note: 'يوم راحة: سفر' },
+    { habit_code: 'english', day: '2026-11-07', status: 'skip', value: null },
+  ] as HabitLogOut[];
+
+  it('lists the last seven days, today first, each with what it holds; a rest says its reason', async () => {
+    await open([ENGLISH], 'english', LOGS);
+    const log = screen.getByRole('region', { name: 'السجل' });
+    const items = within(log).getAllByRole('listitem');
+    expect(items).toHaveLength(7);
+    expect(items[0]?.textContent).toContain('اليوم');
+    expect(items[0]?.textContent).toContain('20 من 45');
+    expect(items[0]?.textContent).toContain('جارية');
+    expect(items[1]?.textContent).toContain('45 من 45');
+    expect(items[2]?.textContent).toContain('راحة · سفر');
+    expect(items[3]?.textContent).toContain('تخطٍّ');
+    expect(items[4]?.textContent).toContain('لا تسجيل');
+    // the rest's reason is not a completion note; the note written with a done day is
+    const pinned = await screen.findByRole('list', { name: 'ملاحظات الإكمال' });
+    expect(pinned.textContent).toContain('درس الأفعال');
+    expect(pinned.textContent).not.toContain('سفر');
+  });
+
+  it('«تعديل» on a past day replaces what it holds: the new amount is queued for that day, with «تراجع»', async () => {
+    await open([ENGLISH], 'english', LOGS);
+    const log = screen.getByRole('region', { name: 'السجل' });
+    fireEvent.click(within(log).getByRole('button', { name: /^تعديل .*7 نوفمبر/ }));
+    const amount = within(log).getByRole('spinbutton', { name: 'المقدار (دقيقة)' });
+    fireEvent.input(amount, { target: { value: '30' } });
+    fireEvent.click(within(log).getByRole('button', { name: 'حفظ اليوم' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'done', value: 30, day: '2026-11-07' });
+    await waitFor(() => expect(within(log).getAllByRole('listitem')[3]?.textContent).toContain('30 من 45'));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+
+  it('a past day can be turned into a skip; today and the days off have no «تعديل»', async () => {
+    await open([ENGLISH], 'english', LOGS);
+    const log = screen.getByRole('region', { name: 'السجل' });
+    const buttons = within(log).getAllByRole('button', { name: /^تعديل / });
+    // today is logged from «اليوم»; the six past days (the habit started on 1 November) each have one
+    expect(buttons).toHaveLength(6);
+    fireEvent.click(buttons[0] as HTMLElement);
+    fireEvent.click(within(log).getByRole('button', { name: 'تخطّي هذا اليوم' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(1));
+    const [event] = await listPending();
+    expect(event?.payload).toMatchObject({ habit_code: 'english', status: 'skip', day: '2026-11-09' });
+  });
+});

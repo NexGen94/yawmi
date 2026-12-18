@@ -1031,3 +1031,36 @@ li.goal-item.goal-off {
   align-items: center;
   gap: var(--sp-1);
 }
+
+/* V3-08: «السجل», the last seven days, each a row with its day, what it holds and «تعديل». */
+.log-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-day + .log-day {
+  border-block-start: 1px solid var(--c-border);
+}
+
+.log-day-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-4);
+  min-block-size: var(--hit);
+  padding-block: var(--sp-2);
+}
+
+.log-day-name {
+  min-inline-size: 7rem;
+  color: var(--c-ink-2);
+}
+
+.log-day-what {
+  flex: 1;
+}
+
+.log-day-edit-form {
+  padding-block-end: var(--sp-3);
+}
