@@ -20,11 +20,12 @@ const even = (k: number): Record<Anchor, number> => ({ after_wake: k, free: k, b
 
 /** A new person, paired in this page, with the given number of habits in each group and `tasks` tasks for today. The page's
  *  clock is held at 13:00 in Riyadh, so «الآن» is always «خلال اليوم» and a run at night or in the morning draws the
- *  same board. */
+ *  same board. `weeklyReview: false` turns the weekly review off, so the board is the same on the day of the review
+ *  (its card shows on that day only, HOME.md §5). */
 async function freshBoard(
   page: Page,
   request: APIRequestContext,
-  seed: { groups: Record<Anchor, number>; tasks: number; firstTitle?: string; timed?: boolean },
+  seed: { groups: Record<Anchor, number>; tasks: number; firstTitle?: string; timed?: boolean; weeklyReview?: boolean },
 ): Promise<void> {
   await pairFreshUser(page, request);
   const refreshed = await page.request.post('/v1/auth/refresh', { data: {} });
@@ -52,6 +53,10 @@ async function freshBoard(
     // a timed task has the line «مجدولة HH:MM» under its title (the clock is set to 13:00 in Riyadh below)
     const time = seed.timed ? { due_time: `${String(15 + i).padStart(2, '0')}:00` } : {};
     await send('/v1/tasks', { title: `مهمة اليوم ${i}`, due_day: riyadhToday(), ...time });
+  }
+  if (seed.weeklyReview !== undefined) {
+    const res = await page.request.patch('/v1/settings', { data: { weekly_review_enabled: seed.weeklyReview }, headers: { Authorization: `Bearer ${token}` } });
+    expect(res.ok(), 'PATCH /v1/settings').toBe(true);
   }
   await page.clock.setFixedTime(new Date(`${riyadhToday()}T10:00:00Z`));
   await page.goto('/');
@@ -178,7 +183,9 @@ test.describe('1920 by 1080', () => {
 
   test('home fills the width at 1920', async ({ page, request }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'a desk size: the desktop project');
-    await freshBoard(page, request, { groups: even(3), tasks: 4 });
+    // the weekly review is off: on its day its card would take the place beside the goals (isReviewDay)
+    await freshBoard(page, request, { groups: even(3), tasks: 4, weeklyReview: false });
+    await expect(page.getByRole('region', { name: 'مراجعة الأسبوع' })).toHaveCount(0);
 
     const m = await page.evaluate(() => {
       const main = document.querySelector('main') as HTMLElement;
