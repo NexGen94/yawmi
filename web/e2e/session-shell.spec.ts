@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
 import { type Api, expect, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
+import { settleAnimations } from './a11y';
 import { shot } from './shots';
 
 // V3-02 (D-171 #13): a breath, a meditation and a focus session live in the shell. Leaving their page puts them aside on
@@ -227,4 +228,42 @@ test.describe('the session bar over the pages', () => {
     await page.getByRole('button', { name: 'إنهاء' }).click();
     await page.getByRole('button', { name: 'تجاوز' }).click();
   });
+
+  // V3-13: a notice of the page stands clear of the running session's bar at every width: on a phone the bar sits
+  // above the floating tabs, on a desk at the bottom of the window, and the notice is raised above it in both.
+  for (const width of [390, 768, 1440, 1920]) {
+    test(`at ${width} a notice while a session runs stands clear of the session bar`, async ({ paired: page }) => {
+      await page.setViewportSize({ width, height: width < 640 ? 844 : 900 });
+      await page.goto('/focus');
+      await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
+      await page.getByRole('button', { name: 'بدء', exact: true }).click();
+      await expect(page.getByRole('timer')).toBeVisible();
+      // away by the app's own navigation (a load would end the page's run); the same at every width, with or without
+      // the side panel
+      await page.evaluate(() => {
+        history.pushState(null, '', '/tasks');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+      await expect(bar(page)).toBeVisible();
+      const title = `مهمة فوق الجلسة ${width} ${Date.now().toString(36)}`;
+      await page.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
+      await page.getByRole('button', { name: 'إضافة', exact: true }).click();
+      await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
+      const notice = page.locator('.toast-dock .toast');
+      await expect(notice).toContainText(title);
+      await settleAnimations(page);
+      const [toast, sess] = await Promise.all([notice.boundingBox(), bar(page).boundingBox()]);
+      expect(toast, 'the notice is drawn').not.toBeNull();
+      expect(sess, 'the session bar is drawn').not.toBeNull();
+      if (toast && sess) {
+        const apart = toast.y + toast.height <= sess.y || sess.y + sess.height <= toast.y || toast.x + toast.width <= sess.x || sess.x + sess.width <= toast.x;
+        expect(apart, `the notice (${JSON.stringify(toast)}) covers the session bar (${JSON.stringify(sess)})`).toBe(true);
+        expect(toast.y, 'the notice is inside the window').toBeGreaterThanOrEqual(0);
+      }
+      await bar(page).getByRole('link', { name: 'العودة إلى الجلسة' }).click();
+      await expect(page.getByRole('timer')).toBeVisible();
+      await page.getByRole('button', { name: 'إنهاء' }).click();
+    });
+  }
 });

@@ -1017,6 +1017,15 @@ input[type='checkbox']:disabled {
   /* Where the toast dock stands, from the bottom of the window: 24px on a wide window, above the bottom bar on
      a phone, above the footer of a layer while one is open (the last two are set below). */
   --dock-offset: var(--sp-6);
+
+  /* The running session's bar (layout.css .sess-bar): a 44px control between two 8px paddings and its border. */
+  --sess-bar-h: calc(var(--hit) + 2 * var(--sp-2) + 2px);
+}
+
+/* While a session runs (SessionBar sets html.has-sess) its bar stands where the dock would: the dock stands above it,
+   with a gap, so a notice never covers the bar (V3-13). The phone's value is set in the block under 640px below. */
+html.has-sess {
+  --dock-offset: calc(var(--sp-6) + var(--sess-bar-h) + var(--sp-3));
 }
 
 .layer {
@@ -1364,6 +1373,11 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
   :root {
     --layer-foot-min: calc(var(--hit) + 2 * var(--sp-3) + 1px + env(safe-area-inset-bottom));
     --dock-offset: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
+  /* the session bar stands 84px up, above the floating tabs (layout.css): the dock stands above it */
+  html.has-sess {
+    --dock-offset: calc(84px + var(--sess-bar-h) + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
   .layer-drawer {

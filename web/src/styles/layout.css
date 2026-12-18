@@ -1374,6 +1374,12 @@ html.has-sess .page {
   padding-block-end: calc(3 * var(--sp-8));
 }
 
+/* While a session runs the notice stands above its bar (--dock-offset, components.css): the page ends above both, on a
+   desk and on a phone (this rule outweighs the phone's own, declared earlier at the same weight). */
+html.has-sess .shell .page:has(.toast) {
+  padding-block-end: calc(var(--dock-offset) + 3 * var(--sp-8));
+}
+
 .page h1 {
   margin: 0;
   margin-block-end: var(--sp-5);
