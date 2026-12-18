@@ -200,11 +200,42 @@
   }
 }
 
-.mpage-goal-grid .mpage-goal {
-  inline-size: 100%;
+.mpage-goal-grid .mpage-goal-row {
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-row);
   background: var(--surface-2);
+}
+
+/* One goal: its name, its progress, then the habits and a task that serve it, quietly. */
+.mpage-goal-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding-block: var(--sp-2);
+}
+
+.mpage-goal-progress {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.mpage-goal-progress > :first-child {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.mpage-goal-pct {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.mpage-goal-meta {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--fs-small);
+  overflow-wrap: anywhere;
 }
 
 .mpage-goal {

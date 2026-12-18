@@ -169,6 +169,62 @@ describe('the mission page, v3 layout (V3-07)', () => {
     expect(within(section).getByRole('link', { name: 'كل الأهداف' }).getAttribute('href')).toBe('/goals');
   });
 
+  it('groups by the domain a big goal was given (a goal made here keeps the track «مخصص»), else by its track', async () => {
+    const body = goals({
+      outcomes: [
+        outcome('G-0a0a0a0a', { track: 'مخصص', domain: 'health' }),
+        outcome('G-00000002', { track: 'العمل', domain: null }),
+        outcome('G-0b0b0b0b', { track: 'مخصص', domain: null }),
+        outcome('G-00000003', { track: 'الصحة' }),
+      ],
+    });
+    serve({ mission: 'م', vision: 'ر', goalsBody: body });
+    await open();
+    const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
+    await waitFor(() => expect(section.querySelectorAll('.mpage-domain').length).toBeGreaterThan(0));
+    const columns = [...section.querySelectorAll('.mpage-domain')];
+    // «الصحة» from the domain and «الصحة» from a track are one column; «مخصص» alone is no category
+    expect(columns.map((c) => c.querySelector('h3')?.textContent)).toEqual(['الصحة', 'العمل', 'بلا فئة']);
+    expect(goalLinks(columns[0] as HTMLElement).map((a) => a.getAttribute('href'))).toEqual(['/goals/G-0a0a0a0a', '/goals/G-00000003']);
+  });
+
+  it('each goal shows its progress, the habits that support it and one open task of it', async () => {
+    const body = goals({
+      outcomes: [
+        outcome('G-00000001', {
+          track: 'الصحة',
+          completion: 0.5,
+          aggregate: { children: [], children_counted: 0, children_total: 0, completion: 0.4, measured: 0, unmeasured: 0 },
+          habits: [{ code: 'walk', title_ar: 'المشي', adherence: 0.8, total_done: 3 }],
+        }),
+      ],
+    });
+    serve({
+      mission: 'م',
+      vision: 'ر',
+      goalsBody: body,
+      over: {
+        'GET /v1/tasks': () =>
+          json({
+            items: [
+              { id: '00000000-0000-7000-8000-000000000001', goal_ref: 'G-00000001', title: 'حجز الفحص', due_day: null, done_at: null, position: 1, archived: false, note: null },
+            ],
+          }),
+      },
+    });
+    await open();
+    const section = await screen.findByRole('region', { name: 'ما يخدم الرؤية' });
+    const row = await waitFor(() => {
+      const found = section.querySelector<HTMLElement>('.mpage-goal-row');
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(within(row).getByRole('img', { name: /40/ })).toBeTruthy();
+    expect(row.textContent).toContain('40%');
+    expect(row.textContent).toContain('المشي');
+    await waitFor(() => expect(row.textContent).toContain('حجز الفحص'));
+  });
+
   it('with no categories at all the goals are a grid of cards, not one narrow column', async () => {
     const body = goals({ outcomes: [outcome('G-00000001', { track: '' }), outcome('G-00000003', { track: ' ' })] });
     serve({ mission: 'م', vision: 'ر', goalsBody: body });

@@ -4,12 +4,17 @@
 import type { ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 
+import { ProgressBar } from '../../charts/ProgressBar';
 import { useGoals } from '../../goals/data';
+import { pctOrDash } from '../../goals/format';
+import { categoryOf } from '../../goals/goal-domains';
 import { titleOf } from '../../goals/target';
 import { NO_CATEGORY } from '../../goals/timeline';
 import type { GoalOutcome } from '../../goals/types';
 import { activeOutcomes } from '../../goals/active';
 import { useSettings } from '../../settings/data';
+import type { TaskItem } from '../../tasks/types';
+import { useTasks } from '../../tasks/useTasks';
 import { useDigits } from '../../settings/digits';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
@@ -27,15 +32,15 @@ export interface Category {
   goals: GoalOutcome[];
 }
 
-/** The goals by the category a person gave each one (its `track`), in the order the categories first appear;
- *  the goals with none last, under «بلا فئة». */
+/** The goals by their category (`categoryOf`: the domain a big goal was given, else its track), in the order the
+ *  categories first appear; the goals with none last, under «بلا فئة». */
 export function byCategory(outcomes: readonly GoalOutcome[]): Category[] {
   const named = new Map<string, GoalOutcome[]>();
   const none: GoalOutcome[] = [];
   for (const o of outcomes) {
-    const track = o.track.trim();
-    if (track === '') none.push(o);
-    else named.set(track, [...(named.get(track) ?? []), o]);
+    const name = categoryOf(o);
+    if (name === '') none.push(o);
+    else named.set(name, [...(named.get(name) ?? []), o]);
   }
   const out = [...named].map(([name, goals]) => ({ name, goals }));
   if (none.length > 0) out.push({ name: NO_CATEGORY, goals: none });
@@ -44,12 +49,45 @@ export function byCategory(outcomes: readonly GoalOutcome[]): Category[] {
 
 const goalTitle = (o: GoalOutcome): string => titleOf({ kind: 'outcome', ref: o.code, outcome: o, milestones: [], cards: [] });
 
-function GoalLink({ goal }: { goal: GoalOutcome }) {
+/** One goal that serves the vision: its name (a link to it), its progress (the roll-up of its small goals, else its
+ *  milestones), the habits that support it and one open task of it, when there are. */
+function GoalLink({ goal, task }: { goal: GoalOutcome; task: TaskItem | undefined }) {
+  const title = goalTitle(goal);
+  const progress = goal.aggregate.completion ?? goal.completion;
   return (
-    <a class="mpage-goal" href={`/goals/${encodeURIComponent(goal.code)}`}>
-      <bdi>{goalTitle(goal)}</bdi>
-    </a>
+    <div class="mpage-goal-row">
+      <a class="mpage-goal" href={`/goals/${encodeURIComponent(goal.code)}`}>
+        <bdi>{title}</bdi>
+      </a>
+      <div class="mpage-goal-progress">
+        <ProgressBar value={progress ?? Number.NaN} label={title} />
+        <span class="mpage-goal-pct">{pctOrDash(progress)}</span>
+      </div>
+      {goal.habits.length > 0 && (
+        <p class="mpage-goal-meta">
+          عادات داعمة:{' '}
+          {goal.habits.map((h, i) => (
+            <span key={h.code}>
+              {i > 0 && '، '}
+              <bdi>{h.title_ar}</bdi>
+            </span>
+          ))}
+        </p>
+      )}
+      {task !== undefined && (
+        <p class="mpage-goal-meta">
+          مهمة: <bdi>{task.title}</bdi>
+        </p>
+      )}
+    </div>
   );
+}
+
+/** The first open task of each goal, by the goal's code (tasks tied to a card or a milestone are not counted here). */
+function firstTasks(items: readonly TaskItem[]): Map<string, TaskItem> {
+  const out = new Map<string, TaskItem>();
+  for (const t of items) if (t.goal_ref !== null && !t.done && !t.archived && !out.has(t.goal_ref)) out.set(t.goal_ref, t);
+  return out;
 }
 
 function Piece({ name, text, mission = false }: { name: string; text: string; mission?: boolean }) {
@@ -85,6 +123,7 @@ export default function MissionPage() {
   useDigits();
   const settings = useSettings();
   const goals = useGoals();
+  const tasks = useTasks();
   const servesId = useId();
   const loading = settings.data === undefined && settings.query.state === 'loading';
   const failed = settings.query.state === 'offline' || settings.query.state === 'error';
@@ -131,6 +170,7 @@ export default function MissionPage() {
 
   const active = goals.data === undefined ? [] : activeOutcomes(goals.data.outcomes);
   const categories = byCategory(active);
+  const taskOf = firstTasks(tasks.items);
   const flat = categories.length === 1 && categories[0]?.name === NO_CATEGORY;
   let serves: ComponentChildren;
   if (goals.data === undefined) {
@@ -155,7 +195,7 @@ export default function MissionPage() {
       <ul class="mpage-goal-grid">
         {active.map((o) => (
           <li key={o.code}>
-            <GoalLink goal={o} />
+            <GoalLink goal={o} task={taskOf.get(o.code)} />
           </li>
         ))}
       </ul>
@@ -171,7 +211,7 @@ export default function MissionPage() {
             <ul class="mpage-goals">
               {c.goals.map((o) => (
                 <li key={o.code}>
-                  <GoalLink goal={o} />
+                  <GoalLink goal={o} task={taskOf.get(o.code)} />
                 </li>
               ))}
             </ul>

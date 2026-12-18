@@ -17,20 +17,12 @@ import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Field, settled, UNFINISHED } from "../../ui/Field";
 import { focusFirstError } from "../../ui/focus-error";
+import { DOMAINS } from "../../goals/goal-domains";
 import "./NewGoalDialog.css";
 
 export type NewGoalKind = "outcome" | "card" | "milestone";
 
-/** The domains a big goal may name (`OutcomeIn.domain`); none is the default. */
-export const DOMAINS: readonly {
-  value: NonNullable<OutcomeIn["domain"]>;
-  label: string;
-}[] = [
-  { value: "career", label: "العمل والتطور المهني" },
-  { value: "health", label: "الصحة" },
-  { value: "mind", label: "النفس والذهن" },
-  { value: "science", label: "العلم والتعلّم" },
-];
+export { DOMAINS };
 
 export interface NewGoalDialogProps {
   /** What is created; `null` keeps the dialog closed. */
