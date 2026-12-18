@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
 import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../../data/cache';
 import { EditError, FAILED_MESSAGE, type HabitLink, linkHabit, linkOfHabit, OFFLINE_NOTE } from '../../goals/edits';
@@ -6,6 +6,7 @@ import type { GoalTarget } from '../../goals/target';
 import type { GoalsOut } from '../../goals/types';
 import type { GoalTasks } from '../../goals/tasks';
 import type { HabitTodayItem } from '../../habits/useHabitsToday';
+import { onPersonChange, scopeHeld } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Dialog } from '../../ui/Dialog';
@@ -95,6 +96,18 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
   const linkTicket = useRef<ScopeTicket | null>(null);
   const box = useRef<HTMLElement>(null);
   const name = useId();
+  // A change of person: the dialog lists the previous person's habits, so it goes, unless the page is held (it keeps
+  // what was picked, and says its link failed, until it is reloaded). `held` is set just after the listeners run, so
+  // it is read a microtask later.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        queueMicrotask(() => {
+          if (!scopeHeld()) setLinking(false);
+        });
+      }),
+    [],
+  );
   const link = linkOf(target);
   const candidates = linkable(target, items);
   const back = `/goals/${encodeURIComponent(target.ref)}`;
@@ -129,6 +142,8 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
       if (!ticketHolds(ticket)) return;
       await onLinked({ code: chosen, title: habit?.title_ar ?? '', moved: goalNameOf(plan, previous) !== undefined, previous, set: link, ticket });
     } catch (failure: unknown) {
+      // a reply after a change of person: the page is the next person's, and is told nothing of it
+      if (!ticketHolds(ticket)) return;
       setError(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
     } finally {
       setBusy(false);

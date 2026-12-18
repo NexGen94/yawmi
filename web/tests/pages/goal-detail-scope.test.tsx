@@ -130,6 +130,30 @@ describe('«تراجع» of a habit link across a change of person', () => {
     expect(screen.queryByText(/نُقلت العادة إلى هذا الهدف/)).toBeNull();
   });
 
+  it('a switch in this tab while the link is out: B is told nothing of it, and the dialog goes', async () => {
+    const dialog = await pickCalm();
+    holdNext = 'PATCH /v1/habits/calm';
+    fireEvent.click(linkButton(dialog));
+    await vi.waitFor(() => expect(hold.reached()).toBe(true));
+    becomeB();
+    hold.release();
+    await settle();
+
+    expect(patches()).toEqual([{ method: 'PATCH', path: '/v1/habits/calm', auth: A_AUTH }]);
+    expect(screen.queryByText(FAILED_MESSAGE)).toBeNull();
+    expect(screen.queryByText(/نُقلت العادة إلى هذا الهدف/)).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'ربط عادة قائمة' })).toBeNull();
+  });
+
+  it('a switch in this tab closes «ربط عادة قائمة» (the habits it lists are A\'s)', async () => {
+    await pickCalm();
+    becomeB();
+    await settle();
+
+    expect(screen.queryByRole('dialog', { name: 'ربط عادة قائمة' })).toBeNull();
+    expect(patches()).toEqual([]);
+  });
+
   it('a held page (the session ended) keeps the dialog, says the link was not made, and sends nothing', async () => {
     const dialog = await pickCalm();
     endScope();
