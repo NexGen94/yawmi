@@ -340,6 +340,17 @@ describe('«خط اليوم»', () => {
     expect(nine.getAttribute('href')).toBe('/calendar?new=event&time=09:00');
     expect(within(line).getByRole('link', { name: /التقويم/ }).getAttribute('href')).toBe('/calendar');
   });
+
+  // GPT re-review of 22147f13 (minor): an hour is taken by the real span of its items; the drawn height of a short
+  // item (taller than it lasts) is for the lanes only, and leaves the next hour's «+» in place
+  it('a short item takes its own hour only: the next hour keeps its «+»', async () => {
+    serve({ calendar: [cal({ title: 'مكالمة قصيرة', start: '10:30', end: '10:35', id: 'c5' })] });
+    await openBoard();
+    const line = await region('خط اليوم');
+    await within(line).findByRole('link', { name: /مكالمة قصيرة/ });
+    expect(within(line).queryByRole('link', { name: 'موعد جديد عند 10:00' })).toBeNull();
+    expect(within(line).getByRole('link', { name: 'موعد جديد عند 11:00' })).toBeTruthy();
+  });
 });
 
 describe('the five states', () => {

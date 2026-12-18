@@ -6,7 +6,7 @@ import { Icon } from '../../ui/Icon';
 import { cal, circle, fwd, leaf, square, timer } from '../../ui/icons';
 import type { IconShape } from '../../ui/Icon';
 import { useCalendarItems } from '../calendar/data';
-import { type Block, drawnEnd, hhmm, hourRange, lanesOf, layoutDay, liveLine, newAtHour, type Shape } from './timeline';
+import { type Block, hhmm, hourRange, lanesOf, layoutDay, liveLine, newAtHour, type Shape } from './timeline';
 
 const SHAPES: Readonly<Record<Shape, IconShape>> = { circle, square, cal, timer, leaf };
 
@@ -60,8 +60,9 @@ export function DayTimeline({ day, minute, between }: DayTimelineProps) {
     return out;
   }, [blocks, from, to]);
   const hours = Array.from({ length: to - from }, (_, i) => from + i);
-  // an hour a block is drawn over (a short block is drawn taller than it lasts) has no «+» under it
-  const taken = (hour: number): boolean => blocks.some((b) => b.start < (hour + 1) * 60 && drawnEnd(b) > hour * 60);
+  // an hour with something in it (its real span) has no «+»; the drawn height of a short block is for the lanes
+  // only, so the next hour keeps its «+» (GPT re-review of 22147f13)
+  const taken = (hour: number): boolean => blocks.some((b) => b.start < (hour + 1) * 60 && b.end > hour * 60);
   const nowShown = minute >= from * 60 && minute < to * 60;
 
   // The hours open an hour before «الآن» (or at 08:00 before the day starts), so the next things are in sight.

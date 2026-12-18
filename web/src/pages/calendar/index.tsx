@@ -157,26 +157,36 @@ export default function CalendarPage() {
   };
 
   // A press on an appointment reads it (the calendar's row holds no note, alerts or zone), then opens the sheet.
-  const openAppointment = (item: CalendarItem): void => {
+  // `stillWanted` (a deep link) drops a reply that comes after the person moved on.
+  const openAppointment = (item: CalendarItem, stillWanted: () => boolean = () => true): void => {
     if (opening.current) return;
     opening.current = true;
     if (!toastOn) setToastOn(true);
     void loadAppointment(item).then((stored) => {
       opening.current = false;
+      if (!stillWanted()) return;
       if (stored) setEditing({ item, stored });
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
     });
   };
   // `?appointment=<id>`: a block of the day board («خط اليوم», V3-05) links to its appointment, which opens in
-  // the sheet once its day is read, once per id
+  // the sheet once its day is read: once while the address asks for it, and again when it is asked anew. Its
+  // read counts only while the address is the one that asked (not over a «جديد» opened meanwhile).
   const askedAppointment = location.query?.appointment;
   const openedAsked = useRef<string | null>(null);
+  const urlNow = useRef(location.url);
+  urlNow.current = location.url;
   useEffect(() => {
-    if (typeof askedAppointment !== 'string' || openedAsked.current === askedAppointment) return;
+    if (typeof askedAppointment !== 'string') {
+      openedAsked.current = null;
+      return;
+    }
+    if (openedAsked.current === askedAppointment) return;
     const item = read.items.find((i) => i.kind === 'appointment' && i.source_ref === askedAppointment);
     if (item === undefined) return;
     openedAsked.current = askedAppointment;
-    openAppointment(item);
+    const askedAt = location.url;
+    openAppointment(item, () => urlNow.current === askedAt);
   });
   const putBack = (back: Undo): void => {
     if (restoring.current) return;

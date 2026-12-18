@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -41,6 +41,8 @@ interface Call {
 interface ServerOptions {
   gone?: boolean;
   hold?: Promise<void>;
+  /** Keeps the reply of a read (`GET /v1/appointments`) until it is released. */
+  holdRead?: Promise<void>;
   /** The appointment the server holds (`STORED` unless said). */
   stored?: typeof STORED;
   /** The reply to the `n`th POST (from 1), when it is not the saved row: a status, or `'lost'` for no reply. */
@@ -61,6 +63,7 @@ function withServer(options: ServerOptions = {}): Call[] {
       const body: unknown = text === '' ? undefined : JSON.parse(text);
       calls.push({ method: request.method, path: url.pathname, body });
       if (request.method !== 'GET') await options.hold;
+      else await options.holdRead;
       const row = options.stored ?? STORED;
       if (request.method === 'GET') return json({ items: options.gone ? [] : [row], next_cursor: null });
       if (request.method === 'PATCH') return json({ ...row, ...(body as object), updated_at: '2026-11-10T06:00:00Z' });
@@ -82,6 +85,14 @@ async function open(search: string): Promise<void> {
     </LocationProvider>,
   );
   await screen.findByRole('heading', { level: 1, name: 'التقويم' });
+}
+
+/** A move of the address within the page, as the browser's back and forward make it (preact-iso hears popstate). */
+function goTo(search: string): void {
+  act(() => {
+    history.pushState(null, '', `/calendar${search}`);
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
 }
 
 const panel = () => within(document.querySelector('.cal-panel') as HTMLElement);
@@ -116,6 +127,35 @@ describe('calendar_edit', () => {
     const box = await sheet();
     expect(value(box, 'العنوان')).toBe('طبيب');
     expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1);
+  });
+
+  // GPT re-review of 22147f13 (major): a slow read of the asked appointment does not open it over what the person
+  // moved on to (here «جديد»): the reply counts only while the address still asks for it
+  it('a read of `?appointment=` that answers after the person moved on opens nothing', async () => {
+    let release = (): void => undefined;
+    const calls = withServer({ holdRead: new Promise<void>((resolve) => (release = resolve)) });
+    await open(`?view=week&day=2026-11-10&appointment=${ID}`);
+    await waitFor(() => expect(calls.filter((c) => c.method === 'GET')).toHaveLength(1));
+    goTo('?view=week&day=2026-11-10&new=event');
+    await screen.findByRole('dialog', { name: NEW_WORDS.title });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull();
+    expect(screen.getByRole('dialog', { name: NEW_WORDS.title })).toBeTruthy();
+  });
+
+  // GPT re-review of 22147f13 (minor): the once-per-id guard holds while the address asks for it; left and asked
+  // again, the appointment opens again
+  it('leaving `?appointment=` and coming back to it opens the appointment again', async () => {
+    const calls = withServer();
+    await open(`?view=week&day=2026-11-10&appointment=${ID}`);
+    fireEvent.click(within(await sheet()).getByRole('button', { name: 'إلغاء' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull());
+    goTo('?view=week&day=2026-11-10');
+    await screen.findByRole('grid');
+    goTo(`?view=week&day=2026-11-10&appointment=${ID}`);
+    expect(value(await sheet(), 'العنوان')).toBe('طبيب');
+    expect(calls.filter((c) => c.method === 'GET')).toHaveLength(2);
   });
 
   it('a new title alone is sent alone, and the toast says it was changed', async () => {
