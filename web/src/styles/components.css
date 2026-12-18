@@ -1274,6 +1274,12 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
   z-index: 29;
 }
 
+/* The menu of the floating bar opens upward, over where the notice stands: while it is open the dock stands above the
+   menu (NewMenu sets --dock-lift to the height of its top edge), so the notice and its «تراجع» stay whole (V3-13). */
+html:has(.bar-plus[aria-expanded='true']) .toast-dock {
+  inset-block-end: var(--dock-lift, var(--dock-offset));
+}
+
 /* The one live region of a toast (Toast.tsx): empty it has no height; it is moved between the dock and a layer's host. */
 .toast-live {
   display: flex;

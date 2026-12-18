@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 import { Icon } from '../ui/Icon';
 import { calplus, ccheck, listplus, plus } from '../ui/icons';
@@ -14,7 +14,20 @@ export function NewMenu({ bar = false }: { bar?: boolean }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const menuId = useId();
+
+  // V3-13 (D-188): the menu of the floating bar opens upward, where the notice of the toast dock stands. While it is
+  // open the dock stands above it (components.css reads --dock-lift), so neither covers the other; it comes back down
+  // when the menu closes.
+  useLayoutEffect(() => {
+    const pop = menu.current;
+    if (!open || !bar || !pop) return;
+    const root = document.documentElement;
+    const gap = parseFloat(getComputedStyle(root).getPropertyValue('--sp-2')) || 8;
+    root.style.setProperty('--dock-lift', `${Math.max(0, Math.round(window.innerHeight - pop.getBoundingClientRect().top + gap))}px`);
+    return () => root.style.removeProperty('--dock-lift');
+  }, [open, bar]);
 
   useEffect(() => {
     if (!open) return;
@@ -81,7 +94,7 @@ export function NewMenu({ bar = false }: { bar?: boolean }) {
         {!bar && <span>جديد</span>}
       </button>
       {open && (
-        <div class={bar ? 'pop pop-end pop-up' : 'pop pop-end'} id={menuId} role="menu" aria-label="جديد">
+        <div class={bar ? 'pop pop-end pop-up' : 'pop pop-end'} id={menuId} ref={menu} role="menu" aria-label="جديد">
           <a class="pop-item" role="menuitem" href="/tasks?new=1" onClick={chosen}>
             <Icon icon={listplus} />
             <span class="pi-t">مهمة</span>
