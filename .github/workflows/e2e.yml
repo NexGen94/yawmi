@@ -26,6 +26,9 @@ jobs:
   # The suite took 17 to 20 minutes in one job and reached the 20-minute limit. Playwright splits its
   # test files into SHARDS of the same run (`--shard=i/n`); each shard is a job of its own, with its
   # own Postgres, API and web server (below), so the shards share nothing. The limit is per shard.
+  # V3-11 added the matrix (web/e2e/matrix-*.spec.ts, about 325 short tests, 8 minutes on a developer
+  # machine); its files run in parallel mode, so the shards deal out its tests one by one, and a fourth
+  # shard keeps each well under the limit.
   shard:
     name: e2e shard ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
@@ -34,7 +37,7 @@ jobs:
       # one shard failing must not hide what the others found
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
 
     services:
       # Throwaway Postgres for the test API (api/tools/e2e_server.py). The database is named raqib

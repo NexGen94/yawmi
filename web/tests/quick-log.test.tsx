@@ -200,6 +200,64 @@ describe('quick log: where the panel opens, and what a second open does', () => 
     expect(panel.style.insetInlineStart).toBe(`${rtl ? 1440 - 1430 : 1170}px`);
   });
 
+  // V3-11: «جديد» of the top bar sits at the page's end edge (left in Arabic): a panel 352 px wide drawn from the
+  // opener's start edge towards the page went 160 px out of the window at 1440. It stays 8 px inside it.
+  it('an opener near the far edge of the window: the panel is moved back inside the window', async () => {
+    setWidth(1440);
+    routeFetch(fetchMock, { habits: [READ], logs: [] });
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('quick-pop') ? 352 : 0;
+    });
+    const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
+    render(
+      <>
+        <button type="button" data-quick-log-opener="" ref={(el) => {
+            if (el) el.getBoundingClientRect = rect(rtl ? { left: 120, right: 205, top: 12, bottom: 44 } : { left: 1235, right: 1320, top: 12, bottom: 44 });
+          }}
+        >
+          جديد
+        </button>
+        <QuickLogHost />
+      </>,
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    openQuickLog();
+    const panel = (await screen.findByRole('region', { name: 'تسجيل عادة' })) as HTMLElement;
+    // 1440 - 352 - 8: its far edge 8 px from the window's edge
+    expect(panel.style.insetInlineStart).toBe('1080px');
+    width.mockRestore();
+  });
+
+  // The page keeps a gutter for its scrollbar (`scrollbar-gutter: stable`, 15 px on a desk): the fixed panel is
+  // placed in the page's box, not in the whole window, and measured against the window it still went 7 px out.
+  it('the page keeps a scrollbar gutter: the panel is placed in the page box, not the whole window', async () => {
+    setWidth(1440);
+    routeFetch(fetchMock, { habits: [READ], logs: [] });
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('quick-pop') ? 352 : 0;
+    });
+    const root = vi.spyOn(document.documentElement, 'getBoundingClientRect').mockImplementation(rect({ left: 0, right: 1425, width: 1425, bottom: 900 }));
+    const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
+    render(
+      <>
+        <button type="button" data-quick-log-opener="" ref={(el) => {
+            if (el) el.getBoundingClientRect = rect(rtl ? { left: 105, right: 190, top: 12, bottom: 44 } : { left: 1220, right: 1305, top: 12, bottom: 44 });
+          }}
+        >
+          جديد
+        </button>
+        <QuickLogHost />
+      </>,
+    );
+    (document.activeElement as HTMLElement | null)?.blur();
+    openQuickLog();
+    const panel = (await screen.findByRole('region', { name: 'تسجيل عادة' })) as HTMLElement;
+    // 1425 - 352 - 8
+    expect(panel.style.insetInlineStart).toBe('1065px');
+    root.mockRestore();
+    width.mockRestore();
+  });
+
   it('a second open while it is open (a second tap) keeps the first opener: Escape returns the focus there', async () => {
     const opener = await openFrom(1440, { habits: [READ], logs: [] });
     const panel = await screen.findByRole('region', { name: 'تسجيل عادة' });

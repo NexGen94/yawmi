@@ -196,8 +196,14 @@ function QuickPanel({ opener, onClose }: { opener: HTMLElement | null; onClose()
       const box = anchor.getBoundingClientRect();
       const rtl = getComputedStyle(document.documentElement).direction === 'rtl';
       el.style.insetBlockStart = `${Math.round(Math.min(box.bottom + 8, Math.max(8, innerHeight - el.offsetHeight - 8)))}px`;
-      // From the opener's own start edge, towards the page.
-      el.style.insetInlineStart = `${Math.round(Math.max(8, rtl ? innerWidth - box.right : box.left))}px`;
+      // From the opener's own start edge, towards the page, but whole in the window: «جديد» of the top bar sits
+      // at the page's far edge, and the panel drawn from it went out of the window (V3-11).
+      // The page's own box is what a fixed box is placed in: the window less the gutter the page keeps for its
+      // scrollbar (`scrollbar-gutter: stable`). jsdom has no layout, and there it is the whole window.
+      const page = document.documentElement.getBoundingClientRect();
+      const [left, right] = page.width > 0 ? [page.left, page.right] : [0, innerWidth];
+      const start = rtl ? right - box.right : box.left - left;
+      el.style.insetInlineStart = `${Math.round(Math.max(8, Math.min(start, right - left - el.offsetWidth - 8)))}px`;
     }
     el.querySelector<HTMLElement>('button, a[href]')?.focus();
     // In the capture phase, so the key is claimed here before the page's own Escape (dismissing its
