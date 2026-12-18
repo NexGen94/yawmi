@@ -1020,6 +1020,10 @@ input[type='checkbox']:disabled {
 
   /* The running session's bar (layout.css .sess-bar): a 44px control between two 8px paddings and its border. */
   --sess-bar-h: calc(var(--hit) + 2 * var(--sp-2) + 2px);
+
+  /* How far up the dock stands while the floating bar's quick-add menu is open: NewMenu sets it on <html> from the
+     menu's top edge; unset (initial), the dock keeps --dock-offset (V3-13). */
+  --dock-lift: initial;
 }
 
 /* While a session runs (SessionBar sets html.has-sess) its bar stands where the dock would: the dock stands above it,
