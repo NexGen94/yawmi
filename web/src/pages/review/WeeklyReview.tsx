@@ -168,6 +168,7 @@ export function WeeklyReview({ today }: { today: Day }) {
   const empty = week.habits.length === 0 && week.journal.length === 0;
 
   return (
+    <>
     <StateFrame
       state={state}
       stale={week.query.stale}
@@ -234,5 +235,8 @@ export function WeeklyReview({ today }: { today: Day }) {
         </div>
       </div>
     </StateFrame>
+      {/* an empty week still has its four figures, at zero where they count (plan 3.12) */}
+      {empty && state === 'ready' && <FourFigures summary={summary} start={start} today={today} weekStart={weekStart} />}
+    </>
   );
 }

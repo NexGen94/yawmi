@@ -631,10 +631,21 @@ describe('the week tab: the four states', () => {
   });
 
   it('empty: no habit and no journal says what is missing and where to add', async () => {
-    serve({ 'GET /v1/habits': () => json([]), 'GET /v1/journal': () => json({ entries: [] }), 'GET /v1/habit-logs': () => json({ logs: [] }) });
+    serve({
+      'GET /v1/habits': () => json([]),
+      'GET /v1/journal': () => json({ entries: [] }),
+      'GET /v1/habit-logs': () => json({ logs: [] }),
+      'GET /v1/focus/sessions': () => json({ items: [], next_cursor: null }),
+      'GET /v1/breath/sessions': () => json({ items: [], next_cursor: null }),
+    });
     await openReview();
     expect(await screen.findByText('لا عادات ولا يوميات هذا الأسبوع بعد')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'عادة جديدة' }).getAttribute('href')).toBe('/habits/new');
+    // the four figures stay, at zero where they count (plan 3.12): a week with nothing yet is still a week
+    const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    const num = (i: number): string => within(card).getAllByRole('listitem')[i]?.querySelector('.review-figure-num')?.textContent ?? '';
+    await waitFor(() => expect(num(1)).toBe('0 ساعة'));
+    await waitFor(() => expect(num(3)).toMatch(/^0 /));
   });
 
   it('error: «تعذّر التحميل» with «إعادة المحاولة», and no raw code', async () => {
