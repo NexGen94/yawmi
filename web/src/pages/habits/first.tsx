@@ -166,7 +166,7 @@ export default function FirstHabitPage() {
         )}
         {step === 3 && (
           <>
-            <p class="first-note">تذكير كل يوم في وقت تختاره، أو بلا تذكير.</p>
+            <p class="first-note">تذكير كل يوم في وقت محدد، أو بلا تذكير.</p>
             <div class="field">
               <label class="field-label" for={timeId}>
                 وقت التذكير

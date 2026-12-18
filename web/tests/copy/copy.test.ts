@@ -102,6 +102,9 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       'أي وقت تفضّل',
       'ما تحب أن تبني',
       'تبدئين من هنا',
+      // round 2: «في وقت تختاره» (the object form; the bare «تختار» stays a third person)
+      'تذكير كل يوم في وقت تختاره',
+      'في وقت تختارينه',
     ]) {
       expect(ADDRESS.test(planted) || IMPERATIVE.test(planted), planted).toBe(true);
     }
