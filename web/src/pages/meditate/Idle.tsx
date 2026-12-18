@@ -2,6 +2,7 @@ import { useLocation } from 'preact-iso';
 import { useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import { mergeSessions } from '../../breath/data';
+import { scopeTicket } from '../../data/cache';
 import { getWeekStart } from '../../lib/calendar';
 import { createBell } from '../../meditate/bell';
 import { weekDays, weekMinutes, weekSessions } from '../../meditate/calc';
@@ -150,7 +151,8 @@ export function MeditateIdle() {
       player = createBell();
       player.prime();
     }
-    handOver({ ...choice, createdMs: Date.now(), player });
+    // the person of the session is decided in this click, not while the session page is drawn
+    handOver({ ...choice, createdMs: Date.now(), player, ticket: scopeTicket() });
     location.route('/meditate/session');
   };
 
