@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { emptyForm, fromHabit, withType, type HabitForm } from '../../src/habits/form';
-import { saveHabit, setHabitGoal } from '../../src/habits/save';
+import { FAILED_MESSAGE, saveHabit, setHabitGoal } from '../../src/habits/save';
 import type { HabitOut } from '../../src/habits/types';
 import { closeDb } from '../../src/sync/outbox';
 import { setCurrentUser } from '../../src/sync/scope';
@@ -154,9 +154,11 @@ describe('a goal link whose person changes between the draft and the PATCH', () 
     await holdThen(setHabitGoal('u_1', 'ms-7').then((r) => (result = r)), becomeB, draft());
 
     expect(requests()).toEqual(['POST /v1/goals/ms-7/to-habit']);
-    expect(result).not.toBe('');
+    expect(result).toBe(FAILED_MESSAGE);
   });
 
+  // This one passes without the ticket too: the PATCH goes through the default `scopedFetch`, whose
+  // `mayAct()` already reads the other tab's write and sends nothing. It stays as the other-tab case.
   it('a change written by another tab after the draft sends no PATCH', async () => {
     serve({ 'PATCH /v1/habits/u_1': () => json(stored({ goal_ref: 'ms-7' })) }, 'POST /v1/goals/ms-7/to-habit');
     let result: unknown;
@@ -167,7 +169,32 @@ describe('a goal link whose person changes between the draft and the PATCH', () 
     );
 
     expect(requests()).toEqual(['POST /v1/goals/ms-7/to-habit']);
-    expect(result).not.toBe('');
+    expect(result).toBe(FAILED_MESSAGE);
+  });
+
+  it('a refresh that names B during the draft is not replayed, sends no PATCH, and the link says it failed', async () => {
+    let drafts = 0;
+    serve({
+      'POST /v1/goals/ms-7/to-habit': () => (++drafts === 1 ? json({ detail: 'expired' }, 401) : draft()),
+      'POST /v1/auth/refresh': () => json({ access_token: tokenFor(USER_B) }),
+      'PATCH /v1/habits/u_1': () => json(stored({ goal_ref: 'ms-7' })),
+    });
+
+    const result = await setHabitGoal('u_1', 'ms-7');
+
+    expect(result).toBe(FAILED_MESSAGE);
+    expect(requests().filter((r) => r === 'POST /v1/goals/ms-7/to-habit')).toHaveLength(1);
+    expect(requests().some((r) => r.startsWith('PATCH'))).toBe(false);
+  });
+
+  it('a switch in this tab while the PATCH is out says the link failed, not that it was saved', async () => {
+    serve({ 'POST /v1/goals/ms-7/to-habit': draft }, 'PATCH /v1/habits/u_1');
+    let result: unknown;
+    await holdThen(setHabitGoal('u_1', 'ms-7').then((r) => (result = r)), becomeB, json(stored({ goal_ref: 'ms-7' })));
+
+    expect(requests()).toEqual(['POST /v1/goals/ms-7/to-habit', 'PATCH /v1/habits/u_1']);
+    expect(sent.every((s) => s.auth === `Bearer ${tokenFor(USER_A)}`)).toBe(true);
+    expect(result).toBe(FAILED_MESSAGE);
   });
 
   it("control: with A in force the draft and the PATCH go out under A's token, and the link is saved", async () => {
