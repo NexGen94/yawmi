@@ -1,0 +1,62 @@
+/* «⋯» (MoreMenu.tsx): the button is a 44px target, the panel opens under it on the inline end, above the cards. */
+.more-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.more-btn {
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.more-btn:hover,
+.more-btn[aria-expanded='true'] {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.more-panel {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 5;
+  min-inline-size: 168px;
+  display: grid;
+  padding: 6px;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-row);
+  background: var(--surface);
+  box-shadow: var(--shadow-float);
+}
+
+.more-panel[hidden] {
+  display: none;
+}
+
+.more-panel > button,
+.more-panel > a {
+  min-block-size: var(--hit);
+  display: flex;
+  align-items: center;
+  padding-inline: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.more-panel > button:hover,
+.more-panel > a:hover {
+  background: var(--surface-2);
+}

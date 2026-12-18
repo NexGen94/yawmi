@@ -1,11 +1,13 @@
 import type { TargetedKeyboardEvent } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-import { defaultLayout, hideCard, isCore, moveCard, withCompact, type HomeCardId, type HomeLayout } from '../../home/layout';
+import { defaultLayout, hideCard, isCore, moveCard, placeCard, withCompact, type HomeCardId, type HomeLayout } from '../../home/layout';
 import { fmt } from '../../lib/format';
 import { onPersonChange } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Drawer } from '../../ui/Drawer';
+import { Icon } from '../../ui/Icon';
+import { grip, lock } from '../../ui/icons';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
 import { CARD_TITLE, cardNote } from './cards';
@@ -19,7 +21,7 @@ export interface CustomizeSheetProps {
   onChange(next: HomeLayout): void;
 }
 
-type Part = 'up' | 'down' | 'switch';
+type Part = 'up' | 'down' | 'switch' | 'grip';
 
 const DENSITY = [
   { value: 'comfortable', label: 'مريحة' },
@@ -34,9 +36,11 @@ function Chevron() {
   );
 }
 
-/** «تخصيص الرئيسية»: every card of the board as a row: its name, up and down, and a switch. The three core cards move
- *  but cannot be switched off. The arrow keys move the card whose row has the focus, and the focus stays on the same
- *  control; the buttons do the same for a pointer; each move is said in a status line. A change is kept at once. */
+/** «تخصيص الرئيسية» (the prototype, HOME.md §6): the three core cards first, locked at the top (no switch, no move);
+ *  every other card a row with a grip, its name, up and down, and a switch. The grip is a sortable handle: Space or
+ *  Enter lifts the card, the arrows move it, Space or Enter drops it, Escape puts it back; a pointer drags it. The arrow
+ *  buttons are the single-pointer way to move (WCAG 2.5.7), and the arrow keys on a row move it at once. Each move is
+ *  said in a status line, and a change is kept at once. «تم» closes the sheet. */
 export function CustomizeSheet({ open, onClose, layout, current, onChange }: CustomizeSheetProps) {
   const [said, setSaid] = useState('');
   const [undo, setUndo] = useState<HomeLayout | null>(null);
@@ -52,6 +56,9 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
     [],
   );
   const refocus = useRef<{ id: HomeCardId; part: Part } | null>(null);
+  // The card lifted by its grip, and the layout before the lift (Escape brings it back).
+  const [lifted, setLifted] = useState<{ id: HomeCardId; before: HomeLayout } | null>(null);
+  const drag = useRef<{ id: HomeCardId; pointer: number; before: HomeLayout } | null>(null);
 
   // A moved row is a new place in the list: its control gets the focus back (a moved node can lose it).
   useLayoutEffect(() => {
@@ -72,7 +79,7 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
     const next = moveCard(now, id, step);
     const title = CARD_TITLE[id];
     if (next === now) {
-      setSaid(step === -1 ? `${title} في أول القائمة` : `${title} في آخر القائمة`);
+      setSaid(step === -1 ? `${title} في أول ما يمكن ترتيبه` : `${title} في آخر القائمة`);
       return;
     }
     refocus.current = { id, part };
@@ -80,14 +87,88 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
     setSaid(`تحرّكت ${title} إلى الموضع ${fmt.num(next.order.indexOf(id) + 1)} من ${fmt.num(next.order.length)}`);
   };
 
-  const onKeyDown = (event: TargetedKeyboardEvent<HTMLLIElement>, id: HomeCardId): void => {
+  const where = (layout: HomeLayout, id: HomeCardId): string =>
+    `${fmt.num(layout.order.indexOf(id) + 1)} من ${fmt.num(layout.order.length)}`;
+
+  // The grip: Space or Enter lifts and drops, the arrows move while lifted, Escape puts the card back.
+  const onGripKey = (event: TargetedKeyboardEvent<HTMLButtonElement>, id: HomeCardId): void => {
+    const title = CARD_TITLE[id];
+    if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (lifted?.id === id) {
+        setLifted(null);
+        setSaid(`وُضعت ${title} في الموضع ${where(current(), id)}`);
+      } else {
+        setLifted({ id, before: current() });
+        setSaid(`رُفعت ${title}، في الموضع ${where(current(), id)}. الأسهم تنقلها، والمسافة تضعها، وEscape يلغي`);
+      }
+      return;
+    }
+    if (lifted?.id !== id) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      refocus.current = { id, part: 'grip' };
+      onChange(lifted.before);
+      setLifted(null);
+      setSaid(`أُلغي نقل ${title}`);
+      return;
+    }
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      event.preventDefault();
+      event.stopPropagation();
+      move(id, event.key === 'ArrowUp' ? -1 : 1, 'grip');
+    }
+  };
+
+  // A pointer drag on the grip: the row under the pointer is where the card goes, and it is kept when the pointer lifts.
+  const onGripDown = (event: PointerEvent, id: HomeCardId): void => {
+    if (event.button !== 0) return;
+    drag.current = { id, pointer: event.pointerId, before: current() };
+    (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  };
+  const onGripMove = (event: PointerEvent): void => {
+    const held = drag.current;
+    if (held === null || held.pointer !== event.pointerId) return;
+    const over = document.elementFromPoint?.(event.clientX, event.clientY)?.closest<HTMLElement>('li[data-card]');
+    const to = over?.dataset.card as HomeCardId | undefined;
+    if (to === undefined || to === held.id || isCore(to)) return;
+    const now = current();
+    const next = placeCard(now, held.id, now.order.indexOf(to));
+    if (next !== now) change(next);
+  };
+  const onGripUp = (event: PointerEvent): void => {
+    const held = drag.current;
+    if (held === null || held.pointer !== event.pointerId) return;
+    drag.current = null;
+    if (current() !== held.before) setSaid(`تحرّكت ${CARD_TITLE[held.id]} إلى الموضع ${where(current(), held.id)}`);
+  };
+
+  const onKeyDown = (event: KeyboardEvent, id: HomeCardId): void => {
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target as HTMLElement;
+    if (target.matches('[data-part="grip"]')) return;
     const part: Part = target.matches('[data-part="up"]') ? 'up' : target.matches('[data-part="down"]') ? 'down' : 'switch';
     event.preventDefault();
     move(id, event.key === 'ArrowUp' ? -1 : 1, part);
   };
+
+  // The arrows on a row's switch or arrow buttons move that row: one listener on the list (the rows are not controls),
+  // reading the row from the key's target.
+  const rowKey = useRef(onKeyDown);
+  rowKey.current = onKeyDown;
+  useEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const onKey = (event: KeyboardEvent): void => {
+      const row = (event.target as HTMLElement).closest<HTMLElement>('li.sheet-row[data-card]');
+      if (row && el.contains(row)) rowKey.current(event, row.dataset.card as HomeCardId);
+    };
+    el.addEventListener('keydown', onKey);
+    return () => el.removeEventListener('keydown', onKey);
+  }, [open]);
 
   const toggle = (id: HomeCardId, shown: boolean): void => {
     change(hideCard(current(), id, !shown));
@@ -109,6 +190,9 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
       onClose={onClose}
       actions={
         <>
+          <Button variant="primary" onClick={onClose}>
+            تم
+          </Button>
           <Button onClick={reset}>استعادة الترتيب الافتراضي</Button>
           {undo !== null && (
             <Button
@@ -124,7 +208,7 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
         </>
       }
     >
-      <p class="sheet-intro">إظهار البطاقات وإخفاؤها وترتيبها. يُحفظ على هذا الجهاز.</p>
+      <p class="sheet-intro">المؤشرات والمهام والعادات ثابتة في الأعلى، ويتغيّر ما تحتها: إظهاراً وإخفاءً وترتيباً. يُحفظ الترتيب والإظهار في حسابك فيتبعانك على أجهزتك، والكثافة لهذا الجهاز وحده.</p>
       <div class="sheet-density">
         <Segmented
           label="كثافة الجوال"
@@ -138,10 +222,48 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
         {layout.order.map((id, index) => {
           const shown = !layout.hidden.includes(id);
           const title = CARD_TITLE[id];
+          if (isCore(id)) {
+            return (
+              <li key={id} class="sheet-row sheet-row-locked" data-card={id}>
+                <span class="sheet-lock" aria-hidden="true">
+                  <Icon icon={lock} />
+                </span>
+                <div class="sheet-switch">
+                  <Switch label={title} hint={cardNote(id, shown)} checked disabled onChange={() => undefined} />
+                </div>
+              </li>
+            );
+          }
+          const first = index === layout.order.filter(isCore).length;
           return (
-            <li key={id} class="sheet-row" data-card={id} data-off={shown ? undefined : ''} onKeyDown={(event) => onKeyDown(event, id)}>
+            <li
+              key={id}
+              class="sheet-row"
+              data-card={id}
+              data-off={shown ? undefined : ''}
+              data-lifted={lifted?.id === id ? '' : undefined}
+            >
+              <button
+                type="button"
+                class="sheet-grip"
+                data-part="grip"
+                aria-roledescription="قابل للترتيب"
+                aria-label={`نقل: ${title}`}
+                aria-pressed={lifted?.id === id ? 'true' : 'false'}
+                data-escape-own={lifted?.id === id ? 'true' : undefined}
+                onKeyDown={(event) => onGripKey(event, id)}
+                onBlur={() => {
+                  if (lifted?.id === id && refocus.current === null) setLifted(null);
+                }}
+                onPointerDown={(event) => onGripDown(event, id)}
+                onPointerMove={onGripMove}
+                onPointerUp={onGripUp}
+                onPointerCancel={onGripUp}
+              >
+                <Icon icon={grip} />
+              </button>
               <div class="sheet-switch">
-                <Switch label={title} hint={cardNote(id, shown)} checked={shown} disabled={isCore(id)} onChange={(on) => toggle(id, on)} />
+                <Switch label={title} hint={cardNote(id, shown)} checked={shown} onChange={(on) => toggle(id, on)} />
               </div>
               <div class="sheet-moves">
                 <button
@@ -149,7 +271,7 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
                   class="sheet-arrow sheet-arrow-up"
                   data-part="up"
                   aria-label={`أعلى: ${title}`}
-                  aria-disabled={index === 0 ? 'true' : undefined}
+                  aria-disabled={first ? 'true' : undefined}
                   onClick={() => move(id, -1, 'up')}
                 >
                   <Chevron />
@@ -169,9 +291,7 @@ export function CustomizeSheet({ open, onClose, layout, current, onChange }: Cus
           );
         })}
       </ul>
-      <p class="visually-hidden" role="status">
-        {said}
-      </p>
+      <output class="visually-hidden">{said}</output>
     </Drawer>
   );
 }
