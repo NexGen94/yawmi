@@ -6,7 +6,7 @@ import { render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { UseHabitsToday } from '../../src/habits/useHabitsToday';
-import { lateMilestones, nearestMilestone, Suggestions } from '../../src/pages/ask/Suggestions';
+import { answerMilestones, lateMilestones, nearestMilestone, Suggestions } from '../../src/pages/ask/Suggestions';
 import { milestone } from '../helpers/goals-fixtures';
 
 const TODAY = '2026-12-18';
@@ -15,8 +15,9 @@ const habits = vi.hoisted(() => ({ value: {} as Partial<UseHabitsToday> }));
 vi.mock('../../src/habits/useHabitsToday', () => ({ useHabitsToday: () => habits.value }));
 vi.mock('../../src/lib/use-today', () => ({ useToday: () => '2026-12-18' }));
 vi.mock('../../src/tasks/useTasks', () => ({ useTasks: () => ({ state: 'ready', items: [] }) }));
+const goals = vi.hoisted(() => ({ milestones: [] as unknown[] }));
 vi.mock('../../src/goals/data', () => ({
-  useGoals: () => ({ data: { outcomes: [], milestones: [], cards: [], cycles: [] }, state: 'ready' }),
+  useGoals: () => ({ data: { outcomes: [], milestones: goals.milestones, cards: [], cycles: [] }, state: 'ready' }),
 }));
 
 const item = (code: string, unsent = false) => ({ habit: { code }, unsent }) as unknown as UseHabitsToday['allItems'][number];
@@ -44,20 +45,94 @@ describe('the rules the suggestions share with the answer', () => {
 describe('the habits line', () => {
   it('counts the habits of today', () => {
     habits.value = { loaded: true, allItems: [item('walk'), item('read')], done: 1, due: 2 };
-    render(<Suggestions disabled={false} onAsk={() => undefined} />);
+    render(<Suggestions disabled={false} range="7d" onAsk={() => undefined} />);
     expect(screen.getByRole('list').textContent).toContain('عادات اليوم: 1 من 2 منجزة');
     expect(screen.getByRole('list').textContent).not.toContain('لم يُرسل');
   });
 
   it('says when a log in the count has not reached the server yet: the answer does not read it', () => {
     habits.value = { loaded: true, allItems: [item('walk', true), item('read')], done: 1, due: 2 };
-    render(<Suggestions disabled={false} onAsk={() => undefined} />);
+    render(<Suggestions disabled={false} range="7d" onAsk={() => undefined} />);
     expect(screen.getByRole('list').textContent).toContain('عادات اليوم: 1 من 2 منجزة، منها ما لم يُرسل بعد');
   });
 
   it('a list that is not known yet is not «no habits»: no first-run cards before the habits are read', () => {
     habits.value = { loaded: false, allItems: [], done: 0, due: 0 };
-    render(<Suggestions disabled={false} onAsk={() => undefined} />);
+    render(<Suggestions disabled={false} range="7d" onAsk={() => undefined} />);
     expect(screen.getAllByRole('button')).toHaveLength(4);
+  });
+});
+
+/** A day `n` days from TODAY. */
+const shift = (n: number): string => {
+  const d = new Date(`${TODAY}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+// Review round 2: the server sends the 12 milestones closest to today among the open late ones and those due from the
+// span's start to today + 14, done ones included (api/yawmi/ai/grounding.py, `_milestones`). The card names only one
+// the answer will see.
+describe('the milestones the answer is sent', () => {
+  it('the same selection as the server: eligible, the 12 nearest to today (then by date, then by id)', () => {
+    const first = shift(-6); // 7d
+    const near = Array.from({ length: 13 }, (_, i) => milestone(`n${String(i).padStart(2, '0')}`, `قريبة ${i}`, { due_date: shift(i) }));
+    const rows = [
+      milestone('old-late', 'متأخرة قديمة', { due_date: shift(-20) }), // open and late: eligible, but far
+      milestone('done-in', 'منجزة في المدى', { due_date: shift(-1), done: true }), // done inside the span: eligible
+      milestone('done-out', 'منجزة قبل المدى', { due_date: shift(-10), done: true }), // done before the span: not
+      milestone('far', 'بعيدة', { due_date: shift(15) }), // past today + 14: not
+      milestone('undated', 'بلا موعد'),
+      ...near,
+    ];
+    const sent = answerMilestones(rows, TODAY, first).map((m) => m.page_id);
+    expect(sent).toHaveLength(12);
+    expect(sent).not.toContain('old-late');
+    expect(sent).not.toContain('done-out');
+    expect(sent).not.toContain('far');
+    expect(sent).toContain('done-in');
+    // 14 candidates at 0, 1 (done-in), 1, 2 .. 12 days: the 12 nearest stop at n10, so n11 and n12 are not sent; date order
+    expect(sent).not.toContain('n11');
+    expect(sent).not.toContain('n12');
+    expect(sent.slice(0, 3)).toEqual(['done-in', 'n00', 'n01']);
+  });
+
+  it('with fewer candidates a late one far back is still sent', () => {
+    const rows = [milestone('old-late', 'متأخرة قديمة', { due_date: shift(-20) }), milestone('n', 'قريبة', { due_date: shift(2) })];
+    expect(answerMilestones(rows, TODAY, shift(-6)).map((m) => m.page_id)).toEqual(['old-late', 'n']);
+  });
+
+  it('the late card never names a milestone the answer is not sent, and counts only the ones it is', () => {
+    habits.value = { loaded: true, allItems: [], done: 0, due: 0 };
+    goals.milestones = [
+      milestone('old-late', 'متأخرة قديمة', { due_date: shift(-20) }),
+      milestone('late-1', 'متأخرة قريبة', { due_date: shift(-1) }),
+      ...Array.from({ length: 12 }, (_, i) => milestone(`n${String(i).padStart(2, '0')}`, `قريبة ${i}`, { due_date: shift(i) })),
+    ];
+    render(<Suggestions disabled={false} range="7d" onAsk={() => undefined} />);
+    const text = screen.getByRole('list').textContent ?? '';
+    expect(text).toContain('المتأخر: محطة واحدة، متأخرة قريبة');
+    expect(text).not.toContain('متأخرة قديمة');
+    goals.milestones = [];
+  });
+
+  it('when every late one falls outside what is sent, the card names none and counts none', () => {
+    habits.value = { loaded: true, allItems: [], done: 0, due: 0 };
+    goals.milestones = [
+      milestone('old-late', 'متأخرة قديمة', { due_date: shift(-20) }),
+      ...Array.from({ length: 12 }, (_, i) => milestone(`n${String(i).padStart(2, '0')}`, `قريبة ${i}`, { due_date: shift(i) })),
+    ];
+    render(<Suggestions disabled={false} range="7d" onAsk={() => undefined} />);
+    const text = screen.getByRole('list').textContent ?? '';
+    expect(text).not.toContain('متأخرة قديمة');
+    expect(text).not.toContain('لا محطات متأخرة');
+    expect(text).not.toMatch(/المتأخر: /);
+    goals.milestones = [];
+  });
+
+  it('the span follows the chosen range: with 30 days a done milestone of three weeks ago is sent', () => {
+    const rows = [milestone('done-3w', 'منجزة', { due_date: shift(-21), done: true })];
+    expect(answerMilestones(rows, TODAY, shift(-6))).toHaveLength(0);
+    expect(answerMilestones(rows, TODAY, shift(-29))).toHaveLength(1);
   });
 });

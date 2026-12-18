@@ -1,7 +1,8 @@
 import type { AskRange } from '../../ai/conversation';
 import type { components } from '../../api/schema';
-import { toOrdinal } from '../../domain/days';
+import { fromOrdinal, toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
+import { cyclePosition } from '../../goals/cycle';
 import { useGoals } from '../../goals/data';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
@@ -9,15 +10,51 @@ import { useToday } from '../../lib/use-today';
 import { useTasks } from '../../tasks/useTasks';
 
 type MilestoneFull = components['schemas']['MilestoneFull'];
+type GoalsOut = components['schemas']['GoalsOut'];
 
-/** How far ahead the answer reads milestones: the server's `MILESTONE_AHEAD_DAYS` (api/yawmi/ai/grounding.py). */
+/** The server's selection of milestones for an answer (api/yawmi/ai/grounding.py, `_milestones`): how far ahead it
+ *  reads, and how many it sends. */
 const MILESTONE_AHEAD_DAYS = 14;
+const MAX_MILESTONES = 12;
+/** `RANGE_DAYS` of the server: the span of 7d and 30d ends today. */
+const RANGE_DAYS = { '7d': 7, '30d': 30 } as const;
+
+/** Python's order of strings (code points), not the locale's: the ties break the way the server breaks them. */
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The first day of the span the answer reads for `range` (`span_for`): the current cycle's start for «الدورة كلها»,
+ *  else 30 days when no cycle holds today. */
+export function spanStart(range: AskRange, today: Day, goals: GoalsOut | undefined): Day {
+  if (range === 'cycle') {
+    const position = goals === undefined ? undefined : cyclePosition(goals, today);
+    if (position !== undefined) return position.cycle.start_date;
+  }
+  return fromOrdinal(toOrdinal(today) - (RANGE_DAYS[range === 'cycle' ? '30d' : range] - 1));
+}
+
+/** The milestones the answer is sent, as the server picks them: open ones already late, and any due from the span's
+ *  start to today + 14 (done ones too); of those the 12 nearest to today (ties: the earlier date, then the id), given
+ *  in date order as the server sends them. */
+export function answerMilestones(milestones: readonly MilestoneFull[], today: Day, first: Day): MilestoneFull[] {
+  const now = toOrdinal(today);
+  const last = now + MILESTONE_AHEAD_DAYS;
+  const start = toOrdinal(first);
+  return milestones
+    .filter((m): m is MilestoneFull & { due_date: Day } => m.due_date !== null)
+    .filter((m) => {
+      const due = toOrdinal(m.due_date);
+      return (!m.done && due < now) || (start <= due && due <= last);
+    })
+    .sort((a, b) => Math.abs(toOrdinal(a.due_date) - now) - Math.abs(toOrdinal(b.due_date) - now) || cmp(a.due_date, b.due_date) || cmp(a.page_id, b.page_id))
+    .slice(0, MAX_MILESTONES)
+    .sort((a, b) => cmp(a.due_date, b.due_date) || cmp(a.page_id, b.page_id));
+}
 
 /** The milestones the answer reads as late: open, and due before today (the server's own rule), the oldest first. */
 export function lateMilestones(milestones: readonly MilestoneFull[], today: Day): MilestoneFull[] {
   return milestones
     .filter((m) => !m.done && m.due_date !== null && m.due_date < today)
-    .sort((a, b) => (a.due_date as string).localeCompare(b.due_date as string) || a.page_id.localeCompare(b.page_id));
+    .sort((a, b) => cmp(a.due_date as string, b.due_date as string) || cmp(a.page_id, b.page_id));
 }
 
 /** The nearest open milestone from today up to the window the answer reads ahead, or null. */
@@ -25,7 +62,7 @@ export function nearestMilestone(milestones: readonly MilestoneFull[], today: Da
   const end = toOrdinal(today) + MILESTONE_AHEAD_DAYS;
   const ahead = milestones
     .filter((m) => !m.done && m.due_date !== null && m.due_date >= today && toOrdinal(m.due_date as Day) <= end)
-    .sort((a, b) => (a.due_date as string).localeCompare(b.due_date as string) || a.page_id.localeCompare(b.page_id));
+    .sort((a, b) => cmp(a.due_date as string, b.due_date as string) || cmp(a.page_id, b.page_id));
   return ahead[0] ?? null;
 }
 
@@ -40,6 +77,8 @@ interface Suggestion {
 
 export interface SuggestionsProps {
   disabled: boolean;
+  /** The chosen range: the milestones the answer is sent depend on its span. */
+  range: AskRange;
   onAsk(question: string, range?: AskRange): void;
 }
 
@@ -47,7 +86,7 @@ export interface SuggestionsProps {
  *  milestones and the goals; the answer never reads the task list), from the copy on this device when the network
  *  is gone. Two first steps instead for an account that has nothing yet: no task, no habit, no goal, each one known.
  *  Each sends a fixed question; what the line says stays on this device. */
-export function Suggestions({ disabled, onAsk }: SuggestionsProps) {
+export function Suggestions({ disabled, range, onAsk }: SuggestionsProps) {
   const today = useToday();
   const tasks = useTasks();
   const habits = useHabitsToday();
@@ -73,9 +112,12 @@ export function Suggestions({ disabled, onAsk }: SuggestionsProps) {
   } else {
     // A log ticked on this device and not sent yet is in the count, but the answer reads only what reached the server.
     const unsent = habits.allItems.some((i) => i.unsent === true) ? '، منها ما لم يُرسل بعد' : '';
-    const late = g === undefined ? null : lateMilestones(g.milestones, today);
+    // Only milestones the answer is sent are named or counted (review round 2): the server sends 12 at most.
+    const sent = g === undefined ? null : answerMilestones(g.milestones, today, spanStart(range, today, g));
+    const late = sent === null ? null : lateMilestones(sent, today);
+    const lateAnywhere = g !== undefined && lateMilestones(g.milestones, today).length > 0;
     const first = late?.[0];
-    const near = g === undefined ? null : nearestMilestone(g.milestones, today);
+    const near = sent === null ? null : nearestMilestone(sent, today);
     list = [
       {
         question: 'ما الترتيب المقترح لليوم؟',
@@ -89,7 +131,9 @@ export function Suggestions({ disabled, onAsk }: SuggestionsProps) {
           late === null
             ? 'المحطات التي فات موعدها'
             : first === undefined
-              ? 'لا محطات متأخرة'
+              ? lateAnywhere
+                ? 'المحطات التي فات موعدها'
+                : 'لا محطات متأخرة'
               : late.length === 1
                 ? `المتأخر: ${fmt.count(1, 'milestone')} واحدة، ${first.title}`
                 : `المتأخر: ${fmt.count(late.length, 'milestone')}، أولها ${first.title}`,

@@ -48,7 +48,7 @@ it('a tick still in the outbox is counted and labelled', async () => {
   render(
     <>
       <Ticker />
-      <Suggestions disabled={false} onAsk={() => undefined} />
+      <Suggestions disabled={false} range="7d" onAsk={() => undefined} />
     </>,
   );
   const list = await screen.findByRole('list', { name: 'مقترحات من بيانات اليوم' });

@@ -296,7 +296,7 @@ export function AskBody({ onExpand, onLeave, scroll = false }: AskBodyProps) {
           <h3 class="ask-hello">{userHour() < 12 ? 'صباح الخير' : 'مساء الخير'}</h3>
           <p class="ask-lead">{LEAD}</p>
           <p class="ask-note">في هذه المرحلة: قراءة وإجابة فقط، دون تعديل على البيانات.</p>
-          <Suggestions disabled={busy} onAsk={(q, range) => asker.ask(q, range)} />
+          <Suggestions disabled={busy} range={s.range} onAsk={(q, range) => asker.ask(q, range)} />
         </div>
       ) : (
         <ol class="ask-turns" aria-label="المحادثة">
