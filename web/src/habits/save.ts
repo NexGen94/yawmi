@@ -152,10 +152,6 @@ export async function saveHabit(f: HabitForm, original?: HabitOut, options: Save
   }
 }
 
-/** Link a habit to a goal (a milestone, a card or an outcome), or unlink it with `null` (V3-08, from the habit's own
- *  page): one PATCH of `goal_ref`, `outcome` and `ac_ref`, as `setHabitActive`. A link takes the outcome and the
- *  criterion from the goal's draft (`requestDraft`, the editor's own `to-habit` path), so the habit stays under its
- *  outcome on the server's lists; an unlink clears all three. Returns '' when saved, else the message to show. */
 /** The goal fields of a link, as the editor's draft sets them (`fromDraft`); an unlink clears them. Null: no draft. */
 async function goalFields(goalRef: string | null): Promise<Pick<HabitPatch, 'goal_ref' | 'outcome' | 'ac_ref'> | null> {
   if (goalRef === null) return { goal_ref: null, outcome: null, ac_ref: null };
@@ -165,6 +161,10 @@ async function goalFields(goalRef: string | null): Promise<Pick<HabitPatch, 'goa
   return { goal_ref, outcome, ac_ref };
 }
 
+/** Link a habit to a goal (a milestone, a card or an outcome), or unlink it with `null` (V3-08, from the habit's own
+ *  page): one PATCH of `goal_ref`, `outcome` and `ac_ref`, as `setHabitActive`. A link takes the outcome and the
+ *  criterion from the goal's draft (`requestDraft`, the editor's own `to-habit` path), so the habit stays under its
+ *  outcome on the server's lists; an unlink clears all three. Returns '' when saved, else the message to show. */
 export async function setHabitGoal(code: string, goalRef: string | null): Promise<string> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return OFFLINE_MESSAGE;
   const link = await goalFields(goalRef);

@@ -19,7 +19,7 @@ import { todayQueryKey } from '../../src/habits/todayData';
 import { fmt, setDigits } from '../../src/lib/format';
 import HabitsPage from '../../src/pages/habits/index';
 import { clearOutbox, closeDb, discard, listPending } from '../../src/sync/outbox';
-import { REST_BUSY, REST_PARTIAL } from '../../src/pages/calendar/words';
+import { REST_BUSY, REST_PARTIAL } from '../../src/habits/rest-words';
 import { EMPTY_GOALS, milestone } from '../helpers/goals-fixtures';
 import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, type ProgressOut, routeFetch, todayOut } from '../helpers/today-fixtures';
 
@@ -1114,8 +1114,15 @@ describe('habits list: V3-08 a rest from a past day, with a reason', () => {
     const [first] = await listPending();
     expect(await discard(first!.id)).toBe(true);
     fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
-    expect(await screen.findByText('أُلغيت أيام الراحة لبعض الأيام، وربما أُرسل غيرها فبقي. ويستبدله تسجيل العادة لذلك اليوم.')).toBeTruthy();
+    expect(await screen.findByText('أُلغيت الراحة في بعض الأيام، وربما أُرسلت في غيرها فبقيت. وتسجيل العادة في يوم منها يستبدل راحته.')).toBeTruthy();
     expect(await listPending()).toHaveLength(0);
+  });
+
+  it('the board takes the rest words from the habits, not from the calendar page (round 4)', () => {
+    const source = readFileSync(resolve(import.meta.dirname, '../../src/pages/habits/index.tsx'), 'utf8');
+    expect(source).not.toMatch(/from '\.\.\/calendar\//);
+    const calendar = readFileSync(resolve(import.meta.dirname, '../../src/pages/calendar/words.ts'), 'utf8');
+    expect(calendar).toMatch(/habits\/rest-words/);
   });
 
   it('«تراجع» takes back exactly the logs the rest queued, not a newer log of the same habit', async () => {

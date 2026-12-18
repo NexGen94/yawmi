@@ -8,7 +8,7 @@ import { resolveGoal, titleOf } from '../../goals/target';
 import { REST_REASON_WORD, type RestChoice, restCandidates, restPlan } from '../../habits/rest-day';
 import { EmptyStart } from '../../habits/EmptyStart';
 import { type TakeBackTally, useHabitsToday } from '../../habits/useHabitsToday';
-import { REST_BUSY, REST_PARTIAL } from '../calendar/words';
+import { REST_BUSY, REST_PARTIAL } from '../../habits/rest-words';
 import { fmt } from '../../lib/format';
 import { onPersonChange, type ScopeTicket, scopeTicket, ticketHolds } from '../../sync/scope';
 import { escapeOnNotice } from '../../lib/notice-key';
@@ -65,7 +65,7 @@ function AddLink({ variant }: { variant: 'primary' | 'quiet' }) {
 
 const REST_SENT = 'أُرسل التسجيل؛ تسجيل العادة لاحقاً اليوم يستبدل يوم الراحة.';
 /** «تراجع» of a rest over past days took some back and found the others sent (today's says REST_PARTIAL). */
-const REST_PARTIAL_DAYS = 'أُلغيت أيام الراحة لبعض الأيام، وربما أُرسل غيرها فبقي. ويستبدله تسجيل العادة لذلك اليوم.';
+const REST_PARTIAL_DAYS = 'أُلغيت الراحة في بعض الأيام، وربما أُرسلت في غيرها فبقيت. وتسجيل العادة في يوم منها يستبدل راحته.';
 
 /** What «تراجع» on a rest says once no tab was sending: nothing (all back), sent, or a part (V3-06's words). */
 function restBackWord(tally: TakeBackTally, today: boolean): string | null {
