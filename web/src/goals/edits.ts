@@ -147,6 +147,14 @@ export function linkHabit(code: string, link: HabitLink): Promise<unknown> {
   return send((signal, fetch) => api.PATCH('/v1/habits/{code}', { params: { path: { code } }, body: link, signal, fetch }));
 }
 
+/** The link habit `code` has on the server now (`GET /v1/habits`; there is no read of one habit), or undefined when it
+ *  is not there. */
+export async function currentLink(code: string): Promise<HabitLink | undefined> {
+  const habits = await send((signal, fetch) => api.GET('/v1/habits', { signal, fetch }));
+  const habit = habits.find((h) => h.code === code);
+  return habit === undefined ? undefined : linkOfHabit(habit);
+}
+
 /** A new milestone as it is sent: `done` may be left out (the server's default is false; the
  *  generated type makes a field with a default required). */
 export type NewMilestone = Omit<MilestoneIn, 'done'> & { done?: boolean };

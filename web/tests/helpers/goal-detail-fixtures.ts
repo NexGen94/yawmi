@@ -170,6 +170,8 @@ export interface Server {
   goals: GoalsOut;
   changes: GoalChangeOut[];
   tasks: GoalTaskOut[];
+  /** The habits as the server holds them now: a PATCH is written in, and a test may change one «elsewhere». */
+  habits: HabitOut[];
   called(method: string, path: RegExp | string): Call[];
 }
 
@@ -181,6 +183,7 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
     goals: options.goals ?? detailGoals(),
     changes: [...(options.changes ?? [])],
     tasks: [...(options.tasks ?? TASKS)],
+    habits: [...(options.habits ?? HABITS)],
     called: (method, path) =>
       state.calls.filter((c) => c.method === method && (typeof path === 'string' ? c.path === path : path.test(c.path))),
   };
@@ -201,9 +204,13 @@ export function serve(fetchMock: ReturnType<typeof vi.fn>, options: ServeOptions
     if (path === '/v1/goals' && method === 'GET') return json(state.goals);
     const habitPatch = /^\/v1\/habits\/([^/]+)$/.exec(path);
     if (habitPatch && method === 'PATCH') {
-      const base = (options.habits ?? HABITS).find((h) => h.code === habitPatch[1]);
-      return base === undefined ? json({ detail: 'لا عادة' }, 404) : json({ ...base, ...(body as object) });
+      const at = state.habits.findIndex((h) => h.code === habitPatch[1]);
+      if (at < 0) return json({ detail: 'لا عادة' }, 404);
+      const next = { ...(state.habits[at] as HabitOut), ...(body as object) };
+      state.habits[at] = next;
+      return json(next);
     }
+    if (path === '/v1/habits' && method === 'GET') return json(state.habits);
     if (/^\/v1\/goals\/[^/]+\/pace$/.test(path)) {
       return state.pace === 404 ? json({ detail: 'لا مخرج' }, 404) : json(state.pace);
     }

@@ -50,6 +50,8 @@ export interface LinkedChange {
   /** It was under another goal and left it. */
   moved: boolean;
   previous: HabitLink;
+  /** The link this page set: «تراجع» goes back only while the habit still has it. */
+  set: HabitLink;
 }
 
 /** The habits that can be linked here: the person's own (never a system habit), in force, and not already under this
@@ -107,7 +109,7 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
       const previous = habit === undefined ? { goal_ref: null, outcome: null } : linkOfHabit(habit);
       await linkHabit(chosen, link);
       setLinking(false);
-      await onLinked({ code: chosen, title: habit?.title_ar ?? '', moved: goalNameOf(plan, previous) !== undefined, previous });
+      await onLinked({ code: chosen, title: habit?.title_ar ?? '', moved: goalNameOf(plan, previous) !== undefined, previous, set: link });
     } catch (failure: unknown) {
       setError(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
     } finally {

@@ -3,7 +3,18 @@ import { useMemo, useState } from 'preact/hooks';
 
 import { PaceLine, paceNum, shownEnd } from '../../charts/PaceLine';
 import { useOnline, useToday } from '../../goals/data';
-import { EditError, editCard, editMilestone, editOutcome, FAILED_MESSAGE, linkHabit, undoChange, useGoalChanges } from '../../goals/edits';
+import {
+  CHANGED_SINCE,
+  currentLink,
+  EditError,
+  editCard,
+  editMilestone,
+  editOutcome,
+  FAILED_MESSAGE,
+  linkHabit,
+  undoChange,
+  useGoalChanges,
+} from '../../goals/edits';
 import { useEditableGoals } from '../../goals/editable';
 import { usePace } from '../../goals/pace';
 import { useGoalTasks } from '../../goals/tasks';
@@ -254,10 +265,16 @@ function GoalDetail({ params }: GoalDetailProps) {
     // the answer is the outcome's own row, not the plan's: the plan is read again before the field closes
     await reread();
   };
-  // «تراجع» after a link: the habit goes back to where it was (both fields, as the link sent them).
+  // «تراجع» after a link: the habit goes back to where it was (both fields, as the link sent them), only while it still
+  // has the link this page set; a link changed since (another tab, another device) is not written over.
   const unlink = async (change: LinkedChange): Promise<void> => {
     setLinkedNote(null);
     try {
+      const now = await currentLink(change.code);
+      if (now === undefined || now.goal_ref !== change.set.goal_ref || now.outcome !== change.set.outcome) {
+        setLinkedNote(CHANGED_SINCE);
+        return;
+      }
       await linkHabit(change.code, change.previous);
     } catch (failure: unknown) {
       setLinkedNote(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);

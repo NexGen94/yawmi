@@ -6,11 +6,12 @@ import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CHANGED_SINCE } from '../../src/goals/edits';
 import { fmt, setDigits } from '../../src/lib/format';
 import GoalDetailPage from '../../src/pages/goals/detail';
 import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
 import { aggregate, NOON_RIYADH } from '../helpers/goals-fixtures';
-import { habit } from '../helpers/today-fixtures';
+import { habit, type HabitOut } from '../helpers/today-fixtures';
 import {
   change,
   detailGoals,
@@ -842,6 +843,20 @@ describe('«تحت هذا الهدف»: the habits and tasks of a goal in one pl
         { outcome: 'G-00000002', goal_ref: null },
       ]),
     );
+  });
+
+  it('«تراجع» of a link changed since (the habit moved again elsewhere) writes nothing and says so', async () => {
+    const MIND = habit('calm', 'التأمل', { outcome: 'G-00000002' });
+    const dialog = await pick('G-00000001', [...HABITS, MIND]);
+    fireEvent.click(within(dialog).getByRole('radio', { name: /التأمل/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    await screen.findByText(/نُقلت العادة إلى هذا الهدف/);
+    // another tab ties the habit to a card meanwhile
+    const at = server.habits.findIndex((h) => h.code === 'calm');
+    server.habits[at] = { ...(server.habits[at] as HabitOut), outcome: null, goal_ref: 'c-english' };
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(CHANGED_SINCE)).toBeTruthy();
+    expect(server.called('PATCH', '/v1/habits/calm')).toHaveLength(1);
   });
 
   it('a habit under a card is moved to a big goal: its goal_ref is cleared, and «تراجع» gives it back', async () => {
