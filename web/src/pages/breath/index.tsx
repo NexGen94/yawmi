@@ -1,12 +1,13 @@
 /// <reference types="vite/client" />
 // (for the stylesheet import below: the test tsconfig does not load vite client types itself)
 
+import { useLocation } from 'preact-iso';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { getWeekStart } from '../../lib/calendar';
 import type { BreathSessionOut } from '../../breath/calc';
 import { mergeSessions, useBreathSessions } from '../../breath/data';
-import { PATTERNS, type PatternCode, SAFETY_TEXT } from '../../breath/patterns';
+import { PATTERNS, type PatternCode } from '../../breath/patterns';
 import { clearBreathRun, handOverToFocus, peekBreathRun, startBreathRun, useBreathRun } from '../../breath/run';
 import { type Choice, choiceFromPrefs, defaultChoice, prefsOf, sameChoice } from '../../breath/prefs';
 import { type Cue, createCue } from '../../breath/sound';
@@ -27,7 +28,7 @@ import { HeroCard } from '../../ui/HeroCard';
 import { StateFrame } from '../../ui/StateFrame';
 import { Skeleton } from '../../ui/Skeleton';
 import { HoldTest } from './HoldTest';
-import { PatternPicker } from './PatternPicker';
+import { PatternPicker, StyleGrid } from './PatternPicker';
 import { SessionCheckin } from './SessionCheckin';
 import { SessionRun, SessionSheet } from './SessionSheet';
 import { WeekRing } from './WeekRing';
@@ -37,7 +38,10 @@ interface CheckinStage {
   kind: 'checkin';
   pattern: PatternCode;
   rate: number;
+  /** The real start (the day of the session), not the clock moved on by the pauses. */
   startedMs: number;
+  /** The time it stood in pauses. */
+  stoodMs: number;
   elapsedMs: number;
   plannedSeconds: number;
 }
@@ -82,6 +86,19 @@ export default function BreathPage() {
   const followUp = useFollowUp();
   const [checkin, setCheckin] = useState<CheckinStage | null>(null);
   const stage: Stage = checkin ?? (run === null ? { kind: 'idle' } : { kind: 'running', ...run });
+  // The running breath and the question after it have their own route (D-171 #15), as the meditation has: the start
+  // page goes on to it, and the session's page with nothing running (the end, a cold visit, a reload: the run lives in
+  // this tab's memory) comes back to the start, in place both ways. One component, so the question survives the move.
+  const { path, route } = useLocation();
+  const here = path.replace(/\/+$/, '');
+  const onSessionPage = here === '/breath/session';
+  const inSession = stage.kind !== 'idle';
+  // Only from the start page itself: the router keeps this page drawn while the next one loads, with the new path
+  // already, and a link away from a running breath must be followed, not pulled back.
+  useEffect(() => {
+    if (inSession && here === '/breath') route('/breath/session', true);
+    else if (!inSession && onSessionPage) route('/breath', true);
+  }, [inSession, here]);
   const [active, setActive] = useState<'hold' | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const startRef = useRef<HTMLButtonElement | null>(null);
@@ -187,7 +204,8 @@ export default function BreathPage() {
       kind: 'checkin',
       pattern: current.pattern,
       rate: current.rate,
-      startedMs: current.startedMs,
+      startedMs: current.beganMs,
+      stoodMs: current.startedMs - current.beganMs,
       elapsedMs,
       plannedSeconds: current.minutes * 60,
     };
@@ -208,7 +226,7 @@ export default function BreathPage() {
     const started = focusStart.current;
     focusStart.current = null;
     void started?.then((ok) => {
-      if (ok && mounted.current) navigate('/focus');
+      if (ok && mounted.current) navigate('/focus/session');
     });
   };
 
@@ -234,10 +252,8 @@ export default function BreathPage() {
   return (
     <div class="breath-page">
       <h1>التنفّس</h1>
-      <Card class="breath-safety">
-        <p>{SAFETY_TEXT}</p>
-      </Card>
-      <div class="page-cols">
+      {/* the session's page is the session alone: the week and the tests wait on the start page */}
+      <div class={onSessionPage ? 'breath-session-cols' : 'page-cols'}>
         <div class="breath-main">
           <HeroCard class="breath-hero">
             <div class="breath-stage" data-stage={stage.kind}>
@@ -252,9 +268,10 @@ export default function BreathPage() {
                       <Button onClick={clearFollowUp}>بلا تركيز بعدها</Button>
                     </p>
                   )}
-                  <PatternPicker pattern={choice.pattern} rate={choice.rate} onChange={pickPattern} />
+                  <PatternPicker pattern={choice.pattern} rate={choice.rate} />
                   <SessionSheet
                     choice={choice}
+                    pattern={choice.pattern}
                     onChange={change}
                     disabled={busy}
                     online={online}
@@ -291,28 +308,32 @@ export default function BreathPage() {
             </div>
           </HeroCard>
         </div>
-        <div class="breath-side">
-          <Card title="هذا الأسبوع" class="breath-card">
-            <StateFrame
-              state={sessionsQuery.state}
-              stale={sessionsQuery.stale}
-              empty={sessionsQuery.state !== 'loading' && sessions.length === 0}
-              emptyText="لا جلسات بعد."
-              emptyAction={<Button onClick={() => startRef.current?.focus()}>بدء جلسة</Button>}
-              onRetry={sessionsQuery.reload}
-              skeleton={
-                <div class="week-skeleton">
-                  <Skeleton round blockSize="112px" inlineSize="112px" />
-                  <Skeleton inlineSize="60%" />
-                </div>
-              }
-            >
-              <WeekRing sessions={sessions} today={today} weekStart={getWeekStart()} target={target} />
-            </StateFrame>
-          </Card>
-          <HoldTest {...testProps} />
-        </div>
+        {!onSessionPage && (
+          <div class="breath-side">
+            <Card title="هذا الأسبوع" class="breath-card">
+              <StateFrame
+                state={sessionsQuery.state}
+                stale={sessionsQuery.stale}
+                // empty is the week itself: its seven days at zero, and what a first session takes (plan 3.10)
+                empty={false}
+                emptyText="لا جلسات بعد."
+                onRetry={sessionsQuery.reload}
+                skeleton={
+                  <div class="week-skeleton">
+                    <Skeleton round blockSize="112px" inlineSize="112px" />
+                    <Skeleton inlineSize="60%" />
+                  </div>
+                }
+              >
+                <WeekRing sessions={sessions} today={today} weekStart={getWeekStart()} target={target} />
+              </StateFrame>
+            </Card>
+            <HoldTest {...testProps} />
+          </div>
+        )}
       </div>
+      {/* the styles to compare, full width at the foot of the start page (plan 3.10); not while a session runs */}
+      {!onSessionPage && stage.kind === 'idle' && <StyleGrid pattern={choice.pattern} onChange={pickPattern} />}
     </div>
   );
 }

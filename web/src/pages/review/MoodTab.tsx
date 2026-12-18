@@ -1,13 +1,14 @@
-import { useMemo } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 
 import { YearGrid } from '../../charts/YearGrid';
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
 import { valueNum } from '../../lib/value';
 import { useMoodData } from '../../review/data';
-import { moodByActivity, yearDays, yearLabel } from '../../review/mood-stats';
+import { type MoodLogOut, moodByActivity, spanFigures, yearDays, yearLabel } from '../../review/mood-stats';
 import { useCalendar } from '../../settings/calendar';
 import { Card } from '../../ui/Card';
+import { type Option, Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { LinkButton } from '../home/LinkButton';
@@ -18,6 +19,39 @@ function MoodSkeleton() {
       <Skeleton blockSize="150px" />
       <Skeleton blockSize="120px" />
     </div>
+  );
+}
+
+const SPANS: readonly Option<'7' | '30'>[] = [
+  { value: '7', label: '7 أيام' },
+  { value: '30', label: '30 يوماً' },
+];
+
+/** «المزاج: 7 أيام / 30 يوماً» (V3-09, plan 3.12): the average out of 5, the days with a mood and the days at the top
+ *  grade, over the last 7 or 30 days up to today. Figures of what was logged, nothing more. */
+function SpanCard({ mood, today }: { mood: readonly MoodLogOut[]; today: Day }) {
+  const [span, setSpan] = useState<'7' | '30'>('7');
+  const days = Number(span);
+  const f = useMemo(() => spanFigures(mood, today, days), [mood, today, days]);
+  return (
+    <Card title="المزاج: 7 أيام / 30 يوماً">
+      <Segmented label="مدة المزاج" options={SPANS} value={span} onChange={(next) => setSpan(next === '30' ? '30' : '7')} />
+      {f.average === null ? (
+        <p class="review-none">لا مزاج مسجّل في هذه المدة</p>
+      ) : (
+        <ul class="review-span">
+          <li>
+            <span>المتوسط</span> <b class="num">{`${valueNum(f.average)} من ${fmt.num(5)}`}</b>
+          </li>
+          <li>
+            <span>أيام التسجيل</span> <b class="num">{`${fmt.num(f.logged)} من ${fmt.num(days)}`}</b>
+          </li>
+          <li>
+            <span>أيام بأعلى درجة</span> <b class="num">{fmt.num(f.top)}</b>
+          </li>
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -42,6 +76,7 @@ export function MoodTab({ today }: { today: Day }) {
       skeleton={<MoodSkeleton />}
     >
       <div class="review-mood">
+        <SpanCard mood={data.mood} today={today} />
         <Card title={`شبكة ${fmt.num(year, { useGrouping: false })}`}>
           <YearGrid year={year} days={days} label={yearLabel(year, days)} weekStart={weekStart} />
         </Card>

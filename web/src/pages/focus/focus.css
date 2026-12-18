@@ -53,6 +53,11 @@
   font-size: var(--fs-body);
 }
 
+/* «أُلغيت الجلسة» is an output (a status): a line of its own, as the paragraph it was. */
+.focus-undone {
+  display: block;
+}
+
 .focus-saved p + p {
   margin-block-start: var(--sp-1);
   color: var(--c-ink-2);
@@ -86,7 +91,23 @@
 }
 
 .focus-custom {
-  inline-size: min(100%, 12rem);
+  display: flex;
+  align-items: end;
+  gap: var(--sp-2);
+  inline-size: min(100%, 18rem);
+}
+
+/* «−5» and «+5» (V3-09): two square targets of the hit size beside the field. */
+.focus-stepper {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.focus-stepper .btn {
+  min-inline-size: var(--hit);
+  min-block-size: var(--hit);
+  padding-inline: 0;
+  font-weight: 600;
 }
 
 .focus-favorites,
@@ -104,6 +125,36 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-3);
+}
+
+/* «جلسة جديدة» (V3-09): the ring of the session before it starts, beside the choice of minutes. */
+.focus-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.focus-start > .focus-presets {
+  flex: 1 1 260px;
+  min-inline-size: 0;
+}
+
+.focus-preview {
+  position: relative;
+  flex: none;
+  inline-size: 120px;
+  block-size: 120px;
+}
+
+.focus-preview-figure {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .focus-visual {
@@ -278,4 +329,10 @@
 
 .focus-breathe-link:hover {
   background: var(--c-blue-pale);
+}
+
+/* The zero start (V3-09): one quiet line above the templates. */
+.focus-empty {
+  margin: 0;
+  color: var(--c-ink-2);
 }

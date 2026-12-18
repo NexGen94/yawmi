@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import 'fake-indexeddb/auto';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
@@ -219,7 +221,7 @@ describe('the choices are kept with PATCH /v1/settings (breath_prefs)', () => {
   it('a style that is not one of the six, or a rate outside the four, is not taken from the server', async () => {
     serve({ settings: { breath_prefs: { pattern: 'box' as 'calm', minutes: 5, rate: 9, sound: false } } });
     await openPage();
-    await screen.findByText('لا جلسات بعد.');
+    await screen.findByText('أول جلسة في دقيقتين');
     expect(checked('الأسلوب')).toBe('تركيز');
     expect(checked(RATE_GROUP)).toBe('6');
   });
@@ -435,6 +437,29 @@ describe('reduced motion and sound', () => {
     }));
   }
 
+  // Plan 3.10 / section 8: a quiet preview of the bubble before the start, following the timing of the chosen style,
+  // still under reduced motion. It is decoration (hidden from assistive tech): the style is named in words.
+  it('before the start, a preview of the bubble follows the chosen style, and is still with reduced motion', async () => {
+    media(false);
+    serve();
+    await openPage();
+    const preview = document.querySelector('.breath-preview') as HTMLElement;
+    expect(preview).not.toBeNull();
+    expect(preview.getAttribute('aria-hidden')).toBe('true');
+    expect(preview.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('inhale');
+    expect(preview.querySelector('[data-motion]')?.getAttribute('data-motion')).toBe('full');
+    start();
+    await screen.findByRole('img', { name: /فقاعة التنفّس/ });
+    expect(document.querySelector('.breath-preview')).toBeNull();
+  });
+
+  it('the preview is still under prefers-reduced-motion', async () => {
+    media(true);
+    serve();
+    await openPage();
+    expect(document.querySelector('.breath-preview [data-motion]')?.getAttribute('data-motion')).toBe('reduced');
+  });
+
   it('with prefers-reduced-motion the phase is text, «شهيق 4 ث», and the bubble does not move', async () => {
     media(true);
     serve();
@@ -535,7 +560,7 @@ describe('the weekly ring and the dots', () => {
     await writeCache(meditationQueryKey, [sess({ kind: 'meditation', pattern: 'silent', duration_seconds: 1800 })], scopeTicket());
     const server = serve();
     await openPage();
-    await screen.findByText('لا جلسات بعد.');
+    await screen.findByText('أول جلسة في دقيقتين');
     for (const call of server.of('GET', '/v1/breath/sessions')) expect(new URLSearchParams(call.search).get('kind')).toBe('breath');
   });
 
@@ -576,6 +601,23 @@ describe('the weekly ring and the dots', () => {
     expect(items.map((i) => i.getAttribute('data-done'))).toEqual(['true', 'false', 'true', 'false', 'false', 'false', 'false']);
     expect(items[0]?.textContent).toContain('جلسة');
     expect(items[1]?.textContent).toContain('بلا جلسة');
+  });
+
+  it('each day is a column of its own: its minutes, a bar of them and its short name, seven equal columns (V3-09)', async () => {
+    serve({ sessions: [sess({ day: '2026-11-08', duration_seconds: 300 }), sess({ day: '2026-11-08', duration_seconds: 120 }), sess({ day: '2026-11-10', duration_seconds: 60 })] });
+    await openPage();
+    const list = await screen.findByRole('list', { name: 'جلسات الأسبوع' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((i) => i.querySelector('.day-min')?.textContent)).toEqual(['7', '0', '1', '0', '0', '0', '0']);
+    expect(items.every((i) => i.querySelector('.day-bar') !== null)).toBe(true);
+    // the short names of the prototype, so they fit a narrow column at 390px
+    expect(items.map((i) => i.querySelector('.day-name')?.textContent)).toEqual(['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت']);
+    // the tallest day fills the column; a day without minutes keeps a sliver, never a gap
+    expect((items[0]?.querySelector('.day-bar') as HTMLElement).style.getPropertyValue('--p')).toBe('1');
+    expect((items[1]?.querySelector('.day-bar') as HTMLElement).style.getPropertyValue('--p')).toBe('0');
+    // the columns are a grid of seven equal tracks: the marks, the minutes and the names cannot run into each other
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/breath/breath.css'), 'utf8');
+    expect(css).toMatch(/\.session-dots\s*\{[^}]*grid-template-columns:\s*repeat\(7,\s*minmax\(0,\s*1fr\)\)/);
   });
 
   it('a session finished now adds its minutes at once, before the server holds it', async () => {
@@ -758,6 +800,60 @@ describe('the hold test', () => {
   });
 });
 
+// Plan 3.10 (V3-09): the styles are a grid of cards at the foot of the page, full width, each with its name, its
+// inhale and exhale, «متى:» and «قد يساعد على:», in place of a narrow row of buttons. And the safety text is a line
+// under «بدء», not a wide band at the top.
+describe('the grid of the styles and the safety line', () => {
+  it('six cards in a radio group «الأسلوب», below the hero, each with its timing and its two lines', async () => {
+    serve();
+    await openPage();
+    const section = screen.getByRole('region', { name: 'الأساليب' });
+    const group = within(section).getByRole('radiogroup', { name: 'الأسلوب' });
+    expect(group.closest('.breath-hero')).toBeNull();
+    const cards = within(group).getAllByRole('radio');
+    expect(cards).toHaveLength(6);
+    const calm = within(group).getByRole('radio', { name: 'تهدئة' });
+    const said = (calm.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    expect(said).toContain('متى:');
+    expect(said).toContain('قد يساعد على:');
+    // the ratio and the rate of the style, to compare (the hero says the seconds of the chosen one)
+    expect(said).toMatch(/2:3 · 6 نفَس\/د/);
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/breath/breath.css'), 'utf8');
+    expect(css).toMatch(/\.style-grid\s*\{[^}]*grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(260px,\s*1fr\)\)/);
+  });
+
+  it('choosing a card chooses the style, and the arrow keys move along the cards', async () => {
+    serve();
+    await openPage();
+    const group = screen.getByRole('radiogroup', { name: 'الأسلوب' });
+    fireEvent.click(within(group).getByRole('radio', { name: 'تركيز' }));
+    expect(within(group).getByRole('radio', { name: 'تركيز' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(group).getAllByRole('radio').filter((r) => r.tabIndex === 0)).toHaveLength(1);
+  });
+
+  it('the style the hour asks for carries «مقترح لهذه الساعة», and no other card does', async () => {
+    serve();
+    await openPage();
+    const group = screen.getByRole('radiogroup', { name: 'الأسلوب' });
+    const tags = group.querySelectorAll('.style-card-tag');
+    expect(tags).toHaveLength(1);
+    expect(tags[0]?.textContent).toBe('مقترح لهذه الساعة');
+    // Noon in Riyadh: the hour asks for «تركيز»; the tag is part of what its radio says
+    const focus = within(group).getByRole('radio', { name: 'تركيز' });
+    expect(focus.getAttribute('aria-describedby')).toContain(tags[0]?.id ?? 'none');
+  });
+
+  it('the safety text is a line under «بدء», and there is no band at the top', async () => {
+    serve();
+    await openPage();
+    const line = screen.getByText(SAFETY);
+    const startButton = screen.getByRole('button', { name: 'بدء' });
+    expect(startButton.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.closest('.session-sheet')).not.toBeNull();
+    expect(document.querySelector('.breath-safety')).toBeNull();
+  });
+});
+
 describe('the safety text and the four states', () => {
   it('the safety text is always on the page: loading, ready, error, offline', async () => {
     serve();
@@ -768,7 +864,7 @@ describe('the safety text and the four states', () => {
     );
     // loading: the first paint
     expect(screen.getByText(SAFETY)).toBeTruthy();
-    await screen.findByText(/لا جلسات/);
+    await screen.findByText('أول جلسة في دقيقتين');
     expect(screen.getByText(SAFETY)).toBeTruthy();
   });
 
@@ -780,10 +876,16 @@ describe('the safety text and the four states', () => {
     expect(screen.getByText(SAFETY)).toBeTruthy();
   });
 
-  it('empty: says what is missing', async () => {
+  it('empty: the seven days of the week at zero, and what a first session takes (plan 3.10)', async () => {
     serve();
     await openPage();
-    await screen.findByText('لا جلسات بعد.');
+    await screen.findByText('أول جلسة في دقيقتين');
+    const week = screen.getByRole('region', { name: 'هذا الأسبوع' });
+    const bars = week.querySelectorAll('.day-bar');
+    expect(bars).toHaveLength(7);
+    for (const bar of bars) expect((bar as HTMLElement).style.getPropertyValue('--p')).toBe('0');
+    expect(week.textContent).toMatch(/(^|\D)0 (دقائق|دقيقة)/);
+    expect(screen.queryByText('لا جلسات بعد.')).toBeNull();
     expect(screen.getByText(SAFETY)).toBeTruthy();
   });
 

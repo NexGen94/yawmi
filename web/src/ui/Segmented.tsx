@@ -8,6 +8,8 @@ export interface Option<T extends string> {
   label: string;
   /** This option cannot be chosen (the others can). */
   disabled?: boolean;
+  /** The id of a text that describes this option (the reason it is off, say). */
+  describedBy?: string;
 }
 
 export interface SegmentedProps<T extends string> {
@@ -72,6 +74,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, d
           role="radio"
           class="segment"
           disabled={disabled || option.disabled}
+          aria-describedby={option.describedBy}
           aria-checked={i === selected && option.value === value ? 'true' : 'false'}
           tabIndex={tabEach ? (option.disabled ? -1 : 0) : i === selected ? 0 : -1}
           onClick={() => onChange(option.value)}

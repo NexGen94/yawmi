@@ -35,7 +35,7 @@ async function seed(api: Api, offsets: [number, number], marker: string, mood: n
   return { first, second };
 }
 
-async function tab(page: Page, name: 'الأسبوع' | 'السجل' | 'المزاج'): Promise<void> {
+async function tab(page: Page, name: 'الأسبوع' | 'اليوميات' | 'المزاج'): Promise<void> {
   await page.getByRole('radio', { name, exact: true }).click();
   await expect(page.getByRole('radio', { name, exact: true })).toBeChecked();
 }
@@ -103,7 +103,7 @@ test('the review: the week with its insight, the journal timeline and the mood, 
   await expect(page.getByRole('region', { name: 'المراجعات السابقة' })).toBeVisible();
 
   // ---- the journal ----
-  await tab(page, 'السجل');
+  await tab(page, 'اليوميات');
   await expect(page).toHaveURL(/\/review\?tab=journal$/);
   await expect(page.getByText(`${marker} مساء`)).toBeVisible();
   await expect(page.getByText(`${marker} صباح`, { exact: true })).toBeVisible();
@@ -130,12 +130,12 @@ test('the review: the week with its insight, the journal timeline and the mood, 
   await shot(page, 'review-mood');
 
   // ---- without a connection: the saved copy of a tab that was read, and the AI says it needs one ----
-  await tab(page, 'السجل');
+  await tab(page, 'اليوميات');
   await expect(page.getByText(`${marker} مساء`)).toBeVisible();
   await tab(page, 'الأسبوع');
   await expect(figures).toBeVisible();
   await context.setOffline(true);
-  await tab(page, 'السجل');
+  await tab(page, 'اليوميات');
   await expect(page.getByText('نسخة محفوظة · بلا اتصال')).toBeVisible();
   await expect(page.getByText(`${marker} مساء`)).toBeVisible();
   await expectNoSeriousA11y(page);

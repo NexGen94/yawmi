@@ -2,6 +2,7 @@
 // this device and sent to their other devices like the quick rail (settings/synced.ts, key `nudges`). Kept
 // and shown only: no nudge is sent from them yet.
 
+import { kvGet, kvSetFor, scopeTicket, ticketHolds } from '../../../data/cache';
 import { syncedStore } from '../../../settings/synced';
 
 export type NudgeTone = 'calm' | 'direct';
@@ -58,7 +59,31 @@ const store = syncedStore({
   toServer: (value: Nudges) => ({ ...value }),
 });
 
-/** The nudges in force and a way to change them; the component draws again on every change. */
-export function useNudges(): { nudges: Nudges; update(next: Nudges): void } {
-  return { nudges: store.use(), update: store.update };
+/** The nudges in force and a way to change them; the component draws again on every change. `loaded` is null until
+ *  the copy of the person in force is read (before it the nudges are the default, not theirs), then new for each
+ *  person. */
+export function useNudges(): { nudges: Nudges; update(next: Nudges): void; loaded: number | null } {
+  return { nudges: store.use(), update: store.update, loaded: store.useLoaded() };
+}
+
+// The limit they had while on, for the switch to bring back (V3-09). Kept on this device for the person in force (the
+// pattern of focus/custom.ts: the scope is taken before the first await, and what was read is used only while it
+// holds), not sent with the nudges: the other devices keep their own.
+export const LAST_ON_KEY = 'nudges-last-on';
+let writingLastOn: Promise<unknown> = Promise.resolve();
+
+/** Keeps a limit of one or more as the one the switch brings back. */
+export function rememberLastOn(limit: number): void {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_NUDGES_PER_DAY) return;
+  const ticket = scopeTicket();
+  writingLastOn = kvSetFor(LAST_ON_KEY, limit, ticket).catch(() => undefined);
+}
+
+/** The limit kept for the person in force, or undefined (none, not a limit, or the person changed meanwhile). */
+export async function restoreLastOn(): Promise<number | undefined> {
+  const ticket = scopeTicket();
+  await writingLastOn;
+  const saved = await kvGet<unknown>(LAST_ON_KEY).catch(() => undefined);
+  if (!Number.isInteger(saved) || (saved as number) < 1 || (saved as number) > MAX_NUDGES_PER_DAY || !ticketHolds(ticket)) return undefined;
+  return saved as number;
 }

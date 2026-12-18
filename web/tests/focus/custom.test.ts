@@ -6,7 +6,7 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { CUSTOM_KEY, rememberCustom, restoreCustom } from '../../src/focus/custom';
+import { CHOICE_KEY, CUSTOM_KEY, rememberChoice, rememberCustom, restoreChoice, restoreCustom } from '../../src/focus/custom';
 import { closeDb } from '../../src/sync/outbox';
 import { endScope, loadScope, setCurrentUser } from '../../src/sync/scope';
 import { seedNamed } from '../helpers/idb-named';
@@ -63,5 +63,44 @@ describe('the custom focus minutes', () => {
   it('what is remembered is the clamped step, never the raw number', async () => {
     rememberCustom(42);
     expect(await restoreCustom()).toBe(40);
+  });
+});
+
+describe('the kind of the last duration picked (focus-choice)', () => {
+  it('remembers a preset or a custom pick per person, and forgets on person change', async () => {
+    rememberChoice({ kind: 'preset', minutes: 90 });
+    expect(await restoreChoice()).toEqual({ kind: 'preset', minutes: 90 });
+    rememberChoice({ kind: 'custom', minutes: 42 });
+    expect(await restoreChoice()).toEqual({ kind: 'custom', minutes: 40 });
+    setCurrentUser(USER_B);
+    expect(await restoreChoice()).toBeUndefined();
+    setCurrentUser(USER_A);
+    expect(await restoreChoice()).toEqual({ kind: 'custom', minutes: 40 });
+  });
+
+  it('without a kept choice, the custom minutes of before come back as a custom pick (the old devices)', async () => {
+    await seedNamed(A_DB, 'kv', CUSTOM_KEY, 50);
+    expect(await restoreChoice()).toEqual({ kind: 'custom', minutes: 50 });
+  });
+
+  it('a kept choice wins over the custom minutes of before', async () => {
+    await seedNamed(A_DB, 'kv', CUSTOM_KEY, 50);
+    await seedNamed(A_DB, 'kv', CHOICE_KEY, { kind: 'preset', minutes: 25 });
+    expect(await restoreChoice()).toEqual({ kind: 'preset', minutes: 25 });
+  });
+
+  it('a kept choice that is not a valid one is ignored, and the custom minutes of before are used', async () => {
+    await seedNamed(A_DB, 'kv', CUSTOM_KEY, 50);
+    for (const bad of [{ kind: 'preset', minutes: 33 }, { kind: 'other', minutes: 25 }, { kind: 'custom', minutes: 'x' }, 'preset', 25]) {
+      await seedNamed(A_DB, 'kv', CHOICE_KEY, bad);
+      expect(await restoreChoice(), JSON.stringify(bad)).toEqual({ kind: 'custom', minutes: 50 });
+    }
+  });
+
+  it('a read that ends after another person was paired gives nothing', async () => {
+    await seedNamed(A_DB, 'kv', CHOICE_KEY, { kind: 'preset', minutes: 90 });
+    const restored = restoreChoice();
+    setCurrentUser(USER_B);
+    expect(await restored).toBeUndefined();
   });
 });
