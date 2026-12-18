@@ -30,7 +30,7 @@ dev = [
     "pytest-asyncio",
     "respx",
     "ruff",
-    "sqlfluff",
+    "sqlfluff>=4.5,<4.6",  # 4.6 flags existing migrations (CP01, RF04); see FAILURES 2026-12-18
     "freezegun",
     "pytest-xdist",
     "pyyaml",
