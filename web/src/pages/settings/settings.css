@@ -278,6 +278,7 @@ kbd {
   display: flex;
   align-items: center;
   min-block-size: var(--hit);
+  min-inline-size: var(--hit);
   padding-inline: var(--sp-3);
   border: 0;
   border-radius: 12px;
@@ -335,6 +336,7 @@ kbd {
 
   .settings-nav-item {
     flex: none;
+    justify-content: center;
     border-radius: var(--radius-pill);
     white-space: nowrap;
   }

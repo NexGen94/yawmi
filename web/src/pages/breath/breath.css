@@ -273,9 +273,10 @@
   cursor: pointer;
 }
 
-/* The style's name is the radio: 44px tall, the card's own words around it. */
+/* The style's name is the radio: at least 44 by 44 (a name may be one short word), the card's own words around it. */
 .style-card-radio {
   min-block-size: var(--hit);
+  min-inline-size: var(--hit);
   padding: 0;
   border: 0;
   background: none;
