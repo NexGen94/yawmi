@@ -325,8 +325,8 @@ test('meditate-session: the settle, the minutes and the question pass the checks
 });
 
 // D-171 #15: a running focus session and a running breath have their own routes, reached by «بدء» on the start page
-// (a cold visit goes back to the start page), so their views get the checks on the way. Each ends without a record:
-// the focus is discarded, the breath ended under a second records nothing.
+// (a cold visit goes back to the start page), so their views get the checks on the way. The focus ends without a
+// record (it is discarded); the breath ends after the checks, so its question is answered with «تجاوز».
 // route: /focus/session
 test('focus-session: the running session and its wrap-up pass the checks', async ({ paired: page }) => {
   await page.goto('/focus');
@@ -349,7 +349,12 @@ test('breath-session: the running breath passes the checks, and its start page i
   await page.getByRole('button', { name: 'بدء', exact: true }).click();
   await expect(page).toHaveURL(/\/breath\/session$/);
   await inspect(page, 'breath-session-running');
+  // the checks take more than a second, so ending it is a session: its question is on the session's page too
   await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'الشعور بعد الجلسة' })).toBeVisible();
+  await expect(page).toHaveURL(/\/breath\/session$/);
+  await inspect(page, 'breath-session-question');
+  await page.getByRole('button', { name: 'تجاوز' }).click();
   await expect(page).toHaveURL(/\/breath$/);
 });
 
