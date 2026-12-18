@@ -18,3 +18,13 @@ describe('the settings index on a phone', () => {
     expect(phone).toMatch(/\.settings-group,\s*\.settings-group \[id\]\s*\{[^}]*scroll-margin-block-start:\s*calc\(var\(--top\) \+ var\(--hit\)/);
   });
 });
+
+describe('the settings index on a desktop', () => {
+  // The index is the side column (V3-09); the old two columns of cards (column-count on the state frame) would split
+  // the index and the cards into columns of their own and push the page wider than the window at 1280 (CI, e2e).
+  it('the cards are one column beside the index: no column-count around them', () => {
+    const rules = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(rules).not.toMatch(/column-count/);
+    expect(rules).toMatch(/\.settings-layout\s*\{[^}]*grid-template-columns:\s*240px minmax\(0, 1fr\)/);
+  });
+});

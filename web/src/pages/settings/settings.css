@@ -176,21 +176,8 @@ kbd {
   gap: var(--sp-2);
 }
 
-/* Wide: two columns of cards, as design section 4 says for 1280 (the page was one 4,300 px column),
-   and a field no wider than a line of text. */
-@media (width >= 1100px) {
-  .settings-page .state-frame {
-    column-count: 2;
-    column-gap: var(--sp-6);
-  }
-
-  .settings-page .settings-card {
-    break-inside: avoid;
-    margin-block-start: 0;
-    margin-block-end: var(--sp-6);
-  }
-}
-
+/* Wide: the index of the four groups is the side column beside the cards (V3-09, below), in place of the two
+   columns of cards of design section 4; a field is no wider than a line of text. */
 .settings-page input.field-input {
   max-inline-size: min(100%, 22rem);
 }
