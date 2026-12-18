@@ -16,6 +16,11 @@ updates:
       api-minor-patch:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # sqlfluff 4.6 flags existing migrations (CP01, RF04). It is pinned below 4.6 in
+      # api/pyproject.toml until the migrations are linted clean against it, by hand.
+      - dependency-name: sqlfluff
+        versions: [">=4.6"]
 
   # The PWA and the API type generator (its own package, TypeScript 5 for openapi-typescript).
   - package-ecosystem: npm
