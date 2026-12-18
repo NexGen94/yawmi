@@ -1101,3 +1101,19 @@ li.goal-item.goal-off {
   fill: var(--c-ink-2);
   font-size: var(--fs-min);
 }
+
+/* «ملاحظة الأسبوع» (V3-08): the plain sentences of this week, as a quiet tinted card */
+.week-note {
+  background: var(--c-blue-pale);
+}
+
+.week-note-line {
+  margin: 0;
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+  line-height: 1.7;
+}
+
+.week-note-line + .week-note-line {
+  margin-block-start: var(--sp-2);
+}

@@ -22,6 +22,7 @@ import { achievementsKey, loadAchievements } from './achievements/data';
 import { useGraceNotice } from './achievements/grace-notice';
 import { HabitGroups } from './HabitGroups';
 import { HabitsOverview } from './HabitsOverview';
+import { WeekNoteCard } from './WeekNoteCard';
 import { RestDayDialog } from './RestDayDialog';
 import { inScope, parseScope, parseStatus, type Scope } from './scope';
 import { StatusFilter } from './StatusFilter';
@@ -319,6 +320,7 @@ function HabitsBoard() {
             </div>
             <div class="habits-side">
               <HabitsOverview habits={habits.items.map((item) => item.habit)} logs={habits.logs} today={habits.day} />
+              <WeekNoteCard habits={habits.items.map((item) => item.habit)} logs={habits.logs} today={habits.day} />
             </div>
           </div>
         </div>

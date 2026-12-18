@@ -197,6 +197,16 @@ describe('habits list: what each row says', () => {
   });
 });
 
+describe('habits list: «ملاحظة الأسبوع»', () => {
+  it('a card in the side column says this week in plain sentences', async () => {
+    await open('/habits?status=all');
+    const card = screen.getByRole('region', { name: 'ملاحظة الأسبوع' });
+    expect(card.closest('.habits-side')).toBeTruthy();
+    expect(card.textContent).toMatch(/هذا الأسبوع/);
+    expect(card.textContent).not.toContain('؟');
+  });
+});
+
 describe('habits list: the three groups', () => {
   // V3-08 (prototype V3-00): the board's groups are times of the day, «الصباح» «الضحى» «المساء», from the habit's
   // anchor; each says how many of its habits are done, and the one of the hour is marked «الآن».
