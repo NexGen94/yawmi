@@ -93,13 +93,22 @@ describe('the smart nudges section', () => {
     expect(await readNamed(A_DB, 'kv', 'nudges.at')).toBe(event?.occurred_at);
   });
 
-  it('none a day is a choice, and says so', async () => {
+  // V3-09: turning the nudges off is a switch of its own, and the limit is 1 to 3 while they are on. «Off» is kept
+  // as the same synced value it was (daily_limit 0), so the other devices read it as before.
+  it('the switch turns them off (none a day, and says so) and on again at the limit they had', async () => {
     render(<NudgesSection />);
-    fireEvent.click(screen.getByRole('radio', { name: '0' }));
-    await waitFor(async () => expect(await queued()).toHaveLength(1));
-    const [event] = await queued();
-    expect((event?.payload as { value: { daily_limit: number } }).value.daily_limit).toBe(0);
+    const toggle = screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(within(screen.getByRole('radiogroup', { name: 'الحد اليومي' })).getAllByRole('radio').map((r) => r.textContent)).toEqual(['1', '2', '3']);
+    fireEvent.click(screen.getByRole('radio', { name: '3' }));
+    fireEvent.click(toggle);
+    await waitFor(async () => expect(await queued()).toHaveLength(2));
+    expect(((await queued())[1]?.payload as { value: { daily_limit: number } }).value.daily_limit).toBe(0);
     expect(screen.getByText('لا تنبيهات في اليوم.')).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: 'الحد اليومي' })).toBeNull();
+    fireEvent.click(screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' }));
+    await waitFor(async () => expect(await queued()).toHaveLength(3));
+    expect(((await queued())[2]?.payload as { value: { daily_limit: number } }).value.daily_limit).toBe(3);
   });
 
   it('a quiet hour is kept once it is a whole time, and not before', async () => {
