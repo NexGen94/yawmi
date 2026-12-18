@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { emptyForm, fromHabit, withType, type HabitForm } from '../../src/habits/form';
-import { saveHabit } from '../../src/habits/save';
+import { saveHabit, setHabitGoal } from '../../src/habits/save';
 import type { HabitOut } from '../../src/habits/types';
 import { closeDb } from '../../src/sync/outbox';
 import { setCurrentUser } from '../../src/sync/scope';
@@ -138,6 +138,48 @@ describe('a habit save whose person changes between its two requests', () => {
 
     expect(result).toMatchObject({ ok: true });
     expect(requests()).toEqual(['POST /v1/habits', 'PUT /v1/indicators/habit/u_steps']);
+    expect(sent.every((s) => s.auth === `Bearer ${tokenFor(USER_A)}`)).toBe(true);
+  });
+});
+
+// SEC-7 (security review of V3-08): linking a habit to a goal is two requests too, the goal's draft
+// (`POST /v1/goals/{ref}/to-habit`) and then the PATCH of the habit. The person is decided once, at the start.
+describe('a goal link whose person changes between the draft and the PATCH', () => {
+  const draft = (): Response =>
+    json({ goal_ref: 'ms-7', outcome: 'G-00000007', ac_ref: null, title_ar: 'قراءة', kind: 'duration', unit: 'min', target_per_period: 20, period: 'week' });
+
+  it('a switch in this tab after the draft sends no PATCH under B, and the link says it failed', async () => {
+    serve({ 'PATCH /v1/habits/u_1': () => json(stored({ goal_ref: 'ms-7' })) }, 'POST /v1/goals/ms-7/to-habit');
+    let result: unknown;
+    await holdThen(setHabitGoal('u_1', 'ms-7').then((r) => (result = r)), becomeB, draft());
+
+    expect(requests()).toEqual(['POST /v1/goals/ms-7/to-habit']);
+    expect(result).not.toBe('');
+  });
+
+  it('a change written by another tab after the draft sends no PATCH', async () => {
+    serve({ 'PATCH /v1/habits/u_1': () => json(stored({ goal_ref: 'ms-7' })) }, 'POST /v1/goals/ms-7/to-habit');
+    let result: unknown;
+    await holdThen(
+      setHabitGoal('u_1', 'ms-7').then((r) => (result = r)),
+      () => localStorage.setItem('yawmi.user', USER_B),
+      draft(),
+    );
+
+    expect(requests()).toEqual(['POST /v1/goals/ms-7/to-habit']);
+    expect(result).not.toBe('');
+  });
+
+  it("control: with A in force the draft and the PATCH go out under A's token, and the link is saved", async () => {
+    serve({
+      'POST /v1/goals/ms-7/to-habit': draft,
+      'PATCH /v1/habits/u_1': () => json(stored({ goal_ref: 'ms-7' })),
+    });
+
+    const result = await setHabitGoal('u_1', 'ms-7');
+
+    expect(result).toBe('');
+    expect(requests()).toEqual(['POST /v1/goals/ms-7/to-habit', 'PATCH /v1/habits/u_1']);
     expect(sent.every((s) => s.auth === `Bearer ${tokenFor(USER_A)}`)).toBe(true);
   });
 });

@@ -16,6 +16,8 @@ export interface DraftRequest {
   /** An indicator of the plan, for a draft with a numeric target. */
   kpi?: string | null;
   period?: HabitPeriod;
+  /** The person's own `fetch` (`scopeFetch`) when the draft is the first request of a longer action (SEC-7). */
+  fetch?: (request: Request) => Promise<Response>;
 }
 
 /** The suggested habit for the milestone or card `ref`. Never throws: a failure is `{ ok: false }`. */
@@ -27,6 +29,7 @@ export async function requestDraft(ref: string, request: DraftRequest = {}): Pro
       params: { path: { ref } },
       body,
       signal: AbortSignal.timeout(DRAFT_TIMEOUT_MS),
+      ...(request.fetch ? { fetch: request.fetch } : {}),
     });
     return result.response.ok && result.data !== undefined ? { ok: true, draft: result.data } : { ok: false };
   } catch (error: unknown) {

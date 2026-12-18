@@ -153,9 +153,9 @@ export async function saveHabit(f: HabitForm, original?: HabitOut, options: Save
 }
 
 /** The goal fields of a link, as the editor's draft sets them (`fromDraft`); an unlink clears them. Null: no draft. */
-async function goalFields(goalRef: string | null): Promise<Pick<HabitPatch, 'goal_ref' | 'outcome' | 'ac_ref'> | null> {
+async function goalFields(goalRef: string | null, fetch: ScopeFetch): Promise<Pick<HabitPatch, 'goal_ref' | 'outcome' | 'ac_ref'> | null> {
   if (goalRef === null) return { goal_ref: null, outcome: null, ac_ref: null };
-  const result = await requestDraft(goalRef);
+  const result = await requestDraft(goalRef, { fetch });
   if (!result.ok) return null;
   const { goal_ref, outcome, ac_ref } = result.draft;
   return { goal_ref, outcome, ac_ref };
@@ -167,16 +167,25 @@ async function goalFields(goalRef: string | null): Promise<Pick<HabitPatch, 'goa
  *  outcome on the server's lists; an unlink clears all three. Returns '' when saved, else the message to show. */
 export async function setHabitGoal(code: string, goalRef: string | null): Promise<string> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return OFFLINE_MESSAGE;
-  const link = await goalFields(goalRef);
-  if (link === null) return DRAFT_FAILED;
+  // The draft and the PATCH are one action: the person it is for is decided once, here (SEC-7), as in `saveHabit`.
+  const ticket = scopeTicket();
+  if (!mayAct()) return FAILED_MESSAGE;
+  const fetch = scopeFetch();
   try {
+    const link = await goalFields(goalRef, fetch);
+    if (!ticketHolds(ticket)) return FAILED_MESSAGE;
+    if (link === null) return DRAFT_FAILED;
     const result = await api.PATCH('/v1/habits/{code}', {
       params: { path: { code } },
       body: link,
       signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+      fetch,
     });
+    if (!ticketHolds(ticket)) return FAILED_MESSAGE;
     return result.response.ok ? '' : FAILED_MESSAGE;
   } catch (error: unknown) {
+    // the session now belongs to someone else: nothing more was sent
+    if (error instanceof UserChanged) return FAILED_MESSAGE;
     if (isAbortOrTimeout(error)) return TIMEOUT_MESSAGE;
     if (error instanceof TypeError) return OFFLINE_MESSAGE;
     throw error;
