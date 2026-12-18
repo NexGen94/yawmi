@@ -429,6 +429,59 @@ describe('the goal of the link', () => {
   });
 });
 
+describe('the minutes of the link (the home and the morning hand the planned minutes on)', () => {
+  it('?minutes=50 starts a 50-minute timer', async () => {
+    history.replaceState(null, '', '/focus?minutes=50');
+    routeFocus(fetchMock);
+    renderPage();
+    await start();
+    expect(screen.getByRole('timer').textContent).toBe('50:00');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
+  it('?minutes=90 picks 90 minutes', async () => {
+    history.replaceState(null, '', '/focus?minutes=90');
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    await start();
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 90 });
+  });
+
+  it('?minutes=175 (a planned figure that is no preset) starts that long, and the remembered custom duration does not replace it', async () => {
+    await kvSet(CUSTOM_KEY, 40);
+    history.replaceState(null, '', '/focus?minutes=175');
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await start();
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 175 });
+  });
+
+  it('a figure out of range or not a number is clamped or ignored', async () => {
+    history.replaceState(null, '', '/focus?minutes=999');
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    await start();
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 180 });
+  });
+
+  it('?minutes=abc keeps the default', async () => {
+    history.replaceState(null, '', '/focus?minutes=abc');
+    routeFocus(fetchMock);
+    renderPage();
+    await screen.findByRole('button', { name: 'بدء' });
+    await start();
+    await screen.findByRole('timer');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 25 });
+  });
+});
+
 describe('the three durations and the favourite combinations', () => {
   it('offers 25, 50 and 90 minutes as a preference, not a rule', async () => {
     routeFocus(fetchMock);
