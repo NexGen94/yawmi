@@ -72,6 +72,10 @@ test('«إنجازاتي»: a week reached yesterday is kept, listed and celebra
   // one user, so it is found by its place, not its title).
   const celebration = page.locator('.ach-celebration');
   await expect(celebration).toBeVisible();
+  // and it is a region named by its milestone, whichever habit it is of
+  const MILESTONE = /^(\d+ (أيام|يوماً|يوم|أسابيع|أسبوعاً) (متصلة|متصلاً|متصل)|عودة بعد انقطاع|هدف مكتمل)$/;
+  await expect(celebration).toHaveRole('region');
+  await expect(celebration).toHaveAccessibleName(MILESTONE);
   await expect(celebration).not.toContainText('!');
   await settle(page);
   await expectNoSeriousA11y(page);
