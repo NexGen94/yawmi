@@ -115,7 +115,10 @@ export function Suggestions({ disabled, range, onAsk }: SuggestionsProps) {
     // Only milestones the answer is sent are named or counted (review round 2): the server sends 12 at most.
     const sent = g === undefined ? null : answerMilestones(g.milestones, today, spanStart(range, today, g));
     const late = sent === null ? null : lateMilestones(sent, today);
-    const lateAnywhere = g !== undefined && lateMilestones(g.milestones, today).length > 0;
+    const lateAll = g === undefined ? 0 : lateMilestones(g.milestones, today).length;
+    const lateAnywhere = lateAll > 0;
+    // some late ones are not sent (review round 3): the ones sent are neither the count nor the first of all of them
+    const lateOutside = late !== null && lateAll > late.length;
     const first = late?.[0];
     const near = sent === null ? null : nearestMilestone(sent, today);
     list = [
@@ -134,7 +137,9 @@ export function Suggestions({ disabled, range, onAsk }: SuggestionsProps) {
               ? lateAnywhere
                 ? 'المحطات التي فات موعدها'
                 : 'لا محطات متأخرة'
-              : late.length === 1
+              : lateOutside
+                ? `من المتأخر: ${first.title}`
+                : late.length === 1
                 ? `المتأخر: ${fmt.count(1, 'milestone')} واحدة، ${first.title}`
                 : `المتأخر: ${fmt.count(late.length, 'milestone')}، أولها ${first.title}`,
       },

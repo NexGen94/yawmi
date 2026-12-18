@@ -102,7 +102,9 @@ describe('the milestones the answer is sent', () => {
     expect(answerMilestones(rows, TODAY, shift(-6)).map((m) => m.page_id)).toEqual(['old-late', 'n']);
   });
 
-  it('the late card never names a milestone the answer is not sent, and counts only the ones it is', () => {
+  // Review round 3: with late ones outside the 12 sent, the inside count is not the total and the oldest inside is not
+  // the first, so the card says these are some of the late ones, with no count and no «أولها».
+  it('the late card never names a milestone the answer is not sent, nor gives the ones sent as all the late ones', () => {
     habits.value = { loaded: true, allItems: [], done: 0, due: 0 };
     goals.milestones = [
       milestone('old-late', 'متأخرة قديمة', { due_date: shift(-20) }),
@@ -111,7 +113,9 @@ describe('the milestones the answer is sent', () => {
     ];
     render(<Suggestions disabled={false} range="7d" onAsk={() => undefined} />);
     const text = screen.getByRole('list').textContent ?? '';
-    expect(text).toContain('المتأخر: محطة واحدة، متأخرة قريبة');
+    expect(text).toContain('من المتأخر: متأخرة قريبة');
+    expect(text).not.toContain('المتأخر: محطة واحدة');
+    expect(text).not.toContain('أولها');
     expect(text).not.toContain('متأخرة قديمة');
     goals.milestones = [];
   });
