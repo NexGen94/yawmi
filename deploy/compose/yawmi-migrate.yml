@@ -14,7 +14,7 @@
 name: yawmi-migrate
 services:
   yawmi-migrate:
-    image: ghcr.io/nexgen94/yawmi-api:0.4.3
+    image: ghcr.io/nexgen94/yawmi-api:0.4.4
     pull_policy: never
     # uid:gid 70:70, the owner of the operator password file (mode 0400: root with every capability
     # dropped could not read it) and of the backup files yawmi-backup writes; see RUNBOOK 14
