@@ -439,13 +439,21 @@ function isPlainObject(value: unknown): value is EventPayload {
 const isEventType = (type: unknown): type is EventType =>
   typeof type === 'string' && Object.hasOwn(EVENT_TYPE_SET, type);
 
+/** `kv` values written in the transaction of the event, so a page that goes away keeps both or neither; `holds`
+ *  (the writer's scope ticket) is asked right before the transaction, with no `await` between. */
+export interface KeptWith {
+  kv: Record<string, unknown>;
+  holds(): boolean;
+}
+
 /**
  * Queue an event. Resolves with its id once it is safely stored. Rejects with `InvalidEventError`,
  * storing nothing, if `type` is not one of `EVENT_TYPES` or `payload` is not a plain object, and with
  * `ScopeHeldError`, storing nothing, if the page is held by another person (see there) or if a revoked
  * session's wipe cut its queue after this call began (`cutUnsent`): the event belongs to that session.
+ * `withKv` (when given) is written in the same transaction, and a ticket that no longer holds stores nothing.
  */
-export async function enqueue(type: EventType, payload: EventPayload, occurredAt: Date = new Date()): Promise<string> {
+export async function enqueue(type: EventType, payload: EventPayload, occurredAt: Date = new Date(), withKv?: KeptWith): Promise<string> {
   if (!isEventType(type)) throw new InvalidEventError(`unknown event type: ${JSON.stringify(type)}`);
   if (!isPlainObject(payload)) throw new InvalidEventError('event payload must be a plain object');
   // Another tab may have changed the person: the event goes into the queue of whoever is signed in.
@@ -461,12 +469,14 @@ export async function enqueue(type: EventType, payload: EventPayload, occurredAt
   lastIdTime = Math.max(Date.now(), lastIdTime + 1);
   const id = uuidv7(lastIdTime);
   // The cut is read in the transaction of the write: a wipe runs either wholly before it or after it.
+  if (withKv !== undefined && !withKv.holds()) throw new ScopeHeldError();
   const tx = db.transaction([STORE, KV], 'readwrite');
   if (await cutRefuses(tx.objectStore(KV))) {
     await tx.done;
     throw new ScopeHeldError();
   }
-  await Promise.all([tx.objectStore(STORE).add({ id, type, payload, occurred_at, tz: getTimeZone() }), tx.done]);
+  const kv = Object.entries(withKv?.kv ?? {}).map(([key, value]) => tx.objectStore(KV).put(value, key));
+  await Promise.all([...kv, tx.objectStore(STORE).add({ id, type, payload, occurred_at, tz: getTimeZone() }), tx.done]);
   return id;
 }
 
