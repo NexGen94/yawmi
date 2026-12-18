@@ -141,6 +141,7 @@ describe('the page-only code of a shared module', () => {
     ['the horizon lines of the goals page (goals/horizons.ts)', NOTHING_DUE],
     ['the empty state of the tasks page (tasks/words.ts)', EMPTY_TEXT],
     ['the safety note of the breath page (breath/patterns.ts)', SAFETY_TEXT],
+    ['the instant reader of the goals pages (domain/day-key.ts)', 'instant must be ISO 8601 with Z or an offset'],
   ])('is not in the first load: %s', (_what, text) => {
     const first = budgetLoad();
     const carriers = chunks.filter((c) => first.has(c.fileName) && c.code.includes(text)).map((c) => c.fileName);
