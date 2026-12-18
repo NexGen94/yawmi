@@ -586,6 +586,34 @@
     min-block-size: 44px;
   }
 
+  /* a timed or late task stays one 44px row: the line under its title («مجدولة 16:00») sits inside the title link's
+     own 44px, at its foot, on one line, and leaves the pointer to the link (two timed rows put the third habit at
+     774px of 748, V3-04 round 2). A milestone row keeps its sentence on lines of its own. */
+  .home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) {
+    display: grid;
+  }
+
+  .home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) > * {
+    grid-area: 1 / 1;
+  }
+
+  .home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) > .home-task-title {
+    align-items: flex-start;
+    padding-block-start: 2px;
+    line-height: 1.25;
+  }
+
+  .home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) > .t-meta {
+    align-self: end;
+    flex-wrap: nowrap;
+    min-inline-size: 0;
+    padding-block-end: 2px;
+    overflow: hidden;
+    line-height: 1.25;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
   /* the habits are one flat list: no group heads in sight (the screen reader still has them), no strength or
      identity lines, and the actions on the row's own line */
   .home-board[data-compact='true'] .due-habits .habit-group + .habit-group {

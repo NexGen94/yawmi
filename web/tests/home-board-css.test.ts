@@ -97,6 +97,32 @@ describe('home board css', () => {
     expect(chip).toMatch(/min-inline-size:\s*0/);
   });
 
+  // V3-04 round 2: on a phone in «مضغوطة» a timed or late task stays one 44px row (two timed tasks pushed the third
+  // habit to 774px of 748). The line under the title sits inside the title link's own 44px, at its foot; the link
+  // keeps its 44px (no stretched pseudo-element) and the line does not take the pointer from it.
+  it('compact: the line under a task sits inside the 44px of its title link, so a timed row is no taller', () => {
+    const body = ".home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty))";
+    const at = (selector: string): string => {
+      const body2 = ruleBody(selector);
+      const where = css.indexOf(`${selector} {`);
+      expect(where, `${selector} is a rule of its own`).toBeGreaterThan(-1);
+      expect(enclosing(css, where)).toEqual(['@media (width < 640px)']);
+      return body2;
+    };
+    expect(at(body)).toMatch(/display:\s*grid/);
+    expect(at(`${body} > *`)).toMatch(/grid-area:\s*1\s*\/\s*1/);
+    const title = at(`${body} > .home-task-title`);
+    expect(title).toMatch(/align-items:\s*flex-start/);
+    expect(title).toMatch(/line-height:\s*1\.25/);
+    expect(title).not.toMatch(/min-block-size/);
+    const meta = at(`${body} > .t-meta`);
+    expect(meta).toMatch(/align-self:\s*end/);
+    expect(meta).toMatch(/flex-wrap:\s*nowrap/);
+    expect(meta).toMatch(/line-height:\s*1\.25/);
+    expect(meta).toMatch(/pointer-events:\s*none/);
+    expect(css).not.toMatch(/\.home-task-title::(after|before)/);
+  });
+
   it('the «عرض الكل» links are 44 px in both directions, whatever their word is', () => {
     expect(ruleBody('.home-more')).toMatch(/min-block-size:\s*var\(--hit\)/);
     expect(ruleBody('.home-more')).toMatch(/min-inline-size:\s*var\(--hit\)/);
