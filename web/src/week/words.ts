@@ -1,0 +1,69 @@
+// The words of «هذا الأسبوع»: one place, neutral, no address by gender. Dates are Gregorian (D-159)
+// and every number goes through `fmt`, so the digits setting holds.
+
+import { fmt } from '../lib/format';
+import type { Day } from '../domain/types';
+import { weekdayName, yearOf } from '../pages/calendar/words';
+import type { CellState } from './model';
+
+export const TITLE = 'هذا الأسبوع';
+export const NAV_LABEL = 'التنقل بين الأسابيع';
+export const PREV = 'الأسبوع السابق';
+export const NEXT = 'الأسبوع التالي';
+export const BACK = 'هذا الأسبوع';
+export const STRIP = 'أيام الأسبوع';
+export const STRIP_SCROLL = 'أيام الأسبوع، تمرَّر أفقياً';
+export const TODAY = 'اليوم';
+
+export const TASKS = 'مهام الأسبوع';
+export const TASKS_EMPTY = 'لا مهام لهذا الأسبوع بعد.';
+export const DAY_EMPTY = 'لا مهام';
+export const LATE = 'متأخرة';
+export const ADD_LABEL = 'مهمة جديدة لهذا الأسبوع';
+export const ADD_PLACEHOLDER = 'عنوان قصير';
+export const ADD_DAY = 'يوم المهمة';
+export const ADD = 'إضافة';
+export const WAITING = 'بانتظار الإرسال';
+
+export const HABITS = 'العادات';
+export const HABITS_TABLE = 'العادات في أيام الأسبوع';
+export const HABITS_EMPTY = 'لا عادات مجدولة في هذا الأسبوع.';
+export const HABIT_COLUMN = 'العادة';
+
+export const GOALS = 'الأهداف';
+export const GOALS_EMPTY = 'لا أهداف جارية.';
+export const GOALS_LINK = 'إلى الأهداف';
+export const NO_MILESTONE = 'لا محطة مستحقة هذا الأسبوع';
+export const OTHER_MILESTONES = 'محطات أخرى';
+export const MILESTONE_DONE = 'أُنجزت';
+export const GOAL_LATE = 'تجاوز موعده';
+
+/** What a cell of the habit grid stands for: a word, never colour alone. */
+export const CELL_WORD: Readonly<Record<CellState, string>> = {
+  done: 'منجزة',
+  scheduled: 'مجدولة',
+  unlogged: 'لم تُسجَّل',
+  rest: 'يوم راحة',
+  off: 'غير مجدولة',
+};
+
+/** «الثلاثاء 10 نوفمبر». */
+export const dayTitle = (day: Day): string => `${weekdayName(day)} ${fmt.dayShort(day)}`;
+
+/** «8 نوفمبر – 14 نوفمبر 2026», the year once when both ends share it. */
+export function periodLabel(first: Day, last: Day): string {
+  const a = yearOf(first) === yearOf(last) ? fmt.dayShort(first) : `${fmt.dayShort(first)} ${yearOf(first)}`;
+  return `${a} – ${fmt.dayShort(last)} ${yearOf(last)}`;
+}
+
+/** «العادات 1 من 2», or «لا عادات» with none due. */
+export const habitsLine = (done: number, due: number): string =>
+  due === 0 ? 'لا عادات' : `العادات ${fmt.num(done)} من ${fmt.num(due)}`;
+
+/** «المهام 0 من 1», or «لا مهام» with none due. */
+export const tasksLine = (done: number, due: number): string =>
+  due === 0 ? 'لا مهام' : `المهام ${fmt.num(done)} من ${fmt.num(due)}`;
+
+export const added = (day: Day, title: string): string => `أُضيفت إلى ${dayTitle(day)}: ${title}`;
+export const ticked = (done: boolean, title: string): string => (done ? `أُنجزت: ${title}` : `أُعيدت إلى المفتوحة: ${title}`);
+export const moreGoals = (n: number): string => `أهداف جارية أخرى: ${fmt.num(n)}`;

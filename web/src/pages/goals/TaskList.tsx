@@ -3,7 +3,6 @@ import { useState } from 'preact/hooks';
 import { EditError, FAILED_MESSAGE, OFFLINE_NOTE } from '../../goals/edits';
 import type { GoalTasks } from '../../goals/tasks';
 import { fmt } from '../../lib/format';
-import { dayWithHijri } from '../../habits/dates';
 import { CheckRow } from '../../ui/CheckRow';
 import { Field } from '../../ui/Field';
 import { Skeleton } from '../../ui/Skeleton';
@@ -59,7 +58,7 @@ export function TaskList({ tasks, online }: TaskListProps) {
                   shape="square"
                   checked={done}
                   label={task.title}
-                  note={task.due_day ? dayWithHijri(task.due_day) : undefined}
+                  note={task.due_day ? fmt.day(task.due_day) : undefined}
                   onToggle={(next) => void tasks.toggle(task.id, next)}
                 />
               </li>

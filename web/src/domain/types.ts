@@ -13,7 +13,7 @@ export type { HabitKind, HabitUnit, ScheduleKind };
 export type Period = HabitPeriod;
 
 /** The rules version these modules implement; must equal `rulesVersion` in the vector files. */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
 /** A calendar day, `YYYY-MM-DD`. Always computed in pure UTC, never in the browser's zone. */
 export type Day = string;

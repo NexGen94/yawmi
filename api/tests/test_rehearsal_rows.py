@@ -64,10 +64,14 @@ def test_row9_before_the_tenancy_and_on_a_database_without_the_mirror() -> None:
 
 # ---- L5 --------------------------------------------------------------------------------------
 
-L5 = "diff yawmi.devices q1 2 3\ndiff yawmi.devices q6 aaa bbb\ndiff yawmi.users q6 ccc ddd\n"
+L5 = (
+    "diff yawmi.admin_audit q1 4 7\ndiff yawmi.admin_audit q6 eee fff\n"
+    "diff yawmi.devices q1 2 3\ndiff yawmi.devices q6 aaa bbb\ndiff yawmi.users q6 ccc ddd\n"
+)
 
 
-def test_l5_holds_for_the_expected_three_differences() -> None:
+def test_l5_holds_for_the_expected_differences() -> None:
+    """users Q6, devices +1, and one `admin_audit` row (0022) for each of L2, L3 and L4."""
     assert rows.l5_problems(L5) == []
 
 
@@ -78,6 +82,8 @@ def test_l5_names_each_deviation() -> None:
         "+1": L5.replace("q1 2 3", "q1 2 4"),
         "devices Q6": L5.replace("diff yawmi.devices q6 aaa bbb\n", ""),
         "unexpected": L5 + "diff yawmi.habits q1 2 3\n",
+        "admin_audit count": L5.replace("q1 4 7", "q1 4 6"),
+        "admin_audit Q6": L5.replace("diff yawmi.admin_audit q6 eee fff\n", ""),
     }
     for word, text in cases.items():
         assert any(word in p for p in rows.l5_problems(text)), (word, rows.l5_problems(text))

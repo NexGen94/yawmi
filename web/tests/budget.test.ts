@@ -278,7 +278,7 @@ describe('app.tsx loads every page but home lazily', () => {
     expect(pages.filter((page) => !page.startsWith('src/pages/home/'))).toEqual([]);
   });
 
-  it('loads the other twenty page modules (#66 added the sign-in and its callback, W15 the two documents and the deleted page) through lazy(() => import(...))', () => {
+  it('loads the other twenty-four page modules (#66 added the sign-in and its callback, W15 the two documents and the deleted page, D-157 the mission page, V2-P4 the week page, V2-P5 «الحماس والامتنان» of the day, V2-P9 «إنجازاتي») through lazy(() => import(...))', () => {
     const lazyPages = [...app.matchAll(/lazy\(\s*\(\)\s*=>\s*import\('(\.\/pages\/[^']+)'\)\s*\)/g)].map((m) => m[1]);
     expect(lazyPages.sort()).toEqual(
       [
@@ -286,11 +286,14 @@ describe('app.tsx loads every page but home lazily', () => {
         './pages/breath',
         './pages/calendar',
         './pages/meditate',
+        './pages/mission',
         './pages/day',
+        './pages/day/log',
         './pages/focus',
         './pages/goals',
         './pages/goals/detail',
         './pages/habits',
+        './pages/habits/achievements',
         './pages/habits/detail',
         './pages/habits/editor',
         './pages/pair',
@@ -302,6 +305,7 @@ describe('app.tsx loads every page but home lazily', () => {
         './pages/review',
         './pages/settings',
         './pages/tasks',
+        './pages/week',
       ].sort(),
     );
   });
@@ -313,9 +317,12 @@ describe('app.tsx loads every page but home lazily', () => {
       '/day',
       '/day/morning',
       '/day/evening',
+      '/day/log',
       '/calendar',
+      '/week',
       '/habits',
       '/habits/new',
+      '/habits/achievements',
       '/habits/:code',
       '/habits/:code/edit',
       '/tasks',
@@ -327,6 +334,7 @@ describe('app.tsx loads every page but home lazily', () => {
       '/meditate',
       '/meditate/session',
       '/ask',
+      '/mission',
       '/settings',
       '/pair',
       '/login',

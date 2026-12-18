@@ -8,11 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { components } from '../../src/api/schema';
 import { scopeTicket, writeCache } from '../../src/data/cache';
-import { PATTERNS } from '../../src/breath/patterns';
+import { HOLD_NOTE, PATTERN_COPY, PATTERNS } from '../../src/breath/patterns';
 import { sessionsQueryKey } from '../../src/breath/data';
 import { meditationQueryKey } from '../../src/meditate/data';
 import { fmt } from '../../src/lib/format';
 import BreathPage from '../../src/pages/breath';
+import { liveRun, resetSession } from '../../src/shell/session';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { type Handler, json, settings, stubServer } from '../helpers/ai-fixtures';
 
@@ -31,6 +32,7 @@ const SAFETY =
   'يُوقَف التمرين عند الدوار أو التنميل. لا يُمارَس أثناء القيادة. وفي حال وجود مرض في القلب أو الرئة، أو حمل، أو اضطراب هلع، يُستشار طبيب.';
 
 beforeEach(() => {
+  resetSession();
   closeDb();
   Object.assign(globalThis, { indexedDB: new IDBFactory() });
   localStorage.clear();
@@ -45,6 +47,7 @@ afterEach(async () => {
     cleanup();
     await new Promise((resolve) => setTimeout(resolve, 25));
   });
+  resetSession();
   closeDb();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -192,7 +195,8 @@ describe('the choices are kept with PATCH /v1/settings (breath_prefs)', () => {
     await waitFor(() => expect(s.of('PATCH', '/v1/settings')).toHaveLength(1));
     expect(s.of('PATCH', '/v1/settings')[0]?.body).toEqual({ breath_prefs: { pattern: 'unwind', minutes: 3, rate: 6, sound: true } });
 
-    // The next visit: the server returns them, and they are the choices.
+    // The next visit (the session is ended first: a running one would be found running): the server returns them.
+    fireEvent.click(screen.getByRole('button', { name: 'إنهاء' }));
     first.unmount();
     at(0);
     serve({ settings: { breath_prefs: { pattern: 'unwind', minutes: 3, rate: 6, sound: true } } });
@@ -305,7 +309,7 @@ describe('a session: the bubble, the clock, the check-in', () => {
     expect((await breathEvents())[0]?.payload).toMatchObject({ feeling: null, duration_seconds: 60 });
   });
 
-  it('leaving the page mid-session records it as not completed, like «إنهاء», with no feeling', async () => {
+  it('leaving the page mid-session records nothing: the session is put aside on the bar (tests/pages/breath-run.test.tsx drives the rest)', async () => {
     serve();
     const view = await openPage();
     chooseMinutes(5);
@@ -315,25 +319,26 @@ describe('a session: the bubble, the clock, the check-in', () => {
     await act(async () => {
       view.unmount();
     });
-    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
-    const [event] = await breathEvents();
-    expect(event?.payload).toMatchObject({ pattern: 'focus', duration_seconds: 95, completed: false, feeling: null, breaths_per_min: 6 });
-    expect(event?.payload.ended_at).toBe(new Date(NOW + 95_000).toISOString());
-  });
-
-  it('leaving a session of under a second records nothing', async () => {
-    serve();
-    const view = await openPage();
-    start();
-    await screen.findByRole('img', { name: /فقاعة التنفّس/ });
-    at(400);
-    await act(async () => {
-      view.unmount();
-    });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 30));
     });
     expect(await breathEvents()).toHaveLength(0);
+    expect(liveRun()?.kind).toBe('breath');
+  });
+
+  it('ending a session of under a second with «إنهاء» records nothing and asks nothing', async () => {
+    serve();
+    await openPage();
+    start();
+    await screen.findByRole('img', { name: /فقاعة التنفّس/ });
+    at(400);
+    fireEvent.click(screen.getByRole('button', { name: 'إنهاء' }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(await breathEvents()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'تجاوز' })).toBeNull();
+    expect(liveRun()).toBeNull();
   });
 
   it('a session that was ended and answered is not recorded again by leaving', async () => {
@@ -544,7 +549,7 @@ describe('the weekly ring and the dots', () => {
     expect(screen.getByRole('img', { name: /دقائق التنفّس هذا الأسبوع/ }).getAttribute('aria-label')).toContain('60%');
   });
 
-  it('the hold test and the exhale test do not add to the minutes', async () => {
+  it('the hold test and an old exhale test do not add to the minutes', async () => {
     serve({
       settings: { breath_weekly_target_min: 30 },
       sessions: [sess({ duration_seconds: 1080 }), sess({ pattern: 'hold_test', duration_seconds: 30 }), sess({ pattern: 'exhale_test', duration_seconds: 40 })],
@@ -583,92 +588,35 @@ describe('the weekly ring and the dots', () => {
   });
 });
 
-describe('the exhale test', () => {
-  it('two taps record the seconds between them as exhale_test, and the personal mean is shown', async () => {
-    serve({ sessions: [sess({ pattern: 'exhale_test', duration_seconds: 12 }), sess({ pattern: 'exhale_test', duration_seconds: 18 })] });
-    await openPage();
-    await loaded();
-    fireEvent.click(screen.getByRole('button', { name: 'بدء الزفير' }));
-    at(18_000);
-    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الزفير' }));
-    await screen.findByText('18 ث · المتوسط الشخصي 15 ث');
-    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
-    expect((await breathEvents())[0]?.payload).toMatchObject({
-      pattern: 'exhale_test',
-      duration_seconds: 18,
-      completed: true,
-      feeling: null,
-      breaths_per_min: null,
-    });
-  });
-
-  it('stops by itself at 60 seconds and records 60', async () => {
+describe('no exhale test', () => {
+  it('has no exhale test and keeps the optional hold test', async () => {
     serve();
     await openPage();
-    fireEvent.click(screen.getByRole('button', { name: 'بدء الزفير' }));
-    at(75_000); // the tab slept past the cap
-    await screen.findByText(/^60 ث/);
-    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
-    expect((await breathEvents())[0]?.payload).toMatchObject({ pattern: 'exhale_test', duration_seconds: 60 });
-    expect(screen.getByRole('button', { name: 'بدء الزفير' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'بدء الزفير' })).toBeNull();
+    expect(screen.queryByText('اختبار طول الزفير')).toBeNull();
+    expect(screen.getByRole('button', { name: 'بدء الحبس' })).toBeTruthy();
+    expect(screen.getByText(HOLD_NOTE)).toBeTruthy();
   });
+});
 
-  it('a tap that comes after the cap (before any tick) is still recorded as 60', async () => {
+describe('the two lines of the chosen style', () => {
+  // The label up to the colon is its own span, so the line is found by the text of its paragraph.
+  const line = (text: string): HTMLElement => screen.getByText((_, el) => el?.tagName === 'P' && el.textContent === text);
+  const noLine = (text: string): HTMLElement | null => screen.queryByText((_, el) => el?.tagName === 'P' && el.textContent === text);
+
+  it('shows the two lines of the chosen style', async () => {
     serve();
     await openPage();
-    fireEvent.click(screen.getByRole('button', { name: 'بدء الزفير' }));
-    at(61_900);
-    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الزفير' }));
-    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
-    expect((await breathEvents())[0]?.payload.duration_seconds).toBe(60);
-  });
-
-  it('with no earlier test there is no mean to compare with', async () => {
-    serve();
-    await openPage();
-    fireEvent.click(screen.getByRole('button', { name: 'بدء الزفير' }));
-    at(18_000);
-    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الزفير' }));
-    expect(await screen.findByText('18 ث · لا متوسط شخصي بعد')).toBeTruthy();
-  });
-
-  it('a tap of under a second shows no result and records nothing, and says why', async () => {
-    serve();
-    await openPage();
-    fireEvent.click(screen.getByRole('button', { name: 'بدء الزفير' }));
-    at(400);
-    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الزفير' }));
-    expect(await screen.findByText('المدة أقصر من ثانية، ولم يُسجَّل قياس')).toBeTruthy();
-    expect(screen.queryByText(/^0 ث/)).toBeNull();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 30));
-    });
-    expect(await breathEvents()).toHaveLength(0);
-    // And a real test after it works as usual.
-    at(0);
-    fireEvent.click(screen.getByRole('button', { name: 'بدء الزفير' }));
-    at(18_000);
-    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الزفير' }));
-    expect(await screen.findByText('18 ث · لا متوسط شخصي بعد')).toBeTruthy();
-    expect(screen.queryByText('المدة أقصر من ثانية، ولم يُسجَّل قياس')).toBeNull();
-  });
-
-  it('a second test is compared with the first one of this visit too', async () => {
-    serve();
-    await openPage();
-    for (const [i, seconds] of [10, 20].entries()) {
-      at(0);
-      fireEvent.click(screen.getByRole('button', { name: 'بدء الزفير' }));
-      at(seconds * 1000);
-      fireEvent.click(screen.getByRole('button', { name: 'انتهاء الزفير' }));
-      await waitFor(() => expect(screen.getByText(new RegExp(`^${seconds} ث`))).toBeTruthy());
-      // The first one is in the queue, and so in the list of the visit, before the next begins.
-      await waitFor(async () => expect(await breathEvents()).toHaveLength(i + 1));
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      });
-    }
-    await screen.findByText('20 ث · المتوسط الشخصي 10 ث');
+    // Noon in Riyadh: the hour asks for «تركيز».
+    const [when, helps] = PATTERN_COPY.focus;
+    expect(line(when)).toBeTruthy();
+    expect(line(helps)).toBeTruthy();
+    // Only the chosen style shows its lines, not every card.
+    expect(noLine(PATTERN_COPY.sleep[0])).toBeNull();
+    fireEvent.click(radio('الأسلوب', 'تهيئة للنوم'));
+    expect(line(PATTERN_COPY.sleep[0])).toBeTruthy();
+    expect(line(PATTERN_COPY.sleep[1])).toBeTruthy();
+    expect(noLine(when)).toBeNull();
   });
 });
 
@@ -735,6 +683,62 @@ describe('the hold test', () => {
     expect(await breathEvents()).toHaveLength(0);
   });
 
+  it('a tap that comes after the cap (before any tick) is still recorded as 30', async () => {
+    serve();
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    at(31_900);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
+    expect((await breathEvents())[0]?.payload.duration_seconds).toBe(30);
+  });
+
+  it('with no earlier test there is no mean to compare with', async () => {
+    serve();
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    at(18_000);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+    expect(await screen.findByText(/^18 ث · لا متوسط شخصي بعد/)).toBeTruthy();
+  });
+
+  it('a real test after a too-short tap works as usual, and the short one is gone', async () => {
+    serve();
+    await openPage();
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    at(400);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+    expect(await screen.findByText('المدة أقصر من ثانية، ولم يُسجَّل قياس')).toBeTruthy();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(await breathEvents()).toHaveLength(0);
+    at(0);
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+    at(18_000);
+    fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+    expect(await screen.findByText(/^18 ث · لا متوسط شخصي بعد/)).toBeTruthy();
+    expect(screen.queryByText('المدة أقصر من ثانية، ولم يُسجَّل قياس')).toBeNull();
+  });
+
+  it('a second test is compared with the first one of this visit too', async () => {
+    serve();
+    await openPage();
+    for (const [i, seconds] of [10, 20].entries()) {
+      at(0);
+      fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
+      at(seconds * 1000);
+      fireEvent.click(screen.getByRole('button', { name: 'انتهاء الحبس' }));
+      await waitFor(() => expect(screen.getByText(new RegExp(`^${seconds} ث`))).toBeTruthy());
+      // The first one is in the queue, and so in the list of the visit, before the next begins.
+      await waitFor(async () => expect(await breathEvents()).toHaveLength(i + 1));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+    await screen.findByText(/^20 ث · المتوسط الشخصي 10 ث/);
+  });
+
   it('no text on the page calls the result a score or a health figure', async () => {
     serve({ sessions: [sess({ pattern: 'hold_test', duration_seconds: 21 })] });
     await openPage();
@@ -749,8 +753,7 @@ describe('the hold test', () => {
   it('while a test or a session is running the other starts are not offered', async () => {
     serve();
     await openPage();
-    fireEvent.click(screen.getByRole('button', { name: 'بدء الزفير' }));
-    expect(screen.getByRole('button', { name: 'بدء الحبس' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'بدء الحبس' }));
     expect(screen.getByRole('button', { name: 'بدء' }).hasAttribute('disabled')).toBe(true);
   });
 });

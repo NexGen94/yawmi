@@ -1,4 +1,5 @@
 /// <reference types="vite/client" />
+import { Fragment, type ComponentChildren } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 
 import { getWeekStart } from '../../lib/calendar';
@@ -9,39 +10,41 @@ import { strength } from '../../domain/habits';
 import { useFocusPlans, useFocusSessions, useStoredSession } from '../../focus/data';
 import { focusTarget, minutesOn } from '../../focus/today';
 import { useGoals } from '../../goals/data';
-import { EmptyStart } from '../../habits/EmptyStart';
 import { currentGroup } from '../../habits/groups';
+import type { HomeCardId } from '../../home/layout';
 import { habitSpecOf } from '../../habits/spec';
-import { countsInRing, useHabitsToday } from '../../habits/useHabitsToday';
+import { countsInRing, type HabitGroup, useHabitsToday } from '../../habits/useHabitsToday';
 import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { lateItems } from '../../progress/impact';
+import { onPersonChange } from '../../sync/scope';
 import { useShareHabits } from '../../shell/habits-share';
 import { useQuickLogOpen } from '../../shell/overlays';
-import { TWO_COLUMNS, useMedia, WIDE } from '../../shell/useMedia';
+import { useMedia, WIDE } from '../../shell/useMedia';
 import { useSettings } from '../../settings/data';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
-import { DomainCards } from '../../goals/DomainCards';
-import { cycleWords } from '../../goals/horizons';
-import { DayCards } from './DayCards';
-import { DaySummary, type SummaryInsight } from './DaySummary';
+import { cycleWords } from '../../goals/cycle';
+import type { SummaryInsight } from './DaySummary';
 import { DueHabits } from './DueHabits';
 import { HomeSkeleton } from './HomeSkeleton';
-import { InstallCard } from './InstallCard';
 import { markTicked } from './install';
 import { LateSection } from './LateSection';
+import { LazyDayCards, LazyDaySummary, LazyDomainCards, LazyEmptyStart, LazyInstallCard, LazyQuickAccess, preloadHomeCards, sheetChunk, useChunk } from './LazyCards';
+import { TasksCard } from './TasksCard';
 import { MissionCard } from './MissionCard';
 import { NextStep } from './NextStep';
-import { QuickAccess } from './QuickAccess';
-import { TodayHero } from './TodayHero';
+import { IndicatorStrip } from './IndicatorStrip';
+import { useColumns } from './useColumns';
+import { useHomeLayout } from './useHomeLayout';
 import { type DayEntries, useDayEntries } from './useDayEntries';
 import { useLogNote } from './useLogNote';
 import { useNow } from './useNow';
 import './home.css';
+import './board.css';
 
 /** What the home page is for, said to an account with no habit yet. */
 const HOME_PURPOSE = 'الرئيسية تجمع ما يخصّ اليوم: عاداته وخطوته التالية. تبدأ بعادة واحدة صغيرة، ثم يظهر هنا ما يستحق اليوم.';
@@ -75,6 +78,19 @@ function summaryInsight(
 
 export default function HomePage() {
   const habits = useHabitsToday();
+  const homeLayout = useHomeLayout();
+  const [customizing, setCustomizing] = useState(false);
+  // The habit groups the person opened: held here, so that a refetch (the connection returns) does not fold them again.
+  const [habitFolds, setHabitFolds] = useState<Partial<Record<HabitGroup, boolean>>>({});
+  // The sheet is loaded when it is first asked for: its switches and segments are not part of the first load. When
+  // its code cannot be fetched the page says so next to the button, with a retry.
+  const [sheetAsked, setSheetAsked] = useState(false);
+  const sheet = useChunk(sheetChunk, sheetAsked);
+  const Sheet = sheet.state.status === 'ready' ? sheet.state.module.CustomizeSheet : null;
+  const openSheet = (): void => {
+    setCustomizing(true);
+    setSheetAsked(true);
+  };
   // The quick log logs through this same state while the page is mounted (a tap there changes the row,
   // the ring and the next step here at once, and cannot lead to a second event for the same habit).
   useShareHabits(habits);
@@ -87,6 +103,25 @@ export default function HomePage() {
     setAiNote(null);
   }, [habits.last?.eventId]);
   const entries = useDayEntries(habits.day);
+  // Another person on this device starts from a closed sheet and folded groups; a new day folds them again.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        setCustomizing(false);
+        setHabitFolds({});
+      }),
+    [],
+  );
+  useEffect(() => {
+    setHabitFolds({});
+  }, [habits.day]);
+  // The code of the cards that are on the board is asked for as the page mounts, not when each is drawn.
+  const shown = homeLayout.layout.order.filter((id) => !homeLayout.layout.hidden.includes(id));
+  const shownKey = shown.join(',');
+  useEffect(() => {
+    if (homeLayout.ready) preloadHomeCards(shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `shownKey` is the cards that are shown
+  }, [homeLayout.ready, shownKey]);
   const { state, stale } = combine(habits, entries);
   const { done, due, badge, day } = habits;
   const note = useLogNote(habits);
@@ -134,8 +169,8 @@ export default function HomePage() {
     missionUnavailable = settings.query.state === 'offline' ? 'offline' : 'error';
   }
 
-  // The badge on the app icon: build habits still to do today. The push module is loaded on demand,
-  // so it stays out of the first load.
+  // The badge on the app icon: build habits still to do today. The module is loaded on demand; the
+  // subscription flow is push/enable.ts, so this import never brings it into the first load.
   const counted = state === 'ready' || (state === 'offline' && stale);
   useEffect(() => {
     if (!counted) return;
@@ -150,7 +185,11 @@ export default function HomePage() {
   const current = currentGroup(now, morningSaved);
   // On a phone in the morning the late list shows three of its items at most, then «عرض الكل».
   const phone = !useMedia(WIDE);
-  const twoColumns = useMedia(TWO_COLUMNS);
+  // The habits count their rows as drawn (one column or two, by the width of their own card) to know when to fold.
+  const habitsBox = useColumns();
+  // The rows of today's tasks: six on a desk, four on a phone, three on a phone that chose the compact page. The
+  // compact density is a phone setting: a desk keeps its six.
+  const tasksLimit = phone ? (homeLayout.layout.compact ? 3 : 4) : 6;
   const morning = userHour(now) < EVENING_FROM_HOUR;
   const focus =
     focusSessions.query.data === undefined
@@ -168,11 +207,19 @@ export default function HomePage() {
     settings.data?.ai_lines ?? 2,
   );
 
-  const hero = (
-    <div class="home-hero">
-      <TodayHero done={done} due={due} others={habits.items.filter((i) => i.dueToday && !countsInRing(i.habit)).length} />
-    </div>
+  const indicators = (
+    <IndicatorStrip
+      day={day}
+      weekStart={weekStart}
+      done={done}
+      due={due}
+      others={habits.items.filter((i) => i.dueToday && !countsInRing(i.habit)).length}
+      focus={focus}
+      mindfulTarget={settings.data?.breath_weekly_target_min ?? null}
+      health={habits.today?.health}
+    />
   );
+  const tasks = <TasksCard limit={tasksLimit} />;
   const next = (
     <div class="home-next">
       <NextStep now={now} morningSaved={morningSaved} closed={entries.closed} focusMinutes={focusMinutes} />
@@ -180,16 +227,20 @@ export default function HomePage() {
   );
   const install = (
     <div class="home-install">
-      <InstallCard />
+      <LazyInstallCard />
     </div>
   );
   const dueHabits =
     habits.items.length > 0 ? (
-      <div class="home-habits">
+      <div class="home-habits" ref={habitsBox.ref}>
         <DueHabits
           items={habits.items}
           current={current}
           strengths={strengths}
+          columns={habitsBox.columns}
+          flat={phone && homeLayout.layout.compact}
+          open={habitFolds}
+          onOpenChange={setHabitFolds}
           onTick={tick}
           onAdd={(code, step) => void habits.add(code, step)}
           onUntick={note.untick}
@@ -203,13 +254,13 @@ export default function HomePage() {
     habits.loaded && habits.allItems.length === 0 ? (
       <div class="home-habits">
         <Card title="البداية" class="home-empty-start">
-          <EmptyStart purpose={HOME_PURPOSE} templates={4} create={false} />
+          <LazyEmptyStart purpose={HOME_PURPOSE} templates={4} create={false} />
         </Card>
       </div>
     ) : null;
   const dayCards = (
     <div class="home-day">
-      <DayCards
+      <LazyDayCards
         morning={entries.morning}
         closed={entries.closed}
         showStart={!morningSaved && (!morning || entries.closed)}
@@ -252,17 +303,17 @@ export default function HomePage() {
             <Button onClick={goals.reload}>إعادة المحاولة</Button>
           </>
         )}
-        {domainsState === 'ready' && <DomainCards outcomes={goals.data?.outcomes ?? []} />}
+        {domainsState === 'ready' && <LazyDomainCards outcomes={goals.data?.outcomes ?? []} />}
       </section>
     ) : null;
   const quick = (
     <div class="home-quick">
-      <QuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
+      <LazyQuickAccess favorites={(focusPlans.data ?? []).filter((p) => p.favorite && p.active)} session={storedSession} />
     </div>
   );
   const summary = (
     <div class="home-summary">
-      <DaySummary
+      <LazyDaySummary
         morning={entries.morning}
         evening={entries.evening}
         insight={insight}
@@ -273,44 +324,38 @@ export default function HomePage() {
       />
     </div>
   );
-  // The order of the DOM is the reading order, so Tab and a screen reader follow what the eye does. Two
-  // columns from 1200px: the next step and the habits under the hero, the late list and the rest beside
-  // them. Under it one column: the habits come straight after the next step (what the person does
-  // now), then the late list, the entries of the day, the summary and quick access, and the plan cards.
-  // The install card is offered by a tick, so it sits below what the person is ticking, never between
-  // the next step and the list: when it appears nothing above it moves. In the side column the quick
-  // access and the summary come before the domain cards, which can be a dozen and would bury them.
-  const sections = twoColumns ? (
-    <div class="page-cols home-cols">
-      <div class="home-main">
-        {hero}
-        {next}
-        {dueHabits}
-        {emptyStart}
-        {dayCards}
-        {install}
+  // The board: the cards in the order the person kept (the default puts the three core cards first), minus the ones
+  // they turned off. The DOM order is the reading order, so Tab and a screen reader follow what the eye does: no CSS
+  // `order`. The install card is offered by a tick, so it sits right after the habits, on a row of its own: when it
+  // appears nothing above it moves.
+  const cell = (id: HomeCardId, content: ComponentChildren): ComponentChildren =>
+    content ? (
+      <div key={id} class={`home-cell home-card-${id}`} data-card={id}>
+        {content}
       </div>
-      <div class="home-side">
-        {late}
-        {mission}
-        {quick}
-        {summary}
-        {domains}
+    ) : null;
+  const cards: Record<HomeCardId, ComponentChildren> = {
+    indicators: cell('indicators', indicators),
+    tasks: cell('tasks', tasks),
+    habits: cell('habits', dueHabits ?? emptyStart),
+    late: cell('late', late),
+    mission: cell('mission', mission),
+    quick: cell('quick', quick),
+    entries: cell('entries', dayCards),
+    domains: cell('domains', domains),
+    summary: cell('summary', summary),
+  };
+  const shownCards = homeLayout.layout.order.filter((id) => !homeLayout.layout.hidden.includes(id));
+  const sections = (
+    <div class="home-board" data-compact={homeLayout.layout.compact ? 'true' : 'false'}>
+      <div class="home-grid">
+        {shownCards.map((id) => (
+          <Fragment key={id}>
+            {cards[id]}
+            {id === 'habits' && install}
+          </Fragment>
+        ))}
       </div>
-    </div>
-  ) : (
-    <div class="home-flat home-cols">
-      {hero}
-      {next}
-      {dueHabits}
-      {emptyStart}
-      {install}
-      {late}
-      {dayCards}
-      {summary}
-      {quick}
-      {mission}
-      {domains}
     </div>
   );
 
@@ -318,9 +363,23 @@ export default function HomePage() {
     <>
       <div class="home-head">
         <h1>الرئيسية</h1>
-        <p class="home-date">
-          <span>{fmt.day(day)}</span> <span>{fmt.hijri(day)}</span>
-        </p>
+        <div class="home-actions">
+          {next}
+          {homeLayout.ready && (
+            <Button class="home-customize" onClick={openSheet} aria-haspopup="dialog">
+              تخصيص الرئيسية
+            </Button>
+          )}
+          {sheet.state.status === 'failed' && (
+            <p class="home-load-failed" role="alert">
+              تعذّر فتح التخصيص.{' '}
+              <Button onClick={() => sheet.retry()}>
+                إعادة المحاولة
+              </Button>
+            </p>
+          )}
+        </div>
+        <p class="home-date">{fmt.day(day)}</p>
         {plan?.cycle != null && plan.day_in_cycle != null && (
           <p class="home-cycle">{cycleWords(plan.cycle, plan.day_in_cycle, day, goals.data)}</p>
         )}
@@ -335,8 +394,17 @@ export default function HomePage() {
         }}
         skeleton={<HomeSkeleton />}
       >
-        {sections}
+        {homeLayout.ready ? sections : <HomeSkeleton />}
       </StateFrame>
+      {Sheet !== null && (
+        <Sheet
+          open={customizing}
+          onClose={() => setCustomizing(false)}
+          layout={homeLayout.layout}
+          current={homeLayout.current}
+          onChange={homeLayout.set}
+        />
+      )}
       {aiNote !== null ? (
         <Toast
           message={aiNote.message}

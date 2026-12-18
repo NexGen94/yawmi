@@ -6,7 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-ItemKind = Literal["task", "habit", "milestone", "focus", "breath", "meditation", "journal"]
+ItemKind = Literal[
+    "task", "habit", "milestone", "focus", "breath", "meditation", "journal", "appointment"
+]
 ItemStatus = Literal[
     "open", "done", "skip", "vacation", "missed", "none", "running", "stopped", "written"
 ]
@@ -20,6 +22,7 @@ KINDS: tuple[ItemKind, ...] = (
     "focus",
     "breath",
     "meditation",
+    "appointment",  # V2-P10
 )
 KIND_RANK: dict[str, int] = {kind: rank for rank, kind in enumerate(KINDS)}
 
@@ -40,14 +43,16 @@ class CalendarItem(BaseModel):
         description=(
             "مهمة ومحطة: open أو done؛ عادة: done أو skip أو vacation أو none (يوم بلا سجل) "
             "أو missed (سجل فائت مخزَّن، لا يُحسب)؛ تركيز: done أو running؛ "
-            "تنفّس وتأمل: done أو stopped؛ يومية: written"
+            "تنفّس وتأمل: done أو stopped؛ يومية: written؛ موعد: open"
         )
     )
     part: Literal["morning", "evening"] | None
     minutes: int | None = Field(description="دقائق جلسة التركيز أو التنفّس أو التأمل")
     category: ItemCategory | None
     goal_ref: str | None
-    source_ref: str | None = Field(description="رمز العادة أو معرّف المهمة أو الجلسة أو المحطة")
+    source_ref: str | None = Field(
+        description="رمز العادة أو معرّف المهمة أو الجلسة أو المحطة أو الموعد"
+    )
 
 
 class CalendarOut(BaseModel):

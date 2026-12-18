@@ -12,13 +12,6 @@ const OPTIONS: readonly { value: ChipValue; label: string }[] = [
   { value: 'open', label: 'مستمرة' },
 ];
 
-/** The Umm al-Qura date of a typed day, said under the field beside the Gregorian echo (m15); nothing while the text is no day. */
-export function hijriHint(day: string | null): string | undefined {
-  if (day === null || day === '') return undefined;
-  const text = fmt.hijri(day);
-  return text === '—' ? undefined : text;
-}
-
 const chipOf = (choice: DurationChoice): ChipValue => (choice === null ? 'open' : (String(choice) as ChipValue));
 const choiceOf = (chip: ChipValue): DurationChoice => (chip === 'open' ? null : chip === 'custom' ? 'custom' : (Number(chip) as DurationChoice));
 
@@ -43,7 +36,7 @@ export function DateRangeFields({ form, errors, locked, lockHint, onChange }: Da
           value={form.start_day ?? ''}
           onInput={(value) => onChange(withStart(form, value))}
           error={errors.start_day}
-          hint={locked ? lockHint : hijriHint(form.start_day)}
+          hint={locked ? lockHint : undefined}
           disabled={locked}
         />
         <Field
@@ -52,7 +45,7 @@ export function DateRangeFields({ form, errors, locked, lockHint, onChange }: Da
           value={form.end_day ?? ''}
           onInput={(value) => onChange(withEnd(form, value))}
           error={errors.end_day}
-          hint={locked ? lockHint : hijriHint(form.end_day)}
+          hint={locked ? lockHint : undefined}
           disabled={locked}
         />
       </div>

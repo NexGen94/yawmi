@@ -319,6 +319,26 @@ async def test_morning_and_weekly_reminders(backend: Backend, sender: FakeSender
     assert sender.sent[-1][1]["notification"]["navigate"] == "/review"
 
 
+async def test_the_weekly_reminder_stays_quiet_when_the_review_is_off(
+    backend: Backend, sender: FakeSender
+) -> None:
+    # V2-P9: the weekly review switched off in the settings hides its card and its reminder; the
+    # reminder's day and time stay stored for when it is switched back on.
+    weekly = {"time": "18:00", "days_mask": 127}
+    await backend.prefs.patch(
+        {
+            "day_reminders": {"morning": None, "evening": None, "weekly": weekly},
+            "weekly_review_enabled": False,
+        }
+    )
+    weekly_now = datetime(2026, 11, 10, 15, 5, 0, tzinfo=UTC)
+    assert await _tick(backend, sender, weekly_now) == 0
+    assert (await backend.prefs.get()).day_reminders.weekly is not None
+    await backend.prefs.patch({"weekly_review_enabled": True})
+    assert await _tick(backend, sender, weekly_now) == 1
+    assert sender.sent[-1][1]["notification"]["navigate"] == "/review"
+
+
 async def _tick(
     backend: Backend, sender: FakeSender, now: datetime, *, tz: str = TZ, week_start: Any = "sun"
 ) -> int:
