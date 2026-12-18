@@ -185,7 +185,7 @@ export function StateFrame(props: StateFrameProps) {
           {empty ? emptyBlock : children}
         </>
       ) : (
-        <div class="state-message">
+        <div class="state-message state-offline">
           <p class="state-text">{TEXT.noCopy}</p>
           {/* not a dead end: the connection may be back before the browser says so (R-handover m-8) */}
           <Button onClick={onRetry}>{TEXT.retry}</Button>

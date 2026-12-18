@@ -81,8 +81,11 @@ describe('StateFrame', () => {
     expect(container.querySelector('.state-empty')?.classList.contains('card')).toBe(false);
   });
 
+  /** The rule that draws the error (and the offline message with no copy) as a card. */
+  const cardRule = (): string => /\.state-error,\s*\.state-offline\s*\{([^}]*)\}/.exec(css('components.css'))?.[1] ?? '';
+
   it('an error with no copy is a card across its frame, not a narrow one at the start of the line', () => {
-    const rule = /\.state-error\s*\{([^}]*)\}/.exec(css('components.css'))?.[1] ?? '';
+    const rule = cardRule();
     expect(rule).toMatch(/background:\s*var\(--surface\)/);
     expect(rule).not.toMatch(/max-inline-size/);
   });
@@ -145,6 +148,9 @@ describe('StateFrame', () => {
     );
     expect(screen.getByText('لا نسخة محفوظة بعد')).toBeTruthy();
     expect(screen.queryByText('المحتوى')).toBeNull();
+    // V3-13 (D-188): drawn as the error is, a card across the frame, so an offline page keeps its width too
+    expect(screen.getByText('لا نسخة محفوظة بعد').closest('.state-message')?.classList.contains('state-offline')).toBe(true);
+    expect(cardRule()).toMatch(/background:\s*var\(--surface\)/);
   });
 
   it('keeps the same outer element from loading to ready, so nothing remounts or jumps', () => {
