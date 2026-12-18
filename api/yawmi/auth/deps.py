@@ -168,6 +168,17 @@ class DeviceStore(Protocol):
         ...
 
 
+def log_grace_replay(device_id: UUID, rotated_at: datetime, at: datetime) -> None:
+    """The audit line for a refresh replay the grace accepted (D-186): the device and the times
+    (the rotation the replay belongs to, and now), never a token, a hash or an address."""
+    log.info(
+        "refresh grace replay accepted (device=%s, rotated_at=%s, at=%s)",
+        device_id,
+        rotated_at.isoformat(),
+        at.isoformat(),
+    )
+
+
 def account_changed(request: Request, what: str) -> HTTPException:
     """409 for a write that lost a race (`StaleAccount`), logged by request id only. The
     message asks for the request to be repeated: nothing was written."""

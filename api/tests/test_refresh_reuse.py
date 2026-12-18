@@ -15,6 +15,7 @@ the reused token itself is the same 401 as before: no new oracle.
 """
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Any
@@ -157,6 +158,37 @@ async def test_a_second_replay_inside_the_grace_is_reuse(world: World) -> None:
     assert await world.revoked(device_id)
     assert await world.push_count(device_id) == 0
     assert await world.rotate(device_id, second) is None  # the successor is dead too
+
+
+async def test_an_accepted_replay_is_logged_and_a_second_one_is_still_reuse(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Audit (security review of D-186): every replay the grace accepts is one `yawmi.auth` line
+    with the device id and the times, never a token, a hash or an address. A plain rotation logs
+    nothing, and a second replay after the accepted one is still reuse."""
+    device_id, first = await world.device()
+    with caplog.at_level(logging.INFO, logger="yawmi.auth"):
+        second = await world.rotate(device_id, first)
+        assert second is not None
+        assert not [r for r in caplog.records if "grace" in r.getMessage()]  # a rotation: silent
+
+        assert await world.rotate(device_id, first) == second
+    accepted = [r for r in caplog.records if "grace replay accepted" in r.getMessage()]
+    assert len(accepted) == 1
+    assert accepted[0].name == "yawmi.auth"
+    line = accepted[0].getMessage()
+    assert str(device_id) in line
+    assert "rotated_at=" in line
+    assert "at=" in line
+    for secret in (first, second, hash_refresh(first), hash_refresh(second)):
+        assert secret not in caplog.text
+
+    caplog.clear()
+    with caplog.at_level(logging.INFO, logger="yawmi.auth"):
+        assert await world.rotate(device_id, first) is None  # the second replay: reuse
+    assert await world.revoked(device_id)
+    assert await world.push_count(device_id) == 0
+    assert not [r for r in caplog.records if "grace replay accepted" in r.getMessage()]
 
 
 async def test_a_replay_whose_current_hash_is_not_its_successor_is_refused(world: World) -> None:

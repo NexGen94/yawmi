@@ -1,4 +1,5 @@
-"""Access tokens (HS256 JWT) and refresh tokens (random, stored only as SHA-256).
+"""Access tokens (HS256 JWT) and refresh tokens (stored only as SHA-256: random at pairing,
+then each one derived from the token it replaces, `successor_refresh`).
 
 Access tokens are stateless: `verify_access` never touches the database, so a revoked device
 keeps a valid access token until it expires (`jwt_ttl_seconds`, 15 minutes by default) but can
@@ -25,7 +26,12 @@ DEVICE_KINDS = ("iphone", "watch", "web", "service")
 # was in flight, or two refreshes racing with one token, must not sign the person out. A second
 # replay inside the grace is reuse too. Any other wrong token (random text with a known device id, a
 # token two rotations old) is a plain 401 that changes nothing, whenever it comes: a device id alone
-# must never log anyone out.
+# must never log anyone out. Every accepted replay is one `yawmi.auth` audit line.
+#
+# 60 seconds, as C-27 had it: the web's refresh request gives up after 15 s and waits at most 20 s
+# for another tab's lock (`web/src/api/auth.ts`), so a reload that lost the reply replays well
+# inside a minute even on a slow phone. Shorter risks signing that reload out again; longer widens
+# what a just-rotated token is worth to someone who copied it.
 REFRESH_REUSE_GRACE = timedelta(seconds=60)
 
 _SUCCESSOR_LABEL = b"yawmi/refresh-successor/v1"

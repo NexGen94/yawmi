@@ -225,7 +225,7 @@ async def test_pg_rotate_refresh_reports_whether_a_row_changed() -> None:
     # a miss then tries the grace (D-186: the previous token, its successor current, inside the
     # grace) and then checks for reuse (C-27), in one transaction
     kinds = [c[0] for c in miss.calls]
-    assert kinds == ["execute", "begin", "begin", "fetchval", "fetchval", "end", "end"]
+    assert kinds == ["execute", "begin", "begin", "fetchrow", "fetchval", "end", "end"]
     _, sql, args = miss.calls[3]
     assert args == (device_id, "old", "new", REFRESH_REUSE_GRACE)
     assert "prev_refresh_hash = $2 AND refresh_hash = $3" in sql  # its own successor, nothing else
@@ -235,12 +235,12 @@ async def test_pg_rotate_refresh_reports_whether_a_row_changed() -> None:
     assert args == (device_id, "old", REFRESH_REUSE_GRACE)
     assert "prev_refresh_hash = $2" in sql  # exactly the rotated token, never any wrong one
     # the grace accepted: the route hands the successor out again, nothing is revoked
-    replay = FakePool(execute="UPDATE 0", fetchrow={"id": device_id})
+    replay = FakePool(execute="UPDATE 0", fetchrow={"rotated_at": NOW, "at": NOW})
     assert (
         await AsyncpgDeviceStore(replay).rotate_refresh(device_id, "old", "new", max_age=ttl)
         is True
     )  # type: ignore[arg-type]
-    assert [c[0] for c in replay.calls] == ["execute", "begin", "begin", "fetchval", "end", "end"]
+    assert [c[0] for c in replay.calls] == ["execute", "begin", "begin", "fetchrow", "end", "end"]
     assert "refresh_hash <> $2" not in sql
     assert "kind <> 'service'" in sql
 

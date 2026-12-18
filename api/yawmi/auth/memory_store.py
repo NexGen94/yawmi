@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode
+from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode, log_grace_replay
 from yawmi.auth.tokens import REFRESH_REUSE_GRACE
 from yawmi.db.tenant import OWNER_ID
 
@@ -137,6 +137,7 @@ class InMemoryDeviceStore:
                         # current hash is the successor it issued: hand it out again and close the
                         # grace (`_ACCEPT_REPLAY`, D-186)
                         self._rotated_at[device_id] = rotated_at - REFRESH_REUSE_GRACE
+                        log_grace_replay(device_id, rotated_at, now)
                         return True
                 else:
                     # past the grace, or a second time: reuse, so revoke the device

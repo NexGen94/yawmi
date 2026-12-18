@@ -16,7 +16,14 @@ from uuid import UUID, uuid4
 
 import asyncpg
 
-from yawmi.auth.deps import Device, DeviceInfo, HeldSession, PairingCode, StaleAccount
+from yawmi.auth.deps import (
+    Device,
+    DeviceInfo,
+    HeldSession,
+    PairingCode,
+    StaleAccount,
+    log_grace_replay,
+)
 from yawmi.auth.tokens import REFRESH_REUSE_GRACE
 from yawmi.db.tenant import OWNER_ID, Tenant, bind_tenant
 
@@ -69,14 +76,15 @@ WHERE id = $1 AND refresh_hash = $2 AND revoked_at IS NULL
 # younger than the grace `$4`. The route hands that successor out again. The grace is then closed
 # by moving the rotation one grace into the past (the current hash lives 60 seconds less of its
 # 90 days), so a second replay matches `_REVOKE_REUSED` below: reuse. A concurrent replay waits
-# for this row and then matches nothing here.
+# for this row and then matches nothing here. It returns the rotation's own time and now for the
+# audit line (`log_grace_replay`).
 _ACCEPT_REPLAY = """
 UPDATE yawmi.devices
 SET refresh_rotated_at = refresh_rotated_at - $4::interval
 WHERE id = $1 AND revoked_at IS NULL AND kind <> 'service'
   AND prev_refresh_hash = $2 AND refresh_hash = $3
   AND refresh_rotated_at > now() - $4::interval
-RETURNING id
+RETURNING refresh_rotated_at + $4::interval AS rotated_at, now() AS at
 """
 
 # Reuse detection (C-27): the token presented is exactly the one the device's last rotation
@@ -298,10 +306,11 @@ class AsyncpgDeviceStore:
             return True
         async with self._pool.acquire() as conn, conn.transaction():
             # refused: the previous token once inside the grace gets its successor back (D-186)
-            replay = await conn.fetchval(
+            replay = await conn.fetchrow(
                 _ACCEPT_REPLAY, device_id, old_hash, new_hash, REFRESH_REUSE_GRACE
             )
             if replay is not None:
+                log_grace_replay(device_id, replay["rotated_at"], replay["at"])
                 return True
             # else, if that was a reused token, revoke the device as `revoke` does (C-27)
             user_id = await conn.fetchval(_REVOKE_REUSED, device_id, old_hash, REFRESH_REUSE_GRACE)
