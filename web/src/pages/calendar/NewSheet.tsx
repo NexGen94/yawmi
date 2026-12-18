@@ -11,7 +11,7 @@ import { Drawer } from '../../ui/Drawer';
 import { Field } from '../../ui/Field';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
-import { AlertSelect } from './AlertSelect';
+import { type AlertRaw, AlertSelect, NO_RAW } from './AlertSelect';
 import { ALERT_INVALID, alertFields, alertMinutes, alertOptions, hourAfter, isTime, timedSpan } from './alerts';
 import { APPOINTMENT_TITLE_MAX, appointmentOf, differences, FORM_WORDS, patchOf, savedEarlierWords, type Typed, typedOf } from './appointment-form';
 import { addDays, parseDay } from './model';
@@ -180,6 +180,8 @@ interface Draft {
   taskTime: string;
   firstAlert: string;
   secondAlert: string;
+  firstRaw: AlertRaw;
+  secondRaw: AlertRaw;
   note: string;
 }
 
@@ -246,6 +248,8 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
   const [taskTime, setTaskTime] = useState(time ?? '');
   const [firstAlert, setFirstAlert] = useState(() => alertFields(opened.alerts)[0]);
   const [secondAlert, setSecondAlert] = useState(() => alertFields(opened.alerts)[1]);
+  const [firstRaw, setFirstRaw] = useState<AlertRaw>(NO_RAW);
+  const [secondRaw, setSecondRaw] = useState<AlertRaw>(NO_RAW);
   const [note, setNote] = useState(opened.note);
   const [said, setSaid] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -266,13 +270,11 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
 
   // A draft for each kind (V3-06, plan 3.4): the first switch carries what was typed (the title, the day,
   // the note and the alerts, a custom one included: the custom alert is one for both kinds); after that,
-  // each kind comes back as it was left. Alerts that differ from those shown are redrawn, so a custom
-  // duration in the draft reads as its words; the same alerts keep their fields as typed.
+  // each kind comes back as it was left, the custom alerts as typed (the number and the unit).
   const drafts = useRef<Partial<Record<NewKind, Draft>>>({});
-  const [drawn, setDrawn] = useState(0);
   const switchKind = (next: NewKind): void => {
     if (next === kind) return;
-    drafts.current[kind] = { title, dayText, allDay, start, end, taskTime, firstAlert, secondAlert, note };
+    drafts.current[kind] = { title, dayText, allDay, start, end, taskTime, firstAlert, secondAlert, firstRaw, secondRaw, note };
     const back = drafts.current[next];
     if (back !== undefined) {
       setTitle(back.title);
@@ -283,8 +285,9 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
       setTaskTime(back.taskTime);
       setFirstAlert(back.firstAlert);
       setSecondAlert(back.secondAlert);
+      setFirstRaw(back.firstRaw);
+      setSecondRaw(back.secondRaw);
       setNote(back.note);
-      if (back.firstAlert !== firstAlert || back.secondAlert !== secondAlert) setDrawn((n) => n + 1);
     }
     setKind(next);
     setSaid(undefined);
@@ -335,8 +338,8 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
           <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />
         )}
         <div class="cal-new-row">
-          <AlertSelect key={`1-${drawn}`} label="التنبيه" value={firstAlert} options={options} custom onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
-          <AlertSelect key={`2-${drawn}`} label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
+          <AlertSelect raw={firstRaw} onRaw={setFirstRaw} label="التنبيه" value={firstAlert} options={options} custom onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
+          <AlertSelect raw={secondRaw} onRaw={setSecondRaw} label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
         </div>
         <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
         {said !== undefined && (

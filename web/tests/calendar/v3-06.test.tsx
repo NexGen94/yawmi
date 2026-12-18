@@ -241,6 +241,24 @@ describe('new_drawer', () => {
     expect(value(box, 'العنوان')).toBe('شراء دواء');
   });
 
+  // V3-06 review (MAJOR 5): a restored draft redrew its alerts and lost the amount and unit typed
+  it('each kind keeps its own custom alert as typed, amount and unit', async () => {
+    await open('?view=week&day=2026-11-12&new=event');
+    const box = await sheet();
+    const amount = (): string => value(box, `${CUSTOM_WORDS.amount} (التنبيه)`);
+    const unit = (): string => value(box, `${CUSTOM_WORDS.unit} (التنبيه)`);
+    fireEvent.change(within(box).getByLabelText('التنبيه'), { target: { value: 'custom' } });
+    fireEvent.input(within(box).getByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`), { target: { value: '3' } });
+    fireEvent.change(within(box).getByLabelText(`${CUSTOM_WORDS.unit} (التنبيه)`), { target: { value: 'hour' } });
+    fireEvent.click(within(box).getByRole('radio', { name: 'مهمة' }));
+    fireEvent.input(within(box).getByLabelText(`${CUSTOM_WORDS.amount} (التنبيه)`), { target: { value: '2' } });
+    fireEvent.change(within(box).getByLabelText(`${CUSTOM_WORDS.unit} (التنبيه)`), { target: { value: 'day' } });
+    fireEvent.click(within(box).getByRole('radio', { name: 'موعد' }));
+    expect([amount(), unit()]).toEqual(['3', 'hour']);
+    fireEvent.click(within(box).getByRole('radio', { name: 'مهمة' }));
+    expect([amount(), unit()]).toEqual(['2', 'day']);
+  });
+
   it('a task whose day is cleared keeps its time and alert: it asks for a day, and nothing is saved', async () => {
     await open('?view=week&day=2026-11-12&new=task&time=18:00');
     const box = await sheet();
