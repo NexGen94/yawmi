@@ -243,6 +243,12 @@
   field-sizing: content;
 }
 
+.ask-range-select {
+  flex: none;
+  inline-size: auto;
+  min-block-size: var(--hit);
+}
+
 .ask-send {
   flex: none;
   border-radius: var(--r-pill);
@@ -414,8 +420,38 @@ html.has-sess .ask-page {
    fit as three parts, so the card scrolls as a whole and the composer stays pinned at its foot, in view. */
 @media (width >= 900px) and (height < 560px) {
   .ask-main {
+    gap: var(--sp-2);
+    padding: var(--sp-3);
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+
+  .ask-main .ask-panel {
+    gap: var(--sp-2);
+  }
+
+  /* the composer is compact: the range as a select on the field's row (AskFoot), the field one row tall, and one
+     line of privacy text */
+  .ask-main .ask-composer .field-textarea {
+    max-block-size: var(--hit);
+  }
+
+  .ask-main .ask-privacy {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .ask-main .ask-privacy-text {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ask-main .ask-privacy-link {
+    flex-shrink: 0;
   }
 
   .ask-main .ask-panel,

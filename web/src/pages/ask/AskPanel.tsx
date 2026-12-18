@@ -31,6 +31,7 @@ import { userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { OFFLINE_NOTE } from '../../lib/notes';
 import { useSettings } from '../../settings/data';
+import { useMedia } from '../../shell/useMedia';
 import { Button } from '../../ui/Button';
 import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
@@ -85,6 +86,9 @@ function SettingsLink({ onLeave, class: cls }: LeaveProps & { class: string }) {
 
 // What the answer reads (api/yawmi/ai/grounding.py): the habits, the milestones and goals, and the recorded days
 // (journal, mood, focus, breath). Never the task list, so no line here promises it.
+/** The short window of ai.css: the card scrolls as a whole and its composer is compact. */
+const SHORT_WINDOW = '(min-width: 900px) and (max-height: 559.98px)';
+
 export const LEAD = 'سؤال عن الأيام المسجّلة والعادات والأهداف، بإجابات تذكر مصادرها.';
 const LOADING = 'جارٍ القراءة من العادات والأهداف والأيام المسجّلة';
 
@@ -334,6 +338,9 @@ export function AskFoot({ place, onLeave }: AskFootProps) {
   const box = useRef<HTMLFormElement>(null);
   const busy = isBusy(s);
   const closed = closedFor(s.current.turns.at(-1), s.owner);
+  const privacy = privacyLine(s.provider, s.personalText);
+  // a short window on the page: the range folds into a select on the field's row, so the pinned composer fits
+  const compact = useMedia(SHORT_WINDOW) && place === 'page';
   const field = (): HTMLElement | null => box.current?.querySelector<HTMLElement>('.field-input') ?? null;
 
   // Each opening reads the account again (the consent may have changed since); the composer is there whenever the
@@ -377,8 +384,9 @@ export function AskFoot({ place, onLeave }: AskFootProps) {
         submit();
       }}
     >
-      <RangeChips value={s.range} onChange={setRange} disabled={busy || closed} />
+      {!compact && <RangeChips value={s.range} onChange={setRange} disabled={busy || closed} />}
       <div class="ask-input">
+        {compact && <RangeChips compact value={s.range} onChange={setRange} disabled={busy || closed} />}
         <Field
           label="السؤال"
           multiline
@@ -397,7 +405,11 @@ export function AskFoot({ place, onLeave }: AskFootProps) {
         </button>
       </div>
       <p class="ask-privacy">
-        {privacyLine(s.provider, s.personalText)} <SettingsLink class="ask-privacy-link" onLeave={onLeave} />
+        {/* in a short window the text keeps one line: the whole of it stays in the title */}
+        <span class="ask-privacy-text" title={privacy}>
+          {privacy}
+        </span>{' '}
+        <SettingsLink class="ask-privacy-link" onLeave={onLeave} />
       </p>
       {s.owner === false && <p class="ask-quota">{`${fmt.num(DAILY_ASKS)} طلبات في اليوم لهذا الحساب، ويتجدد الرصيد عند منتصف الليل.`}</p>}
       {asker.dialog}

@@ -5,7 +5,7 @@
 // reading width) is measured in a real browser by e2e/ask.spec.ts.
 import 'fake-indexeddb/auto';
 
-import { cleanup, render } from '@testing-library/preact';
+import { cleanup, render, within } from '@testing-library/preact';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -130,5 +130,43 @@ describe('/ask in a short window (900 × 400): the composer stays in view', () =
     const root = at(900, 800);
     expect(styleOf(root, '.ask-main .ask-body').overflowY).toBe('auto');
     expect(styleOf(root, '.ask-main').overflowY).not.toBe('auto');
+  });
+});
+
+// Review round 3: at 900 × 400 the pinned composer (about 254px: the range on a row of its own, the field, a privacy
+// text over three lines) was taller than what the card holds under its header (CI run 50257719731: its foot at
+// 407.5px). In a short window the composer is compact: the range collapses into a select on the field's own row, the
+// field stays one row tall, and the privacy text keeps one line.
+describe('/ask in a short window: the composer is compact enough to fit under the card header', () => {
+  const hit = (): string => getComputedStyle(document.documentElement).getPropertyValue('--hit').trim();
+
+  it('the range is a select on the row of the field, not a row of chips', () => {
+    const root = at(900, 400);
+    const row = one(root, '.ask-main .ask-input');
+    const select = within(row).getByRole('combobox', { name: 'نطاق البيانات' }) as HTMLSelectElement;
+    expect([...select.options].map((o) => o.textContent)).toEqual(['آخر 7 أيام', 'آخر 30 يوماً', 'الدورة كلها']);
+    expect(within(root).queryByRole('radiogroup', { name: 'نطاق البيانات' })).toBeNull();
+  });
+
+  it('the field stays one row tall', () => {
+    const root = at(900, 400);
+    expect(styleOf(root, '.ask-main .ask-composer .field-textarea').maxBlockSize).toBe(hit());
+  });
+
+  it('the privacy text is one line, the full text kept in its title, and the settings link stays whole', () => {
+    const root = at(900, 400);
+    const text = styleOf(root, '.ask-main .ask-privacy-text');
+    expect(text.whiteSpace).toBe('nowrap');
+    expect(text.textOverflow).toBe('ellipsis');
+    expect(one(root, '.ask-main .ask-privacy-text').getAttribute('title')).toContain('قد يخطئ المساعد');
+    expect(styleOf(root, '.ask-main .ask-privacy-link').flexShrink).toBe('0');
+  });
+
+  it('a window tall enough keeps the full composer: the chips, a field that grows, the whole privacy text', () => {
+    const root = at(1440, 900);
+    expect(within(root).getByRole('radiogroup', { name: 'نطاق البيانات' })).toBeTruthy();
+    expect(within(root).queryByRole('combobox', { name: 'نطاق البيانات' })).toBeNull();
+    expect(styleOf(root, '.ask-main .ask-composer .field-textarea').maxBlockSize).not.toBe(hit());
+    expect(styleOf(root, '.ask-main .ask-privacy-text').whiteSpace).not.toBe('nowrap');
   });
 });
