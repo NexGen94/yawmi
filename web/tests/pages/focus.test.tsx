@@ -107,6 +107,15 @@ describe('the session starts with one event and survives a reload', () => {
     expect(await ofType('focus_started')).toHaveLength(1);
   });
 
+  it('a link from the home with ?minutes=50 starts a 50-minute timer (V3-04)', async () => {
+    history.replaceState(null, '', '/focus?minutes=50');
+    routeFocus(fetchMock);
+    renderPage();
+    await start();
+    expect(screen.getByRole('timer').textContent).toBe('50:00');
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
   it('the clock is read from the timestamps: one tick after a long sleep shows the whole gap', async () => {
     routeFocus(fetchMock);
     renderPage();
@@ -429,16 +438,7 @@ describe('the goal of the link', () => {
   });
 });
 
-describe('the minutes of the link (the home and the morning hand the planned minutes on)', () => {
-  it('?minutes=50 starts a 50-minute timer', async () => {
-    history.replaceState(null, '', '/focus?minutes=50');
-    routeFocus(fetchMock);
-    renderPage();
-    await start();
-    expect(screen.getByRole('timer').textContent).toBe('50:00');
-    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
-  });
-
+describe('the minutes of the link (V3-05: the morning hands its planned minutes on)', () => {
   it('?minutes=90 picks 90 minutes', async () => {
     history.replaceState(null, '', '/focus?minutes=90');
     routeFocus(fetchMock);

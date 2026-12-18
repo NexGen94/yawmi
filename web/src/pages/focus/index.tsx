@@ -30,8 +30,8 @@ import './focus.css';
 
 const DEFAULT_MINUTES = PRESET_MINUTES[0];
 
-/** `?minutes=N` of a link (the home and the morning hand their planned minutes on, V3-04/V3-05): whole minutes,
- *  held to the custom range; anything else is no figure. */
+/** `?minutes=N` of a link (the morning hands its planned minutes on, V3-05): whole minutes, held to the custom
+ *  range; anything else is no figure. */
 function minutesParamOf(raw: string | undefined): number | undefined {
   return raw !== undefined && /^\d{1,4}$/.test(raw) ? clampCustom(Number(raw)) : undefined;
 }
