@@ -7,13 +7,17 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { RefreshError, Unauthorized, UserChanged } from '../api/auth';
 import { api } from '../api/client';
+import type { components } from '../api/schema';
 import { HttpError } from '../api/unwrap';
 import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
 import { OFFLINE_NOTE } from '../lib/notes';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { ConsentDialog } from './ConsentDialog';
+import { consentChanged } from './consent-events';
 import { UNAVAILABLE_TEXT } from './guard';
 import type { Provider } from './providers';
+
+type ConsentOut = components['schemas']['ConsentOut'];
 
 export { PROVIDER_LABELS, type Provider } from './providers';
 
@@ -201,8 +205,10 @@ export function useAi(): UseAi {
     }
     setBusy(true);
     setError(null);
+    let stored: ConsentOut | undefined;
     try {
       const put = await api.PUT('/v1/ai/consent', { body: { provider, personal_text: personalText }, fetch: current.fetch });
+      stored = put.data;
       if (put.response.status === 409) {
         setBusy(false);
         setError(MISMATCH);
@@ -232,6 +238,8 @@ export function useAi(): UseAi {
       current.settle({ kind: 'consent_required' });
       return;
     }
+    // the same person: what shows the consent says it now, over any reading started before the put
+    if (stored !== undefined) consentChanged(stored);
     current.settle(await callAi(current.call));
   };
 

@@ -13,6 +13,7 @@ import { api } from '../api/client';
 import { onAskEnd } from '../ask/controller';
 import { mayAct, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
 import { onPersonChange } from '../sync/scope';
+import { onConsentChange } from './consent-events';
 import type { GroundedInsight } from './guard';
 import type { Provider } from './providers';
 
@@ -193,16 +194,40 @@ function readFor(read: (fetch: ReturnType<typeof scopeFetch>, keep: (change: Par
   return true;
 }
 
+/** Every reading of the consent and every consent put takes the next number; what is shown is the highest number
+ *  that has landed. A reading that started before a newer reading or a put, and lands after it, is dropped: the line
+ *  never goes back to say less than what the next question sends (review round 2). */
+let consentSeq = 0;
+let consentShown = 0;
+
+const showConsent = (consent: { provider: Provider; granted: boolean; personal_text: boolean }): Partial<AskState> => ({
+  provider: consent.provider,
+  personalText: consent.granted && consent.personal_text,
+});
+
+// A consent put in this tab (the dialog of a question, the settings) wins over any reading started before it.
+onConsentChange((consent) => {
+  consentSeq += 1;
+  consentShown = consentSeq;
+  set({ ...state, ...showConsent(consent) });
+});
+
 /** The consent as it is now: the provider the questions go to, and whether «رسالتي» and «رؤيتي» go with them (the
  *  privacy line). Read on every opening and after every answer: a consent given or changed meanwhile (the dialog, the
  *  settings in another tab) is said, and the line never says less than what is sent. */
 export function readConsent(): void {
-  readFor((fetch, keep) =>
+  readFor((fetch, keep) => {
+    consentSeq += 1;
+    const mine = consentSeq;
     api.GET('/v1/ai/consent', { fetch }).then(
-      (read) => read.data !== undefined && keep({ provider: read.data.provider, personalText: read.data.granted && read.data.personal_text }),
+      (read) => {
+        if (read.data === undefined || mine <= consentShown) return;
+        consentShown = mine;
+        keep(showConsent(read.data));
+      },
       () => undefined,
-    ),
-  );
+    );
+  });
 }
 
 /** Reads whether the account is the owner's (the quota line, the calm «not open» state), once in each epoch, and the

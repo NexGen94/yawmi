@@ -585,6 +585,50 @@ describe('the privacy line and the quota', () => {
     await waitFor(() => expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).toContain('«رسالتي» و«رؤيتي»'));
   });
 
+  it('an older consent reading that lands late never undoes a newer consent: the grant and the latest reading win', async () => {
+    // review round 2: the reading of the opening is slow; meanwhile the dialog grants the consent with «رسالتي» and
+    // «رؤيتي»; then the old reading (before the grant) arrives and must not drop the names the next question sends
+    let state = consent();
+    let release: () => void = () => undefined;
+    const slow = new Promise<void>((resolve) => (release = resolve));
+    let gateNext = false;
+    serve({
+      'POST /v1/ask': () => (state.granted ? json(grounded()) : consentRequired()),
+      'GET /v1/ai/consent': () => {
+        if (gateNext) {
+          gateNext = false;
+          const before = state;
+          return slow.then(() => json(before));
+        }
+        return json(state);
+      },
+      'PUT /v1/ai/consent': () => {
+        state = consent({ granted: true, personal_text: true });
+        return json(state);
+      },
+    });
+    render(<App />);
+    const button = await screen.findByRole('button', { name: 'سؤال' });
+    gateNext = true; // the reading of the opening is the slow one
+    fireEvent.click(button);
+    const dialog = await screen.findByRole('dialog', { name: DIALOG });
+    await within(dialog).findByLabelText('السؤال');
+    await waitFor(() => expect(gateNext).toBe(false));
+    await ask(dialog, 'س');
+    const consentDialog = await screen.findByRole('dialog', { name: /Anthropic/ });
+    fireEvent.click(within(consentDialog).getByRole('checkbox', { name: /رسالتي/ }));
+    fireEvent.click(within(consentDialog).getByRole('button', { name: 'موافقة' }));
+    await within(dialog).findByText(LINE_2);
+    const line = (): string => within(dialog).getByText(/قد يخطئ المساعد/).textContent ?? '';
+    await waitFor(() => expect(line()).toContain('«رسالتي» و«رؤيتي»'));
+    await act(async () => {
+      release();
+      await slow;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(line()).toContain('«رسالتي» و«رؤيتي»');
+  });
+
   it('a consent changed while the panel was closed (the settings, another tab) is read again when it opens', async () => {
     let state = consent({ granted: true });
     serve({ 'GET /v1/ai/consent': () => json(state) });
