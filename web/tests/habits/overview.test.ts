@@ -81,3 +81,17 @@ describe('today, while it is not over', () => {
     expect(view.rows[0]?.cells[3]?.state).toBe('missed');
   });
 });
+
+describe('days before the logs the page holds', () => {
+  it('are not known: neither drawn nor counted as misses', () => {
+    const october = periodOf('month', TODAY, -1, 'sat'); // 1..31 October
+    const logs = [done('read', '2026-10-05'), done('read', '2026-10-12'), done('read', '2026-10-13')];
+    // the page holds logs from the 12th: the 5th was done, but it is not in what the page read
+    const view = overviewOf([READ], logs, october, TODAY, '2026-10-12');
+    const cells = view.rows[0]?.cells ?? [];
+    expect(cells.slice(0, 11).every((c) => c.state === 'unknown')).toBe(true);
+    expect(cells[11]?.state).toBe('done');
+    // judged from the 12th to the 31st: 20 days, 2 done
+    expect(view.numbers.rate).toBeCloseTo(2 / 20);
+  });
+});

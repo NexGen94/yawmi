@@ -870,6 +870,25 @@ describe('habits list: V3-08 «نظرة على العادات»', () => {
   });
 });
 
+describe('habits list: V3-08 «نظرة على العادات» holds only what the page read', () => {
+  it('a month partly before the logs the page holds marks those days unknown, and no month with none is offered', async () => {
+    const EARLY = habit('early', 'عادة بدأت في أغسطس', { start_day: '2026-08-01' });
+    await open('/habits?status=all', { habits: [EARLY], today: todayOut([EARLY]), logs: [] });
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'المدى' })).getByRole('radio', { name: 'شهر' }));
+    const back = within(card).getByRole('button', { name: 'الفترة السابقة' }) as HTMLButtonElement;
+    // November, October, then September: the logs start on 9 September (62 days before the 10th of November)
+    fireEvent.click(back);
+    fireEvent.click(back);
+    expect(card.querySelector('.ov-range')?.textContent).toContain('سبتمبر');
+    const first = card.querySelector('.ov-grid tbody tr td');
+    expect(first?.querySelector('.ov-cell')?.classList.contains('ov-unknown')).toBe(true);
+    expect(first?.textContent).toBe('لم يُقرأ');
+    // August holds no day the page read
+    expect(back.disabled).toBe(true);
+  });
+});
+
 describe('habits list: V3-08 a rest from a past day, with a reason', () => {
   const R1 = habit('rest_1', 'أولى بلا تسجيل');
   const R2 = habit('rest_2', 'ثانية بلا تسجيل');

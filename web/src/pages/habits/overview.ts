@@ -6,6 +6,7 @@ import { periodBounds } from '../../domain/periods';
 import type { Day, WeekStart } from '../../domain/types';
 import type { HabitLogOut } from '../../data/pending';
 import type { HabitOut } from '../../habits/types';
+import type { DayState } from '../../charts/Heatmap';
 import { dayStates, type GridDay } from './dayStates';
 
 export type OverviewSpan = 'week' | 'month';
@@ -15,12 +16,17 @@ export interface OverviewPeriod {
   days: number;
 }
 
+/** A day of the card: its state, or `unknown` for a day before the logs the page read (not drawn as a miss). */
+export interface OverviewCell extends Omit<GridDay, 'state'> {
+  state: DayState | 'unknown';
+}
+
 export interface OverviewRow {
   code: string;
   title: string;
   /** Judged day by day (a weekly or monthly habit is judged on its period). */
   daily: boolean;
-  cells: GridDay[];
+  cells: OverviewCell[];
 }
 
 export interface OverviewNumbers {
@@ -61,9 +67,27 @@ function openToday(habit: HabitOut, cells: GridDay[], today: Day): GridDay[] {
   return cells.map((c) => (c.day === today && c.state === 'missed' ? { ...c, state: 'none' } : c));
 }
 
-export function overviewOf(habits: readonly HabitOut[], logs: readonly HabitLogOut[], period: OverviewPeriod, today: Day): { rows: OverviewRow[]; numbers: OverviewNumbers } {
+/** A day before `known`, the first day of the logs the page read, is not known: whatever was logged on it is not in
+ *  `logs`, so it is neither a miss nor done. A day before the habit's start stays off. */
+function unknownBefore(cells: GridDay[], known: Day | undefined): OverviewCell[] {
+  if (known === undefined) return cells;
+  return cells.map((c) => (c.day < known && c.state !== 'off' && c.state !== 'future' ? { day: c.day, state: 'unknown' } : c));
+}
+
+export function overviewOf(
+  habits: readonly HabitOut[],
+  logs: readonly HabitLogOut[],
+  period: OverviewPeriod,
+  today: Day,
+  known?: Day,
+): { rows: OverviewRow[]; numbers: OverviewNumbers } {
   const shown = habits.filter((h) => inForce(h, period));
-  const rows = shown.map((h) => ({ code: h.code, title: h.title_ar, daily: h.period === 'day', cells: openToday(h, dayStates(h, logs, period.first, today, period.days), today) }));
+  const rows = shown.map((h) => ({
+    code: h.code,
+    title: h.title_ar,
+    daily: h.period === 'day',
+    cells: unknownBefore(openToday(h, dayStates(h, logs, period.first, today, period.days), today), known),
+  }));
   let judged = 0;
   let done = 0;
   let longest = 0;
@@ -77,6 +101,8 @@ export function overviewOf(habits: readonly HabitOut[], logs: readonly HabitLogO
         longest = Math.max(longest, run);
       } else if (cell.state === 'missed') {
         judged += 1;
+        run = 0;
+      } else if (cell.state === 'unknown') {
         run = 0;
       }
     }

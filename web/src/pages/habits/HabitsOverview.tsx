@@ -7,6 +7,7 @@ import { DAY_WORDS } from '../../charts/Heatmap';
 import { fromOrdinal, toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import type { HabitLogOut } from '../../data/pending';
+import { logsFrom } from '../../habits/todayData';
 import type { HabitOut } from '../../habits/types';
 import { getWeekStart } from '../../lib/calendar';
 import { fmt } from '../../lib/format';
@@ -20,8 +21,8 @@ const SPANS: readonly { value: OverviewSpan; label: string }[] = [
   { value: 'week', label: 'أسبوع' },
   { value: 'month', label: 'شهر' },
 ];
-/** The page holds the logs of the last 62 days (`useHabitsToday`): no step back past them. */
-const LOG_DAYS = 62;
+/** What a day before the logs the page read says: not known, never a miss. */
+const UNKNOWN_WORD = 'لم يُقرأ';
 const WEEKDAY_LETTER = ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'] as const;
 const KEY: readonly ('done' | 'missed' | 'skipped' | 'off')[] = ['done', 'missed', 'skipped', 'off'];
 
@@ -37,10 +38,13 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
   const weekStart = getWeekStart();
   const period = periodOf(span, today, offset, weekStart);
   const last = fromOrdinal(toOrdinal(period.first) + period.days - 1);
-  const earliest = fromOrdinal(toOrdinal(today) - (LOG_DAYS - 1));
+  // the page holds the logs from `known` (`useHabitsToday`): a period with no day after it is not offered, and the days
+  // of a period before it are unknown, not misses
+  const known = logsFrom(today);
   const before = periodOf(span, today, offset - 1, weekStart);
-  const canBack = fromOrdinal(toOrdinal(before.first) + before.days - 1) >= earliest;
-  const { rows, numbers } = overviewOf(habits, logs, period, today);
+  const canBack = fromOrdinal(toOrdinal(before.first) + before.days - 1) >= known;
+  const { rows, numbers } = overviewOf(habits, logs, period, today, known);
+  const anyUnknown = rows.some((r) => r.cells.some((c) => c.state === 'unknown'));
   const days = Array.from({ length: period.days }, (_, i) => fromOrdinal(toOrdinal(period.first) + i));
   const range = `${fmt.dayShort(period.first)} – ${fmt.dayShort(last)}`;
   return (
@@ -107,7 +111,7 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
                   {row.cells.map((cell) => (
                     <td key={cell.day}>
                       <span class={`ov-cell ov-${cell.state}`} aria-hidden="true" />
-                      <span class="visually-hidden">{cell.note ?? DAY_WORDS[cell.state]}</span>
+                      <span class="visually-hidden">{cell.state === 'unknown' ? UNKNOWN_WORD : (cell.note ?? DAY_WORDS[cell.state])}</span>
                     </td>
                   ))}
                 </tr>
@@ -123,6 +127,12 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
             {DAY_WORDS[state]}
           </li>
         ))}
+        {anyUnknown && (
+          <li>
+            <span class="ov-cell ov-unknown" aria-hidden="true" />
+            {UNKNOWN_WORD}
+          </li>
+        )}
       </ul>
     </Card>
   );
