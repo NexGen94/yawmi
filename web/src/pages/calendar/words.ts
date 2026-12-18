@@ -6,15 +6,38 @@ import { dayOfMonthOf, toOrdinal, weekdayOf } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import { fmt, type Noun } from '../../lib/format';
 import type { CalendarItem } from './data';
-import { type DaySummary, habitState, type Mark } from './model';
+import { type DaySummary, type HabitState, habitState, type Mark } from './model';
 
 export const TITLE = 'التقويم';
 export const EMPTY_PERIOD = 'لا شيء في هذه الفترة. الأيام الفارغة طبيعية.';
 export const EMPTY_DAY = 'لا شيء في هذا اليوم.';
+/** The month cell's count of the items it does not name (V3-06 review, as the prototype). */
+export const moreWord = (n: number): string => `+${fmt.num(n)} أخرى`;
+/** The empty day's actions, and the first-run hint of the page (closed once, kept closed on the device). */
+export const NEW_EVENT = 'موعد جديد';
+export const NEW_TASK = 'مهمة جديدة';
+export const HINT = 'اختيار يوم يعرض ما فيه في اللوحة، و«جديد» يضيف موعداً أو مهمة. ويمكن الضغط على موعد في الخانة لتعديله.';
+export const HINT_CLOSE = 'إخفاء التلميح';
 export const EMPTY_AGENDA_DAY = 'لا شيء';
 export const NOTHING = 'لا شيء';
 export const SAVED_COPY = 'نسخة محفوظة';
 export const BUSY = 'جارٍ تحديث هذه الفترة';
+/** The weekly rest day in force on a day (V3-06), said on its cell and in the day panel. */
+export const REST_WORD = 'يوم راحة';
+export const ALL_DAY = 'طوال اليوم';
+export const REST_TODAY = 'يوم راحة لهذا اليوم';
+export const REST_UNDONE = 'أُلغي يوم الراحة';
+/** The day could not be read again before the rest (offline, or the server did not answer): nothing is
+ *  queued, since the page's own reading may be old (V3-06 review round 2). */
+export const REST_UNREAD = 'لم يُسجَّل يوم الراحة: تعذّر التأكد من سجلات اليوم الآن، فقد يكون الاتصال منقطعاً. يمكن المحاولة بعد عودته.';
+/** «تراجع» could not take the rest back: it was sent, or another tab may be sending it (this tab cannot
+ *  know which), so it is said as a maybe (V3-06 review round 2). */
+export const REST_SENT = 'تعذّر التراجع: ربما أُرسل يوم الراحة بالفعل، فبقي كما هو. يمكن تسجيل العادة اليوم فيستبدله.';
+/** Another tab was sending while «تراجع» was pressed: nothing was taken back, nor is it known to be sent;
+ *  «تراجع» stays offered (V3-06 cleanup round). */
+export const REST_BUSY = 'جارٍ الإرسال، فلم يُلغَ يوم الراحة بعد. يمكن المحاولة بعد لحظة.';
+/** «تراجع» took the rest back from some habits and found the others' logs gone (sent). */
+export const REST_PARTIAL = 'أُلغي يوم الراحة لبعض العادات، وربما أُرسل لغيرها فبقي. يمكن تسجيلها اليوم فيستبدله.';
 
 export const WEEKDAYS: readonly string[] = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export const WEEKDAYS_SHORT: readonly string[] = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
@@ -121,13 +144,13 @@ export const countWord = (n: number): string => (n === 0 ? NOTHING : fmt.count(n
 
 // ---------- one item ----------
 
+const HABIT_STATE_WORD: Record<HabitState, string> = { done: 'منجزة', rest: 'يوم راحة', unlogged: 'لم تُسجَّل', scheduled: 'مجدولة' };
+
 /** The status of an item in words (never by colour alone). */
 export function statusWord(item: CalendarItem, today: Day): string {
   switch (item.kind) {
-    case 'habit': {
-      const state = habitState(item.status, item.day, today);
-      return state === 'done' ? 'منجزة' : state === 'rest' ? 'يوم راحة' : state === 'unlogged' ? 'لم تُسجَّل' : 'مجدولة';
-    }
+    case 'habit':
+      return HABIT_STATE_WORD[habitState(item.status, item.day, today)];
     case 'task':
     case 'milestone':
       return item.status === 'done' ? 'منجزة' : item.day < today ? 'متأخرة' : 'مستحقة';
