@@ -67,7 +67,7 @@ from yawmi.auth.session import (
     token_pair,
 )
 from yawmi.auth.tenant import OwnerDep
-from yawmi.auth.tokens import hash_refresh, new_refresh
+from yawmi.auth.tokens import hash_refresh, new_refresh, successor_refresh
 from yawmi.errors import INVALID, ErrorDetail
 from yawmi.limits import PAIRING_IPV6_PREFIX
 from yawmi.settings import Settings
@@ -261,9 +261,13 @@ async def refresh_tokens(
         # reason (expired, replayed) must not carry it, or a lost reply would cost the person data.
         refusal = unauthorized(bearer=False)
         raise HTTPException(refusal.status_code, refusal.detail, headers=dict([REVOKED_HEADER]))
-    new_raw, new_digest = new_refresh()
-    # Atomic compare-and-swap: a replayed (already rotated) token matches nothing, and a token
-    # older than `refresh_ttl_days` is dead on the server even if a client kept it (I-3).
+    # Derived from the presented token, so a replay inside the grace (a reload while this request
+    # was in flight) gets the same successor back (D-186).
+    secret = settings.jwt_secret.get_secret_value()
+    new_raw, new_digest = successor_refresh(raw, device_id, secret)
+    # Atomic compare-and-swap: a replayed (already rotated) token is refused, but once inside the
+    # grace, and a token older than `refresh_ttl_days` is dead on the server even if a client kept
+    # it (I-3).
     max_age = timedelta(days=settings.refresh_ttl_days)
     if not await devices.rotate_refresh(device_id, hash_refresh(raw), new_digest, max_age=max_age):
         raise unauthorized(bearer=False)

@@ -1144,12 +1144,16 @@ async def test_refresh_with_cookie_alone_rotates_cookie(
     assert {"httponly", "secure", "samesite=strict", "path=/v1/auth"} <= cookie_attrs(refreshed)
     assert f"max-age={COOKIE_MAX_AGE}" in cookie_attrs(refreshed)
 
-    # the old cookie is dead after rotation, the new one works
+    # D-186: the old cookie once more inside the grace (a reload that lost the reply) gets the
+    # same new cookie back (was: 401); the new one works, and the old one is then dead
     replay = await client.post("/v1/auth/refresh", headers={"Cookie": old_cookie})
-    assert replay.status_code == 401
-    assert replay.json() == UNAUTHORIZED
+    assert replay.status_code == 200
+    assert cookie_pair(replay) == new_cookie
     again = await client.post("/v1/auth/refresh", headers={"Cookie": new_cookie})
     assert again.status_code == 200
+    dead = await client.post("/v1/auth/refresh", headers={"Cookie": old_cookie})
+    assert dead.status_code == 401
+    assert dead.json() == UNAUTHORIZED
 
 
 @pytest.mark.parametrize(
@@ -1192,14 +1196,18 @@ async def test_refresh_with_body_rotates_token(
     assert verify_access(body["access_token"], SECRET).kind == "iphone"
     assert "set-cookie" not in refreshed.headers
 
+    # D-186: once inside the grace the old token gets the same successor (was: 401)
     replay = await client.post("/v1/auth/refresh", json=payload)
-    assert replay.status_code == 401
-    assert replay.json() == UNAUTHORIZED
+    assert replay.status_code == 200
+    assert replay.json()["refresh_token"] == body["refresh_token"]
     chained = await client.post(
         "/v1/auth/refresh",
         json={"device_id": paired["device_id"], "refresh_token": body["refresh_token"]},
     )
     assert chained.status_code == 200
+    dead = await client.post("/v1/auth/refresh", json=payload)
+    assert dead.status_code == 401
+    assert dead.json() == UNAUTHORIZED
 
 
 @pytest.mark.parametrize("kind", ["iphone", "web"])
@@ -1372,12 +1380,16 @@ async def test_only_a_revoked_device_is_told_so_at_refresh(
         response = await client.post("/v1/auth/refresh", json=body)
         assert response.status_code == 401
         assert "x-yawmi-session" not in response.headers
-    # A replay of a rotated token: the reply of a good refresh that never reached the device.
+    # A replay of a rotated token: the reply of a good refresh that never reached the device. Once
+    # inside the grace it gets the successor back (D-186); a second time it is reuse, which revokes
+    # the device, but the answer to the reused token itself is the plain 401.
     good = {"device_id": paired["device_id"], "refresh_token": paired["refresh_token"]}
     assert (await client.post("/v1/auth/refresh", json=good)).status_code == 200
     replay = await client.post("/v1/auth/refresh", json=good)
-    assert replay.status_code == 401
-    assert "x-yawmi-session" not in replay.headers
+    assert replay.status_code == 200
+    reused = await client.post("/v1/auth/refresh", json=good)
+    assert reused.status_code == 401
+    assert "x-yawmi-session" not in reused.headers
 
 
 async def test_web_refresh_after_revoke_is_unauthorized(
