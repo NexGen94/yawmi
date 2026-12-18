@@ -8,14 +8,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { LocationProvider, Route, Router } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearAccessToken, setAccessToken } from '../../src/api/auth';
+import { clearAccessToken } from '../../src/api/auth';
 import type { components } from '../../src/api/schema';
 import HabitEditorPage from '../../src/pages/habits/editor';
 import { closeDb } from '../../src/sync/outbox';
-import { setCurrentUser } from '../../src/sync/scope';
-import { becomeB, freshDevice } from '../helpers/scope-fixtures';
-import { DAY, NOON_RIYADH } from '../helpers/today-fixtures';
-import { tokenFor, USER_A } from '../helpers/tokens';
+import { becomeB } from '../helpers/scope-fixtures';
+import { type Hold, holdOnce, settle, startAsA } from '../helpers/scope-switch';
+import { ENGLISH_GOAL, habitDraft } from '../helpers/habit-goal-fixtures';
+import { NOON_RIYADH } from '../helpers/today-fixtures';
 
 type Draft = components['schemas']['HabitDraft'];
 type Overview = components['schemas']['OverviewOut'];
@@ -30,48 +30,18 @@ const json = (body: unknown, status = 200): Response =>
 
 const OVERVIEW: Overview = {
   outcomes: [
-    {
-      code: 'G-00000007',
-      title: 'إتقان الإنجليزية',
-      track: 'مهني',
-      target_date: '2027-12-31',
-      status: 'جارٍ',
-      milestones_total: 4,
-      milestones_done: 1,
-      completion: 0.25,
-      habits: [],
-      next_milestone: { page_id: 'ms-7', title: 'اختبار المستوى', due_date: '2026-12-20', cycle_no: 2 },
-    },
+    ENGLISH_GOAL,
   ],
   cards: [],
 };
 
-const DRAFT: Draft = {
-  title_ar: 'مسودة الشخص الأول',
-  goal_ref: 'ms-7',
-  outcome: 'G-00000007',
-  ac_ref: null,
-  kind: 'duration',
-  unit: 'min',
-  target_per_period: 120,
-  period: 'week',
-  schedule_kind: 'every_day',
-  weekday_mask: null,
-  every_n: null,
-  anchor_day: null,
-  anchor: 'free',
-  start_day: DAY,
-  end_day: null,
-  polarity: 'build',
-  identity_text: null,
-  reminders: [],
-};
+const DRAFT: Draft = habitDraft({ title_ar: 'مسودة الشخص الأول' });
 
-let hold: { release: (res: Response) => void } | null;
+let hold: Hold<Response>;
 let drafts: number;
 /** The editor's reads, and the draft; `held` keeps the draft's reply until the test releases it. */
 function serve(held: boolean): void {
-  hold = null;
+  hold = holdOnce();
   drafts = 0;
   vi.stubGlobal(
     'fetch',
@@ -84,7 +54,7 @@ function serve(held: boolean): void {
       if (pathname === '/v1/indicators') return json({ items: [] });
       if (pathname === '/v1/goals/ms-7/to-habit') {
         drafts += 1;
-        if (held && drafts === 1) return new Promise<Response>((resolve) => (hold = { release: resolve }));
+        if (held && drafts === 1) return hold.wait();
         return json(DRAFT);
       }
       return json({ detail: 'not found' }, 404);
@@ -93,9 +63,7 @@ function serve(held: boolean): void {
 }
 
 beforeEach(() => {
-  freshDevice();
-  setCurrentUser(USER_A);
-  setAccessToken(tokenFor(USER_A));
+  startAsA();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOON_RIYADH));
 });
@@ -129,11 +97,11 @@ function untouched(): void {
 }
 /** Lets the held draft be reached, switches to B, then answers it with A's draft. */
 async function switchWhileDrafting(): Promise<void> {
-  await vi.waitFor(() => expect(hold).not.toBeNull());
+  await vi.waitFor(() => expect(hold.reached()).toBe(true));
   becomeB();
-  hold?.release(json(DRAFT));
+  hold.release(json(DRAFT));
   // the reply, had it been taken, would have filled the form by now
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await settle();
 }
 
 describe('a goal draft whose person changes while it is out', () => {

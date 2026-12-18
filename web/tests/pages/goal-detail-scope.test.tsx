@@ -9,52 +9,47 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/pre
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearAccessToken, setAccessToken } from '../../src/api/auth';
+import { clearAccessToken } from '../../src/api/auth';
+import { FAILED_MESSAGE } from '../../src/goals/edits';
 import GoalDetailPage from '../../src/pages/goals/detail';
 import { clearOutbox, closeDb } from '../../src/sync/outbox';
-import { FAILED_MESSAGE } from '../../src/goals/edits';
-import { endScope, setCurrentUser } from '../../src/sync/scope';
+import { endScope } from '../../src/sync/scope';
 import { HABITS, type Server, serve } from '../helpers/goal-detail-fixtures';
 import { NOON_RIYADH } from '../helpers/goals-fixtures';
-import { becomeB, freshDevice } from '../helpers/scope-fixtures';
+import { becomeB } from '../helpers/scope-fixtures';
+import { A_AUTH, type Hold, holdOnce, type Sent, sentOf, settle, startAsA } from '../helpers/scope-switch';
 import { habit } from '../helpers/today-fixtures';
-import { tokenFor, USER_A } from '../helpers/tokens';
 
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
   scheduleFlush: vi.fn(),
 }));
 
-const A_AUTH = `Bearer ${tokenFor(USER_A)}`;
 const MIND = habit('calm', 'التأمل', { outcome: 'G-00000002' });
 
 let server: Server;
-let sent: { method: string; path: string; auth: string | null }[];
+let sent: Sent[];
 /** The next request to this `METHOD path` waits until the test releases it. */
 let holdNext: string | null;
-let hold: { release: () => void } | null;
+let hold: Hold<void>;
 
 beforeEach(() => {
-  freshDevice();
-  setCurrentUser(USER_A);
-  setAccessToken(tokenFor(USER_A));
+  startAsA();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(NOON_RIYADH));
   sent = [];
   holdNext = null;
-  hold = null;
+  hold = holdOnce();
   const inner = vi.fn();
   server = serve(inner, { habits: [...HABITS, MIND] });
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = input instanceof Request ? input : new Request(input, init);
-      const path = new URL(request.url).pathname;
-      const auth = new Headers(init?.headers).get('Authorization') ?? request.headers.get('Authorization');
-      sent.push({ method: request.method, path, auth });
-      if (`${request.method} ${path}` === holdNext) {
+      const { request, sent: one } = sentOf(input, init);
+      sent.push(one);
+      if (`${one.method} ${one.path}` === holdNext) {
         holdNext = null;
-        await new Promise<void>((resolve) => (hold = { release: resolve }));
+        await hold.wait();
       }
       return inner(request) as Promise<Response>;
     }),
@@ -70,10 +65,10 @@ afterEach(async () => {
 });
 
 const under = (): HTMLElement => screen.getByRole('region', { name: 'تحت هذا الهدف' });
-const patches = (): { method: string; path: string; auth: string | null }[] => sent.filter((s) => s.method === 'PATCH');
+const patches = (): Sent[] => sent.filter((s) => s.method === 'PATCH');
 
-/** Opens the big goal, links «التأمل» (under another big goal) to it, and returns the toast's «تراجع». */
-async function linkCalm(): Promise<HTMLElement> {
+/** Opens the big goal and «ربط عادة قائمة» with «التأمل» (under another big goal) picked; returns the dialog. */
+async function pickCalm(): Promise<HTMLElement> {
   history.replaceState(null, '', '/goals/G-00000001');
   render(
     <LocationProvider>
@@ -85,7 +80,13 @@ async function linkCalm(): Promise<HTMLElement> {
   fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
   const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
   fireEvent.click(await within(dialog).findByRole('radio', { name: /التأمل/ }));
-  fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+  return dialog;
+}
+const linkButton = (dialog: HTMLElement): HTMLElement => within(dialog).getByRole('button', { name: 'ربط' });
+
+/** Links «التأمل» to the big goal, and returns the toast's «تراجع». */
+async function linkCalm(): Promise<HTMLElement> {
+  fireEvent.click(linkButton(await pickCalm()));
   await screen.findByText(/نُقلت العادة إلى هذا الهدف/);
   return screen.getByRole('button', { name: 'تراجع' });
 }
@@ -97,7 +98,7 @@ describe('«تراجع» of a habit link across a change of person', () => {
     // the button is pressed as it stood (a click in the same tick as the switch)
     fireEvent.click(undo);
     // a read and a PATCH, had they gone out, would have been answered by now
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settle();
 
     expect(patches()).toEqual([{ method: 'PATCH', path: '/v1/habits/calm', auth: A_AUTH }]);
     expect(server.called('PATCH', '/v1/habits/calm')).toHaveLength(1);
@@ -111,49 +112,29 @@ describe('«تراجع» of a habit link across a change of person', () => {
     const undo = await linkCalm();
     holdNext = 'GET /v1/habits';
     fireEvent.click(undo);
-    await vi.waitFor(() => expect(hold).not.toBeNull());
+    await vi.waitFor(() => expect(hold.reached()).toBe(true));
     becomeB();
-    hold?.release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    hold.release();
+    await settle();
 
     expect(patches()).toEqual([{ method: 'PATCH', path: '/v1/habits/calm', auth: A_AUTH }]);
   });
 
   it('a switch while «ربط عادة قائمة» is open sends no link under B (the habit picked is A\'s)', async () => {
-    history.replaceState(null, '', '/goals/G-00000001');
-    render(
-      <LocationProvider>
-        <GoalDetailPage params={{ ref: 'G-00000001' }} />
-      </LocationProvider>,
-    );
-    await screen.findByRole('heading', { level: 1, name: /الصحة الجسدية/ });
-    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
-    const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
-    fireEvent.click(await within(dialog).findByRole('radio', { name: /التأمل/ }));
+    const dialog = await pickCalm();
     becomeB();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    fireEvent.click(linkButton(dialog));
+    await settle();
 
     expect(patches()).toEqual([]);
     expect(screen.queryByText(/نُقلت العادة إلى هذا الهدف/)).toBeNull();
   });
 
   it('a held page (the session ended) keeps the dialog, says the link was not made, and sends nothing', async () => {
-    history.replaceState(null, '', '/goals/G-00000001');
-    render(
-      <LocationProvider>
-        <GoalDetailPage params={{ ref: 'G-00000001' }} />
-      </LocationProvider>,
-    );
-    await screen.findByRole('heading', { level: 1, name: /الصحة الجسدية/ });
-    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
-    fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
-    const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
-    fireEvent.click(await within(dialog).findByRole('radio', { name: /التأمل/ }));
+    const dialog = await pickCalm();
     endScope();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    fireEvent.click(linkButton(dialog));
+    await settle();
 
     expect(patches()).toEqual([]);
     expect(screen.getByRole('dialog', { name: 'ربط عادة قائمة' })).toBeTruthy();
