@@ -133,3 +133,34 @@ test('/day: a short item before an hour leaves that hour a full «+» target and
   expect(hits.square, 'a whole 44px target of the 11:00 «+»').toBe(true);
   expect(hits.itemHit, 'the appointment link is not hidden').toBe(true);
 });
+
+// Re-review of 086a34a3 (CI pages.spec): items that overlap share the width of the line in lanes, and with the
+// «+» column kept free a lane could fall under 44px (three sessions at once drew 41px links). Every item stays at
+// least 44px wide whatever the number of lanes (a narrow run overlaps like cards in a fan), inside the line and
+// clear of the «+» column. Measured on a calendar answered by the test, at the narrowest side column (1100).
+test('/day: overlapping items keep 44px-wide links in every lane, clear of the «+» column', async ({ paired: page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one wide project is enough for a measure of targets');
+  const day = riyadhToday();
+  const kinds = ['focus', 'breath', 'meditation', 'focus', 'breath', 'meditation'] as const;
+  const items = kinds.map((kind, i) => ({ category: null, day, start: '09:00', end: '09:20', goal_ref: null, id: `e2e-lane-${i}`, kind, minutes: 20, part: null, source_ref: `e2e-lane-${i}`, status: 'done', title: `جلسة ${i + 1}` }));
+  await page.route('**/v1/calendar?**', (route) => route.fulfill({ json: { from: day, to: day, days: 1, items } }));
+  await page.setViewportSize({ width: 1100, height: 1000 });
+  await page.goto('/day');
+  const line = page.getByRole('region', { name: 'خط اليوم' });
+  await expect(line.locator('a.tl-ev')).toHaveCount(kinds.length, { timeout: SYNC_TIMEOUT });
+  const boxes = await page.evaluate(() => {
+    const evs = document.querySelector<HTMLElement>('.tl-hour-evs')!.getBoundingClientRect();
+    const hour = document.querySelector<HTMLElement>('.tl-hour')!.getBoundingClientRect();
+    const links = [...document.querySelectorAll<HTMLElement>('a.tl-ev')].map((a) => a.getBoundingClientRect());
+    return { evs: { left: evs.left, right: evs.right }, hour: { left: hour.left, right: hour.right }, links: links.map((r) => ({ left: r.left, right: r.right, width: r.width })) };
+  });
+  for (const link of boxes.links) {
+    expect(link.width, 'an item link is at least 44px wide').toBeGreaterThanOrEqual(43.5);
+    expect(link.left).toBeGreaterThanOrEqual(boxes.evs.left - 0.5);
+    expect(link.right).toBeLessThanOrEqual(boxes.evs.right + 0.5);
+  }
+  // the items' area leaves the hour label's gutter on one side and the «+» column on the other, each 44px or more
+  expect(boxes.evs.left - boxes.hour.left, 'room beside the items (left)').toBeGreaterThanOrEqual(44);
+  expect(boxes.hour.right - boxes.evs.right, 'room beside the items (right)').toBeGreaterThanOrEqual(44);
+  await expectTargets44(page);
+});

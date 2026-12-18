@@ -465,11 +465,16 @@ a.tl-live-t {
   pointer-events: none;
 }
 
+/* A lane is its share of the width, but never under a target (44px): when the share is narrower, the lanes
+   overlap like a fan, each one step further, the last one ending at the edge (re-review of 086a34a3). */
 .tl-ev-slot {
   position: absolute;
   inset-block-start: calc(var(--s) / 60 * var(--tl-hh) + 1px);
-  inset-inline-start: calc(var(--lane) * 100% / var(--lanes));
-  inline-size: calc(100% / var(--lanes) - 4px);
+  inset-inline-start: min(
+    calc(var(--lane) * 100% / var(--lanes)),
+    calc(var(--lane) * (100% - var(--hit)) / max(var(--lanes) - 1, 1))
+  );
+  inline-size: max(var(--hit), calc(100% / var(--lanes) - 4px));
   block-size: max(var(--hit), calc(var(--d) / 60 * var(--tl-hh) - 3px));
   pointer-events: auto;
 }
