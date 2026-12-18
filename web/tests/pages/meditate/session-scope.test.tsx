@@ -209,7 +209,7 @@ describe('a change of person in this tab while the question after the session is
     await screen.findByText(QUESTION);
     await act(async () => becomeB());
 
-    if (screen.queryByRole('button', { name: 'تجاوز السؤال' }) !== null) press('تجاوز السؤال');
+    press('تجاوز السؤال');
     await settle();
 
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
@@ -227,6 +227,65 @@ describe('a change of person in this tab while the question after the session is
 
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
     expect(rejections).toEqual([]);
+  });
+});
+
+// SEC-7 (isolation review): the page is not unmounted by a change of person in this tab (the shell drops the run, the
+// page and its plan stay). The minutes must not begin, end or be recorded under the next person.
+describe('a change of person in this tab while the page holds the settle or the minutes', () => {
+  it('a switch in the minutes, then «إنهاء»: no question, nothing queued for B or A, and leaving queues nothing', async () => {
+    await beginSession(5);
+    await at(SETTLE_MS + 60_000);
+    await act(async () => becomeB());
+
+    press('إنهاء');
+    await settle();
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    await act(async () => cleanup());
+    await settle();
+
+    expect(endCalls).toBe(0);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('a switch in the minutes, then their planned time: no question and nothing queued for B', async () => {
+    await beginSession(5);
+    await at(SETTLE_MS + 60_000);
+    await act(async () => becomeB());
+
+    await at(SETTLE_MS + 300_000);
+    await settle();
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    await act(async () => cleanup());
+    await settle();
+
+    expect(endCalls).toBe(0);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('a switch in the settle: the minutes do not begin under B with this plan, and nothing is queued', async () => {
+    render(
+      <LocationProvider>
+        <MeditatePage />
+      </LocationProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'التأمل' });
+    press('بدء التأمل');
+    await screen.findByText(/تبدأ الجلسة بعد/);
+    await act(async () => becomeB());
+
+    await at(SETTLE_MS);
+    await settle();
+
+    expect(liveRun()).toBeNull();
+    expect(screen.queryByRole('timer')).toBeNull();
+    await act(async () => cleanup());
+    await settle();
+    expect(endCalls).toBe(0);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
   });
 });
 

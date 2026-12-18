@@ -2,7 +2,7 @@ import { useLocation } from 'preact-iso';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { useNow } from '../../breath/useClock';
-import { type ScopeTicket, scopeTicket } from '../../data/cache';
+import { scopeTicket, ticketHolds } from '../../data/cache';
 import { createBell } from '../../meditate/bell';
 import { type Feeling, sessionSeconds } from '../../meditate/calc';
 import { ANSWERS, bellMarks, CHECKIN, CUE, MIN_RECORDED_SECONDS, POSTURE, SAFETY_TEXT, SETTLE_SECONDS } from '../../meditate/config';
@@ -51,8 +51,10 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   const bellRef = useRef(plan.player);
   const natural = useRef(false);
   const waiting = useRef<Finished | null>(null);
-  // the person the waiting session ended for: it is recorded for that person or for nobody (SEC-7)
-  const waitingTicket = useRef<ScopeTicket | null>(null);
+  // The person this page was opened for (SEC-7): its run begins, ends and is recorded for that person or for nobody.
+  // A change of person in this tab does not hold the page and does not unmount it (the shell drops the run, the page
+  // stays), so without this the minutes would begin or be recorded under the next person with this plan.
+  const [ticket] = useState(scopeTicket);
   const [hard, setHard] = useState(false);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -67,17 +69,15 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   useEffect(() => holdRun('meditate'), []);
 
   const record = useCallback(
-    (finished: Finished, feeling: Feeling | null, ticket?: ScopeTicket): void => recordMeditation(plan, finished, feeling, ticket),
-    [plan],
+    (finished: Finished, feeling: Feeling | null): void => recordMeditation(plan, finished, feeling, ticket),
+    [plan, ticket],
   );
   const settle = useCallback(
     (feeling: Feeling | null): void => {
       const finished = waiting.current;
       if (finished === null) return;
-      const ticket = waitingTicket.current ?? undefined;
       waiting.current = null;
-      waitingTicket.current = null;
-      record(finished, feeling, ticket);
+      record(finished, feeling);
     },
     [record],
   );
@@ -86,6 +86,12 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
 
   const begin = (startedMs: number): void => {
     if (stageRef.current.kind !== 'settle') return;
+    // another person is in force: no run begins for them with this plan, and nothing is written
+    if (!ticketHolds(ticket)) {
+      bellRef.current?.cancel();
+      toIdle();
+      return;
+    }
     // another session running holds the bell and the bar: this one does not begin (the start page does not offer it)
     if (!beginMeditationRun(plan, startedMs)) {
       bellRef.current?.cancel();
@@ -96,6 +102,12 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   };
   const finish = (startedMs: number, elapsedMs: number): void => {
     if (stageRef.current.kind !== 'run') return;
+    // another person is in force: the shell already let go of this run; nothing is recorded, for anyone
+    if (!ticketHolds(ticket)) {
+      bellRef.current?.cancel();
+      toIdle();
+      return;
+    }
     endRun({ kind: 'meditate' });
     const seconds = sessionSeconds(elapsedMs, plannedSeconds);
     if (seconds < MIN_RECORDED_SECONDS) {
@@ -110,7 +122,6 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
     if (finished.completed) natural.current = true;
     else bellRef.current?.cancel();
     waiting.current = finished;
-    waitingTicket.current = scopeTicket();
     setStage({ kind: 'checkin', ...finished });
   };
 
