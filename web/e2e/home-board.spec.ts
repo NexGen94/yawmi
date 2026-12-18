@@ -455,42 +455,63 @@ test('home: the board and its customize sheet have no serious violation, in the 
   await shot(page, `home-board-sheet-${other}`);
 });
 
-// D-191 (V3-13): a row with a note under its title has room for it. At a desk the title wraps to two lines (D-189) and
-// the row keeps within 86px with the progress note, 106px with an identity line over it (the identity is a line of its
-// own); a row with no note keeps within 72px (the tests above). On a phone the title is not clamped: it wraps whole.
+// D-191 (V3-13): a row with a note under its title has room for it. Where the home card has two columns (640px and up)
+// the title wraps to two lines (D-189) and the row keeps within 72px with no note, 86px with the progress note, and
+// 106px with an identity line over it (the identity is a line of its own). On a phone the title is not clamped: it
+// wraps whole. The review of PR 220 added 768, and a title of one long word, which must not push the page sideways.
 test.describe('a long title with a note', () => {
   const long = 'عادة باسم طويل جداً يتجاوز عرض العمود في بطاقة العادات على الرئيسية فيلتف إلى سطر ثانٍ ولا يُقطع إلا بعده إن طال أكثر من سطرين';
+  const word = 'ع'.repeat(168);
   const counted = { kind: 'count', unit: 'session', target_per_period: 3 };
-  const cases = [
-    { name: 'a counted habit', width: 1440, height: 900, habit: counted, noteLines: 1, limit: 86 },
-    { name: 'a counted habit with an identity line', width: 1440, height: 900, habit: { ...counted, identity_text: 'أنا من يتعلّم كل يوم' }, noteLines: 2, limit: 106 },
-    { name: 'a counted habit with an identity line', width: 390, height: 844, habit: { ...counted, identity_text: 'أنا من يتعلّم كل يوم' }, noteLines: 2, limit: null },
-  ] as const;
+  const identity = { ...counted, identity_text: 'أنا من يتعلّم كل يوم' };
+  type Case = { name: string; width: number; height: number; title: string; habit?: Record<string, unknown>; noteLines: number; limit: number | null };
+  const cases: Case[] = [
+    { name: 'a counted habit', width: 1440, height: 900, title: long, habit: counted, noteLines: 1, limit: 86 },
+    { name: 'a counted habit with an identity line', width: 1440, height: 900, title: long, habit: identity, noteLines: 2, limit: 106 },
+    { name: 'a habit with no note', width: 768, height: 1024, title: long, noteLines: 0, limit: 72 },
+    { name: 'a counted habit', width: 768, height: 1024, title: long, habit: counted, noteLines: 1, limit: 86 },
+    { name: 'a counted habit with an identity line', width: 768, height: 1024, title: long, habit: identity, noteLines: 2, limit: 106 },
+    { name: 'a title of one long word', width: 768, height: 1024, title: word, noteLines: 0, limit: 72 },
+    { name: 'a counted habit with an identity line', width: 390, height: 844, title: long, habit: identity, noteLines: 2, limit: null },
+    { name: 'a title of one long word', width: 390, height: 844, title: word, noteLines: 0, limit: null },
+  ];
   for (const c of cases) {
     test(`at ${c.width}, ${c.name}: the title and its note fit the row`, async ({ page, request }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'sizes are set in the test; one project runs it');
       await page.setViewportSize({ width: c.width, height: c.height });
-      await freshBoard(page, request, { groups: { after_wake: 0, free: 3, before_sleep: 0 }, tasks: 1, firstTitle: long, firstHabit: c.habit });
-      const row = page.locator('.home-habits .habit-row', { hasText: long.slice(0, 20) });
+      await freshBoard(page, request, { groups: { after_wake: 0, free: 3, before_sleep: 0 }, tasks: 1, firstTitle: c.title, firstHabit: c.habit });
+      const row = page.locator('.home-habits .habit-row', { hasText: c.title.slice(0, 20) });
       await expect(row).toHaveCount(1);
-      await expect(row.locator('.check-note')).toBeVisible();
       const label = row.locator('.check-label');
-      await expect(label).toHaveAttribute('title', long);
+      await expect(label).toHaveAttribute('title', c.title);
+      const note = row.locator('.check-note');
+      // every line of the note is drawn (the identity line, then the progress) before the cap is read: a lost line
+      // would make the row shorter and pass the cap (review of PR 220)
+      if (c.noteLines > 0) await expect(note.last(), 'the progress of the period').toContainText('من 3');
+      if (c.habit && 'identity_text' in c.habit) await expect(row.locator('.habit-identity'), 'the identity line').toHaveText(String(c.habit.identity_text));
       const m = await row.evaluate((el) => {
         const lines = (sel: string): number => {
           const n = el.querySelector<HTMLElement>(sel);
           return n ? n.getBoundingClientRect().height / parseFloat(getComputedStyle(n).lineHeight) : 0;
         };
         const t = el.querySelector<HTMLElement>('.check-label')!;
-        return { row: el.getBoundingClientRect().height, title: lines('.check-label'), note: lines('.check-note'), cut: t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1 };
+        const r = el.getBoundingClientRect();
+        return {
+          row: r.height,
+          title: lines('.check-label'),
+          note: lines('.check-note'),
+          cut: t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1,
+          inside: r.right <= innerWidth + 0.5 && r.left >= -0.5 && t.getBoundingClientRect().right <= r.right + 0.5,
+          sideways: document.documentElement.scrollWidth > innerWidth,
+        };
       });
       testInfo.annotations.push({ type: 'measured', description: `row ${m.row}px, title ${m.title.toFixed(2)} lines, note ${m.note.toFixed(2)} lines` });
-      // every line of the note is drawn (the identity line, then the progress) before the cap is read: a lost line
-      // would make the row shorter and pass the cap (review of PR 220)
-      await expect(row.locator('.check-note'), 'the progress of the period').toContainText('من 3');
-      if ('identity_text' in c.habit) await expect(row.locator('.habit-identity'), 'the identity line').toHaveText(c.habit.identity_text);
-      expect(m.note, 'the note draws all its lines').toBeGreaterThan(c.noteLines - 0.5);
-      expect(m.note, 'the note keeps its lines').toBeLessThan(c.noteLines + 0.5);
+      expect(m.sideways, 'the page does not scroll sideways').toBe(false);
+      expect(m.inside, 'the title stays inside its row and the window').toBe(true);
+      if (c.noteLines > 0) {
+        expect(m.note, 'the note draws all its lines').toBeGreaterThan(c.noteLines - 0.5);
+        expect(m.note, 'the note keeps its lines').toBeLessThan(c.noteLines + 0.5);
+      }
       if (c.limit === null) {
         // a phone: the whole title, wrapped, never clamped or cut (D-191)
         expect(m.title, 'the title wraps past two lines on a phone').toBeGreaterThan(2.5);
@@ -498,7 +519,7 @@ test.describe('a long title with a note', () => {
       } else {
         expect(m.title, 'the title wraps to two lines').toBeGreaterThan(1.5);
         expect(m.title, 'the title is at most two lines').toBeLessThan(2.5);
-        expect(m.row, `the row of a two-line title with its note is at most ${c.limit}px`).toBeLessThanOrEqual(c.limit);
+        expect(m.row, `the row is at most ${c.limit}px`).toBeLessThanOrEqual(c.limit);
       }
     });
   }

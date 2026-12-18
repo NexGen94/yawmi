@@ -425,8 +425,11 @@ describe('HabitRow: a compact row (V2-P5)', () => {
   });
 
   // D-189 (V3-13): the title wraps to two lines instead of being cut on one; the note keeps its one line, cut.
+  // Review of PR 220: the title rule follows the window (640px and up: a tablet and a desk), not the card's two columns.
+  // At 768 the card is one column under 640px, and its title fell back to the paragraph's line height: 72.5px with
+  // no note, 111.5px with an identity line (caps 72 and 106).
   it('wraps a long title to two lines in the home card, and keeps its note to one line cut with an ellipsis', () => {
-    const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    const block = /@media \(width >= 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
     const cut = /\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/;
     expect(block).toMatch(new RegExp(`\\.home-habits \\.habit-row \\.check-note\\s*${cut.source}`));
     const title = /\.home-habits \.habit-row \.check-label\s*\{([^}]*)\}/.exec(block)?.[1] ?? '';
@@ -444,8 +447,8 @@ describe('HabitRow: a compact row (V2-P5)', () => {
   });
 
   // D-191 (V3-13): on a phone (a card under 640px) the title wraps whole: the clamp is in the 640px container rule only
-  it('clamps no title outside the two columns of the home card, so a phone shows the whole title', () => {
-    const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+  it('clamps no title under a window of 640px, so a phone shows the whole title', () => {
+    const block = /@media \(width >= 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
     const outside = css.replace(block, '');
     expect(block).toMatch(/-webkit-line-clamp:\s*2/);
     expect(outside).not.toMatch(/line-clamp/);
