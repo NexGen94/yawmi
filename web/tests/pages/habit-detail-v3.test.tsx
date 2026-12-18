@@ -181,15 +181,16 @@ describe('habit detail v3: logging from the page', () => {
 
   it('logs a missed day of the last week from «السجل», with that day on the event; no separate card', async () => {
     await open([WALK], 'walk');
-    // V3-08 review: «تسجيل يوم فائت» is folded into «السجل»: a past day's «تعديل» logs it
+    // V3-08 review: «تسجيل يوم فائت» is folded into «السجل»: a past day with nothing has «تسجيل» (round 2: not «تعديل»)
     expect(screen.queryByRole('region', { name: 'تسجيل يوم فائت' })).toBeNull();
     const log = screen.getByRole('region', { name: 'السجل' });
     // yesterday back to seven days ago; today and the future are not offered
-    const edits = within(log).getAllByRole('button', { name: /^تعديل / });
+    const edits = within(log).getAllByRole('button', { name: /^تسجيل / });
     expect(edits).toHaveLength(7);
+    expect(within(log).queryAllByRole('button', { name: /^تعديل / })).toHaveLength(0);
     expect(edits[0]?.getAttribute('aria-label')).toContain('9 نوفمبر');
     expect(edits[6]?.getAttribute('aria-label')).toContain('3 نوفمبر');
-    fireEvent.click(within(log).getByRole('button', { name: /^تعديل .*7 نوفمبر/ }));
+    fireEvent.click(within(log).getByRole('button', { name: /^تسجيل .*7 نوفمبر/ }));
     fireEvent.click(within(log).getByRole('button', { name: 'حفظ اليوم' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
     const [event] = await listPending();
@@ -208,7 +209,7 @@ describe('habit detail v3: logging from the page', () => {
     try {
       await open([WALK], 'walk');
       const log = screen.getByRole('region', { name: 'السجل' });
-      fireEvent.click(within(log).getByRole('button', { name: /^تعديل .*7 نوفمبر/ }));
+      fireEvent.click(within(log).getByRole('button', { name: /^تسجيل .*7 نوفمبر/ }));
       fireEvent.click(within(log).getByRole('button', { name: 'حفظ اليوم' }));
       await act(async () => {
         setCurrentUser(USER_B);
@@ -229,7 +230,7 @@ describe('habit detail v3: logging from the page', () => {
     const saturdays = habit('sat', 'يوم السبت', { schedule_kind: 'weekdays', weekday_mask: 64, start_day: '2026-10-01' });
     await open([saturdays], 'sat');
     const log = screen.getByRole('region', { name: 'السجل' });
-    const edits = within(log).getAllByRole('button', { name: /^تعديل / });
+    const edits = within(log).getAllByRole('button', { name: /^تسجيل / });
     expect(edits).toHaveLength(1);
     expect(edits[0]?.getAttribute('aria-label')).toContain('7 نوفمبر');
   });
@@ -278,7 +279,7 @@ describe('habit detail v3: logging from the page', () => {
   it('a missed day of a duration habit asks for its amount', async () => {
     await open([ENGLISH], 'english');
     const log = screen.getByRole('region', { name: 'السجل' });
-    fireEvent.click(within(log).getByRole('button', { name: /^تعديل .*9 نوفمبر/ }));
+    fireEvent.click(within(log).getByRole('button', { name: /^تسجيل .*9 نوفمبر/ }));
     const amount = within(log).getByRole('spinbutton', { name: 'المقدار (دقيقة)' });
     fireEvent.input(amount, { target: { value: '30' } });
     fireEvent.click(within(log).getByRole('button', { name: 'حفظ اليوم' }));
@@ -440,9 +441,11 @@ describe('habit detail v3: «السجل» of the last seven days', () => {
   it('a past day can be turned into a skip; today and the days off have no «تعديل»', async () => {
     await open([ENGLISH], 'english', LOGS);
     const log = screen.getByRole('region', { name: 'السجل' });
-    const buttons = within(log).getAllByRole('button', { name: /^تعديل / });
+    const buttons = within(log).getAllByRole('button', { name: /^(تعديل|تسجيل) / });
     // today is logged from «اليوم»; the seven past days a log can reach (the habit started on 1 November) each have one
     expect(buttons).toHaveLength(7);
+    // round 2: a day that holds a log says «تعديل» (9, 8 and 7 November), a day with nothing says «تسجيل»
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['تعديل', 'تعديل', 'تعديل', 'تسجيل', 'تسجيل', 'تسجيل', 'تسجيل']);
     fireEvent.click(buttons[0] as HTMLElement);
     fireEvent.click(within(log).getByRole('button', { name: 'تخطّي هذا اليوم' }));
     await waitFor(async () => expect(await listPending()).toHaveLength(1));

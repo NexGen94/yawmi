@@ -1,5 +1,5 @@
-// «السجل» (V3-08, §3.6): today and the seven days before it, today first, each with what it holds, and «تعديل» on
-// each past scheduled day to log it or put another amount or a skip in its place (this is also how a missed day is
+// «السجل» (V3-08, §3.6): today and the seven days before it, today first, each with what it holds, and «تعديل» (or
+// «تسجيل» on a day with nothing) on each past scheduled day to log it or put another amount or a skip in its place (this is also how a missed day is
 // logged: the separate «تسجيل يوم فائت» card was folded in here). The server keeps one log per habit and day, so a
 // new log replaces the old one; it takes a day up to a week back.
 
@@ -81,7 +81,7 @@ export function LogCard({ habit, logs, today, inForce, onLog }: LogCardProps) {
   };
   const spec = habitSpecOf(habit, today);
   const byDay = new Map(logs.filter((l) => l.habit_code === habit.code).map((l) => [l.day, l]));
-  // today and every day a past log can reach: «تعديل» on a day with nothing is how a missed day is logged
+  // today and every day a past log can reach: «تسجيل» on a day with nothing is how a missed day is logged
   const days = Array.from({ length: MISSED_DAYS + 1 }, (_, i) => fromOrdinal(toOrdinal(today) - i));
   return (
     <Card title="السجل">
@@ -89,14 +89,16 @@ export function LogCard({ habit, logs, today, inForce, onLog }: LogCardProps) {
         {days.map((day) => {
           const scheduled = day >= habit.start_day && isScheduled(day, spec);
           const editable = inForce && habit.polarity !== 'abstain' && day !== today && scheduled;
+          // a day that holds a log is changed («تعديل»); a day with nothing is logged («تسجيل»)
+          const verb = byDay.has(day) ? 'تعديل' : 'تسجيل';
           return (
             <li key={day} class="log-day">
               <div class="log-day-row">
                 <span class="log-day-name">{day === today ? 'اليوم' : `${weekdayOf(day)} ${fmt.dayShort(day)}`}</span>
                 <span class="log-day-what">{dayWords(habit, byDay.get(day), day, today, scheduled)}</span>
                 {editable && editing !== day && (
-                  <button type="button" class="btn btn-quiet log-day-edit" data-day={day} aria-label={`تعديل ${fmt.day(day)}`} onClick={() => setEditing(day)}>
-                    تعديل
+                  <button type="button" class="btn btn-quiet log-day-edit" data-day={day} aria-label={`${verb} ${fmt.day(day)}`} onClick={() => setEditing(day)}>
+                    {verb}
                   </button>
                 )}
               </div>
@@ -104,6 +106,7 @@ export function LogCard({ habit, logs, today, inForce, onLog }: LogCardProps) {
                 <DayEdit
                   habit={habit}
                   day={day}
+                  verb={verb}
                   onCancel={() => close(day)}
                   onSave={async (input) => {
                     const eventId = await onLog({ ...input, day });
@@ -120,8 +123,8 @@ export function LogCard({ habit, logs, today, inForce, onLog }: LogCardProps) {
   );
 }
 
-function DayEdit(props: { habit: HabitOut; day: string; onSave(input: LogHabitInput): Promise<void>; onCancel(): void }) {
-  const { habit, day, onSave, onCancel } = props;
+function DayEdit(props: { habit: HabitOut; day: string; verb: string; onSave(input: LogHabitInput): Promise<void>; onCancel(): void }) {
+  const { habit, day, verb, onSave, onCancel } = props;
   const counted = habit.kind !== 'boolean';
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
@@ -145,7 +148,7 @@ function DayEdit(props: { habit: HabitOut; day: string; onSave(input: LogHabitIn
     void onSave({ status: 'done', value: amount });
   };
   return (
-    <div class="log-day-edit-form" role="group" aria-label={`تعديل ${fmt.day(day)}`} ref={form}>
+    <div class="log-day-edit-form" role="group" aria-label={`${verb} ${fmt.day(day)}`} ref={form}>
       {counted && (
         <div class="field">
           <label class="field-label" for={valueId}>
