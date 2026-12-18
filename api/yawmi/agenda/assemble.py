@@ -12,9 +12,13 @@ start, kind, id) so the same data always draws the same grid. A day with nothing
   log (`none` when there is none: whether a day was missed is judged over the period, never on
   the day), and on a day it is not scheduled when it was logged anyway.
 * A task shows on its due day, done or open; an archived one is not read at all.
+* The rest days of a range are the days that are the weekly rest day in force on them (each change
+  from its own day on, Friday with none: `yawmi.domain.kept`). A habit's item on such a day says
+  so (`rest`) when the rest applies to it, a build habit scheduled every day; an abstain habit and
+  a habit of named days never rest. The status stays the log's.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Protocol
 from uuid import UUID
@@ -22,7 +26,8 @@ from uuid import UUID
 from yawmi.agenda.models import KIND_RANK, CalendarItem, ItemCategory, ItemKind, ItemStatus
 from yawmi.domain.calendar import UserCalendar
 from yawmi.domain.days import to_local
-from yawmi.domain.periods import is_scheduled, iter_days
+from yawmi.domain.kept import RestChange, rest_applies, rest_weekday_on
+from yawmi.domain.periods import is_scheduled, iter_days, weekday_bit
 from yawmi.focus.models import BreathSessionOut, FocusSessionOut
 from yawmi.goals.models import GoalTaskOut
 from yawmi.habits.progress import spec_of
@@ -64,6 +69,7 @@ def _item(
         "category": None,
         "goal_ref": None,
         "source_ref": source,
+        "rest": False,
     }
     fields.update(extra)
     if "part" in extra and extra["part"] is not None:
@@ -73,6 +79,11 @@ def _item(
     )
 
 
+def rest_days(changes: Sequence[RestChange], first: date, last: date) -> list[date]:
+    """The days of `[first, last]` that are the weekly rest day in force on them."""
+    return [d for d in iter_days(first, last) if rest_weekday_on(changes, d) == weekday_bit(d)]
+
+
 def habit_items(
     habits: Iterable[StoredHabit],
     logs: Iterable[LogRow],
@@ -80,6 +91,7 @@ def habit_items(
     first: date,
     last: date,
     category: UUID | None,
+    resting: Collection[date] = (),
 ) -> list[CalendarItem]:
     by_day: dict[tuple[str, date], str] = {(lg.habit_code, lg.day): lg.status or "" for lg in logs}
     items: list[CalendarItem] = []
@@ -87,6 +99,7 @@ def habit_items(
         if not habit.active or (category is not None and habit.category_id != category):
             continue
         spec = spec_of(habit)
+        rests = rest_applies(spec)
         shown = (
             ItemCategory(id=habit.category_id, name_ar=categories[habit.category_id])
             if habit.category_id is not None and habit.category_id in categories
@@ -108,6 +121,7 @@ def habit_items(
                     status,
                     category=shown,
                     goal_ref=habit.goal_ref,
+                    rest=rests and day in resting,
                 )
             )
     return items

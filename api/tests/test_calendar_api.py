@@ -101,7 +101,9 @@ async def test_the_items_have_one_shape_and_the_range_is_echoed(me: Me) -> None:
             "category",
             "goal_ref",
             "source_ref",
+            "rest",  # V3-06: the weekly rest day in force on the item's day, for its habit
         }
+    assert body["rest_days"] == ["2026-11-13"]  # Friday, the default rest day
 
 
 async def test_only_scheduled_habit_days_appear(me: Me) -> None:
@@ -440,3 +442,83 @@ async def test_the_default_week_start_and_zone_are_echoed(me: Me) -> None:
     await me.set_zone("Europe/London", "sat")
     body = await calendar(me, **WEEK)
     assert (body["tz"], body["week_start"]) == ("Europe/London", "sat")
+
+
+# ---------- V3-06: the weekly rest day in force on each day (D-163, migration 0024) ----------
+# The clock is pinned to Tuesday 2026-11-10, so a change made now is in force from the 10th on.
+
+
+async def rest_from_today(me: Me, weekday: int | None) -> None:
+    resp = await me.send("PUT", "/v1/rest-days", id=str(uuid4()), weekday=weekday)
+    assert resp.status_code == 200, resp.text
+
+
+def rest_of(body: dict[str, Any], code: str) -> list[tuple[str, bool]]:
+    return [(i["day"][-2:], i["rest"]) for i in body["items"] if i["source_ref"] == code]
+
+
+async def test_with_no_change_every_friday_is_a_rest_day(me: Me) -> None:
+    body = await calendar(me, **{"from": "2026-11-01", "to": "2026-11-21"})
+    assert body["rest_days"] == ["2026-11-06", "2026-11-13", "2026-11-20"]
+
+
+async def test_a_rest_change_leaves_the_days_before_it_alone(me: Me) -> None:
+    await rest_from_today(me, 6)  # Saturday from Tuesday the 10th
+    body = await calendar(me, **{"from": "2026-11-01", "to": "2026-11-21"})
+    # Friday the 6th stays a rest day and Saturday the 7th stays a working day: a past day never changes
+    assert body["rest_days"] == ["2026-11-06", "2026-11-14", "2026-11-21"]
+
+
+async def test_no_rest_day_from_a_change_on(me: Me) -> None:
+    await rest_from_today(me, None)
+    body = await calendar(me, **{"from": "2026-11-01", "to": "2026-11-21"})
+    assert body["rest_days"] == ["2026-11-06"]
+
+
+async def test_a_daily_build_habit_rests_on_the_rest_day_only(me: Me) -> None:
+    code = await me.add_habit("يومية")
+    body = await calendar(me, **{"from": "2026-11-05", "to": "2026-11-07"})
+    assert rest_of(body, code) == [("05", False), ("06", True), ("07", False)]
+
+
+async def test_an_abstain_habit_never_rests(me: Me) -> None:
+    code = await me.add_habit("امتناع", polarity="abstain")
+    body = await calendar(me, **{"from": "2026-11-05", "to": "2026-11-07"})
+    assert rest_of(body, code) == [("05", False), ("06", False), ("07", False)]
+
+
+async def test_a_habit_of_named_days_never_rests(me: Me) -> None:
+    code = await me.add_habit("الجمعة", schedule_kind="weekdays", weekday_mask=1 << 5)  # Friday
+    body = await calendar(me, **{"from": "2026-11-05", "to": "2026-11-07"})
+    assert rest_of(body, code) == [("06", False)]
+
+
+async def test_a_log_on_a_rest_day_keeps_its_status(me: Me) -> None:
+    code = await me.add_habit("يومية")
+    await me.post_events(logged(code, "done", at(6)))
+    body = await calendar(me, **{"from": "2026-11-06", "to": "2026-11-06"})
+    [item] = of_kind(body, "habit")
+    assert (item["status"], item["rest"]) == ("done", True)
+
+
+async def test_the_rest_follows_the_change_for_habit_items(me: Me) -> None:
+    code = await me.add_habit("يومية")
+    await rest_from_today(me, 6)
+    body = await calendar(me, **{"from": "2026-11-06", "to": "2026-11-14"})
+    rested = [day for day, rest in rest_of(body, code) if rest]
+    assert rested == ["06", "14"]
+
+
+async def test_only_habit_items_rest(me: Me) -> None:
+    await me.post_events(task("مهمة الجمعة", "2026-11-06"))
+    body = await calendar(me, **{"from": "2026-11-06", "to": "2026-11-06"})
+    assert [(i["kind"], i["rest"]) for i in body["items"]] == [("task", False)]
+
+
+async def test_the_rest_days_are_the_callers_own(me: Me) -> None:
+    other = await me.world.new_user("O")
+    await rest_from_today(other, 0)  # Sunday, for the other user only
+    mine = await calendar(me, **{"from": "2026-11-15", "to": "2026-11-21"})
+    theirs = await calendar(other, **{"from": "2026-11-15", "to": "2026-11-21"})
+    assert mine["rest_days"] == ["2026-11-20"]
+    assert theirs["rest_days"] == ["2026-11-15"]

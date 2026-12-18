@@ -19,7 +19,7 @@ import { type DBSchema, type IDBPDatabase, openDB } from 'idb';
 import { authedFetchAs, UserChanged } from '../api/auth';
 import type { components } from '../api/schema';
 import { getTimeZone } from '../lib/calendar';
-import { LockTimeout, withLock } from '../lib/locks';
+import { ifFree, LockTimeout, withLock } from '../lib/locks';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { canFlush, currentUser, dbName, onPersonChange, onScopeChange, scopeGeneration, scopeHeld, syncScope } from './scope';
 import { uuidv7 } from './uuidv7';
@@ -547,20 +547,66 @@ export async function listPending(): Promise<OutboxEvent[]> {
 }
 
 /**
+ * What a take-back did to one event: `taken` out of the outbox before it was sent; `gone`, not in this
+ * person's queue (sent, part of a batch that is out, or never queued); `busy`, left in the queue because
+ * another tab was sending (it may go any moment: ask again in a moment, it is not known to be sent).
+ */
+export type TakeBack = 'taken' | 'gone' | 'busy';
+
+// The take-backs of this tab, one after another: two at once would each try the flush lock, and the
+// one that found it held by the other would refuse (V3-06 cleanup round).
+let takingBack: Promise<unknown> = Promise.resolve();
+
+/**
+ * Take events back out of the outbox before they are sent, all under one hold of the flush lock (so
+ * a rest day's logs come back together, or none does while another tab sends).
+ */
+export function takeBackAll(ids: readonly string[]): Promise<Map<string, TakeBack>> {
+  const run = takingBack.then(() => takeBackNow(ids));
+  takingBack = run.catch(() => undefined);
+  return run;
+}
+
+/**
  * Discard an event from the outbox before it was sent.
- * Resolves true if it was found and deleted, false if it had already been sent (or does not exist).
+ * Resolves true if it was found and deleted, false if it had already been sent (or does not exist), or
+ * if another tab is sending (`takeBackAll` tells the two apart).
  */
 export async function discard(id: string): Promise<boolean> {
+  return (await takeBackAll([id])).get(id) === 'taken';
+}
+
+async function takeBackNow(ids: readonly string[]): Promise<Map<string, TakeBack>> {
+  const out = new Map<string, TakeBack>(ids.map((id) => [id, 'gone']));
+  // A held page (it followed another tab to another person) takes nothing out of that person's outbox,
+  // as it queues nothing into it (`enqueue`): an «تراجع» left on screen is refused (isolation review).
+  if (scopeHeld() && currentUser() !== null) return out;
+  // Part of a batch that is out: the server may be applying it now, so it cannot be taken back here.
+  const open = ids.filter((id) => !sendingIds.has(id));
+  if (open.length === 0) return out;
+  // This tab holds the flush lock (it sends another batch): no other tab can send meanwhile.
+  if (draining) return deleteQueued(open, out);
+  // Another tab may be sending (V3-06 review round 2): take the rows out only while holding the flush
+  // lock, so no send can read them in between; while any tab holds the lock, they stay («busy»). The
+  // person is fixed now: if it changed before the lock was granted, nothing is taken (isolation review).
+  const owner = dbName();
+  const outcome = await ifFree(FLUSH_LOCK, async () => (dbName() === owner ? deleteQueued(open, out) : out));
+  if (outcome.ran === 'busy') for (const id of open) out.set(id, 'busy');
+  return out;
+}
+
+async function deleteQueued(ids: readonly string[], out: Map<string, TakeBack>): Promise<Map<string, TakeBack>> {
   const db = await openDb();
   const tx = db.transaction(STORE, 'readwrite');
-  const existing = await tx.store.get(id);
-  if (existing === undefined) {
-    await tx.done;
-    return false;
+  for (const id of ids) {
+    const existing = await tx.store.get(id);
+    // a send of this tab may have read it meanwhile (isolation review): it is out, not taken
+    if (existing === undefined || sendingIds.has(id)) continue;
+    await tx.store.delete(id);
+    out.set(id, 'taken');
   }
-  await tx.store.delete(id);
   await tx.done;
-  return true;
+  return out;
 }
 
 /** Clear all queued events from the outbox. */
@@ -770,12 +816,27 @@ interface Owner {
 
 /** Send the oldest `size` events once. Every outcome but `empty`, `offline` and `stopped` removes at
  *  least one event. A drain started for one person's queue stops when the scope moves to another. */
+// The ids of the batch this tab has read and not yet settled: a `discard` of one of them refuses, since
+// the server may apply it while the row still sits in the store (V3-06 review, MAJOR 1).
+const sendingIds = new Set<string>();
+// This tab holds the flush lock and drains: a `discard` here needs no lock of its own.
+let draining = false;
+
 async function sendBatch(size: number, send: SendFn, owner: Owner): Promise<Step> {
   const db = await openDb();
   if (db.name !== owner.name) return { kind: 'stopped' };
   const events = await db.getAll(STORE, null, size);
   if (events.length === 0) return { kind: 'empty' };
   if (dbName() !== owner.name) return { kind: 'stopped' };
+  for (const event of events) sendingIds.add(event.id);
+  try {
+    return await sendRead(db, events, send, owner);
+  } finally {
+    for (const event of events) sendingIds.delete(event.id);
+  }
+}
+
+async function sendRead(db: Awaited<ReturnType<typeof openDb>>, events: OutboxEvent[], send: SendFn, owner: Owner): Promise<Step> {
 
   const res = await post(events, send, owner.user);
   if (res === 'stopped') return { kind: 'stopped' };
@@ -816,6 +877,16 @@ export function flushedBefore(error: unknown): FlushProgress {
   return known ?? { sent: 0, quarantined: 0 };
 }
 
+/** One batch of `drain`; a batch that throws carries what the flush had done before it (`flushedBefore`). */
+async function sendNoting(size: number, send: SendFn, owner: Owner, before: FlushProgress): Promise<Step> {
+  try {
+    return await sendBatch(size, send, owner);
+  } catch (error) {
+    if (typeof error === 'object' && error !== null) progressOf.set(error, before);
+    throw error;
+  }
+}
+
 /** Send batches until the queue is empty, the network is down, or a batch is refused (thrown). */
 async function drain(batch: number, send: SendFn): Promise<FlushResult> {
   const size = Math.min(Math.max(Math.trunc(batch) || 1, 1), MAX_BATCH);
@@ -828,13 +899,7 @@ async function drain(batch: number, send: SendFn): Promise<FlushResult> {
     // flag, issue 81): nothing more goes until it is settled. What is left stays queued.
     syncScope();
     if (!canFlush()) return { sent, offline: false, quarantined: quarantinedNow };
-    let step: Step;
-    try {
-      step = await sendBatch(size, send, owner);
-    } catch (error) {
-      if (typeof error === 'object' && error !== null) progressOf.set(error, { sent, quarantined: quarantinedNow });
-      throw error;
-    }
+    const step = await sendNoting(size, send, owner, { sent, quarantined: quarantinedNow });
     if (step.kind === 'empty' || step.kind === 'stopped') return { sent, offline: false, quarantined: quarantinedNow };
     if (step.kind === 'offline') return { sent, offline: true, quarantined: quarantinedNow };
     if (step.kind === 'sent') sent += step.count;
@@ -865,7 +930,18 @@ export function flush(batch = 100, send: SendFn = sendAs): Promise<FlushResult> 
   // Nobody is signed in (after accounts): the queues stay with their owners until they sign in.
   if (!canFlush())return Promise.resolve({ sent: 0, offline: false, quarantined: 0 });
   const startedIn = scopeGeneration();
-  inFlight ??=withLock(FLUSH_LOCK, () => drain(batch, send), { waitMs: flushTimeouts.lockWaitMs })
+  inFlight ??=withLock(
+    FLUSH_LOCK,
+    async () => {
+      draining = true;
+      try {
+        return await drain(batch, send);
+      } finally {
+        draining = false;
+      }
+    },
+    { waitMs: flushTimeouts.lockWaitMs },
+  )
     .then(
       (result: FlushResult): FlushResult => {
         if (!result.offline && refusedBatch !== null) {

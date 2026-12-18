@@ -25,8 +25,16 @@ export interface CalendarRead {
   /** The items are a saved copy (the connection is down). */
   stale: boolean;
   items: CalendarItem[];
+  /** The days of the span that are the weekly rest day in force on them (V3-06, the server's
+   *  `rest_days`: each change from its own day on). Null when they are not known: a saved copy from
+   *  before the field, or no answer yet. Nothing is guessed then, not even Friday. */
+  restDays: ReadonlySet<string> | null;
   reload(): void;
 }
+
+/** The rest days of a reply, or null for a reply (a saved copy) that has none. */
+export const restDaysOf = (reply: CalendarOut | undefined): ReadonlySet<string> | null =>
+  reply?.rest_days === undefined ? null : new Set(reply.rest_days);
 
 const isFor = (reply: CalendarOut | undefined, span: Span): reply is CalendarOut =>
   reply !== undefined && reply.from === span.from && reply.to === span.to;
@@ -44,27 +52,35 @@ export function useCalendarItems(span: Span): CalendarRead {
     state,
     stale: read.stale && fresh,
     items: reply?.items ?? [],
+    restDays: restDaysOf(reply),
     reload: read.reload,
   };
 }
 
 /** The saved copy of a span whose reading failed with an error (not a lost connection): `useQuery` drops
  *  its data then, but the page keeps showing what it last had. */
-export function useSavedCopy(span: Span, enabled: boolean): CalendarItem[] | undefined {
+/** A saved reading of a span: its items and the rest days it named. */
+export interface SavedCopy {
+  items: CalendarItem[];
+  restDays: ReadonlySet<string> | null;
+}
+
+export function useSavedCopy(span: Span, enabled: boolean): SavedCopy | undefined {
   const key = calendarKey(span.from, span.to);
-  const [saved, setSaved] = useState<{ key: string; items: CalendarItem[] } | undefined>(undefined);
+  const [saved, setSaved] = useState<{ key: string; copy: SavedCopy } | undefined>(undefined);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
     const ticket = scopeTicket(); // a copy read for one person is never shown to the next (SEC-5)
     void readCache<CalendarOut>(key)
       .then((copy) => {
-        if (alive && ticketHolds(ticket) && isFor(copy?.value, span)) setSaved({ key, items: copy.value.items });
+        // the rest days come with the items (V3-06 review round 2): a saved copy keeps its shading
+        if (alive && ticketHolds(ticket) && isFor(copy?.value, span)) setSaved({ key, copy: { items: copy.value.items, restDays: restDaysOf(copy.value) } });
       })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
   }, [key, enabled]);
-  return enabled && saved?.key === key ? saved.items : undefined;
+  return enabled && saved?.key === key ? saved.copy : undefined;
 }
