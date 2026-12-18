@@ -21,6 +21,64 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Switch } from '../../ui/Switch';
 import { StillLine } from './StillLine';
+import type { TargetedKeyboardEvent } from 'preact';
+
+const GUIDE_STEPS = [
+  'جلسة مريحة، والظهر معتدل، والعينان مغمضتان أو تنظران إلى الأسفل.',
+  'ملاحظة النفَس عند الأنف أو البطن، دون تغييره.',
+  'إذا شرد الانتباه، يُلاحَظ ذلك بلطف ويعود إلى النفَس.',
+  'عند الجرس الأخير، لحظة هدوء قبل النهوض.',
+] as const;
+
+/** «كيف أتأمل؟» (plan 3.11): four short steps for a beginner, in a disclosure that Escape closes, the focus going back
+ *  to its summary. */
+function Guide() {
+  const onKeyDown = (event: TargetedKeyboardEvent<HTMLDetailsElement>): void => {
+    const details = event.currentTarget;
+    if (event.key !== 'Escape' || !details.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    details.open = false;
+    details.querySelector<HTMLElement>('summary')?.focus();
+  };
+  return (
+    <details class="disclosure med-guide" onKeyDown={onKeyDown}>
+      <summary class="disclosure-summary">
+        <span>كيف أتأمل؟</span>
+      </summary>
+      <ol class="disclosure-body med-guide-steps">
+        {GUIDE_STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+const RECENT = 4;
+
+/** «آخر الجلسات» (plan 3.11): the latest four sessions, newest first, each with its day and its minutes. */
+function RecentSessions({ sessions, loading }: { sessions: readonly { id: string; day: string; started_at: string; duration_seconds: number | null }[]; loading: boolean }) {
+  const latest = [...sessions].sort((a, b) => b.started_at.localeCompare(a.started_at)).slice(0, RECENT);
+  return (
+    <Card title="آخر الجلسات" class="med-recent">
+      {loading ? (
+        <Skeleton inlineSize="70%" />
+      ) : latest.length === 0 ? (
+        <p class="med-not-treatment">لا جلسات مسجّلة.</p>
+      ) : (
+        <ul class="med-recent-list">
+          {latest.map((s) => (
+            <li key={s.id}>
+              <span>{fmt.dayShort(s.day)}</span>
+              <span class="num">{fmt.count(Math.round((s.duration_seconds ?? 0) / 60), 'minute')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 /** «مدة أخرى»: whole minutes from `MIN_MINUTES` to `MAX_MINUTES`, typed in any digits; empty means none chosen. */
 function parseCustom(raw: string): { minutes: number | null; invalid: boolean } {
@@ -148,6 +206,7 @@ export function MeditateIdle() {
                   جلسة تأمل جارية الآن، <a href="/meditate/session">العودة إلى الجلسة</a>
                 </p>
               )}
+              <p class="med-not-treatment">التأمل تمرين انتباه، لا بديل عن رعاية مختص.</p>
               <p class="med-safety">{SAFETY_TEXT}</p>
               {!online && <p class="med-note">الجلسة نفسها تعمل بلا اتصال، ويتحدّث الأسبوع عند عودة الاتصال.</p>}
             </div>
@@ -159,6 +218,8 @@ export function MeditateIdle() {
           )}
         </div>
         <div class="med-side">
+          <Guide />
+          <RecentSessions sessions={sessions} loading={query.state === 'loading'} />
           <Card title="هذا الأسبوع" class="med-week">
             <StateFrame
               state={query.state}
