@@ -10,8 +10,13 @@ const root = resolve(import.meta.dirname, '..', '..');
 const css = readFileSync(join(root, 'src', 'pages', 'habits', 'habits.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 describe('the board in two columns', () => {
-  it('is sized by its own container', () => {
-    expect(/\.habits-board\s*\{[^}]*container-type:\s*inline-size/.test(css)).toBe(true);
+  // A container query styles the container's descendants, never the container itself: the grid is a child of the frame
+  // that is measured (the screenshot at 1440 showed one column when the board measured itself).
+  it('is sized by a frame around it, not by itself', () => {
+    expect(/\.habits-board-frame\s*\{[^}]*container-type:\s*inline-size/.test(css)).toBe(true);
+    expect(/\.habits-board\s*\{[^}]*container-type/.test(css)).toBe(false);
+    const page = readFileSync(join(root, 'src', 'pages', 'habits', 'index.tsx'), 'utf8');
+    expect(page).toMatch(/<div class="habits-board-frame">\s*<div class="habits-board has-side">/);
   });
 
   it('two columns, 1.45fr and at least 340px, once the board has room (so at 1440)', () => {

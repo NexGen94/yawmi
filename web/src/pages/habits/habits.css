@@ -827,8 +827,13 @@ li.goal-item.goal-off {
 
 /* V3-08 (§3.6): the board is two columns of the full width once it has room, the habits and their filters on the
    right and «نظرة على العادات» on the left; one column on a phone, the card below the groups. */
-.habits-board {
+/* The frame is the container the query measures: a container query styles what is inside the container, never the
+   container itself, so the grid is the frame's child. */
+.habits-board-frame {
   container-type: inline-size;
+}
+
+.habits-board {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
@@ -1069,6 +1074,8 @@ li.goal-item.goal-off {
 .pattern-bars {
   display: block;
   inline-size: 100%;
+  /* drawn at about its own size, so its labels stay the size of the page's notes on a wide card */
+  max-inline-size: 26rem;
   block-size: auto;
   margin-block: var(--sp-4) var(--sp-2);
 }

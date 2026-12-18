@@ -274,53 +274,55 @@ function HabitsBoard() {
         onRetry={habits.reload}
         skeleton={<ListSkeleton />}
       >
-        <div class="habits-board has-side">
-          <div class="habits-main">
-            <div class="habits-controls">
-              <Segmented label="العرض" options={SCOPE_OPTIONS} value={scope} onChange={(value) => choose({ scope: value })} />
-              <StatusFilter value={status} counts={counts} onChange={(value) => choose({ status: value })} />
-            </div>
-            <p class="habits-scope-note">{`${SCOPE_NOTE[scope]} ${SCOPE_NOTE_TAIL}`}</p>
-            {shown.length === 0 ? (
-              <p class="habits-none">{NOTHING[status]}</p>
-            ) : (
-              <div class="card habits-card">
-                <HabitGroups
-                  items={shown}
-                  onTick={(code) => {
-                    keep(code);
-                    void habits.tick(code);
-                  }}
-                  onAdd={(code, step) => {
-                    keep(code);
-                    void habits.add(code, step);
-                  }}
-                  onUntick={(code) => {
-                    keep(code);
-                    note.untick(code);
-                  }}
-                  onSkip={(code) => {
-                    keep(code);
-                    void habits.skip(code);
-                  }}
-                  extras={(item) => {
-                    const inForce = item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
-                    return {
-                      strength: strengths.get(item.habit.code) ?? null,
-                      why: goalTitle(item.habit.goal_ref),
-                      footer: inForce ? (
-                        <div class="habit-footer">
-                          <WeekStrip habit={item.habit} logs={habits.logs} today={habits.day} />
-                        </div>
-                      ) : undefined,
-                    };
-                  }}
-                />
+        <div class="habits-board-frame">
+          <div class="habits-board has-side">
+            <div class="habits-main">
+              <div class="habits-controls">
+                <Segmented label="العرض" options={SCOPE_OPTIONS} value={scope} onChange={(value) => choose({ scope: value })} />
+                <StatusFilter value={status} counts={counts} onChange={(value) => choose({ status: value })} />
               </div>
-            )}
-          </div>
-          <div class="habits-side">
-            <HabitsOverview habits={habits.items.map((item) => item.habit)} logs={habits.logs} today={habits.day} />
+              <p class="habits-scope-note">{`${SCOPE_NOTE[scope]} ${SCOPE_NOTE_TAIL}`}</p>
+              {shown.length === 0 ? (
+                <p class="habits-none">{NOTHING[status]}</p>
+              ) : (
+                <div class="card habits-card">
+                  <HabitGroups
+                    items={shown}
+                    onTick={(code) => {
+                      keep(code);
+                      void habits.tick(code);
+                    }}
+                    onAdd={(code, step) => {
+                      keep(code);
+                      void habits.add(code, step);
+                    }}
+                    onUntick={(code) => {
+                      keep(code);
+                      note.untick(code);
+                    }}
+                    onSkip={(code) => {
+                      keep(code);
+                      void habits.skip(code);
+                    }}
+                    extras={(item) => {
+                      const inForce = item.state !== 'archived' && item.state !== 'ended' && item.state !== 'upcoming';
+                      return {
+                        strength: strengths.get(item.habit.code) ?? null,
+                        why: goalTitle(item.habit.goal_ref),
+                        footer: inForce ? (
+                          <div class="habit-footer">
+                            <WeekStrip habit={item.habit} logs={habits.logs} today={habits.day} />
+                          </div>
+                        ) : undefined,
+                      };
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+            <div class="habits-side">
+              <HabitsOverview habits={habits.items.map((item) => item.habit)} logs={habits.logs} today={habits.day} />
+            </div>
           </div>
         </div>
       </StateFrame>
