@@ -316,6 +316,7 @@ export default function BreathPage() {
                 stale={sessionsQuery.stale}
                 // empty is the week itself: its seven days at zero, and what a first session takes (plan 3.10)
                 empty={false}
+                emptyText="لا جلسات بعد."
                 onRetry={sessionsQuery.reload}
                 skeleton={
                   <div class="week-skeleton">
