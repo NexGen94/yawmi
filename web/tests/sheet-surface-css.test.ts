@@ -12,16 +12,18 @@ const start = css.lastIndexOf('@media (width < 640px)', css.indexOf('--dock-offs
 const next = css.indexOf('@media', start + 1);
 const phone = css.slice(start, next === -1 ? undefined : next);
 
-describe('the sheet of a drawer on a phone', () => {
+// D-189: a dialog is a sheet on a phone too (`.layer:not(.layer-drawer) .dialog`), over the same tabs: solid as well.
+describe('the sheet of a drawer or a dialog on a phone', () => {
   it('is drawn on the solid colour', () => {
-    expect(phone).toMatch(/\n\s*\.drawer\s*\{\s*background:\s*var\(--glass-solid\);\s*\}/);
+    expect(phone).toMatch(/\n\s*\.dialog,\s*\.drawer\s*\{\s*background:\s*var\(--glass-solid\);\s*\}/);
   });
 
   it('draws no glass layer under its content', () => {
-    expect(phone).toMatch(/\.drawer::before\s*\{\s*content:\s*none;\s*\}/);
+    expect(phone).toMatch(/\.dialog::before,\s*\.drawer::before\s*\{\s*content:\s*none;\s*\}/);
   });
 
   it('the phone block comes after the glass of the floating layers, so it wins at the same weight', () => {
-    expect(start).toBeGreaterThan(css.indexOf('.drawer::before {'));
+    expect(start).toBeGreaterThan(css.lastIndexOf('.drawer::before {', start));
+    expect(start).toBeGreaterThan(css.indexOf('.dialog::before,'));
   });
 });

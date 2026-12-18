@@ -1420,11 +1420,14 @@ html:has(.bar-plus[aria-expanded='true']) .toast-dock {
   }
 
   /* A sheet stands over the floating tabs and the round «+»: its surface is solid, as V3-00's drawer and assistant
-     are, so their colours never grey the words at its foot (V3-13: «إعدادات الذكاء» fell to 4.14:1 through the glass). */
+     are, so their colours never grey the words at its foot (V3-13: «إعدادات الذكاء» fell to 4.14:1 through the glass).
+     A dialog is a sheet here too (`.layer:not(.layer-drawer) .dialog` above), so it is solid as well (D-189). */
+  .dialog,
   .drawer {
     background: var(--glass-solid);
   }
 
+  .dialog::before,
   .drawer::before {
     content: none;
   }

@@ -359,3 +359,30 @@ test('at 390 the quick-add menu opened with a notice leaves the notice whole: th
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
 });
+
+// D-189 (V3-13): on a phone a dialog is a sheet over the floating tabs too, so it is solid as the drawer is: no glass
+// layer and no blur, so the colours of the tabs never grey the words at its foot.
+test('at 390 a dialog sheet is solid over the floating tabs', async ({ paired: page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/tasks');
+  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+  await page.locator('.bar-plus').click();
+  await page.getByRole('menuitem', { name: 'مهمة', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'مهمة جديدة' });
+  await expect(dialog).toBeVisible();
+  await settleAnimations(page);
+  const seen = await dialog.evaluate((el) => {
+    const sheet = (el.closest('.dialog') ?? el) as HTMLElement;
+    const before = getComputedStyle(sheet, '::before');
+    const alpha = (c: string): number => {
+      const parts = (c.match(/[\d.]+/g) ?? []).map(Number);
+      return parts.length > 3 ? (parts[3] as number) : 1;
+    };
+    return { surface: alpha(getComputedStyle(sheet).backgroundColor), glass: before.content, blur: before.backdropFilter, bottom: sheet.getBoundingClientRect().bottom };
+  });
+  expect(seen.surface, 'the sheet is drawn on a solid colour').toBe(1);
+  expect(seen.glass, 'no glass layer is drawn under it').toBe('none');
+  expect(Math.round(seen.bottom), 'it is a sheet at the foot of the window').toBe(844);
+});
