@@ -33,7 +33,7 @@ from yawmi.db.pool import get_pool
 from yawmi.events.memory_store import InMemoryEventStore
 from yawmi.main import create_app
 from yawmi.prefs.memory import InMemoryPrefsStore
-from yawmi.prefs.synced import SYNCED_KEYS, synced_value
+from yawmi.prefs.synced import SYNCED_KEYS, merged_home_layout, synced_value
 from yawmi.settings import Settings
 
 DEVICE_ID = uuid.UUID("00000000-0000-7000-8000-000000000881")
@@ -387,6 +387,46 @@ async def test_an_old_layout_with_nothing_stored_is_kept_as_it_came(
     assert (await settings(client))["home_layout"]["value"] == OLD_NINE
 
 
+# a partial layout that hides a card it does not order: the card is put back once, never hidden twice
+PARTIAL_STORED = {"order": ["tasks", "plan"], "hidden": ["plan"]}
+PARTIAL_NEWER = {"order": ["tasks"], "hidden": ["plan"]}
+PARTIAL_MERGED = {"order": ["tasks", "plan"], "hidden": ["plan"]}
+
+
+@pytest.mark.parametrize(
+    ("stored", "incoming"),
+    [
+        (PARTIAL_STORED, PARTIAL_NEWER),
+        (
+            {"order": ["tasks", "plan", "goals"], "hidden": ["goals", "plan"]},
+            {"order": [], "hidden": ["plan"]},
+        ),
+        ({"order": [], "hidden": ["plan", "goals"]}, {"order": ["tasks"], "hidden": ["goals"]}),
+        (V3_STORED, {"order": [], "hidden": []}),
+        ("not a layout", OLD_NINE),
+    ],
+)
+def test_the_merge_of_two_valid_layouts_is_always_a_valid_layout(
+    stored: Any, incoming: Any
+) -> None:
+    merged = merged_home_layout(stored, incoming)
+    assert synced_value({"key": "home_layout", "value": merged}) == ("home_layout", merged)
+    assert set(incoming["order"]) <= set(merged["order"])
+    assert set(incoming["hidden"]) <= set(merged["hidden"])
+
+
+async def test_a_partial_layout_that_hides_a_card_it_does_not_order_is_taken(
+    client: httpx.AsyncClient,
+) -> None:
+    assert (await post(client, saved("home_layout", PARTIAL_STORED, at=LATE))).status_code == 200
+    newer = saved("home_layout", PARTIAL_NEWER, at=LATER)
+    assert (await post(client, newer)).status_code == 200
+    assert (await settings(client))["home_layout"]["value"] == PARTIAL_MERGED
+    # the same batch sent again (its answer was lost) is answered and leaves the layout as it is
+    assert (await post(client, newer)).status_code == 200
+    assert (await settings(client))["home_layout"]["value"] == PARTIAL_MERGED
+
+
 # --- Postgres: the real tenant login -----------------------------------------------------------
 
 
@@ -570,3 +610,16 @@ async def test_postgres_merges_a_layout_with_its_owners_layout_only(
     ).status_code == 200
     assert (await settings(pg_client, b))["home_layout"]["value"] == OLD_NINE
     assert (await settings(pg_client, a))["home_layout"]["value"] == V3_STORED
+
+
+async def test_postgres_takes_a_partial_layout_and_its_retry(
+    pg_client: httpx.AsyncClient, pg: Pg
+) -> None:
+    h = pg.headers[pg.a]
+    first = saved("home_layout", PARTIAL_STORED, at=LATE)
+    assert (await pg_post(pg_client, h, first)).status_code == 200
+    newer = saved("home_layout", PARTIAL_NEWER, at=LATER)
+    assert (await pg_post(pg_client, h, newer)).status_code == 200
+    assert (await settings(pg_client, h))["home_layout"]["value"] == PARTIAL_MERGED
+    assert (await pg_post(pg_client, h, newer)).status_code == 200
+    assert (await settings(pg_client, h))["home_layout"]["value"] == PARTIAL_MERGED

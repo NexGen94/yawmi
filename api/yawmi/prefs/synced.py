@@ -186,6 +186,10 @@ def merged_home_layout(stored: Any, incoming: Mapping[str, Any]) -> dict[str, An
     `incoming` decides the place and the visibility of every card it names, so a page can still turn
     a card on. A card in neither is not added: the page that reads the layout puts it at its default
     place. Nothing stored, or a stored value that no longer validates: `incoming` unchanged.
+
+    It never raises for a valid `incoming` (it runs inside the ingest: an error there would refuse the batch and the
+    device would send it again forever): a card already in `hidden` is not added again, and a merge that would not
+    validate is `incoming` unchanged.
     """
     order = list(incoming["order"])
     hidden = list(incoming["hidden"])
@@ -199,9 +203,12 @@ def merged_home_layout(stored: Any, incoming: Mapping[str, Any]) -> dict[str, An
             continue
         before = next((c for c in reversed(kept["order"][:index]) if c in order), None)
         order.insert(0 if before is None else order.index(before) + 1, card)
-        if card in kept["hidden"]:
+        if card in kept["hidden"] and card not in hidden:
             hidden.append(card)
-    _, value = synced_value({"key": "home_layout", "value": {"order": order, "hidden": hidden}})
+    try:
+        _, value = synced_value({"key": "home_layout", "value": {"order": order, "hidden": hidden}})
+    except ValidationError:
+        return {"order": list(incoming["order"]), "hidden": list(incoming["hidden"])}
     return value
 
 
