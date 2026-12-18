@@ -357,3 +357,9 @@ kbd {
     scroll-margin-block-start: calc(var(--top) + var(--hit) + var(--sp-8));
   }
 }
+
+/* The rest day's strip (V3-09): eight choices wrap onto rows on a phone, so the capsule is a rounded panel there. */
+.settings-days .segmented {
+  inline-size: 100%;
+  border-radius: var(--radius-card);
+}

@@ -38,6 +38,17 @@ export function DayReminderRow({ which, value, disabled, onSave }: RowProps) {
   const [error, setError] = useState<string | undefined>(undefined);
   const saving = useSaving();
   const changed = time !== (value?.time ?? '') || mask !== (value?.days_mask ?? DEFAULT_MASK[which]);
+  const days = (
+    <Chips
+      label={`أيام تذكير ${word}`}
+      options={DAY_OPTIONS}
+      selected={namesOf(mask)}
+      onChange={(names) => {
+        saving.reset();
+        setMask(maskOf(names));
+      }}
+    />
+  );
 
   const save = async (): Promise<void> => {
     const next = { time, days_mask: mask };
@@ -65,17 +76,13 @@ export function DayReminderRow({ which, value, disabled, onSave }: RowProps) {
           setTime(next);
         }}
       />
-      <Disclosure summary={`الأيام: ${daysWord(mask)}`}>
-        <Chips
-          label={`أيام تذكير ${word}`}
-          options={DAY_OPTIONS}
-          selected={namesOf(mask)}
-          onChange={(names) => {
-            saving.reset();
-            setMask(maskOf(names));
-          }}
-        />
-      </Disclosure>
+      {/* The weekly review's days are a strip in view (V3-09): it has one or two days, so they are the point of the row.
+          The two daily reminders keep theirs folded under the days they hold. */}
+      {which === 'weekly' ? (
+        days
+      ) : (
+        <Disclosure summary={`الأيام: ${daysWord(mask)}`}>{days}</Disclosure>
+      )}
       <div class="settings-actions">
         <Button disabled={disabled || saving.busy || !changed || time === ''} onClick={() => void save()}>
           {`حفظ تذكير ${word}`}
