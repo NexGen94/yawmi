@@ -12,6 +12,8 @@ import * as sessionCore from '../src/data/session-core';
 import * as synced from '../src/settings/synced';
 import * as target from '../src/goals/target';
 import * as guard from '../src/ai/guard';
+import * as motion from '../src/settings/motion';
+import * as theme from '../src/settings/theme';
 import * as dueWord from '../src/tasks/due-word';
 import * as words from '../src/tasks/words';
 
@@ -46,6 +48,9 @@ describe('the small modules of the first load', () => {
     // the lines a screen shows in place of a reply, and the go-deeper check: ai/lines.ts
     const pageLines = ['acceptDeeper', 'NO_DATA_LINE', 'OPTION_MAX', 'OPTIONS_MAX', 'OUT_OF_SCOPE_LINE', 'REFUSAL_LINES', 'UNAVAILABLE_TEXT'];
     expect(Object.keys(guard).filter((name) => pageLines.includes(name))).toEqual([]);
+    // the first load applies the saved theme and motion (main.tsx); the controls that change them: *-choice.ts
+    expect(Object.keys(theme).sort()).toEqual(['THEME_KEY', 'applyTheme', 'readTheme']);
+    expect(Object.keys(motion).sort()).toEqual(['MOTION_KEY', 'applyMotion', 'readMotion']);
   });
 
   it('keep the push subscription flow apart from what the home page and the session use', () => {

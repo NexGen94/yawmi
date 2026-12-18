@@ -1,6 +1,7 @@
 import type { TargetedKeyboardEvent } from 'preact';
 
-import { type Theme, useTheme } from '../settings/theme';
+import type { Theme } from '../settings/theme';
+import { useTheme } from '../settings/theme-choice';
 import { Icon, type IconShape } from '../ui/Icon';
 import { sun } from '../ui/icons';
 import { monitor, moon } from '../ui/page-icons';
