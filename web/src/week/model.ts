@@ -250,18 +250,24 @@ function anchorOf(days: readonly Day[], today: Day): Day {
  *  `/habits` (`periodProgress`), so the two pages give one figure. A daily habit is its days: done of
  *  the days due, where the rest day in force, a skip and a vacation are not due (`habitGrid`). An
  *  abstain habit counts its kept days: those gone by with no slip logged. */
-/** The week's target with its real rest days taken out, as a clipped period is
- *  (min(T, max(1, ceil(T·k/L)))): only for a weekly every-day build habit, the one the rest day applies
- *  to (`rest_applies` on the server). A month keeps its own target: the page knows one week's rest days. */
-function withoutRest(target: number, habit: HabitOut, restDays: ReadonlySet<Day> | null, start: Day, end: Day): number {
-  // a week's only: the rest days known are those of the week shown, so a month's would count one of its four
-  if (restDays === null || habit.period !== 'week' || habit.polarity === 'abstain' || habit.schedule_kind !== 'every_day') return target;
+/** The week's target with its real rest days taken out, in one step with the domain's clip (V3-06
+ *  review round 2): min(T, max(1, ceil(T·k/L))), k the days of the week inside the habit's own span
+ *  less the rest days among them, L the week's seven. Only for a weekly every-day build habit, the one
+ *  the rest day applies to (`rest_applies` on the server); anything else keeps the domain's target. A
+ *  month keeps its own: the page knows one week's rest days. */
+function withoutRest(domainTarget: number, habit: HabitOut, restDays: ReadonlySet<Day> | null, start: Day, end: Day): number {
+  if (restDays === null || habit.period !== 'week' || habit.polarity === 'abstain' || habit.schedule_kind !== 'every_day') return domainTarget;
   const first = toOrdinal(start);
   const last = toOrdinal(end);
-  const resting = [...restDays].filter((day) => toOrdinal(day) >= first && toOrdinal(day) <= last).length;
-  if (resting === 0) return target;
+  const from = Math.max(first, toOrdinal(habit.start_day));
+  const to = habit.end_day === null ? last : Math.min(last, toOrdinal(habit.end_day));
+  const resting = [...restDays].filter((day) => toOrdinal(day) >= from && toOrdinal(day) <= to).length;
+  if (resting === 0) return domainTarget;
+  const eligible = to - from + 1 - resting;
+  if (eligible <= 0) return domainTarget;
+  const target = habit.target_per_period;
   const length = last - first + 1;
-  return Math.min(target, Math.max(1, Math.ceil((target * (length - resting)) / length - 1e-9)));
+  return Math.min(target, Math.max(1, Math.ceil((target * eligible) / length - 1e-9)));
 }
 
 export function habitFigure(

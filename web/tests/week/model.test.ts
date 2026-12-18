@@ -347,6 +347,16 @@ describe('habit_figure_rest', () => {
     expect(habitFigure(row!, daily7, [], days, TODAY, 'sun', null)).toMatchObject({ target: 7 });
   });
 
+  // V3-06 review round 2 (MAJOR 3): a clipped week was prorated twice (the domain's clip, then the rest
+  // on top of it): 70 a week, from Monday, Friday a rest day, said 52. One formula: the days of the
+  // clipped window less its rest days, of the week's seven: 70 · 5 / 7 = 50.
+  it('a clipped week with a rest day is prorated once: 70 a week from Monday, Friday rest, is 50', () => {
+    const weekly = habitOut('steps', 'خطوات', { period: 'week', target_per_period: 70, start_day: '2026-11-09' });
+    const [row] = habitGrid([habit('2026-11-09', 'done', 'خطوات', 'steps')], days, TODAY);
+    expect(habitFigure(row!, weekly, [], days, TODAY, 'sun', rest)).toMatchObject({ target: 50, remaining: 50 });
+    expect(habitFigure(row!, weekly, [], days, TODAY, 'sun', null)?.target).toBe(60);
+  });
+
   it('leaves a monthly habit\'s target as it is (the page knows the rest days of one week only)', () => {
     const monthly = habitOut('read', 'قراءة', { period: 'month', target_per_period: 30 });
     const [row] = habitGrid([habit('2026-11-08', 'done', 'قراءة', 'read')], days, TODAY);
