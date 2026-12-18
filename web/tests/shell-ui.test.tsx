@@ -94,7 +94,7 @@ describe('the app shell', () => {
   it('shows no «سؤال» button above the question page itself: it would open the same thing twice (R-handover m-2)', async () => {
     go('/ask');
     render(<App />);
-    await screen.findByRole('heading', { level: 1, name: 'سؤال' });
+    await screen.findByRole('heading', { level: 1, name: 'مساعد يومي' });
     expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'سؤال' })).toBeNull();
   });
 
@@ -181,7 +181,7 @@ describe('the app shell', () => {
     ['/focus', 'التركيز'],
     ['/breath', 'التنفّس'],
     ['/meditate', 'التأمل'],
-    ['/ask', 'سؤال'],
+    ['/ask', 'مساعد يومي'],
     ['/settings', 'الإعدادات'],
     ['/pair', 'الإقران'],
   ])('routes %s to its placeholder page %s', async (path, title) => {
@@ -402,7 +402,7 @@ describe('the bottom bar (under 640px)', () => {
     cleanup();
     go('/ask');
     render(<App />);
-    await screen.findByRole('heading', { level: 1, name: 'سؤال' });
+    await screen.findByRole('heading', { level: 1, name: 'مساعد يومي' });
     expect(within(mainNav()).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page')).toHaveLength(0);
   });
 
