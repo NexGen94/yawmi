@@ -455,6 +455,25 @@ describe('the three durations and the favourite combinations', () => {
   });
 });
 
+// V3-09 (prototype shot-sessions-1440): «جلسة جديدة» shows the ring of the session before it starts, full, with the
+// chosen minutes in it. A picture of the choice: the minutes are read from the segments and the field.
+describe('the ring before the start', () => {
+  it('shows the chosen minutes in a full ring, and follows a new choice', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    const group = await screen.findByRole('radiogroup', { name: 'المدة' });
+    const preview = document.querySelector('.focus-preview');
+    expect(preview).not.toBeNull();
+    expect(preview?.getAttribute('aria-hidden')).toBe('true');
+    expect(preview?.querySelector('svg.ring .ring-arc-on')).not.toBeNull();
+    expect(preview?.textContent).toContain('25 دقيقة');
+    fireEvent.click(within(group).getByRole('radio', { name: '50 دقيقة' }));
+    expect(document.querySelector('.focus-preview')?.textContent).toContain('50 دقيقة');
+    await start();
+    expect(document.querySelector('.focus-preview')).toBeNull();
+  });
+});
+
 describe('the custom duration', () => {
   const customField = (): HTMLInputElement => screen.getByRole('spinbutton', { name: 'دقائق' }) as HTMLInputElement;
   const chosen = (): string =>

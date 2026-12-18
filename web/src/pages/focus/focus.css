@@ -122,6 +122,36 @@
   gap: var(--sp-3);
 }
 
+/* «جلسة جديدة» (V3-09): the ring of the session before it starts, beside the choice of minutes. */
+.focus-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-6);
+}
+
+.focus-start > .focus-presets {
+  flex: 1 1 260px;
+  min-inline-size: 0;
+}
+
+.focus-preview {
+  position: relative;
+  flex: none;
+  inline-size: 120px;
+  block-size: 120px;
+}
+
+.focus-preview-figure {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .focus-visual {
   display: flex;
   flex-wrap: wrap;

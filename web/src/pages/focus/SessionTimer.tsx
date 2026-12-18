@@ -83,7 +83,15 @@ function Idle({ focus, plans, selection, goalTitle, onMinutes, onClearPlan, onCl
         </p>
       )}
       <GoalLine goalRef={goalRef} title={goalTitle} onClear={onClearGoal} />
-      <PresetButtons minutes={minutes} custom={selection.custom} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} disabled={elsewhere} />
+      <div class="focus-start">
+        {/* the session before it starts (V3-09, the prototype's «جلسة جديدة»): a full ring with the minutes chosen. A
+            picture of the choice, which the segments and the field already say. */}
+        <div class="focus-preview" aria-hidden="true">
+          <Ring value={1} label="المدة" size={120} figure={false} />
+          <p class="focus-preview-figure">{fmt.stat(minutes, 'minute')}</p>
+        </div>
+        <PresetButtons minutes={minutes} custom={selection.custom} onMinutes={onMinutes} favorites={favorites} onStartPlan={startPlan} disabled={elsewhere} />
+      </div>
       <div class="focus-actions">
         <Button
           variant="primary"
