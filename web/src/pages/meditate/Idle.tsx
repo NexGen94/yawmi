@@ -130,6 +130,7 @@ export function MeditateIdle() {
                 value={choice.bell}
                 onChange={(bell: BellChoice) => change({ bell })}
               />
+              {choice.minutes <= 5 && <p class="med-note">«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.</p>}
               <Switch
                 label="صوت الجرس"
                 hint="عند الإيقاف تبقى علامة الجرس على الخط."

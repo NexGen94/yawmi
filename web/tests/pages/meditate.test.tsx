@@ -172,6 +172,15 @@ describe('the idle page', () => {
     fireEvent.click(radio(DURATION_GROUP, '5'));
     expect(radio('جرس الفاصل', 'كل 5 دقائق').hasAttribute('disabled')).toBe(true);
   });
+
+  it('says why «كل 5 دقائق» is off, and only while it is (plan section 8)', async () => {
+    serve();
+    await openPage();
+    fireEvent.click(radio(DURATION_GROUP, '5'));
+    expect(screen.getByText('«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.')).toBeTruthy();
+    fireEvent.click(radio(DURATION_GROUP, '10'));
+    expect(screen.queryByText('«كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.')).toBeNull();
+  });
 });
 
 describe('the session: the settle, the time left, the end', () => {
