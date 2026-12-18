@@ -148,12 +148,14 @@ export interface NotYet {
 }
 
 /** «لم يحن بعد»: each streak milestone a habit in force has not reached, with what is left in its own
- *  unit, nearest first (REWARDS §4: said quietly, no question marks). */
+ *  unit, nearest first (REWARDS §4: said quietly, no question marks). A habit's next milestone (`upcoming`) is said
+ *  in «القادم» with its progress, so it is not listed here as well. */
 export function notYetList(out: AchievementsOut): NotYet[] {
   return out.habits
     .filter((h) => h.active)
     .flatMap((habit) => {
-      const got = new Set(habit.earned.map((m) => m.kind));
+      const got = new Set<string>(habit.earned.map((m) => m.kind));
+      if (habit.upcoming) got.add(habit.upcoming.kind);
       const noun = habit.unit === 'week' ? 'week' : 'day';
       return STEPS[habit.unit]
         .filter(([kind]) => !got.has(kind))

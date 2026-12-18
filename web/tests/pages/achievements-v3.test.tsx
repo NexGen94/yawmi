@@ -108,10 +108,12 @@ describe('«إنجازاتي» in two columns', () => {
     expect(within(first as HTMLElement).getByRole('region', { name: 'أيام السماح' })).toBeTruthy();
     expect(within(second as HTMLElement).getByRole('region', { name: 'لم يحن بعد' })).toBeTruthy();
     expect(within(second as HTMLElement).getByRole('region', { name: 'القادم' })).toBeTruthy();
-    // what is not reached yet is said with what is left, never with a question mark
+    // what is not reached yet is said with what is left, never with a question mark; the next milestone of a habit is
+    // in «القادم» only, not in both
     const notYet = screen.getByRole('region', { name: 'لم يحن بعد' });
-    expect(notYet.textContent).toContain('30 يوماً متصلاً');
-    expect(notYet.textContent).toContain('بقي 18 يوماً');
+    expect(notYet.textContent).toContain('100 يوم متصل');
+    expect(notYet.textContent).toContain('بقي 88 يوماً');
+    expect(notYet.textContent).not.toContain('30 يوماً متصلاً');
     expect(notYet.textContent).not.toContain('؟');
     const next = screen.getByRole('region', { name: 'القادم' });
     expect(next.textContent).toContain('12 من 30');

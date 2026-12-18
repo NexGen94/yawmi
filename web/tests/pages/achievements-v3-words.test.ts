@@ -84,9 +84,14 @@ describe('the empty text follows the units of the habits', () => {
 
 describe('«لم يحن بعد»', () => {
   it('lists the streak milestones not reached by a habit in force, with what is left in its unit, nearest first', () => {
+    // each habit's next milestone («upcoming») is said once, in «القادم», so it is not here (V3-08 review)
     const list = notYetList(out({ habits: [habit(), habit({ code: 'gym', title_ar: 'الرياضة', unit: 'week', streak: 3, earned: [], upcoming: { kind: 'week', have: 3, need: 4 } })] }));
-    expect(list.map((x) => `${x.habit.code}:${x.kind}:${x.left}`)).toEqual(['gym:week:1', 'gym:month:9', 'read:month:18', 'gym:hundred:23', 'read:hundred:88']);
-    expect(list.find((x) => x.habit.code === 'read' && x.kind === 'month')?.leftWord).toBe('بقي 18 يوماً');
+    expect(list.map((x) => `${x.habit.code}:${x.kind}:${x.left}`)).toEqual(['gym:month:9', 'gym:hundred:23', 'read:hundred:88']);
+    expect(list.find((x) => x.habit.code === 'read' && x.kind === 'hundred')?.leftWord).toBe('بقي 88 يوماً');
+  });
+
+  it('says one unit left as «بقي أسبوع واحد»', () => {
+    const list = notYetList(out({ habits: [habit({ code: 'gym', unit: 'week', streak: 3, earned: [], upcoming: null })] }));
     expect(list[0]?.leftWord).toBe('بقي أسبوع واحد');
   });
 

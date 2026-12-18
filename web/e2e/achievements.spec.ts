@@ -60,10 +60,13 @@ test('«إنجازاتي»: a week reached yesterday is kept, listed and celebra
 
   await page.goto('/habits/achievements');
   await expect(page.getByRole('heading', { level: 1, name: 'إنجازاتي' })).toBeVisible();
-  const earned = page.getByRole('region', { name: 'المعالم المكتسبة' });
-  await expect(earned).toContainText(`7 أيام متصلة · ${title}`);
-  // One calm card for a milestone of yesterday (it may name another habit of the suite's one user).
-  const celebration = page.getByRole('region', { name: 'معلم جديد' });
+  // V3-08: «ما تحقق», one row per milestone: its name, then the habit and the day
+  const earned = page.getByRole('region', { name: 'ما تحقق' });
+  const mine = earned.getByRole('listitem').filter({ hasText: title });
+  await expect(mine).toContainText('7 أيام متصلة');
+  // One calm card for a milestone of yesterday, titled by the milestone (it may name another habit of the suite's
+  // one user, so it is found by its place, not its title).
+  const celebration = page.locator('.ach-celebration');
   await expect(celebration).toBeVisible();
   await expect(celebration).not.toContainText('!');
   await settle(page);
@@ -77,7 +80,7 @@ test('«إنجازاتي»: a week reached yesterday is kept, listed and celebra
 
   // Once a day on this device: the page again shows the milestone and no second celebration.
   await page.reload();
-  await expect(earned).toContainText(`7 أيام متصلة · ${title}`);
+  await expect(mine).toContainText('7 أيام متصلة');
   await settle(page);
   // the celebration asks the device store after the page is drawn: give it the time to answer
   await page.waitForTimeout(500);
