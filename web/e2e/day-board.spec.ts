@@ -1,5 +1,7 @@
+import { randomUUID } from 'node:crypto';
+
 import { expectNoSeriousA11y } from './a11y';
-import { expect, SYNC_TIMEOUT, test } from './fixtures';
+import { type Api, expect, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
 import { expectNoHorizontalScroll, expectTargets44, shot } from './shots';
 import type { Page } from '@playwright/test';
 
@@ -32,6 +34,19 @@ async function sideGaps(page: Page): Promise<{ left: number; right: number; card
   });
 }
 
+/** A morning twenty days ago with an enthusiasm and a gratitude line, so the log has its card of thirty days
+ *  whatever ran before (an empty log is one empty-state line, with no card to measure). Twenty days back: no
+ *  other spec writes that day. */
+async function seedLogDay(api: Api): Promise<void> {
+  const date = new Date(`${riyadhToday()}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 20);
+  const day = date.toISOString().slice(0, 10);
+  const answers = { priorities: [], enthusiasm: 'عالٍ', gratitude: ['قياس العرض'], note: '' };
+  await api.send('POST', '/v1/events', {
+    events: [{ id: randomUUID(), type: 'journal_saved', occurred_at: `${day}T08:00:00+03:00`, payload: { part: 'morning', day, answers } }],
+  });
+}
+
 test('/day draws the board and stays on /day', async ({ paired: page }) => {
   await page.goto('/day');
   await expect(page.getByRole('heading', { level: 1, name: 'اليوم' })).toBeVisible({ timeout: SYNC_TIMEOUT });
@@ -46,8 +61,9 @@ test('/day draws the board and stays on /day', async ({ paired: page }) => {
 
 for (const width of [1440, 1920]) {
   for (const { path, heading } of ROUTES) {
-    test(`${path} at ${width}: no empty band on either side of main`, async ({ paired: page }, testInfo) => {
+    test(`${path} at ${width}: no empty band on either side of main`, async ({ paired: page, api }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'one wide project is enough for a measure of widths');
+      if (path === '/day/log') await seedLogDay(api);
       await page.setViewportSize({ width, height: 1000 });
       await page.goto(path);
       await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible({ timeout: SYNC_TIMEOUT });
