@@ -12,7 +12,6 @@ import { useCalendar } from '../../settings/calendar';
 import { useDigits } from '../../settings/digits';
 import { useMedia, WIDE } from '../../shell/useMedia';
 import { Badge } from '../../ui/Badge';
-import { rowStep } from '../../ui/direction';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -35,7 +34,6 @@ import {
   addDays,
   type CalView,
   groupByDay,
-  keyTarget,
   monthWeeks,
   parseDay,
   parseView,
@@ -222,17 +220,13 @@ export default function CalendarPage() {
     // a move still waiting for its cell to be drawn is where the next key starts (keys can outrun a frame)
     const at = wantFocus.current ?? parseDay(from) ?? day;
     // Enter and Space select the focused cell's day; on a button inside a cell (an appointment's line)
-    // they are the button's own, so the grid leaves them alone
+    // they are the button's own, so the grid leaves them alone. The grid has no other key (D-171): every
+    // day and every appointment is a Tab stop.
     if (event.key === 'Enter' || event.key === ' ') {
       if (event.target instanceof Element && event.target.closest('button') !== null) return;
       event.preventDefault();
       go(at, view, true);
-      return;
     }
-    const next = keyTarget(event.key, at, view, weekStart, rowStep(event.key, event.currentTarget));
-    if (next === undefined) return;
-    event.preventDefault();
-    go(next, view, true);
   };
 
   const period = periodDays(view, day, weekStart);

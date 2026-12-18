@@ -88,7 +88,8 @@ describe('the keys and the summary', () => {
 });
 
 describe('week_appointment_lines', () => {
-  it('an appointment line in a week cell is a button the keyboard reaches and opens, in the selected day only', async () => {
+  // V3-06 review (MAJOR 4): every appointment line is a Tab stop, not only the selected day's (it was -1)
+  it('an appointment line in a week cell is a button the keyboard reaches and opens, on every day', async () => {
     server.items = [
       { ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: 'a1', status: 'open', start: '09:00' }), end: '10:00' },
       { ...item({ kind: 'appointment', day: '2026-11-11', title: 'اجتماع', source: 'a2', status: 'open', start: '11:00' }), end: '12:00' },
@@ -96,11 +97,15 @@ describe('week_appointment_lines', () => {
     await open('?view=week&day=2026-11-10');
     const line = await waitFor(() => within(cellOf('2026-11-10')).getByRole('button', { name: /طبيب/ }));
     expect(line.tabIndex).toBe(0);
-    expect(within(cellOf('2026-11-11')).getByRole('button', { name: /اجتماع/ }).tabIndex).toBe(-1);
+    expect(within(cellOf('2026-11-11')).getByRole('button', { name: /اجتماع/ }).tabIndex).toBe(0);
     // Enter on the line is the button's own: the grid does not take it
     expect(fireEvent.keyDown(line, { key: 'Enter' })).toBe(true);
     expect(fireEvent.keyDown(line, { key: ' ' })).toBe(true);
-    // a press reads the day's appointments to open «تعديل الموعد» on this one
+    // a press reads the day's appointments to open «تعديل الموعد» on this one, and does not reach the cell
+    // (selecting the day would move the focus before the drawer records its opener)
+    const other = within(cellOf('2026-11-11')).getByRole('button', { name: /اجتماع/ });
+    fireEvent.click(other);
+    expect(new URL(location.href).searchParams.get('day')).toBe('2026-11-10');
     fireEvent.click(line);
     await waitFor(() =>
       expect(server.fetchMock.mock.calls.some(([input]) => new URL((input as Request).url).pathname === '/v1/appointments')).toBe(true),

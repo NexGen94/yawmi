@@ -17,40 +17,22 @@ async function open(page: Page, search: string): Promise<void> {
 
 const focusedDay = (page: Page): Promise<string | null> => page.evaluate(() => document.activeElement?.getAttribute('data-day') ?? null);
 
-test('right_arrow_moves_to_previous_day', async ({ paired: page }) => {
+// D-171 and the V3-06 review: no keys of its own. Every day and every appointment is a Tab stop; Enter
+// and Space select a day or open an appointment; the arrows, Home, End and the page keys do nothing.
+test('every_day_is_a_tab_stop_and_the_arrows_do_nothing', async ({ paired: page }) => {
   await open(page, '?view=week&day=2026-11-11');
   await cell(page, '2026-11-11').focus();
+  expect(await page.locator('[role="gridcell"][tabindex="0"]').count()).toBe(7);
 
-  // right is the earlier day in a right-to-left row
-  await page.keyboard.press('ArrowRight');
-  await expect.poll(() => focusedDay(page)).toBe('2026-11-10');
-  await page.keyboard.press('ArrowLeft');
-  await page.keyboard.press('ArrowLeft');
-  await expect.poll(() => focusedDay(page)).toBe('2026-11-12');
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'Home', 'End', 'PageDown', 'PageUp']) {
+    await page.keyboard.press(key);
+    expect(await focusedDay(page), key).toBe('2026-11-11');
+  }
+  await expect(page).toHaveURL(/day=2026-11-11/);
 
-  // a week down, then the ends of that week (Sunday first)
-  await page.keyboard.press('ArrowDown');
-  await expect.poll(() => focusedDay(page)).toBe('2026-11-19');
-  await page.keyboard.press('Home');
-  await expect.poll(() => focusedDay(page)).toBe('2026-11-15');
-  await page.keyboard.press('End');
-  await expect.poll(() => focusedDay(page)).toBe('2026-11-21');
-
-  // one cell in the tab order: Tab leaves the grid in one stop
-  expect(await cell(page, '2026-11-21').getAttribute('tabindex')).toBe('0');
-  expect(await page.locator('[role="gridcell"][tabindex="0"]').count()).toBe(1);
+  // Tab goes to the next day (the start of a right-to-left row is the earlier day)
   await page.keyboard.press('Tab');
-  expect(await page.evaluate(() => document.activeElement?.closest('[role="grid"]') ?? null)).toBeNull();
-});
-
-test('PageDown in the month view goes to the next month and keeps a valid day', async ({ paired: page }) => {
-  await open(page, '?view=month&day=2026-01-31');
-  await cell(page, '2026-01-31').focus();
-  await page.keyboard.press('PageDown');
-  await expect.poll(() => focusedDay(page)).toBe('2026-02-28');
-  await expect(page.getByRole('grid')).toHaveAttribute('data-view', 'month');
-  await page.keyboard.press('PageUp');
-  await expect.poll(() => focusedDay(page)).toBe('2026-01-28');
+  await expect.poll(() => focusedDay(page)).toBe('2026-11-12');
 });
 
 test('enter_selects_and_keeps_focus', async ({ paired: page }) => {

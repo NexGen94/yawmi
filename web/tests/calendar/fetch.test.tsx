@@ -85,7 +85,7 @@ describe('the address is the state', () => {
     const week = await screen.findByRole('grid');
     expect(screen.getAllByRole('gridcell')).toHaveLength(7);
     expect(week.getAttribute('data-view')).toBe('week');
-    expect(screen.getAllByRole('gridcell').find((c) => c.getAttribute('tabindex') === '0')?.getAttribute('data-day')).toBe('2026-11-10');
+    expect(screen.getAllByRole('gridcell').find((c) => c.getAttribute('aria-selected') === 'true')?.getAttribute('data-day')).toBe('2026-11-10');
     phone.unmount();
 
     setViewport(1440);
@@ -110,6 +110,6 @@ describe('the address is the state', () => {
   it('an impossible day (2026-02-30) is a bad day, not a throw', async () => {
     await open('?view=week&day=2026-02-30');
     await screen.findByRole('grid');
-    expect(screen.getAllByRole('gridcell').find((c) => c.getAttribute('tabindex') === '0')?.getAttribute('data-day')).toBe('2026-11-10');
+    expect(screen.getAllByRole('gridcell').find((c) => c.getAttribute('aria-selected') === 'true')?.getAttribute('data-day')).toBe('2026-11-10');
   });
 });

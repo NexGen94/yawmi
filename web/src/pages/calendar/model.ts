@@ -122,32 +122,6 @@ export function stepDay(view: CalView, day: Day, direction: 1 | -1): Day {
 
 // ---------- keys ----------
 
-/** The day a key of the grid moves to, or nothing for a key it does not own. `step` is what
- *  `ui/direction.rowStep` says for the key on this row (+1 forward in reading order, -1 back), so the
- *  arrows follow the direction the eye sees: in a right-to-left row ArrowRight is the earlier day. Up and
- *  Down are a week. Home and End are the ends of the shown week; PageUp and PageDown a month in the
- *  month view (the day clamped to the month) and a week in the week view. */
-export function keyTarget(key: string, day: Day, view: 'week' | 'month', weekStart: WeekStart, step: -1 | 0 | 1): Day | undefined {
-  switch (key) {
-    case 'ArrowLeft':
-    case 'ArrowRight':
-      return step === 0 ? undefined : addDays(day, step);
-    case 'ArrowUp':
-    case 'ArrowDown':
-      return step === 0 ? undefined : addDays(day, step * 7);
-    case 'Home':
-      return startOfWeek(day, weekStart);
-    case 'End':
-      return addDays(startOfWeek(day, weekStart), 6);
-    case 'PageUp':
-      return view === 'month' ? addMonths(day, -1) : addDays(day, -7);
-    case 'PageDown':
-      return view === 'month' ? addMonths(day, 1) : addDays(day, 7);
-    default:
-      return undefined;
-  }
-}
-
 // ---------- the summary of a day ----------
 
 /** The marks of a day, in the order they are drawn. A shape each (never colour alone). */

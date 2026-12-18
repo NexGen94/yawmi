@@ -65,7 +65,7 @@ describe('the month grid', () => {
     await waitFor(() => expect(cellOf('2026-11-05').querySelector('.cal-num')?.textContent).toBe('٥'));
   });
 
-  it('grid_roles_and_single_tab_stop', async () => {
+  it('grid_roles_and_every_day_a_tab_stop', async () => {
     await grid('?view=month&day=2026-11-10');
     expect(screen.getAllByRole('grid')).toHaveLength(1);
     const table = screen.getByRole('grid');
@@ -73,8 +73,8 @@ describe('the month grid', () => {
     expect(within(table).getAllByRole('columnheader')).toHaveLength(7);
     const cells = within(table).getAllByRole('gridcell');
     expect(cells).toHaveLength(35);
-    expect(cells.filter((c) => c.getAttribute('tabindex') === '0')).toHaveLength(1);
-    expect(cells.filter((c) => c.getAttribute('tabindex') === '-1')).toHaveLength(34);
+    // V3-06 review (D-171): every day is a Tab stop (it was one roving stop moved by the arrows)
+    expect(cells.filter((c) => c.getAttribute('tabindex') === '0')).toHaveLength(35);
     expect(cells.filter((c) => c.getAttribute('aria-current') === 'date').map((c) => c.getAttribute('data-day'))).toEqual([TODAY]);
     expect(cells.filter((c) => c.getAttribute('aria-selected') === 'true').map((c) => c.getAttribute('data-day'))).toEqual(['2026-11-10']);
     expect(table.getAttribute('aria-labelledby')).toBeTruthy();
@@ -183,52 +183,17 @@ describe("today is the person's own day, not Riyadh's", () => {
   });
 });
 
-describe('the keys of the grid (right is the earlier day, as in a right-to-left row)', () => {
-  it('ArrowRight steps back a day and ArrowLeft forward, ArrowUp and ArrowDown a week, the cell takes the focus', async () => {
+describe('the keys of the grid (D-171: Tab, Enter, Space, Esc only)', () => {
+  it('every day is in the Tab order, and the arrows, Home, End and the page keys move nothing', async () => {
     await grid('?view=month&day=2026-11-10');
-    const press = async (key: string, expected: string): Promise<void> => {
-      const from = document.activeElement?.getAttribute('role') === 'gridcell' ? document.activeElement : cellOf(dayParam() ?? TODAY);
-      fireEvent.keyDown(from as Element, { key });
-      await waitFor(() => expect(dayParam(), key).toBe(expected));
-      await waitFor(() => expect(document.activeElement?.getAttribute('data-day'), `${key} focus`).toBe(expected));
-      expect(screen.getAllByRole('gridcell').filter((c) => c.getAttribute('tabindex') === '0')).toHaveLength(1);
-    };
+    const cells = screen.getAllByRole('gridcell');
+    expect(cells.every((c) => c.getAttribute('tabindex') === '0')).toBe(true);
     cellOf('2026-11-10').focus();
-    await press('ArrowRight', '2026-11-09');
-    await press('ArrowLeft', '2026-11-10');
-    await press('ArrowLeft', '2026-11-11');
-    await press('ArrowDown', '2026-11-18');
-    await press('ArrowUp', '2026-11-11');
-    await press('Home', '2026-11-08');
-    await press('End', '2026-11-14');
-  });
-
-  it('PageDown and PageUp move a month in the month view and clamp the day to the month', async () => {
-    await grid('?view=month&day=2026-01-31');
-    cellOf('2026-01-31').focus();
-    fireEvent.keyDown(cellOf('2026-01-31'), { key: 'PageDown' });
-    await waitFor(() => expect(dayParam()).toBe('2026-02-28'));
-    fireEvent.keyDown(cellOf('2026-02-28'), { key: 'PageUp' });
-    await waitFor(() => expect(dayParam()).toBe('2026-01-28'));
-  });
-
-  it('PageDown and PageUp move a week in the week view', async () => {
-    await grid('?view=week&day=2026-11-10');
-    cellOf('2026-11-10').focus();
-    fireEvent.keyDown(cellOf('2026-11-10'), { key: 'PageDown' });
-    await waitFor(() => expect(dayParam()).toBe('2026-11-17'));
-    fireEvent.keyDown(cellOf('2026-11-17'), { key: 'PageUp' });
-    await waitFor(() => expect(dayParam()).toBe('2026-11-10'));
-  });
-
-  it('Home and End are the first and last day of the shown week of the person (Monday first)', async () => {
-    setCalendar({ weekStart: 'mon' });
-    await grid('?view=week&day=2026-11-11');
-    cellOf('2026-11-11').focus();
-    fireEvent.keyDown(cellOf('2026-11-11'), { key: 'Home' });
-    await waitFor(() => expect(dayParam()).toBe('2026-11-09'));
-    fireEvent.keyDown(cellOf('2026-11-09'), { key: 'End' });
-    await waitFor(() => expect(dayParam()).toBe('2026-11-15'));
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'Home', 'End', 'PageDown', 'PageUp']) {
+      expect(fireEvent.keyDown(cellOf('2026-11-10'), { key }), key).toBe(true);
+    }
+    expect(dayParam()).toBe('2026-11-10');
+    expect(document.activeElement?.getAttribute('data-day')).toBe('2026-11-10');
   });
 
   it('Enter and Space select the day of the focused cell and leave the focus on it; there is no Escape binding', async () => {

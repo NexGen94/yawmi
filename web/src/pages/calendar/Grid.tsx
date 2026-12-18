@@ -45,9 +45,9 @@ function lineOf(i: CalendarItem): string {
   return i.start === null ? i.title : `${i.start} ${i.title}`;
 }
 
-/** The line of an item in a week cell; an appointment's line is a button that opens it (the cell is
- *  selected too). Its keys are its own: the grid leaves Enter and Space on it alone. */
-function LineOf({ item, selected, onOpen }: { item: CalendarItem; selected: boolean; onOpen?(item: CalendarItem): void }) {
+/** The line of an item in a week cell; an appointment's line is a button that opens it, a Tab stop of
+ *  its own. Its keys are its own: the grid leaves Enter and Space on it alone. */
+function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarItem): void }) {
   if (onOpen === undefined || item.kind !== 'appointment' || item.source_ref === null) {
     return (
       <span class="cal-it" aria-hidden="true">
@@ -61,17 +61,21 @@ function LineOf({ item, selected, onOpen }: { item: CalendarItem; selected: bool
       class="cal-it cal-it-open"
       data-appointment={item.source_ref}
       aria-haspopup="dialog"
-      tabIndex={selected ? 0 : -1}
-      onClick={() => onOpen(item)}
+      onClick={(event) => {
+        // the cell's own click would select the day and take the focus first: the drawer then records
+        // the cell, not this line, as what to give the focus back to
+        event.stopPropagation();
+        onOpen(item);
+      }}
     >
       {lineOf(item)}
     </button>
   );
 }
 
-/** The week and month views: a WAI-ARIA grid with one cell in the tab order (the selected day) and the
- *  keys of `model.keyTarget` on the grid. The cells are drawn from the person's week and the days alone,
- *  so they stay (and keep the focus) while a span's answer is on its way. */
+/** The week and month views: a grid whose every day and every appointment line is a Tab stop; its only
+ *  keys are Enter and Space on a cell (D-171, V3-06 review). The cells are drawn from the person's week
+ *  and the days alone, so they stay (and keep the focus) while a span's answer is on its way. */
 export function Grid(props: GridProps) {
   const { view, rows, weekStart, day, month, summaryOf, itemsOf, labelledBy, restDays, busy, gridRef, onSelect, onOpen, onKeyDown } = props;
   const first = WEEK_START_DAY[weekStart];
@@ -110,7 +114,7 @@ export function Grid(props: GridProps) {
                 data-day={d}
                 data-out={out ? 'true' : undefined}
                 data-rest={rest ? 'true' : undefined}
-                tabIndex={d === day ? 0 : -1}
+                tabIndex={0}
                 aria-selected={d === day ? 'true' : 'false'}
                 aria-current={summary.today ? 'date' : undefined}
                 onClick={() => onSelect(d)}
@@ -124,7 +128,7 @@ export function Grid(props: GridProps) {
                 {lines.length > 0 && (
                   <span class="cal-its">
                     {lines.map((i) => (
-                      <LineOf key={i.id} item={i} selected={d === day} onOpen={onOpen} />
+                      <LineOf key={i.id} item={i} onOpen={onOpen} />
                     ))}
                   </span>
                 )}
