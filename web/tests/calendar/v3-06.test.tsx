@@ -439,6 +439,11 @@ describe('v3_06_review_minors', () => {
     expect(second!.textContent).toContain('09:00 طبيب');
     const task = within(cellOf('2026-11-11')).getByRole('link', { name: /تقرير/ });
     expect(task.getAttribute('href')).toBe('/tasks?task=t1');
+    // the app's router takes the press (it listens on the window and prevents the page load): a line that
+    // stopped the click on its way up would load the whole app again
+    expect(fireEvent.click(task)).toBe(false);
+    await waitFor(() => expect(location.pathname).toBe('/tasks'));
+    expect(location.search).toBe('?task=t1');
   });
 
   it('an empty day offers a new appointment and a new task on that day', async () => {

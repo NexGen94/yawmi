@@ -292,10 +292,12 @@
   color: var(--ink-2);
 }
 
-/* the day's own button (V3-06 review round 2): its number, a 44px target, the Tab stop of the day */
+/* the day's own button (V3-06 review round 2): its number, a 44px target, the Tab stop of the day. It
+   spans the cell's whole width, through its 2px padding: a phone's month cell is barely 48px wide */
 .cal-day {
   display: block;
-  inline-size: 100%;
+  inline-size: calc(100% + 4px);
+  margin-inline: -2px;
   min-block-size: var(--hit);
   padding: 0;
   border: 0;

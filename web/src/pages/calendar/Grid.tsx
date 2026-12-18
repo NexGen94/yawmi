@@ -47,9 +47,8 @@ const allDay = (i: CalendarItem): boolean => i.kind === 'appointment' && i.start
 
 /** The line of an item in a week or month cell. An appointment's line is a button that opens it, a
  *  task's a link to it in the tasks page (V3-06 review round 2): each a Tab stop of its own, whose keys
- *  are their own, and whose press stops at the line: the
- *  cell's own click would select the day and take the focus before the drawer records its opener. An
- *  all-day appointment says so, and is set apart from the timed lines. */
+ *  are their own. The cell leaves their presses alone: its own click would select the day and take the
+ *  focus before the drawer records its opener. An all-day appointment says so, and is set apart. */
 function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarItem): void }) {
   const cls = allDay(item) ? 'cal-it cal-it-open cal-it-allday' : 'cal-it cal-it-open';
   const words = (
@@ -60,7 +59,7 @@ function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarIt
   );
   if (item.kind === 'task' && item.source_ref !== null) {
     return (
-      <a class={cls} href={`/tasks?task=${encodeURIComponent(item.source_ref)}`} onClick={(event) => event.stopPropagation()}>
+      <a class={cls} href={`/tasks?task=${encodeURIComponent(item.source_ref)}`}>
         {words}
       </a>
     );
@@ -136,7 +135,12 @@ export function Grid(props: GridProps) {
                 data-day={d}
                 data-out={out ? 'true' : undefined}
                 data-rest={rest ? 'true' : undefined}
-                onClick={() => onSelect(d)}
+                onClick={(event) => {
+                  // a task's link goes on up to the app's router (it listens on the window: a click stopped on
+                  // its way would load the whole app again), so the cell leaves its lines' presses alone
+                  if (event.target instanceof Element && event.target.closest('.cal-it-open') !== null) return;
+                  onSelect(d);
+                }}
               >
                 {/* the day is a button (a Tab stop, Enter and Space its own): its press reaches the cell's
                     click, which selects the day. The name is the content, not a label: a label that leaves
