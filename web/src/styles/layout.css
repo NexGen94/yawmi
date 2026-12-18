@@ -702,10 +702,11 @@
   pointer-events: auto;
 }
 
-/* Over the button, not under it: the round button is at the foot of the screen. */
+/* Over the button, not under it: the round button is at the foot of the screen. A running session draws its bar over
+   the floating bar: the menu stands clear above it by the height NewMenu measured (--pop-lift; review of PR 220). */
 .pop-up {
   inset-block-start: auto;
-  inset-block-end: calc(100% + var(--sp-2));
+  inset-block-end: calc(100% + var(--sp-2) + var(--pop-lift, 0px));
 }
 
 .pop-group {

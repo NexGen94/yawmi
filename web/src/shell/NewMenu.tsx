@@ -19,14 +19,30 @@ export function NewMenu({ bar = false }: { bar?: boolean }) {
 
   // V3-13 (D-188): the menu of the floating bar opens upward, where the notice of the toast dock stands. While it is
   // open the dock stands above it (components.css reads --dock-lift), so neither covers the other; it comes back down
-  // when the menu closes.
+  // when the menu closes. A running session draws its bar over the floating bar (layout.css), so the menu first stands
+  // clear above where that bar is drawn (--pop-lift, review of PR 220), and the dock follows the menu's new top. Read
+  // again when the window changes size.
   useLayoutEffect(() => {
     const pop = menu.current;
     if (!open || !bar || !pop) return;
     const root = document.documentElement;
-    const gap = parseFloat(getComputedStyle(root).getPropertyValue('--sp-2')) || 8;
-    root.style.setProperty('--dock-lift', `${Math.max(0, Math.round(window.innerHeight - pop.getBoundingClientRect().top + gap))}px`);
-    return () => root.style.removeProperty('--dock-lift');
+    const measure = (): void => {
+      const gap = parseFloat(getComputedStyle(root).getPropertyValue('--sp-2')) || 8;
+      pop.style.removeProperty('--pop-lift');
+      const own = pop.getBoundingClientRect();
+      const sess = document.querySelector('.sess-bar')?.getBoundingClientRect();
+      const lift = own.height > 0 && sess && sess.height > 0 ? Math.max(0, Math.ceil(own.bottom - (sess.top - gap))) : 0;
+      if (lift > 0) pop.style.setProperty('--pop-lift', `${lift}px`);
+      // the top edge where the menu is drawn now, after the lift
+      const top = pop.getBoundingClientRect().top;
+      root.style.setProperty('--dock-lift', `${Math.max(0, Math.round(window.innerHeight - top + gap))}px`);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      root.style.removeProperty('--dock-lift');
+    };
   }, [open, bar]);
 
   useEffect(() => {

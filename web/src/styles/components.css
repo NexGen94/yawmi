@@ -1026,6 +1026,9 @@ input[type='checkbox']:disabled {
   /* How far up the dock stands while the floating bar's quick-add menu is open: NewMenu sets it on <html> from the
      menu's top edge; unset (initial), the dock keeps --dock-offset (V3-13). */
   --dock-lift: initial;
+  /* How far NewMenu lifts the floating bar's menu so it stands clear above a running session's bar; set on the menu
+     itself, which goes when it closes (layout.css .pop-up). */
+  --pop-lift: initial;
 }
 
 /* While a session runs (SessionBar sets html.has-sess) its bar stands where the dock would: the dock stands above it,

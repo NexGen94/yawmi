@@ -267,3 +267,63 @@ test.describe('the session bar over the pages', () => {
     });
   }
 });
+
+/** A focus session put aside on /tasks, then a task ticked there, so the page has its notice too. */
+async function sessionAndNotice(page: Page, label: string, title = `مهمة فوق الجلسة ${label} ${Date.now().toString(36)}`): Promise<string> {
+  await page.goto('/focus');
+  await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await page.evaluate(() => {
+    history.pushState(null, '', '/tasks');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+  await expect(bar(page)).toBeVisible();
+  await page.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
+  await page.getByRole('button', { name: 'إضافة', exact: true }).click();
+  await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
+  await expect(page.locator('.toast-dock .toast')).toContainText(title.slice(0, 40));
+  return title;
+}
+
+/** Each item of the open «+» menu is the thing drawn at its centre and its four inner corners (not only visible). */
+async function menuItemsHit(page: Page): Promise<{ name: string; hit: boolean }[]> {
+  return page.getByRole('menu', { name: 'جديد' }).evaluate((menu) =>
+    [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((el) => {
+      const r = el.getBoundingClientRect();
+      const points: [number, number][] = [[0.5, 0.5], [0.1, 0.2], [0.9, 0.2], [0.1, 0.8], [0.9, 0.8]];
+      const hit = points.every(([fx, fy]) => {
+        const at = document.elementFromPoint(r.x + r.width * fx, r.y + r.height * fy);
+        return at !== null && (at === el || el.contains(at));
+      });
+      return { name: el.textContent?.trim() ?? '', hit };
+    }),
+  );
+}
+
+const apart = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }): boolean =>
+  a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x;
+
+// V3-13 (review of PR 220): a session running, a notice, and the «+» menu open together at 390: every item of the menu
+// can be pressed (the session bar stood over «تسجيل عادة»), and none of the three covers another.
+test('at 390 the «+» menu opened with a session and a notice: each item can be pressed, nothing covers another', async ({ paired: page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await sessionAndNotice(page, '390');
+  await page.locator('.bar-plus').click();
+  const menu = page.getByRole('menu', { name: 'جديد' });
+  await expect(menu).toBeVisible();
+  await settleAnimations(page);
+  const items = await menuItemsHit(page);
+  expect(items, 'the three items: a task, an appointment, logging a habit').toHaveLength(3);
+  for (const item of items) expect(item.hit, `«${item.name}» is drawn on top where it is pressed`).toBe(true);
+  const [m, s, t] = await Promise.all([menu.boundingBox(), bar(page).boundingBox(), page.locator('.toast-dock .toast').boundingBox()]);
+  if (!m || !s || !t) throw new Error('the menu, the session bar or the notice is not drawn');
+  expect(apart(m, s), `the menu (${JSON.stringify(m)}) meets the session bar (${JSON.stringify(s)})`).toBe(true);
+  expect(apart(m, t), `the menu (${JSON.stringify(m)}) meets the notice (${JSON.stringify(t)})`).toBe(true);
+  expect(apart(t, s), 'the notice meets the session bar').toBe(true);
+  expect(t.y, 'the notice is inside the window').toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+});
