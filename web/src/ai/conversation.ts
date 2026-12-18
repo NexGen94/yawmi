@@ -7,7 +7,7 @@
 // IndexedDB). Saving conversations with their own rows is phase B (V3-10B, D-118). It is one
 // person's text, so every change of person empties it (SEC-5), and a reply that arrives after that is dropped.
 
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { api } from '../api/client';
 import { onAskEnd } from '../ask/controller';
@@ -86,12 +86,17 @@ export function askState(): AskState {
   return state;
 }
 
-/** The store, drawn by a component: it renders again on every change. */
+/** The store, drawn by a component: it renders again on every change. It reads the store while it renders and
+ *  subscribes in an effect that runs after the paint, so once subscribed it looks again: a change that landed in
+ *  between (a reply settling, a key typed) is drawn, not missed (the useSyncExternalStore pattern, without compat). */
 export function useAskState(): AskState {
   const [, setTick] = useState(0);
+  const drawn = useRef(state);
+  drawn.current = state;
   useEffect(() => {
     const listener = (): void => setTick((n) => n + 1);
     listeners.add(listener);
+    if (drawn.current !== state) listener();
     return () => {
       listeners.delete(listener);
     };
