@@ -150,14 +150,16 @@ export function useAi(): UseAi {
     };
   }, []);
 
-  const loadProvider = useCallback(async (): Promise<void> => {
+  // The read is the asking person's (V3-12): it goes out with their `fetch`, and a reply that lands after the
+  // person changed is dropped, so the next person's page never shows the provider or the error of the one before.
+  const loadProvider = useCallback(async (scope: Pick<Waiting, 'ticket' | 'fetch'>): Promise<void> => {
     try {
-      const read = await api.GET('/v1/ai/consent');
-      if (!alive.current) return;
+      const read = await api.GET('/v1/ai/consent', { fetch: scope.fetch });
+      if (!alive.current || !ticketHolds(scope.ticket)) return;
       if (read.data !== undefined) setProvider(read.data.provider);
       else setError(GRANT_FAILED);
     } catch {
-      if (alive.current) setError(online() ? GRANT_FAILED : OFFLINE_NOTE);
+      if (alive.current && ticketHolds(scope.ticket)) setError(online() ? GRANT_FAILED : OFFLINE_NOTE);
     }
   }, []);
 
@@ -179,7 +181,7 @@ export function useAi(): UseAi {
         setError(null);
         setBusy(false);
         setOpen(true);
-        void loadProvider();
+        void loadProvider({ ticket, fetch });
       });
     },
     [loadProvider],
@@ -212,7 +214,7 @@ export function useAi(): UseAi {
       if (put.response.status === 409) {
         setBusy(false);
         setError(MISMATCH);
-        void loadProvider();
+        void loadProvider(current);
         return;
       }
       if (!put.response.ok) {

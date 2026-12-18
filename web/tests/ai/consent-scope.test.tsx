@@ -118,6 +118,28 @@ describe('a consent dialog left open on a page that outlived its person', () => 
     expect(onResult).not.toHaveBeenCalled(); // the dialog stays, so the person may try again
   });
 
+  it("the dialog's read of the provider, held while B signs in over the page, does not show A's provider (V3-12)", async () => {
+    let release!: (r: Response) => void;
+    const held = new Promise<Response>((resolve) => (release = resolve));
+    serve({ 'GET /v1/ai/consent': () => held });
+    render(<Harness onResult={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'تشغيل' }));
+    const dialog = await screen.findByRole('dialog');
+
+    await act(async () => {
+      setCurrentUser(USER_B);
+      setAccessToken(tokenFor(USER_B));
+    });
+    await act(async () => {
+      release(json(consent()));
+      await held;
+      await new Promise((resolve) => setTimeout(resolve, 20)); // the reply's body is read and handled
+    });
+
+    expect(within(dialog).queryAllByText(/Anthropic/)).toHaveLength(0);
+    expect((within(dialog).getByRole('button', { name: 'موافقة' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('control: with the person still in force «موافقة» puts the consent and repeats the question', async () => {
     let granted = false;
     const s = serve({
