@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -87,6 +87,10 @@ afterEach(() => {
 function serve(data: Parameters<typeof routeFetch>[1] = {}, options: Parameters<typeof routeFetch>[2] = {}): void {
   routeFetch(fetchMock, { habits: HABITS, today: todayOut(DUE), logs: LOGS, ...data }, options);
 }
+
+// V3-08: «نظرة على العادات» repeats each habit's name as the heading of its row in the grid. The text queries of this
+// file are about the list, so they skip those headings; the card's own tests reach them by role.
+configure({ defaultIgnore: 'script, style, .ov-grid th' });
 
 async function open(url = '/habits', data: Parameters<typeof routeFetch>[1] = {}) {
   history.replaceState(null, '', url);
@@ -470,9 +474,10 @@ describe('habits list: details', () => {
 
   it('moves with the keyboard: the chips are one radio group with one tab stop', async () => {
     await open();
-    const stops = screen.getAllByRole('radio').filter((r) => r.tabIndex === 0);
-    // one in the scope switch, one in the status filter
-    expect(stops).toHaveLength(2);
+    // V3-08: each group is one tab stop: the scope switch, the status filter, and the span of «نظرة على العادات»
+    const groups = screen.getAllByRole('radiogroup');
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['العرض', 'الحالة', 'المدى']);
+    for (const group of groups) expect(within(group).getAllByRole('radio').filter((r) => r.tabIndex === 0)).toHaveLength(1);
     await act(async () => undefined);
   });
 });
@@ -829,6 +834,38 @@ describe('habits list: V3-08 the head counts the habits', () => {
     await open();
     // HABITS: eleven, one of them archived (OLD)
     expect(document.querySelector('.habits-count')?.textContent).toBe('10 سارية · 1 مؤرشفة');
+  });
+});
+
+describe('habits list: V3-08 «نظرة على العادات»', () => {
+  it('sits in the side column of the board, with the four numbers of the week', async () => {
+    await open();
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    expect(card.closest('.habits-side')).not.toBeNull();
+    expect(document.querySelector('.habits-board')?.classList.contains('has-side')).toBe(true);
+    const terms = Array.from(card.querySelectorAll('dt')).map((dt) => dt.textContent);
+    expect(terms).toEqual(['نسبة الإنجاز', 'التسجيلات', 'أطول سلسلة', 'الأيام الكاملة']);
+    // a row per habit in force, its name the row's heading, a cell per day of the week
+    const grid = within(card).getByRole('table', { name: /العادات والأيام/ });
+    expect(within(grid).getAllByRole('columnheader')).toHaveLength(8);
+    expect(within(grid).getAllByRole('rowheader').length).toBeGreaterThan(0);
+  });
+
+  it('switches to the month, and steps back a period and forward again; nothing after the current one', async () => {
+    await open();
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    const range = (): string => card.querySelector('.ov-range')?.textContent ?? '';
+    const week = range();
+    const next = within(card).getByRole('button', { name: 'الفترة التالية' }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    fireEvent.click(within(card).getByRole('button', { name: 'الفترة السابقة' }));
+    expect(range()).not.toBe(week);
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next);
+    expect(range()).toBe(week);
+    fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'المدى' })).getByRole('radio', { name: 'شهر' }));
+    expect(range()).toContain('نوفمبر');
+    expect(within(within(card).getByRole('table', { name: /العادات والأيام/ })).getAllByRole('columnheader')).toHaveLength(31);
   });
 });
 

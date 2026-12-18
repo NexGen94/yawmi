@@ -18,6 +18,7 @@ import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { HabitGroups } from './HabitGroups';
+import { HabitsOverview } from './HabitsOverview';
 import { RestDayDialog } from './RestDayDialog';
 import { inScope, parseScope, parseStatus, type Scope } from './scope';
 import { StatusFilter } from './StatusFilter';
@@ -268,7 +269,7 @@ function HabitsBoard() {
         onRetry={habits.reload}
         skeleton={<ListSkeleton />}
       >
-        <div class="habits-board">
+        <div class="habits-board has-side">
           <div class="habits-main">
             <div class="habits-controls">
               <Segmented label="العرض" options={SCOPE_OPTIONS} value={scope} onChange={(value) => choose({ scope: value })} />
@@ -312,6 +313,9 @@ function HabitsBoard() {
                 />
               </div>
             )}
+          </div>
+          <div class="habits-side">
+            <HabitsOverview habits={habits.items.map((item) => item.habit)} logs={habits.logs} today={habits.day} />
           </div>
         </div>
       </StateFrame>
