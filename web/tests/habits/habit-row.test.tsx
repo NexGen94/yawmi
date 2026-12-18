@@ -51,6 +51,13 @@ describe('HabitRow: an abstain habit', () => {
     expect(document.querySelector('.habit-abstain-mark')?.tagName).toBe('SPAN');
   });
 
+  // V3-13 review of PR 220: the home card clamps the title to two lines; an abstain row draws its own label (no
+  // CheckRow), so its whole title is on that label too
+  it('keeps its whole title on its label, as a check row does', () => {
+    renderRow(abstainItem(null));
+    expect(document.querySelector('.habit-abstain-body .check-label')?.getAttribute('title')).toBe('ترك السكر');
+  });
+
   it('says «نظيف اليوم» when nothing is logged and the day is kept', () => {
     renderRow(abstainItem(null));
     expect(screen.getByText('نظيف اليوم')).toBeTruthy();
