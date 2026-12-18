@@ -48,6 +48,8 @@ const REFUSALS: Record<string, string> = {
 const NOT_FOUND = 'لم تعد هذه الصفحة في الخطة.';
 /** An undo the server refuses (409): a newer change of the field, or one undone already. */
 export const NOT_UNDOABLE = 'لا يمكن التراجع عن هذا التغيير الآن؛ للحقل تغيير أحدث.';
+/** «تراجع» of a change that is no longer what the page set: it was changed since, so nothing is written over it. */
+export const CHANGED_SINCE = 'تغيّر هذا منذ ذلك؛ لم يُتراجع عنه.';
 const VALUE_REFUSED = 'القيمة غير مقبولة.';
 
 interface Reply {

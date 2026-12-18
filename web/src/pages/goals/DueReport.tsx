@@ -3,7 +3,7 @@ import { useId, useRef, useState } from 'preact/hooks';
 import { toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import { type DueItem, dueReport, relativeDays } from '../../goals/due';
-import { changeAfter, changeIds, editMilestone, EditError, FAILED_MESSAGE, NOT_UNDOABLE, OFFLINE_NOTE, undoChange } from '../../goals/edits';
+import { CHANGED_SINCE, changeAfter, changeIds, editMilestone, EditError, FAILED_MESSAGE, NOT_UNDOABLE, OFFLINE_NOTE, undoChange } from '../../goals/edits';
 import { NOTHING_DUE } from '../../goals/horizons';
 import { FIRST_DAY, LAST_DAY } from '../../goals/span';
 import type { GoalChangeOut, MilestoneFull, MilestonePatch } from '../../goals/types';
@@ -11,7 +11,7 @@ import { lateWord } from '../../habits/amount';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
 import { stateOf } from '../../tasks/save-task';
-import type { TaskItem } from '../../tasks/types';
+import type { TaskItem, TaskState } from '../../tasks/types';
 import { type UseTasks, useTasks } from '../../tasks/useTasks';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
@@ -120,6 +120,14 @@ export function lateTasksOf(items: readonly TaskItem[], today: Day, goalRefs: Re
     .sort((a, b) => (a.due_day ?? '').localeCompare(b.due_day ?? ''));
 }
 
+/** «تراجع» of a move once it was sent: the old day `back` laid over the task as it is now (a later title, note, tick
+ *  or archive stays), and only while its day is still `set`, the one this page gave it; else null (it changed since).
+ *  The payload is built here: `saveTask` keeps its contract of the whole state. */
+export function moveBack(current: TaskItem, set: Day, back: Day | null): TaskState | null {
+  if (current.due_day !== set) return null;
+  return { ...stateOf(current), due_day: back };
+}
+
 /** The goal a habit serves: its big goal, else its card. */
 const habitGoal = (item: HabitTodayItem): string | null => item.habit.outcome ?? item.habit.goal_ref ?? null;
 
@@ -206,10 +214,15 @@ function LateTasks({
       title: task.title,
       due: task.due_day,
       save: async (date) => {
-        const before = stateOf(task);
+        const back = task.due_day;
+        const revert = async (): Promise<void> => {
+          const payload = moveBack(latest(task), date, back);
+          if (payload === null) onNote({ message: CHANGED_SINCE, subject: task.title });
+          else await tasks.save(payload);
+        };
         try {
-          const { eventId } = await tasks.save({ ...before, due_day: date });
-          onNote({ message: `نُقل الموعد إلى ${fmt.day(date)}:`, subject: task.title, undo: () => void undoBy(eventId, () => tasks.save(before))() });
+          const { eventId } = await tasks.save({ ...stateOf(task), due_day: date });
+          onNote({ message: `نُقل الموعد إلى ${fmt.day(date)}:`, subject: task.title, undo: () => void undoBy(eventId, revert)() });
           return true;
         } catch (failure: unknown) {
           onNote(failureOf(failure));
