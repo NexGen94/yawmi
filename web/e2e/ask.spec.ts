@@ -102,6 +102,34 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
   await expectNoHorizontalScroll(page);
   await shot(page, 'ask-page');
 
+  // V3-10A fix round 1 (item 6), measured in the browser (the unit test only proves which rules hold at each width).
+  const viewport = page.viewportSize();
+  if (viewport && viewport.width >= 900) {
+    for (const width of [1440, 1920]) {
+      await page.setViewportSize({ width, height: 900 });
+      const card = await page.locator('.ask-main').boundingBox();
+      const thread = await page.locator('.ask-main .ask-turns').boundingBox();
+      const composer = await page.locator('.ask-main .ask-composer').boundingBox();
+      if (!card || !thread || !composer) throw new Error('the /ask card is not laid out');
+      // the card is about as tall as the window and ends inside it; the composer is in view, under the thread
+      expect(card.height).toBeGreaterThan(900 * 0.66);
+      expect(card.y + card.height).toBeLessThanOrEqual(900);
+      expect(composer.y).toBeGreaterThanOrEqual(thread.y);
+      expect(composer.y + composer.height).toBeLessThanOrEqual(card.y + card.height);
+      // the reading width is capped on a wide screen
+      expect(thread.width).toBeLessThanOrEqual(760);
+      expect(composer.width).toBeLessThanOrEqual(760);
+    }
+    // the thread scrolls inside the card, and can take the focus to be scrolled by keyboard
+    const body = page.getByRole('region', { name: 'نص المحادثة' });
+    expect(await body.evaluate((el) => getComputedStyle(el).overflowY)).toBe('auto');
+    await page.setViewportSize(viewport);
+  } else {
+    // one column: «محادثة جديدة» is in the card header (the history column's own is hidden)
+    await expect(page.getByRole('region', { name: 'المحادثة الحالية' }).getByRole('button', { name: 'محادثة جديدة' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'المحادثات السابقة' }).getByRole('button', { name: 'محادثة جديدة' })).toBeHidden();
+  }
+
   await api.send('DELETE', '/v1/ai/memory');
   await api.send('DELETE', '/v1/ai/consent');
 });

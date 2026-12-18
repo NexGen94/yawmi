@@ -165,7 +165,9 @@ describe('the panel: opening and closing', () => {
 });
 
 describe('the panel moves to the full page and back', () => {
-  it('«توسيع إلى صفحة كاملة» opens /ask with the same conversation, and the page fills the width', async () => {
+  // The layout of the page at each width is tests/ai/ask-layout.test.tsx (the rules) and e2e/ask.spec.ts (the geometry):
+  // happy-dom lays nothing out, so this one only follows the conversation.
+  it('«توسيع إلى صفحة كاملة» opens /ask with the same conversation', async () => {
     serve();
     const dialog = await openPanel();
     await ask(dialog, 'ما حالة أهدافي؟');

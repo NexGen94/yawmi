@@ -256,18 +256,31 @@ function TurnView({ turn, last, maxLines, owner, onRetry, onAsk, busy, onLeave }
 export interface AskBodyProps extends LeaveProps {
   /** In the side panel: «توسيع إلى صفحة كاملة» moves the conversation to /ask. */
   onExpand?(): void;
+  /** On the page the thread scrolls on its own (wide screens): it can take the focus, and it follows the latest turn. */
+  scroll?: boolean;
 }
 
 /** The conversation: the empty state with its suggestions, or the turns. In the side panel its tools come first. */
-export function AskBody({ onExpand, onLeave }: AskBodyProps) {
+export function AskBody({ onExpand, onLeave, scroll = false }: AskBodyProps) {
   const s = useAskState();
   const settings = useSettings();
   const maxLines = settings.data?.ai_lines ?? 2;
   const asker = useAsk();
   const busy = isBusy(s);
   const turns = s.current.turns;
+  const root = useRef<HTMLDivElement>(null);
+  const latest = turns.at(-1);
+  // A new turn, and its answer when it lands, are brought into view at the end of the thread.
+  useEffect(() => {
+    const el = root.current;
+    if (scroll && el && latest) el.scrollTop = el.scrollHeight;
+  }, [scroll, latest?.id, latest?.phase.kind]);
   return (
-    <div class="ask-body">
+    <div
+      class="ask-body"
+      ref={root}
+      {...(scroll ? { tabIndex: 0, role: 'region', 'aria-label': 'نص المحادثة' } : {})}
+    >
       {onExpand && (
         <div class="ask-tools">
           <button type="button" class="icon-btn" aria-label="محادثة جديدة" title="محادثة جديدة" onClick={newConversation}>
@@ -396,7 +409,7 @@ export function AskFoot({ place, onLeave }: AskFootProps) {
 export function AskPanel() {
   return (
     <div class="ask-panel">
-      <AskBody />
+      <AskBody scroll />
       <AskFoot place="page" />
     </div>
   );

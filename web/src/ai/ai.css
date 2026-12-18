@@ -283,10 +283,32 @@
 
 /* The page: the whole width, the conversation in a card and the history of this session beside it. */
 .ask-page {
+  /* the longest line of the thread and the composer (about 70 characters of Arabic at the body size) */
+  --ask-measure: 760px;
+  /* what the page keeps under the card: its own end padding, or the session bar's room while it shows */
+  --ask-below: var(--sp-8);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
   align-items: start;
   gap: var(--sp-5);
+}
+
+html.has-sess .ask-page {
+  --ask-below: 96px;
+}
+
+/* the thread and the composer keep a readable measure, centred in a wide card */
+.ask-main .ask-empty,
+.ask-main .ask-turns,
+.ask-main .ask-composer {
+  inline-size: 100%;
+  max-inline-size: var(--ask-measure);
+  margin-inline: auto;
+}
+
+/* «محادثة جديدة» of the card header: for one column only (the history column has its own) */
+.ask-main-new {
+  display: none;
 }
 
 .ask-main {
@@ -304,6 +326,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-3);
+}
+
+.ask-main-tools {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--sp-1);
 }
 
 .ask-main-title {
@@ -356,6 +384,32 @@
   background: var(--surface-2);
 }
 
+/* Two columns: the card is as tall as the window under the top bar; the thread scrolls inside it and the composer
+   stays under it, in view. */
+@media (width >= 900px) {
+  .ask-main {
+    block-size: calc(100dvh - var(--top) - var(--sp-4) - var(--ask-below));
+    min-block-size: 480px;
+  }
+
+  .ask-main .ask-panel {
+    flex: 1;
+    min-block-size: 0;
+  }
+
+  .ask-main .ask-body {
+    flex: 1;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .ask-main .ask-composer {
+    flex-shrink: 0;
+  }
+}
+
+/* One column: the page scrolls as a whole, and «محادثة جديدة» moves to the card header. */
 @media (width < 900px) {
   .ask-page {
     grid-template-columns: minmax(0, 1fr);
@@ -363,5 +417,13 @@
 
   .ask-main {
     padding: var(--sp-4);
+  }
+
+  .ask-main-new {
+    display: inline-flex;
+  }
+
+  .ask-new {
+    display: none;
   }
 }

@@ -4,7 +4,7 @@ import { askState, openPast, newConversation, useAskState } from '../../ai/conve
 import { openAsk } from '../../ask/controller';
 import { navigate } from '../../lib/navigate';
 import { Icon } from '../../ui/Icon';
-import { min } from '../../ui/icons';
+import { min, plus } from '../../ui/icons';
 import { AskPanel } from './AskPanel';
 
 /** The title of a conversation in the list and the header: its first question. */
@@ -35,9 +35,15 @@ export default function AskPage() {
       <section class="ask-main" aria-label="المحادثة الحالية">
         <div class="ask-main-head">
           <h2 class="ask-main-title" ref={head} tabIndex={-1}>{titleOf(s.current.turns)}</h2>
-          <button type="button" class="icon-btn" aria-label="تصغير إلى لوحة جانبية" title="تصغير إلى لوحة جانبية" onClick={collapse}>
-            <Icon icon={min} />
-          </button>
+          <div class="ask-main-tools">
+            {/* one column only: the history column holds «محادثة جديدة» on a wide screen */}
+            <button type="button" class="icon-btn ask-main-new" aria-label="محادثة جديدة" title="محادثة جديدة" onClick={newConversation}>
+              <Icon icon={plus} />
+            </button>
+            <button type="button" class="icon-btn" aria-label="تصغير إلى لوحة جانبية" title="تصغير إلى لوحة جانبية" onClick={collapse}>
+              <Icon icon={min} />
+            </button>
+          </div>
         </div>
         <AskPanel />
       </section>

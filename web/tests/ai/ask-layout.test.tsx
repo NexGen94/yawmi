@@ -1,0 +1,108 @@
+// @vitest-environment happy-dom
+// V3-10A fix round 1, item 6: the /ask page at 1440, 1920 and 390. happy-dom applies the media queries and resolves the
+// stylesheets the app ships, but lays nothing out (every box is 0 by 0): these tests prove which rules hold at each
+// width. The geometry itself (the card as tall as the window, the thread scrolling, the composer in view, the capped
+// reading width) is measured in a real browser by e2e/ask.spec.ts.
+import 'fake-indexeddb/auto';
+
+import { cleanup, render } from '@testing-library/preact';
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import AskPage from '../../src/pages/ask';
+import { json, settings, stubServer } from '../helpers/ai-fixtures';
+
+const src = resolve(import.meta.dirname, '..', '..', 'src');
+const css = (...path: string[]): string => readFileSync(join(src, ...path), 'utf8');
+
+function at(width: number, height = 900): HTMLElement {
+  (window as unknown as { happyDOM: { setViewport(v: { width: number; height: number }): void } }).happyDOM.setViewport({ width, height });
+  const style = document.createElement('style');
+  style.textContent = [css('styles', 'tokens.css'), css('styles', 'components.css'), css('styles', 'layout.css'), css('ai', 'ai.css')].join('\n');
+  document.head.append(style);
+  stubServer({ 'GET /v1/settings': () => json(settings()) });
+  const { container } = render(
+    <div class="shell">
+      <main id="main" class="page">
+        <AskPage />
+      </main>
+    </div>,
+  );
+  return container as HTMLElement;
+}
+
+const one = (root: HTMLElement, selector: string): HTMLElement => {
+  const el = root.querySelector<HTMLElement>(selector);
+  if (!el) throw new Error(`no ${selector}`);
+  return el;
+};
+const styleOf = (root: HTMLElement, selector: string): CSSStyleDeclaration => getComputedStyle(one(root, selector));
+
+afterEach(() => {
+  cleanup();
+  document.head.querySelectorAll('style').forEach((s) => s.remove());
+  vi.unstubAllGlobals();
+});
+
+describe('/ask at 1440: the conversation card as tall as the window, the thread scrolling, the composer under it', () => {
+  it('two columns: the card and the history of the session', () => {
+    const root = at(1440);
+    expect(styleOf(root, '.ask-page').gridTemplateColumns).toMatch(/260px$/);
+  });
+
+  it('the card takes the height of the window under the top bar, never less than a usable height', () => {
+    const root = at(1440);
+    const main = styleOf(root, '.ask-main');
+    expect(main.blockSize).toContain('100dvh');
+    expect(main.blockSize).toContain('56px'); // the top bar (--top)
+    expect(main.minBlockSize).not.toBe('');
+    expect(main.minBlockSize).not.toBe('auto');
+  });
+
+  it('inside it the thread scrolls on its own and the composer stays under it', () => {
+    const root = at(1440);
+    const body = styleOf(root, '.ask-main .ask-body');
+    expect(body.overflowY).toBe('auto');
+    expect(body.minBlockSize).toBe('0');
+    expect(body.flexGrow).toBe('1');
+    expect(styleOf(root, '.ask-main .ask-composer').flexShrink).toBe('0');
+    // the scrolling part can be reached by keyboard (axe: scrollable-region-focusable)
+    expect(one(root, '.ask-main .ask-body').tabIndex).toBe(0);
+    expect(one(root, '.ask-main .ask-body').getAttribute('aria-label')).toBe('نص المحادثة');
+  });
+
+  it('«محادثة جديدة» stays in the history column; the header copy is hidden', () => {
+    const root = at(1440);
+    expect(styleOf(root, '.ask-main-new').display).toBe('none');
+    expect(styleOf(root, '.ask-new').display).not.toBe('none');
+  });
+});
+
+describe('/ask at 1920: the reading width is capped', () => {
+  it('the thread and the composer keep a readable measure, centred in the card', () => {
+    const root = at(1920);
+    for (const selector of ['.ask-main .ask-empty', '.ask-main .ask-composer']) {
+      const s = styleOf(root, selector);
+      expect(s.maxInlineSize).toBe('760px');
+      expect(s.getPropertyValue('margin-inline')).toBe('auto');
+    }
+  });
+});
+
+describe('/ask at 390: one column, the page scrolls, «محادثة جديدة» in the card header', () => {
+  it('one column, and the card is as tall as what it holds', () => {
+    const root = at(390, 844);
+    expect(styleOf(root, '.ask-page').gridTemplateColumns).toBe('minmax(0, 1fr)');
+    expect(styleOf(root, '.ask-main').blockSize).not.toContain('dvh');
+    expect(styleOf(root, '.ask-main .ask-body').overflowY).not.toBe('auto');
+  });
+
+  it('«محادثة جديدة» is in the card header, and not twice', () => {
+    const root = at(390, 844);
+    expect(styleOf(root, '.ask-main-new').display).not.toBe('none');
+    expect(one(root, '.ask-main-head').contains(one(root, '.ask-main-new'))).toBe(true);
+    expect(one(root, '.ask-main-new').getAttribute('aria-label')).toBe('محادثة جديدة');
+    expect(styleOf(root, '.ask-new').display).toBe('none');
+  });
+});
