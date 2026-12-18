@@ -11,7 +11,8 @@ import { resolve } from 'node:path';
 
 import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
-import { USER_A, USER_B } from '../helpers/tokens';
+import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
+import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import { HABIT_TEMPLATES } from '../../src/habits/templates';
 import { progressQueryKey } from '../../src/habits/progress';
 import { todayQueryKey } from '../../src/habits/todayData';
@@ -936,5 +937,56 @@ describe('habits list: م11 the calm celebration is on for the board rows', () =
   it('the stylesheet stills the ring and the pulse under reduced motion', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../../src/habits/habit-row.css'), 'utf8');
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*habit-cele/);
+  });
+});
+
+describe('habits list: V3-08 the grace day said once', () => {
+  const kept = (graceUsed: string[]) => ({
+    today: DAY,
+    grace_per_month: 2,
+    rest_weekday: 5,
+    habits: [
+      {
+        code: 'walk',
+        title_ar: 'المشي',
+        unit: 'day',
+        active: true,
+        streak: 12,
+        best: 12,
+        grace_used: graceUsed,
+        grace_left: 1,
+        earned: [],
+        upcoming: null,
+      },
+    ],
+    celebrate: null,
+  });
+  const SAID = 'استُعمل يوم سماح لـ«المشي»، والسلسلة محفوظة';
+  // «إنجازاتي» is read with a write (it keeps the milestones due), so a person is signed in, and which uses
+  // were said is kept in that person's own store
+  beforeEach(() => {
+    loadScope();
+    setCurrentUser(USER_A);
+    setAccessToken(tokenFor(USER_A));
+  });
+  afterEach(() => {
+    clearAccessToken();
+    setCurrentUser(null);
+    loadScope();
+  });
+
+  it('the board says a grace day used yesterday once, and not on the next visit', async () => {
+    await open('/habits', { achievements: kept(['2026-11-09']) });
+    expect(await screen.findByText(SAID)).toBeTruthy();
+    cleanup();
+    await open('/habits', { achievements: kept(['2026-11-09']) });
+    await act(() => new Promise<void>((done) => setTimeout(done, 150)));
+    expect(screen.queryByText(SAID)).toBeNull();
+  });
+
+  it('says nothing when no grace day was used', async () => {
+    await open('/habits', { achievements: kept([]) });
+    await act(() => new Promise<void>((done) => setTimeout(done, 150)));
+    expect(screen.queryByText(/يوم سماح/)).toBeNull();
   });
 });

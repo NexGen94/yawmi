@@ -2,6 +2,7 @@ import { useLocation } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { useSyncFavorites } from '../../data/favorites';
+import { useQuery } from '../../data/query';
 import { useGoals } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { REST_REASON_WORD, type RestChoice, restCandidates, restPlan } from '../../habits/rest-day';
@@ -17,6 +18,8 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
+import { achievementsKey, loadAchievements } from './achievements/data';
+import { useGraceNotice } from './achievements/grace-notice';
 import { HabitGroups } from './HabitGroups';
 import { HabitsOverview } from './HabitsOverview';
 import { RestDayDialog } from './RestDayDialog';
@@ -107,6 +110,8 @@ function HabitsBoard() {
   const status = parseStatus(location.query?.status);
   const scope = parseScope(location.query?.scope);
   const note = useLogNote(habits);
+  // V3-08: a grace day used in the last two days is said once, here or on «إنجازاتي», whichever opens first
+  const grace = useGraceNotice(useQuery(achievementsKey, loadAchievements).data);
   const goals = useGoals();
   // The habits starred in the side panel follow the habits this page holds: one that is gone or archived
   // leaves them, a renamed one is renamed there. Only on a fresh, whole reading of the day.
@@ -327,9 +332,9 @@ function HabitsBoard() {
         range={{ today: habits.day, preview: (choice) => restPlan(habits.items, habits.logs, choice, habits.day).length }}
       />
       <Toast
-        message={restNote?.message ?? note.message}
+        message={restNote?.message ?? (note.message || (grace.message ?? ''))}
         action={restNote ? (restNote.undoable ? { label: 'تراجع', onAction: () => void undoRest() } : undefined) : note.action}
-        onDismiss={restNote ? () => setRestNote(null) : note.message ? note.dismiss : undefined}
+        onDismiss={restNote ? () => setRestNote(null) : note.message ? note.dismiss : grace.message ? grace.dismiss : undefined}
       />
     </>
   );
