@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { Heatmap } from '../src/charts/Heatmap';
+import { PaceBar } from '../src/charts/PaceBar';
 import { ProgressBar } from '../src/charts/ProgressBar';
 import { Ring } from '../src/charts/Ring';
 import { flip, x } from '../src/charts/rtl';
@@ -153,6 +154,27 @@ describe('ProgressBar', () => {
   it('shows a dash for a missing value', () => {
     const { container } = render(<ProgressBar value={Number.NaN} label="أ" />);
     expect(chart(container).getAttribute('aria-label')).toBe('أ: —');
+  });
+});
+
+describe('PaceBar', () => {
+  it('fills from the inline start (the right in RTL) and marks the time gone measured from the same edge', () => {
+    const { container } = render(<PaceBar done={0.25} elapsed={0.4} label="الوتيرة" />);
+    const svg = chart(container);
+    expect(svg.getAttribute('aria-label')).toBe('الوتيرة');
+    const fill = svg.querySelector('.bar-fill');
+    expect(fill?.getAttribute('x')).toBe('75%');
+    expect(fill?.getAttribute('width')).toBe('25%');
+    const mark = svg.querySelector('.pace-mark');
+    expect(mark?.getAttribute('x1')).toBe('60%');
+    expect(mark?.getAttribute('x2')).toBe('60%');
+  });
+
+  it('keeps the fill and the mark on the track', () => {
+    const { container } = render(<PaceBar done={3} elapsed={-1} label="أ" />);
+    expect(container.querySelector('.bar-fill')?.getAttribute('x')).toBe('0%');
+    expect(container.querySelector('.bar-fill')?.getAttribute('width')).toBe('100%');
+    expect(container.querySelector('.pace-mark')?.getAttribute('x1')).toBe('100%');
   });
 });
 

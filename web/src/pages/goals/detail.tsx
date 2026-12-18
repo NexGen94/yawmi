@@ -3,7 +3,18 @@ import { useMemo, useState } from 'preact/hooks';
 
 import { PaceLine, paceNum, shownEnd } from '../../charts/PaceLine';
 import { useOnline, useToday } from '../../goals/data';
-import { editCard, editMilestone, editOutcome, undoChange, useGoalChanges } from '../../goals/edits';
+import {
+  CHANGED_SINCE,
+  currentLink,
+  EditError,
+  editCard,
+  editMilestone,
+  editOutcome,
+  FAILED_MESSAGE,
+  linkHabit,
+  undoChange,
+  useGoalChanges,
+} from '../../goals/edits';
 import { useEditableGoals } from '../../goals/editable';
 import { usePace } from '../../goals/pace';
 import { useGoalTasks } from '../../goals/tasks';
@@ -26,11 +37,11 @@ import { Toast } from '../../ui/Toast';
 import { useLogNote } from '../home/useLogNote';
 import { EditField } from './EditField';
 import { ChangeLog } from './ChangeLog';
-import { type LinkedHabit, LinkedHabits } from './LinkedHabits';
+import type { LinkedHabit } from './LinkedHabits';
 import { MilestoneList, type MilestoneEditInput } from './MilestoneList';
 import { type NewGoalKind, NewGoalDialog } from './NewGoalDialog';
 import { RollupHero } from './RollupHero';
-import { TaskList } from './TaskList';
+import { type LinkedChange, UnderGoal } from './UnderGoal';
 import './detail.css';
 
 function DetailSkeleton() {
@@ -193,6 +204,13 @@ export interface GoalDetailProps {
   params?: { ref?: string };
 }
 
+/** The page's note about a habit just linked: moved from another goal, linked from none, or why «تراجع» failed. */
+function linkMessage(note: LinkedChange | string | null): string {
+  if (note === null) return '';
+  if (typeof note === 'string') return note;
+  return note.moved ? 'نُقلت العادة إلى هذا الهدف:' : 'رُبطت العادة بالهدف:';
+}
+
 /** One page per reference: moving to another goal from a link on this page starts it anew. */
 export default function GoalDetailPage(props: GoalDetailProps) {
   return <GoalDetail key={props.params?.ref ?? ''} {...props} />;
@@ -206,6 +224,8 @@ function GoalDetail({ params }: GoalDetailProps) {
   const { pace, refresh: refreshPace } = usePace(ref);
   const known = goals.data !== undefined;
   const [creating, setCreating] = useState<NewGoalKind | null>(null);
+  // a habit just linked from «تحت هذا الهدف», said in the page's note with «تراجع»; or why the undo failed
+  const [linkedNote, setLinkedNote] = useState<LinkedChange | string | null>(null);
   const tasks = useGoalTasks(ref);
   const habits = useHabitsToday('all');
   const note = useLogNote(habits);
@@ -244,6 +264,24 @@ function GoalDetail({ params }: GoalDetailProps) {
     await editOutcome(code, patch);
     // the answer is the outcome's own row, not the plan's: the plan is read again before the field closes
     await reread();
+  };
+  // «تراجع» after a link: the habit goes back to where it was (both fields, as the link sent them), only while it still
+  // has the link this page set; a link changed since (another tab, another device) is not written over.
+  const unlink = async (change: LinkedChange): Promise<void> => {
+    setLinkedNote(null);
+    try {
+      const now = await currentLink(change.code);
+      if (now === undefined || now.goal_ref !== change.set.goal_ref || now.outcome !== change.set.outcome) {
+        setLinkedNote(CHANGED_SINCE);
+        return;
+      }
+      await linkHabit(change.code, change.previous);
+    } catch (failure: unknown) {
+      setLinkedNote(failure instanceof EditError && failure.message ? failure.message : FAILED_MESSAGE);
+      return;
+    }
+    await Promise.allSettled([goals.refetch()]);
+    habits.reload();
   };
   const undo = async (change: GoalChangeOut): Promise<void> => {
     await undoChange(change.id);
@@ -305,9 +343,46 @@ function GoalDetail({ params }: GoalDetailProps) {
               {/* the last of the header's actions, so the primary action keeps the first Tab stop */}
               <FavoriteToggle kind="goal" itemRef={ref} title={title} />
             </div>
-            <div class="page-cols">
+            {/* V3-07: two columns of 1.3 to 1 (3.7): the goal, what is under it and its milestones; then its pace,
+                indicator and log */}
+            <div class="page-cols gd-cols">
               <div class="gd-col">
                 {target.kind === 'outcome' && <RollupHero outcome={target.outcome} cards={data?.cards ?? []} />}
+                <Summary
+                  target={target}
+                  online={online}
+                  statuses={statuses}
+                  onCard={editCardField}
+                  onOutcome={editOutcomeField}
+                />
+                <UnderGoal
+                  target={target}
+                  linked={linkedOf(target, habits.items)}
+                  items={habits.items}
+                  tasks={tasks}
+                  plan={data}
+                  online={online}
+                  newHabitHref={href}
+                  onTick={(code) => void habits.tick(code)}
+                  onAdd={(code, step) => void habits.add(code, step)}
+                  onLinked={async (change) => {
+                    await Promise.allSettled([goals.refetch()]);
+                    habits.reload();
+                    setLinkedNote(change);
+                  }}
+                />
+                <Card title="المحطات">
+                  <MilestoneList
+                    milestones={milestonesOf(target)}
+                    today={today}
+                    online={online}
+                    linked={target.kind !== 'milestone'}
+                    onEdit={editMilestoneOf}
+                  />
+                </Card>
+              </div>
+              <div class="gd-col">
+                {pace != null && <PaceCard pace={pace} />}
                 {indicatorOf !== undefined && (
                   <IndicatorPanel
                     subject={{ kind: 'goal', ref: target.ref, title }}
@@ -322,37 +397,6 @@ function GoalDetail({ params }: GoalDetailProps) {
                     }}
                   />
                 )}
-                <Summary
-                  target={target}
-                  online={online}
-                  statuses={statuses}
-                  onCard={editCardField}
-                  onOutcome={editOutcomeField}
-                />
-                {pace != null && <PaceCard pace={pace} />}
-                <Card title="المحطات">
-                  <MilestoneList
-                    milestones={milestonesOf(target)}
-                    today={today}
-                    online={online}
-                    linked={target.kind !== 'milestone'}
-                    onEdit={editMilestoneOf}
-                  />
-                </Card>
-              </div>
-              <div class="gd-col">
-                <Card title="العادات المرتبطة">
-                  <LinkedHabits
-                    habits={linkedOf(target, habits.items)}
-                    items={habits.items}
-                    newHabitHref={href}
-                    onTick={(code) => void habits.tick(code)}
-                    onAdd={(code, step) => void habits.add(code, step)}
-                  />
-                </Card>
-                <Card title="المهام">
-                  <TaskList tasks={tasks} online={online} />
-                </Card>
                 <Card title="سجل التعديلات">
                   <ChangeLog items={changes.items === undefined ? undefined : myChanges} state={changes.state} titles={changeTitles} online={online} onUndo={undo} />
                 </Card>
@@ -372,7 +416,19 @@ function GoalDetail({ params }: GoalDetailProps) {
           onCreated={() => reread().then(() => undefined)}
         />
       )}
-      <Toast message={note.message} action={note.action} onDismiss={note.message ? note.dismiss : undefined} />
+      {/* one toast (one live region): the note of a log, else the note of a habit just linked */}
+      <Toast
+        message={note.message || linkMessage(linkedNote)}
+        subject={note.message || linkedNote === null || typeof linkedNote === 'string' ? undefined : linkedNote.title}
+        action={
+          note.message
+            ? note.action
+            : linkedNote !== null && typeof linkedNote !== 'string'
+              ? { label: 'تراجع', onAction: () => void unlink(linkedNote) }
+              : undefined
+        }
+        onDismiss={note.message ? note.dismiss : linkedNote === null ? undefined : () => setLinkedNote(null)}
+      />
     </>
   );
 }

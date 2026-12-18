@@ -208,7 +208,9 @@ describe('goal filter and grouping', () => {
 
   it('?group=goal draws a section per goal, «بلا هدف» last', async () => {
     await ready('?group=goal');
-    const names = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent ?? '');
+    // the sections of the list (the side cards «ملخص» and «الأهداف» have headings of their own)
+    const main = document.querySelector('.tasks-main') as HTMLElement;
+    const names = within(main).getAllByRole('heading', { level: 2 }).map((h) => h.textContent ?? '');
     expect(names).toEqual(['الصحة الجسدية', 'الصحة النفسية', 'بلا هدف']);
     expect(screen.getByRole('button', { name: /تجميع بالهدف/ }).getAttribute('aria-pressed')).toBe('true');
   });
@@ -219,6 +221,98 @@ describe('goal filter and grouping', () => {
     await waitFor(() => expect(location.search).toContain('group=goal'));
     fireEvent.click(screen.getByRole('button', { name: /تجميع بالهدف/ }));
     await waitFor(() => expect(location.search).not.toContain('group'));
+  });
+});
+
+describe('the two columns: «ملخص» and «الأهداف» beside the list (V3-07)', () => {
+  const kv = (region: HTMLElement): Record<string, string> =>
+    Object.fromEntries([...region.querySelectorAll('dt')].map((dt) => [dt.textContent ?? '', dt.nextElementSibling?.textContent ?? '']));
+
+  it('the list and a side column: the side comes after the list in the reading order (it falls below on a phone)', async () => {
+    await ready();
+    const layout = document.querySelector('.tasks-layout');
+    expect(layout).not.toBeNull();
+    const [first, second] = [...(layout?.children ?? [])];
+    expect(first?.classList.contains('tasks-main')).toBe(true);
+    expect(second?.tagName).toBe('ASIDE');
+    expect(second?.classList.contains('tasks-aside')).toBe(true);
+    expect(within(first as HTMLElement).getAllByRole('button', { name: /^إنجاز: / }).length).toBeGreaterThan(0);
+  });
+
+  it('the quick add spans both columns: it stands above the list and the side column, not inside the list', async () => {
+    await ready();
+    const quick = document.querySelector('form.task-quick') as HTMLElement;
+    const layout = document.querySelector('.tasks-layout') as HTMLElement;
+    expect(quick.closest('.tasks-layout')).toBeNull();
+    expect(quick.compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('on a phone the button of the quick add takes the whole width, under the field', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/tasks/tasks.css'), 'utf8');
+    const phone = css.split('@media (width < 640px)').slice(1).join('');
+    expect(phone).toMatch(/\.task-quick-row\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*;/);
+    expect(phone).toMatch(/\.task-quick-add\s*\{[^}]*inline-size:\s*100%/);
+  });
+
+  it('«ملخص» counts the open tasks, the late ones, and what was done today and in the last 7 days', async () => {
+    await ready();
+    const summary = screen.getByRole('region', { name: 'ملخص' });
+    expect(kv(summary)).toEqual({ 'مفتوحة': '6', 'متأخرة': '2', 'أُنجزت اليوم': '0', 'أُنجزت في 7 أيام': '1' });
+  });
+
+  it('«ملخص» does not follow the goal filter: it is the whole list', async () => {
+    await ready(`?goal=${HEALTH}`);
+    expect(kv(screen.getByRole('region', { name: 'ملخص' }))['مفتوحة']).toBe('6');
+  });
+
+  it('«الأهداف» lists each goal of an open task with its count, then «بلا هدف»; all is chosen at first', async () => {
+    await ready();
+    const facet = screen.getByRole('region', { name: 'الأهداف' });
+    const radios = within(facet).getAllByRole('radio') as HTMLInputElement[];
+    const names = radios.map((r) => r.closest('label')?.textContent ?? '');
+    expect(names).toEqual(['كل الأهداف6', 'الصحة الجسدية2', 'الصحة النفسية1', 'بلا هدف3']);
+    expect(radios.map((r) => r.checked)).toEqual([true, false, false, false]);
+  });
+
+  it('choosing a goal filters the list and writes ?goal=; choosing all clears it', async () => {
+    await ready();
+    const facet = screen.getByRole('region', { name: 'الأهداف' });
+    fireEvent.click(within(facet).getByRole('radio', { name: /الصحة الجسدية/ }));
+    await waitFor(() => expect(location.search).toContain(`goal=${HEALTH}`));
+    await waitFor(() => expect(rowTitles()).toEqual(['تقرير الأسبوع']));
+    fireEvent.click(within(screen.getByRole('region', { name: 'الأهداف' })).getByRole('radio', { name: /بلا هدف/ }));
+    await waitFor(() => expect(location.search).toContain('goal=free'));
+    fireEvent.click(within(screen.getByRole('region', { name: 'الأهداف' })).getByRole('radio', { name: /كل الأهداف/ }));
+    await waitFor(() => expect(location.search).not.toContain('goal'));
+  });
+
+  it('the chosen goal is read back from the address after a reload', async () => {
+    await ready(`?goal=${MIND}`);
+    const chosen = within(screen.getByRole('region', { name: 'الأهداف' })).getByRole('radio', { name: /الصحة النفسية/ }) as HTMLInputElement;
+    expect(chosen.checked).toBe(true);
+    expect(rowTitles()).toEqual(['حجز موعد']);
+  });
+
+  it('«نقل الكل إلى اليوم» moves only the late tasks on screen: with a goal chosen, the others keep their day', async () => {
+    await ready(`?goal=${HEALTH}`);
+    fireEvent.click(screen.getByRole('button', { name: /نقل الكل إلى اليوم/ }));
+    await waitFor(async () => expect(await saves()).toHaveLength(1));
+    expect((await saves()).map((p) => [p.task_id, p.due_day])).toEqual([[REPORT.id, '2026-12-01']]);
+  });
+});
+
+describe('the task form keeps its title and its buttons in sight (V3-07, 3.5 criterion 2)', () => {
+  it('the title field is in the scrolling body, the three buttons in the pinned footer, and the notice has its own place', async () => {
+    await ready('?task=' + CHAPTER.id);
+    const dialog = await screen.findByRole('dialog', { name: 'تعديل المهمة' });
+    const title = within(dialog).getByRole('textbox', { name: 'العنوان' });
+    expect(title.closest('.layer-body')).not.toBeNull();
+    const footer = dialog.querySelector('.layer-actions') as HTMLElement;
+    for (const name of ['حفظ المهمة', 'إلغاء', 'أرشفة المهمة']) {
+      expect(within(footer).getByRole('button', { name })).toBeTruthy();
+    }
+    expect(dialog.querySelector('.layer-head h2')?.textContent).toBe('تعديل المهمة');
+    expect(dialog.querySelector('.layer-notice')).not.toBeNull();
   });
 });
 
