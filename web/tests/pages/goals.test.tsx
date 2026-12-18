@@ -7,6 +7,7 @@ import { LocationProvider } from 'preact-iso';
 import { readFileSync } from 'node:fs';
 import { NOT_UNDOABLE } from '../../src/goals/edits';
 import type { MilestoneFull } from '../../src/goals/types';
+import type { HabitOut } from '../../src/habits/types';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,7 +26,7 @@ import {
   NOON_RIYADH,
   OUTCOME_TITLES,
 } from '../helpers/goals-fixtures';
-import { morningEntry, routeFetch, STORY_HABITS, STORY_LOGS, todayOut } from '../helpers/today-fixtures';
+import { habit, morningEntry, routeFetch, STORY_HABITS, STORY_LOGS, todayOut } from '../helpers/today-fixtures';
 import { type GoalTaskOut, serverTask } from '../tasks/fixtures';
 
 vi.mock('../../src/sync/outbox', async (original) => ({
@@ -79,19 +80,21 @@ interface Serve {
   columns?: Record<string, string[]>;
   /** The tasks of `GET /v1/tasks` (default none). */
   tasks?: GoalTaskOut[];
+  /** The habits of the day's reading (default the story's). */
+  habits?: HabitOut[];
 }
 
 /** A milestone as the server holds it after this test's PATCHes. */
 const patched = (m: MilestoneFull): MilestoneFull =>
   milestonePatches.filter((p) => p.id === m.page_id).reduce<MilestoneFull>((row, p) => ({ ...row, ...p.body }), m);
 
-function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS, tasks = [] }: Serve = {}): void {
+function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS, tasks = [], habits = STORY_HABITS }: Serve = {}): void {
   const rest = vi.fn();
   routeFetch(
     rest,
     {
-      habits: STORY_HABITS,
-      today: todayOut(),
+      habits,
+      today: todayOut(habits),
       logs: STORY_LOGS,
       journal: [morningEntry({ priorities: [{ title: 'أولوية أولى' }, { title: 'أولوية ثانية' }] })],
     },
@@ -1013,13 +1016,34 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     });
   });
 
-  it('the late habits of the goals are listed too (3.7), each a link to its habit with its goal; a habit of no goal is not', async () => {
-    await open('/goals?view=due');
-    const section = await screen.findByRole('region', { name: /^عادات قيد الاستحقاق/ });
-    const links = within(section).getAllByRole('link');
-    expect(links.length).toBeGreaterThan(0);
-    for (const link of links) expect(link.getAttribute('href')).toMatch(/^\/habits\/[^/]+$/);
-    for (const row of section.querySelectorAll('li')) expect(row.querySelector('.badge')).not.toBeNull();
+  describe('the late habits of the goals (3.7)', () => {
+    // daily habits never logged since the plan began: each is late (a scheduled day left without a log)
+    const HABITS = [
+      habit('h_goal', 'عادة هدف جارٍ', { outcome: 'G-00000008' }),
+      habit('h_card', 'عادة بطاقة', { goal_ref: 'c-health' }),
+      habit('h_over', 'عادة هدف منتهٍ', { outcome: 'G-00000001' }),
+      habit('h_free', 'عادة بلا هدف'),
+    ];
+    const names = (section: HTMLElement): string[] => [...section.querySelectorAll('a')].map((a) => a.textContent ?? '');
+
+    it('are listed, each a link to its habit with the name of its goal; a habit of no goal is not', async () => {
+      await open('/goals?view=due', { habits: HABITS });
+      const section = await screen.findByRole('region', { name: /^عادات قيد الاستحقاق/ });
+      expect(names(section)).toEqual(['عادة هدف جارٍ', 'عادة بطاقة', 'عادة هدف منتهٍ']);
+      expect(within(section).getByRole('link', { name: 'عادة هدف جارٍ' }).getAttribute('href')).toBe('/habits/h_goal');
+      const row = section.querySelector('[data-due-habit="h_goal"]') as HTMLElement;
+      expect(row.querySelector('.due-main .badge')?.textContent).toBe(OUTCOME_TITLES['G-00000008']);
+      expect(row.querySelector('.due-meta')?.textContent).toBe('قيد الاستحقاق');
+    });
+
+    it('«الجارية» leaves out the habits of a goal that is over', async () => {
+      const base = goals();
+      const plan = { ...base, outcomes: base.outcomes.map((o, i) => (i === 0 ? { ...o, status: 'مكتمل' } : o)) };
+      await open('/goals?view=due&active=1', { goals: plan, habits: HABITS });
+      const section = await screen.findByRole('region', { name: /^عادات قيد الاستحقاق/ });
+      expect(names(section)).not.toContain('عادة هدف منتهٍ');
+      expect(names(section)).toContain('عادة هدف جارٍ');
+    });
   });
 
   it('with late tasks and no milestone the report does not say that nothing is due', async () => {

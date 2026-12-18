@@ -407,7 +407,7 @@ export function DueReport({
   const { overdue, upcoming } = dueReport(milestones, today);
   const shown = upcoming.slice(0, UPCOMING_SHOWN);
   return (
-    <div class="due" ref={box} tabIndex={-1}>
+    <div class="due" ref={box} tabIndex={-1} role="group" aria-label="الأقرب استحقاقاً">
       {overdue.length > 0 && (
         <section aria-labelledby="due-late">
           <h3 id="due-late" class="due-heading" tabIndex={-1}>{`متأخرة (${fmt.num(overdue.length)})`}</h3>
