@@ -14,8 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readCache, scopeTicket, writeCache } from '../../src/data/cache';
 import { DomainCards } from '../../src/goals/DomainCards';
 import GoalsPage from '../../src/pages/goals/index';
+import { pollTimeouts } from '../../src/tasks/useTasks';
 import { fmt, setDigits } from '../../src/lib/format';
-import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
+import { clearOutbox, closeDb, flush, listPending } from '../../src/sync/outbox';
 import {
   aggregate,
   card,
@@ -1155,6 +1156,43 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     await open('/goals?view=due', { goals: { ...goals(), milestones: [] }, tasks: [LATE] });
     await screen.findByRole('region', { name: /^مهام متأخرة/ });
     expect(document.querySelector('.due-none')).toBeNull();
+  });
+
+  describe('«تراجع» once the change was sent (the outbox flushed before the undo)', () => {
+    /** The outbox is sent as the sync does it: the server takes the batch, and holds `now` as the task. */
+    const sendAll = async (served: GoalTaskOut[], now: GoalTaskOut): Promise<void> => {
+      served.splice(0, served.length, now);
+      const accept = async (): Promise<Response> => json({ accepted: [], duplicates: [] });
+      expect((await flush(100, accept)).sent).toBe(1);
+      expect(await listPending()).toHaveLength(0);
+    };
+    const savedOf = async () => (await listPending()).map((e) => e.payload as Record<string, unknown>);
+    // the page notices a sent change at its poll: short here, so the test does not wait two seconds for it
+    const poll = pollTimeouts.pendingMs;
+    beforeEach(() => {
+      pollTimeouts.pendingMs = 20;
+    });
+    afterEach(() => {
+      pollTimeouts.pendingMs = poll;
+    });
+
+    it('a move: the old day goes back over the task as the server holds it now (a later title stays)', async () => {
+      const TASK = serverTask({ n: 1, title: 'إرسال التقرير', due_day: '2026-11-05', goal_ref: 'G-00000008' });
+      const served = [TASK];
+      await open('/goals?view=due', { tasks: served, habits: [] });
+      const section = await screen.findByRole('region', { name: /^مهام متأخرة/ });
+      fireEvent.click(within(section).getByRole('button', { name: 'نقل الموعد: إرسال التقرير' }));
+      const dialog = await screen.findByRole('dialog', { name: 'نقل الموعد' });
+      fireEvent.input(within(dialog).getByLabelText('الموعد الجديد'), { target: { value: '2026-11-07' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+      const undo = await screen.findByRole('button', { name: 'تراجع' });
+      // sent, and renamed elsewhere since: the page reads the tasks again
+      await sendAll(served, { ...TASK, due_day: '2026-11-07', title: 'عنوان أحدث' });
+      await within(section).findByText('عنوان أحدث');
+      fireEvent.click(undo);
+      await waitFor(async () => expect(await savedOf()).toHaveLength(1));
+      expect(await savedOf()).toEqual([expect.objectContaining({ task_id: TASK.id, title: 'عنوان أحدث', due_day: '2026-11-05' })]);
+    });
   });
 
   it('the late tasks of a goal are rows too: done is queued, «تراجع» takes it back; a task of no goal or not late is not listed', async () => {

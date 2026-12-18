@@ -182,6 +182,7 @@ function LateHabits({ late, nameOf }: { late: readonly HabitTodayItem[]; nameOf(
 
 function LateTasks({
   tasks,
+  latest,
   late,
   today,
   nameOf,
@@ -191,6 +192,8 @@ function LateTasks({
   focusNext,
 }: {
   tasks: UseTasks;
+  /** The task as it is now (not as it was when this list was drawn): what an undo reads. */
+  latest(task: TaskItem): TaskItem;
   late: readonly TaskItem[];
   today: Day;
   nameOf(ref: string): string | undefined;
@@ -202,7 +205,6 @@ function LateTasks({
   const heading = useId();
   const now = toOrdinal(today);
 
-  const latest = (task: TaskItem): TaskItem => tasks.items.find((t) => t.id === task.id) ?? task;
   const undoBy = (eventId: string, revert: () => Promise<unknown>) => async (): Promise<void> => {
     onNote(null);
     try {
@@ -295,6 +297,12 @@ export function DueReport({
   onReread?(): void;
 }) {
   const tasks = useTasks();
+  // The tasks as they are now, read when an undo runs: a «تراجع» is a closure of the render its change was made in (it
+  // waits in the toast, a move's in the dialog), and the change may have been sent and read again since. Kept here,
+  // where it outlives the list of late tasks (a task done leaves it, and the list may go with it).
+  const taskItems = useRef(tasks.items);
+  taskItems.current = tasks.items;
+  const latestTask = (task: TaskItem): TaskItem => taskItems.current.find((t) => t.id === task.id) ?? task;
   const habits = useHabitsToday('all');
   const [note, setNote] = useState<Note | null>(null);
   const [moving, setMoving] = useState<Moving | null>(null);
@@ -477,6 +485,7 @@ export function DueReport({
     late.length === 0 ? null : (
       <LateTasks
         tasks={tasks}
+        latest={latestTask}
         late={late}
         today={today}
         nameOf={nameOf ?? ((ref) => titles.get(ref))}
