@@ -783,9 +783,7 @@ describe('habits list: م5 a rest day, today only', () => {
     await openFive();
     await confirm();
     const undo = await screen.findByRole('button', { name: 'تراجع' });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+    // no wait here: an Escape pressed the moment the note appears must already reach it
     const away = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     document.body.dispatchEvent(away);
     expect(away.defaultPrevented).toBe(false);
