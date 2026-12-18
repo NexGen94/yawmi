@@ -485,6 +485,11 @@ test.describe('a long title with a note', () => {
         return { row: el.getBoundingClientRect().height, title: lines('.check-label'), note: lines('.check-note'), cut: t.scrollHeight > t.clientHeight + 1 || t.scrollWidth > t.clientWidth + 1 };
       });
       testInfo.annotations.push({ type: 'measured', description: `row ${m.row}px, title ${m.title.toFixed(2)} lines, note ${m.note.toFixed(2)} lines` });
+      // every line of the note is drawn (the identity line, then the progress) before the cap is read: a lost line
+      // would make the row shorter and pass the cap (review of PR 220)
+      await expect(row.locator('.check-note'), 'the progress of the period').toContainText('من 3');
+      if ('identity_text' in c.habit) await expect(row.locator('.habit-identity'), 'the identity line').toHaveText(c.habit.identity_text);
+      expect(m.note, 'the note draws all its lines').toBeGreaterThan(c.noteLines - 0.5);
       expect(m.note, 'the note keeps its lines').toBeLessThan(c.noteLines + 0.5);
       if (c.limit === null) {
         // a phone: the whole title, wrapped, never clamped or cut (D-191)
