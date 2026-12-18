@@ -202,7 +202,8 @@ describe('«العادة الأولى»: the way to the full editor', () => {
     const link = await screen.findByRole('link', { name: 'المحرر الكامل' });
     expect(link.getAttribute('href')).toBe('/habits/new');
     expect(link.classList.contains('first-editor-link')).toBe(true);
-    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/habits/habits.css'), 'utf8');
+    // the page's own stylesheet (first.tsx imports first.css; habits.css is not loaded on this route)
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/habits/first.css'), 'utf8');
     expect(css).toMatch(/\.first-editor-link\s*\{[^}]*min-block-size:\s*var\(--hit\)/);
   });
 });

@@ -67,3 +67,10 @@
   gap: var(--sp-2);
   margin-block-start: var(--sp-3);
 }
+
+/* «المحرر الكامل» under the wizard: a 44px target, not a line of text (e2e pages.spec «targets») */
+.first-editor-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}

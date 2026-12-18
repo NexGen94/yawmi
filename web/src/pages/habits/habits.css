@@ -963,12 +963,6 @@ li.goal-item.goal-off {
   outline-offset: -3px;
 }
 
-/* «المحرر الكامل» under the wizard: a 44px target, not a line of text (e2e pages.spec «targets») */
-.first-editor-link {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--hit);
-}
 
 .ov-grid {
   inline-size: 100%;
