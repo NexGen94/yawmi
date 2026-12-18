@@ -4,9 +4,10 @@ import { useGoals } from '../../goals/data';
 import { fmt } from '../../lib/format';
 import { valueNum } from '../../lib/value';
 import { useWeekData } from '../../review/data';
+import { useFocusHours, useMoodAverage } from '../../review/figures';
 import { useWeekStart } from '../../review/log';
 import { type Criterion, type WeekSummary, weekBounds, weekSummary } from '../../review/week';
-import type { Day } from '../../domain/types';
+import type { Day, WeekStart } from '../../domain/types';
 import { useSettings } from '../../settings/data';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -15,6 +16,7 @@ import { StateFrame } from '../../ui/StateFrame';
 import { ReviewList } from './ReviewList';
 import { WeeklyInsight } from './WeeklyInsight';
 import { LinkButton } from '../home/LinkButton';
+import { useMindfulWeek } from '../home/useStripData';
 import { Ritual, useRitualDraft } from './Ritual';
 
 /** The days of a week, for «من 7». */
@@ -47,6 +49,34 @@ function figuresOf(summary: WeekSummary): Figure[] {
     figures.push({ key: row.ac, label: CRITERION_LABELS[row.ac], ac: row.ac, value: valueNum(row.done), of: `من ${valueNum(row.target)}` });
   }
   return figures;
+}
+
+const DASH = '—';
+
+/** «أرقام الأسبوع الأربعة» (V3-09, plan 3.12): the habits in %, the focus in hours, the mood out of 5 and the minutes of
+ *  breathing and meditation. A figure whose read failed or has nothing is a dash; the others stay. */
+function FourFigures({ summary, start, today, weekStart }: { summary: WeekSummary; start: Day; today: Day; weekStart: WeekStart }) {
+  const focus = useFocusHours(start, today);
+  const mood = useMoodAverage(start, today);
+  const mindful = useMindfulWeek(today, weekStart);
+  const { reached, total } = summary.adherence;
+  const rows: { key: string; label: string; value: string }[] = [
+    { key: 'habits', label: 'العادات', value: total > 0 ? fmt.pct(reached / total) : DASH },
+    { key: 'focus', label: 'التركيز', value: focus.data === undefined ? DASH : `${valueNum(focus.data)} ساعة` },
+    { key: 'mood', label: 'المزاج', value: mood.data == null ? DASH : `${valueNum(mood.data)} من ${fmt.num(5)}` },
+    { key: 'mindful', label: 'التنفّس والتأمل', value: mindful.data === undefined ? DASH : fmt.count(mindful.data, 'minute') },
+  ];
+  return (
+    <Card title="أرقام الأسبوع الأربعة">
+      <ul class="review-four">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <span class="review-figure-label">{r.label}</span> <b class="review-figure-num num">{r.value}</b>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
 }
 
 function Lines({ title, items }: { title: string; items: readonly string[] }) {
@@ -128,6 +158,7 @@ export function WeeklyReview({ today }: { today: Day }) {
           ) : (
             <Ritual start={start} end={end} draft={ritual} />
           )}
+          <FourFigures summary={summary} start={start} today={today} weekStart={weekStart} />
           <Card title="هذا الأسبوع">
             <p class="review-range">
               <span>{`من ${fmt.dayShort(start)} إلى ${fmt.dayShort(end)}`}</span>

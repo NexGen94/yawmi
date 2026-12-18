@@ -419,3 +419,26 @@
   justify-content: space-between;
   gap: var(--sp-3);
 }
+
+/* «أرقام الأسبوع الأربعة» (V3-09): four tiles, two by two, one column on a phone. */
+.review-four {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.review-four li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+}
+
+@media (width < 520px) {
+  .review-four {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

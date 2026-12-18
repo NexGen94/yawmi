@@ -261,6 +261,43 @@ describe('the week tab: four numbers and three lists', () => {
   });
 });
 
+// V3-09 criterion 3 (plan 3.12): «أرقام الأسبوع الأربعة»: the habits in %, the focus in hours, the mood out of 5 and the
+// minutes of breathing and meditation, this week up to today (2026-11-14). Each figure fails alone, to a dash.
+describe('the week tab: the four figures of the plan', () => {
+  const focus = (minutes: number) => ({
+    id: `f-${minutes}`, day: '2026-11-14', started_at: '2026-11-14T08:00:00Z', ended_at: '2026-11-14T09:30:00Z',
+    actual_minutes: minutes, planned_minutes: 90, focus_rating: null, goal_ref: null, habit_code: null, next_step: null,
+  });
+  const breath = { id: 'b-1', kind: 'meditation', pattern: 'silent', completed: true, duration_seconds: 600, day: '2026-11-14',
+    started_at: '2026-11-14T10:00:00Z', ended_at: '2026-11-14T10:10:00Z', feeling: null, breaths_per_min: null };
+
+  it('shows the habits, the focus hours, the mood and the mindful minutes of the week', async () => {
+    serve({
+      'GET /v1/focus/sessions': () => json({ items: [focus(90)], next_cursor: null }),
+      'GET /v1/breath/sessions': () => json({ items: [breath], next_cursor: null }),
+      'GET /v1/mood': () => json({ logs: [{ day: '2026-11-14', score: 4, feelings: [], activities: [] }] }),
+    });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    const text = (): string[] => within(card).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+    await waitFor(() => expect(text()[1]).toBe('التركيز 1.5 ساعة'));
+    expect(text()[0]).toMatch(/^العادات \d+(٪|%)$/);
+    await waitFor(() => expect(text()[2]).toBe('المزاج 4 من 5'));
+    await waitFor(() => expect(text()[3]).toBe('التنفّس والتأمل 10 دقائق'));
+  });
+
+  it('a figure whose read fails is a dash, and the others stay', async () => {
+    serve({
+      'GET /v1/focus/sessions': () => json({ detail: 'خطأ' }, 500),
+      'GET /v1/breath/sessions': () => json({ items: [breath], next_cursor: null }),
+    });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    await waitFor(() => expect(within(card).getAllByRole('listitem')[1]?.textContent).toContain('—'));
+    await waitFor(() => expect(within(card).getAllByRole('listitem')[3]?.textContent).toContain('10'));
+  });
+});
+
 describe('the week tab: the weekly insight', () => {
   it('has one prominent button, «توليد مراجعة الأسبوع»', async () => {
     serve();
