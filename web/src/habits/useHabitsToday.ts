@@ -17,7 +17,7 @@ import type { Day, PeriodProgress } from '../domain/types';
 import { habitState, type HabitState } from '../progress/state';
 import { eventDay, getWeekStart } from '../lib/calendar';
 import { useToday } from '../lib/use-today';
-import { discard, listPending, type OutboxEvent } from '../sync/outbox';
+import { listPending, type OutboxEvent, type TakeBack, takeBackAll } from '../sync/outbox';
 import { emitHabitsLogged, onHabitsLogged } from './logged';
 import { habitSpecOf } from './spec';
 import { loadTodayBundle, type TodayBundle, type TodayOut, todayQueryKey } from './todayData';
@@ -188,9 +188,13 @@ export interface UseHabitsToday {
   /** Takes back the newest unsent log of the habit. False: none is unsent (it was already sent). */
   release(code: string): Promise<boolean>;
   skip(code: string): Promise<void>;
-  vacation(code: string): Promise<void>;
-  /** Takes back a log that is still in the outbox. False: it was already sent. */
+  /** The id of the event it queued (undefined: none, the habit is not on the page or the person changed). */
+  vacation(code: string, day?: Day): Promise<string | undefined>;
+  /** Takes back a log that is still in the outbox. False: it was already sent, or another tab is sending. */
   undo(eventId: string): Promise<boolean>;
+  /** Takes back logs still in the outbox, under one hold of the flush lock: how many were taken, gone
+   *  (sent) and left because another tab was sending (those stay over the data, not taken as sent). */
+  takeBack(eventIds: readonly string[]): Promise<TakeBackTally>;
   /** The day (on the person's calendar) the page shows. */
   day: Day;
   /** The logs of the last 62 days with the outbox over them (the habit page draws its day grid). */
@@ -202,6 +206,9 @@ export interface UseHabitsToday {
   clearLast(): void;
   reload(): void;
 }
+
+/** How many events a take-back took out of the outbox, found gone (sent), and left while another tab sent. */
+export type TakeBackTally = Record<TakeBack, number>;
 
 /** `scope` 'due' (the default, the home page): the habits scheduled today. 'all': every habit, for
  *  the habits pages. The ring and the badge always count the habits due today. */
@@ -310,7 +317,7 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
   const inflight = useRef(new Map<string, { count: number; value: number | null }>());
 
   const record = useCallback(
-    (item: HabitTodayItem, input: LogHabitInput): Promise<void> => {
+    (item: HabitTodayItem, input: LogHabitInput): Promise<string | undefined> => {
       const code = item.habit.code;
       const entry = inflight.current.get(code) ?? { count: 0, value: null };
       entry.count += 1;
@@ -321,11 +328,12 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
       const ticket = scopeTicket();
       const run = chain.current
         .then(async () => {
-          if (!ticketHolds(ticket)) return;
+          if (!ticketHolds(ticket)) return undefined;
           const eventId = await logHabit(code, input);
           setLast({ eventId, code, title: item.habit.title_ar, status: input.status });
           await refreshPending();
           emitHabitsLogged(self.current);
+          return eventId;
         })
         .finally(() => {
           entry.count -= 1;
@@ -373,29 +381,44 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
     [record],
   );
   const vacation = useCallback(
-    async (code: string) => {
+    (code: string, day?: Day): Promise<string | undefined> => {
       const item = itemOf(code);
-      if (item) await record(item, { status: 'vacation' });
+      if (!item) return Promise.resolve(undefined);
+      // `day` pins the log to the day the rest was offered for, so a confirm after midnight never lands on
+      // the next day (V3-06 review)
+      const log: LogHabitInput = day === undefined ? { status: 'vacation' } : { status: 'vacation', day };
+      return record(item, log);
     },
     [record],
   );
 
-  const undo = useCallback(
-    async (eventId: string): Promise<boolean> => {
-      const event = pendingRef.current.find((e) => e.id === eventId);
+  const takeBack = useCallback(
+    async (eventIds: readonly string[]): Promise<TakeBackTally> => {
+      const asked = new Set(eventIds);
+      const events = pendingRef.current.filter((e) => asked.has(e.id));
       // Out of the overlay first, so the poll cannot mistake the discard for a send.
-      commit(pendingRef.current.filter((e) => e.id !== eventId));
-      const taken = await discard(eventId);
-      if (taken) {
-        setLast((l) => (l?.eventId === eventId ? null : l));
-      } else if (event !== undefined) {
-        markSent([event]);
+      commit(pendingRef.current.filter((e) => !asked.has(e.id)));
+      const result = await takeBackAll(eventIds);
+      const tally: TakeBackTally = { taken: 0, gone: 0, busy: 0 };
+      const left: OutboxEvent[] = [];
+      const gone: OutboxEvent[] = [];
+      for (const id of eventIds) {
+        const outcome = result.get(id) ?? 'gone';
+        tally[outcome]++;
+        const event = events.find((e) => e.id === id);
+        if (outcome === 'taken') setLast((l) => (l?.eventId === id ? null : l));
+        else if (event !== undefined) (outcome === 'busy' ? left : gone).push(event);
       }
+      // still queued (another tab was sending): back over the data, unless the poll put it back already
+      const back = left.filter((e) => !pendingRef.current.some((p) => p.id === e.id));
+      if (back.length > 0) commit([...pendingRef.current, ...back]);
+      markSent(gone);
       emitHabitsLogged(self.current);
-      return taken;
+      return tally;
     },
     [commit, markSent],
   );
+  const undo = useCallback(async (eventId: string): Promise<boolean> => (await takeBack([eventId])).taken === 1, [takeBack]);
 
   const release = useCallback(
     async (code: string): Promise<boolean> => {
@@ -422,6 +445,7 @@ export function useHabitsToday(scope: ItemScope = 'due'): UseHabitsToday {
     skip,
     vacation,
     undo,
+    takeBack,
     day,
     logs,
     today: bundle?.today,

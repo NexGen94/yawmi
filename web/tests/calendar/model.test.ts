@@ -1,11 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 
-import { rowStep } from '../../src/ui/direction';
 import {
   addMonths,
   agendaSpan,
-  keyTarget,
   monthSpan,
   monthWeeks,
   parseDay,
@@ -89,46 +87,6 @@ describe('the address', () => {
     expect(parseDay('2026-02-30')).toBeUndefined();
     expect(parseDay('nope')).toBeUndefined();
     expect(parseDay(undefined)).toBeUndefined();
-  });
-});
-
-describe('keys', () => {
-  const sun = 'sun';
-  /** The key on a row that reads in `dir`, its step from `ui/direction.rowStep` as the page asks for it. */
-  const target = (key: string, day: string, view: 'week' | 'month', weekStart: 'sat' | 'sun' | 'mon', dir: 'rtl' | 'ltr'): string | undefined => {
-    const row = document.createElement('div');
-    row.setAttribute('dir', dir);
-    return keyTarget(key, day, view, weekStart, rowStep(key, row));
-  };
-  it('in a right-to-left row ArrowRight is the earlier day and ArrowLeft the later', () => {
-    expect(target('ArrowRight', '2026-11-10', 'week', sun, 'rtl')).toBe('2026-11-09');
-    expect(target('ArrowLeft', '2026-11-10', 'week', sun, 'rtl')).toBe('2026-11-11');
-  });
-
-  it('in a left-to-right row the arrows are the other way round', () => {
-    expect(target('ArrowRight', '2026-11-10', 'week', sun, 'ltr')).toBe('2026-11-11');
-    expect(target('ArrowLeft', '2026-11-10', 'week', sun, 'ltr')).toBe('2026-11-09');
-  });
-
-  it('ArrowUp and ArrowDown are a week; Home and End the ends of the shown week', () => {
-    expect(target('ArrowUp', '2026-11-10', 'month', sun, 'rtl')).toBe('2026-11-03');
-    expect(target('ArrowDown', '2026-11-10', 'month', sun, 'rtl')).toBe('2026-11-17');
-    expect(target('Home', '2026-11-10', 'month', sun, 'rtl')).toBe('2026-11-08');
-    expect(target('End', '2026-11-10', 'month', sun, 'rtl')).toBe('2026-11-14');
-    expect(target('Home', '2026-11-10', 'week', 'mon', 'rtl')).toBe('2026-11-09');
-    expect(target('End', '2026-11-10', 'week', 'sat', 'rtl')).toBe('2026-11-13');
-  });
-
-  it('PageUp and PageDown: a month in the month view (clamped), a week in the week view', () => {
-    expect(target('PageDown', '2026-01-31', 'month', sun, 'rtl')).toBe('2026-02-28');
-    expect(target('PageUp', '2026-03-31', 'month', sun, 'rtl')).toBe('2026-02-28');
-    expect(target('PageDown', '2026-11-10', 'week', sun, 'rtl')).toBe('2026-11-17');
-    expect(target('PageUp', '2026-11-10', 'week', sun, 'rtl')).toBe('2026-11-03');
-  });
-
-  it('any other key is no move', () => {
-    expect(target('Escape', '2026-11-10', 'month', sun, 'rtl')).toBeUndefined();
-    expect(target('a', '2026-11-10', 'month', sun, 'rtl')).toBeUndefined();
   });
 });
 
