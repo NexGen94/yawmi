@@ -294,3 +294,10 @@
   gap: var(--sp-2);
   margin-block-start: var(--sp-3);
 }
+
+/* «كتابة السبب» on the celebration card: a 44px target, not a line of text (WCAG 2.5.8, the app's rule) */
+.ach-reason-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}

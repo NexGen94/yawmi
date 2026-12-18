@@ -52,7 +52,7 @@ export function CelebrationCard({ out, link = false, reason }: CelebrationCardPr
       {typeof reason === 'string' && reason.trim() !== '' && <p class="ach-celebration-reason">{reason}</p>}
       {reason === null && (
         <p class="ach-note">
-          <a class="link-inline" href={`/habits/${encodeURIComponent(celebration.code)}/edit`}>
+          <a class="link-inline ach-reason-link" href={`/habits/${encodeURIComponent(celebration.code)}/edit`}>
             كتابة السبب
           </a>
         </p>
