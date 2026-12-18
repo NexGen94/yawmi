@@ -142,7 +142,7 @@ export async function toggleFavorite(f: Favorite): Promise<boolean> {
   publish();
   // The write goes to the scope the press was made in; a person changed since gets nothing of it.
   void kvSetFor(KEY, current, ticket).catch(() => undefined);
-  keepChange(KEY, 'favorites', current, toServer(current), at, ticket);
+  void keepChange(KEY, 'favorites', current, toServer(current), at, ticket);
   return true;
 }
 

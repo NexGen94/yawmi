@@ -12,7 +12,7 @@ import { storageLimits } from '../data/limits';
 import { type QueryResult, useQuery } from '../data/query';
 import { applyCalendar } from './calendar';
 import { applyDigits } from './digits';
-import { applySynced } from './synced-merge';
+import { applySynced, unsentKeys } from './synced-merge';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
 export type SettingsPatch = components['schemas']['SettingsPatch'];
@@ -26,8 +26,10 @@ export const settingsQueryKey = 'settings';
 // before. Only the shell offers a reading; a page never leaves one for the next, and a save or a change
 // of person drops it.
 const OFFER_MS = 10_000;
-/** The server's clock (the Date of the answer) for each answer read from the network. */
+/** The server's clock (the Date of the answer) for each answer read from the network, and the synced keys this
+ *  device had not yet sent when it was asked (the answer cannot hold them). */
 const serverClocks = new WeakMap<SettingsOut, number>();
+const unsentWhenAsked = new WeakMap<SettingsOut, Promise<ReadonlySet<string>>>();
 let offered: { promise: Promise<SettingsOut>; at: number; ticket: ScopeTicket } | undefined;
 
 /** Drops the reading the shell offered (it left, the settings were saved, or the person changed). */
@@ -43,11 +45,14 @@ function readSettings(offer: boolean): Promise<SettingsOut> {
     offered = undefined;
     return promise;
   }
+  // read as the request leaves: a change sent while it is out may not be in the answer
+  const unsent = unsentKeys();
   const promise = api.GET('/v1/settings').then((result) => {
     const body = unwrap(result);
     // the server's clock with this answer only: a saved copy read later has none
     const at = Date.parse(result.response.headers.get('Date') ?? '');
     if (!Number.isNaN(at)) serverClocks.set(body, at);
+    unsentWhenAsked.set(body, unsent);
     return body;
   });
   if (offer) {
@@ -85,7 +90,7 @@ export function useSettings(options: { offer?: boolean } = {}): UseSettings {
     if (data !== undefined && dataTicket !== undefined && ticketHolds(dataTicket)) {
       applyDigits(data.digits);
       applyCalendar(data);
-      applySynced(data, dataTicket, serverClocks.get(data) ?? null);
+      applySynced(data, dataTicket, serverClocks.get(data) ?? null, unsentWhenAsked.get(data));
     }
   }, [data, dataTicket]);
 

@@ -270,6 +270,28 @@ describe('home: «تخصيص الرئيسية»', () => {
     expect(screen.queryByRole('dialog', { name: 'تخصيص الرئيسية' })).toBeNull();
   });
 
+  // The e2e of «رسالتي ورؤيتي» left the page as soon as the sheet was gone: «تم» (and Escape) close it once the
+  // change is kept on the device, so leaving then cannot cut it.
+  it('«تم» closes the sheet once the change is kept on the device, not before', async () => {
+    serve();
+    await renderBoard();
+    let keep!: () => void;
+    const kept = new Promise<void>((resolve) => (keep = resolve));
+    vi.spyOn(await import('../../src/home/layout'), 'layoutSaved').mockReturnValue(kept);
+    const sheet = await open();
+    fireEvent.click(within(sheet).getByRole('switch', { name: /أهدافي الجارية/ }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'تم' }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(screen.queryByRole('dialog', { name: 'تخصيص الرئيسية' })).not.toBeNull();
+    await act(async () => {
+      keep();
+      await kept;
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'تخصيص الرئيسية' })).toBeNull());
+  });
+
   it('the sheet is closed when another person signs in', async () => {
     setCurrentUser(USER_A);
     serve();

@@ -10,7 +10,7 @@ import { useFocusPlans, useFocusSessions, useStoredSession } from '../../focus/d
 import { focusScore, focusTarget, minutesOn } from '../../focus/today';
 import { useGoals } from '../../goals/data';
 import { currentGroup } from '../../habits/groups';
-import type { HomeCardId } from '../../home/layout';
+import { type HomeCardId, layoutSaved } from '../../home/layout';
 import { habitSpecOf } from '../../habits/spec';
 import { countsInRing, type HabitGroup, useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
@@ -489,7 +489,9 @@ export default function HomePage() {
       {Sheet !== null && (
         <Sheet
           open={customizing}
-          onClose={() => setCustomizing(false)}
+          // «تم» and Escape close it once what it changed is on the device (a second at most): leaving the page right
+          // after cannot cut a change half kept (the e2e of «رسالتي ورؤيتي», 2026-12-18)
+          onClose={() => void layoutSaved().then(() => setCustomizing(false))}
           layout={homeLayout.layout}
           current={homeLayout.current}
           onChange={homeLayout.set}

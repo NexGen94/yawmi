@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import type { components } from '../api/schema';
-import { kvGet, kvSetFor, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
+import { kvGet, kvSetManyFor, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
 import { enqueue, scheduleFlush } from '../sync/outbox';
 import { onPersonChange } from '../sync/scope';
 
@@ -33,22 +33,28 @@ export function stampOf(mine: string | null): string {
   return new Date(Math.max(Date.now(), after)).toISOString();
 }
 
-/** Keeps `local` and its moment on the device of the person the ticket names; settles once both are written
- *  (or failed). Never rejects. */
+/** Keeps `local` and its moment on the device of the person the ticket names, in one write: a page that goes away
+ *  keeps both or neither (a value without its moment would take any older value of the server). Settles once
+ *  written (or failed). Never rejects. */
 export function keepCopy(kv: string, local: unknown, at: string, ticket: ScopeTicket): Promise<void> {
-  const value = kvSetFor(kv, local, ticket).catch(() => undefined);
-  const stamp = kvSetFor(stampKey(kv), at, ticket).catch(() => undefined);
-  return Promise.all([value, stamp]).then(() => undefined);
+  return kvSetManyFor({ [kv]: local, [stampKey(kv)]: at }, ticket).then(
+    () => undefined,
+    () => undefined,
+  );
 }
 
-/** A change of the person: kept on the device with its moment, and queued for the server. */
-export function keepChange<K extends SyncedKey>(kv: string, key: K, local: unknown, value: ServerValue<K>, at: string, ticket: ScopeTicket): void {
-  void keepCopy(kv, local, at, ticket);
+/** A change of the person: kept on the device with its moment and queued for the server, in one write, so a page
+ *  that goes away mid-way leaves all of it or none (the e2e of «رسالتي ورؤيتي», 2026-12-18). A queue that refuses
+ *  it (another person's page, a revoked session's cut) still keeps the copy, as before. Settles once written (or
+ *  failed); never rejects. */
+export function keepChange<K extends SyncedKey>(kv: string, key: K, local: unknown, value: ServerValue<K>, at: string, ticket: ScopeTicket): Promise<void> {
   // the queue is the signed-in person's: a page that follows another person sends nothing of this one
-  if (!ticketHolds(ticket)) return;
-  void enqueue('prefs_saved', { key, value } as Record<string, unknown>, new Date(at))
-    .then(() => scheduleFlush())
-    .catch(() => undefined);
+  if (!ticketHolds(ticket)) return Promise.resolve();
+  const withKv = { kv: { [kv]: local, [stampKey(kv)]: at }, holds: () => ticketHolds(ticket) };
+  return enqueue('prefs_saved', { key, value } as Record<string, unknown>, new Date(at), withKv).then(
+    () => scheduleFlush(),
+    () => keepCopy(kv, local, at, ticket),
+  );
 }
 
 /** What a store gives the merge of the server's values (synced-merge.ts): the moment of its own copy, once it
@@ -145,7 +151,7 @@ export function syncedStore<K extends SyncedKey, T>(spec: SyncedSpec<K, T>): Syn
     loaded = true;
     current = next;
     stamp = stampOf(stamp);
-    keepChange(spec.kv, spec.key, next, spec.toServer(next), stamp, ticket);
+    void keepChange(spec.kv, spec.key, next, spec.toServer(next), stamp, ticket);
     publish();
   };
 
