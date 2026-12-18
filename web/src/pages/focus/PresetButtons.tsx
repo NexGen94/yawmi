@@ -1,7 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 
 import { clampCustom, CUSTOM_MAX, CUSTOM_MIN, CUSTOM_STEP, PRESET_MINUTES, type FocusPlanOut } from '../../focus/calc';
-import { rememberCustom } from '../../focus/custom';
+import { rememberChoice, rememberCustom } from '../../focus/custom';
 import { fmt } from '../../lib/format';
 import { Field } from '../../ui/Field';
 import { Segmented } from '../../ui/Segmented';
@@ -59,6 +59,7 @@ export function PresetButtons({ minutes, custom: own = false, onMinutes, favorit
     setArmedAt(n);
     hand(n);
     rememberCustom(n);
+    rememberChoice({ kind: 'custom', minutes: n });
   };
   // «−5» and «+5» beside the field (V3-09): a step of the limits, kept like a typed value.
   const step = (by: number): void => {
@@ -68,14 +69,18 @@ export function PresetButtons({ minutes, custom: own = false, onMinutes, favorit
     setArmedAt(n);
     hand(n);
     rememberCustom(n);
+    rememberChoice({ kind: 'custom', minutes: n });
   };
   const choose = (value: string): void => {
+    // every pick keeps its kind, so the page opens on the last one: a preset picked after a custom value is the preset
     if (value === CUSTOM) {
       setArmedAt(minutes);
+      rememberChoice({ kind: 'custom', minutes });
       return;
     }
     setArmedAt(null);
     hand(Number(value));
+    rememberChoice({ kind: 'preset', minutes: Number(value) });
   };
 
   const options = [...PRESET_MINUTES.map((n) => ({ value: String(n), label: minutesLabel(n) })), { value: CUSTOM, label: 'مخصص' }];

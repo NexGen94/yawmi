@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HourBars, hourText } from '../../charts/HourBars';
 import { combine } from '../../data/combine';
 import { clampCustom, type FocusPlanOut, focusTarget, hourBins, minutesOn, PRESET_MINUTES } from '../../focus/calc';
-import { restoreCustom } from '../../focus/custom';
+import { restoreChoice } from '../../focus/custom';
 import { SESSION_WINDOW_DAYS, useFocusSessions } from '../../focus/data';
 import { useGoals, useOnline, useToday } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
@@ -79,9 +79,8 @@ export default function FocusPage() {
   const goalParam = query?.goal;
   const planList: FocusPlanOut[] = useMemo(() => (plans.data ?? []).filter((p) => p.active), [plans.data]);
   const [minutes, setMinutes] = useState<number>(minutesParam ?? DEFAULT_MINUTES);
-  // The minutes are the remembered custom value: what is kept there is only ever a custom choice, so it comes back as
-  // «مخصص», also when it is one of the three. Any other choice (a preset, a typed value, a plan, a `?minutes` link)
-  // clears it.
+  // The minutes are the person's own custom pick, remembered as such: it comes back as «مخصص», also when it is one of
+  // the three. Any other choice (a preset, a typed value, a plan, a `?minutes` link) clears it.
   const [ownMinutes, setOwnMinutes] = useState(false);
   const [planId, setPlanId] = useState<string | null>(null);
   const [goalRef, setGoalRef] = useState<string | null>(goalParam ?? null);
@@ -89,13 +88,14 @@ export default function FocusPage() {
   // The person picked a duration or a plan: the one this device remembers must not replace it.
   const decided = useRef(planParam !== undefined || minutesParam !== undefined);
 
-  // The custom duration this device remembers for the person comes back with the page.
+  // The last duration this device remembers for the person comes back with the page, with its kind: a preset as the
+  // preset, the person's own value as «مخصص».
   useEffect(() => {
     let cancelled = false;
-    void restoreCustom().then((saved) => {
+    void restoreChoice().then((saved) => {
       if (!cancelled && saved !== undefined && !decided.current) {
-        setMinutes(saved);
-        setOwnMinutes(true);
+        setMinutes(saved.minutes);
+        setOwnMinutes(saved.kind === 'custom');
       }
     });
     return () => {

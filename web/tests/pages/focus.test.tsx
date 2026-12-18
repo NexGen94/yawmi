@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { kvGet, kvSet, scopeTicket, writeCache } from '../../src/data/cache';
 import { logHabit } from '../../src/data/events';
-import { CUSTOM_KEY } from '../../src/focus/custom';
+import { CHOICE_KEY, CUSTOM_KEY, restoreChoice } from '../../src/focus/custom';
 import { sessionsQueryKey } from '../../src/focus/data';
 import { allPlansQueryKey } from '../../src/pages/focus/plans';
 import { loadEnding, loadSession } from '../../src/focus/timer';
@@ -649,6 +649,58 @@ describe('the custom duration', () => {
     expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
     await start();
     expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
+  it('the kind of the last pick comes back after a reload: custom 50, then the preset 25, then custom 50 again', async () => {
+    // the page is left and opened again; its read of this device (queued before this one) is let finish, and the
+    // render it causes, before the segment is read: the preset 25 is also the default, so it must not pass early
+    const reload = async (): Promise<void> => {
+      cleanup();
+      renderPage();
+      await screen.findByRole('radiogroup', { name: 'المدة' });
+      await act(async () => {
+        await restoreChoice();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+    };
+    const typeCustom = (n: number): void => {
+      fireEvent.input(customField(), { target: { value: String(n) } });
+      fireEvent.change(customField(), { target: { value: String(n) } });
+    };
+    routeFocus(fetchMock);
+    renderPage();
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: 'مخصص' }));
+    typeCustom(50);
+    await waitFor(async () => expect(await kvGet(CHOICE_KEY)).toEqual({ kind: 'custom', minutes: 50 }));
+    await reload();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    expect(customField().value).toBe('50');
+
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: '25 دقيقة' }));
+    await waitFor(async () => expect(await kvGet(CHOICE_KEY)).toEqual({ kind: 'preset', minutes: 25 }));
+    await reload();
+    // the custom 50 is still kept on this device, and the preset picked after it wins
+    expect(await kvGet(CUSTOM_KEY)).toBe(50);
+    expect(chosen()).toBe('25 دقيقة');
+    expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
+
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: 'مخصص' }));
+    typeCustom(50);
+    await waitFor(async () => expect(await kvGet(CHOICE_KEY)).toEqual({ kind: 'custom', minutes: 50 }));
+    await reload();
+    await waitFor(() => expect(chosen()).toBe('مخصص'));
+    expect(customField().value).toBe('50');
+    await start();
+    expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 50 });
+  });
+
+  it('a remembered preset other than the first (90) comes back selected', async () => {
+    await kvSet(CHOICE_KEY, { kind: 'preset', minutes: 90 });
+    await kvSet(CUSTOM_KEY, 40);
+    routeFocus(fetchMock);
+    renderPage();
+    await waitFor(() => expect(chosen()).toBe('90 دقيقة'));
+    expect(screen.queryByRole('spinbutton', { name: 'دقائق' })).toBeNull();
   });
 
   it('a value out of the limits is brought to them when the field is left', async () => {
