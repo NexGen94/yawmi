@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider } from 'preact-iso';
 import { readFileSync } from 'node:fs';
+import { NOT_UNDOABLE } from '../../src/goals/edits';
+import type { MilestoneFull } from '../../src/goals/types';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,6 +47,10 @@ let postedOutcomes: unknown[];
 let milestonePatches: { id: string; body: Record<string, unknown> }[];
 /** The undos asked of the log (`POST /v1/goal-changes/{id}/undo`), by change id. */
 let undone: string[];
+/** The answer to an undo: 409 when the server has a newer change of the field. */
+let undoStatus: number;
+/** Changes written by someone else (another tab, another device), logged after this page's own. */
+let foreignChanges: { id: string; target_id: string; field: string; new_value: unknown }[];
 let goalReads: number;
 
 const json = (body: unknown, status = 200): Response =>
@@ -75,6 +81,10 @@ interface Serve {
   tasks?: GoalTaskOut[];
 }
 
+/** A milestone as the server holds it after this test's PATCHes. */
+const patched = (m: MilestoneFull): MilestoneFull =>
+  milestonePatches.filter((p) => p.id === m.page_id).reduce<MilestoneFull>((row, p) => ({ ...row, ...p.body }), m);
+
 function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus = 200, columns = DEFAULT_COLUMNS, tasks = [] }: Serve = {}): void {
   const rest = vi.fn();
   routeFetch(
@@ -94,7 +104,8 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
       goalReads += 1;
       if (fail === 'network') throw new TypeError('Failed to fetch');
       if (fail === 500) return json({ detail: 'خطأ' }, 500);
-      return json(data);
+      // the plan as the server holds it now: every milestone PATCH so far written in
+      return json({ ...data, milestones: data.milestones.map(patched) });
     }
     if ((url.pathname === '/v1/cards' || url.pathname === '/v1/milestones') && request.method === 'POST') {
       const body = (await request.clone().json()) as Record<string, unknown>;
@@ -110,22 +121,26 @@ function serve({ goals: data = goals(), fail, patchStatus = 200, settingsStatus 
       const body = (await request.clone().json()) as Record<string, unknown>;
       const id = decodeURIComponent(url.pathname.slice('/v1/milestones/'.length));
       milestonePatches.push({ id, body });
-      const base = (data.milestones.find((m) => m.page_id === id) ?? data.milestones[0]) as Record<string, unknown>;
-      return json({ ...base, ...body });
+      return json(patched(data.milestones.find((m) => m.page_id === id) ?? (data.milestones[0] as MilestoneFull)));
     }
     if (url.pathname === '/v1/tasks') return json({ items: tasks });
     // the log holds one change per field each PATCH wrote, the newest first
     if (url.pathname === '/v1/goal-changes' && request.method === 'GET') {
       const target = url.searchParams.get('target_id');
-      const items = milestonePatches
-        .flatMap((p, i) => Object.keys(p.body).map((field) => ({ id: `c-${i}-${field}`, target_kind: 'milestone', target_id: p.id, field, undone_at: null })))
+      const items = [
+        ...milestonePatches.flatMap((p, i) =>
+          Object.entries(p.body).map(([field, value]) => ({ id: `c-${i}-${field}`, target_id: p.id, field, new_value: value })),
+        ),
+        ...foreignChanges,
+      ]
         .filter((c) => target === null || c.target_id === target)
         .reverse()
-        .map((c) => ({ ...c, at: '2026-11-10T09:00:00Z', old_value: null, new_value: null, note: '', undoable: true }));
+        .map((c) => ({ ...c, target_kind: 'milestone', undone_at: null, at: '2026-11-10T09:00:00Z', old_value: null, note: '', undoable: true }));
       return json({ items, next_before: null });
     }
     const undo = /^\/v1\/goal-changes\/([^/]+)\/undo$/.exec(url.pathname);
     if (undo && request.method === 'POST') {
+      if (undoStatus !== 200) return json({ detail: 'تغيير أحدث' }, undoStatus);
       undone.push(decodeURIComponent(undo[1] ?? ''));
       return json({ id: undo[1], undone_at: '2026-11-10T09:01:00Z' });
     }
@@ -153,6 +168,8 @@ beforeEach(() => {
   postedOutcomes = [];
   milestonePatches = [];
   undone = [];
+  undoStatus = 200;
+  foreignChanges = [];
   goalReads = 0;
   vi.stubGlobal('fetch', fetchMock);
   history.replaceState(null, '', '/goals');
@@ -958,6 +975,60 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
     await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('link', { name: 'فحص الدم السنوي' })));
   });
 
+  it('«تراجع» refused by the server (a newer change of the field) says so and writes nothing', async () => {
+    await open('/goals?view=due');
+    undoStatus = 409;
+    const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'إنجاز: مراجعة الميزانية' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(NOT_UNDOABLE)).toBeTruthy();
+    expect(undone).toEqual([]);
+    expect(milestonePatches).toHaveLength(1);
+  });
+
+  it('«تراجع» undoes the change this page wrote, not a newer one of the same field written elsewhere', async () => {
+    await open('/goals?view=due');
+    const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'نقل الموعد: مراجعة الميزانية' }));
+    const dialog = await screen.findByRole('dialog', { name: 'نقل الموعد' });
+    fireEvent.input(within(dialog).getByLabelText('الموعد الجديد'), { target: { value: '2026-11-25' } });
+    foreignChanges = [{ id: 'elsewhere', target_id: 'm-late', field: 'due_date', new_value: '2026-12-01' }];
+    fireEvent.click(within(dialog).getByRole('button', { name: 'حفظ' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(() => expect(undone).toEqual(['c-0-due_date']));
+  });
+
+  it('when the done row was the last one the focus stays in the report, never on a removed row', async () => {
+    const base = goals();
+    await open('/goals?view=due', { goals: { ...base, milestones: base.milestones.filter((m) => m.page_id === 'm-late') } });
+    const row = document.querySelector('[data-due="m-late"]') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: 'إنجاز: مراجعة الميزانية' }));
+    await waitFor(() => expect(document.querySelector('[data-due="m-late"]')).toBeNull());
+    // the next place still drawn: the heading of a section left (here the late habits), else the report itself
+    await waitFor(() => {
+      const report = document.querySelector('.due') as HTMLElement;
+      const at = document.activeElement as HTMLElement;
+      expect(at.isConnected && report.contains(at)).toBe(true);
+      expect(at === report || at.classList.contains('due-heading')).toBe(true);
+    });
+  });
+
+  it('the late habits of the goals are listed too (3.7), each a link to its habit with its goal; a habit of no goal is not', async () => {
+    await open('/goals?view=due');
+    const section = await screen.findByRole('region', { name: /^عادات قيد الاستحقاق/ });
+    const links = within(section).getAllByRole('link');
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link.getAttribute('href')).toMatch(/^\/habits\/[^/]+$/);
+    for (const row of section.querySelectorAll('li')) expect(row.querySelector('.badge')).not.toBeNull();
+  });
+
+  it('with late tasks and no milestone the report does not say that nothing is due', async () => {
+    const LATE = serverTask({ n: 1, title: 'إرسال التقرير', due_day: '2026-11-05', goal_ref: 'G-00000008' });
+    await open('/goals?view=due', { goals: { ...goals(), milestones: [] }, tasks: [LATE] });
+    await screen.findByRole('region', { name: /^مهام متأخرة/ });
+    expect(document.querySelector('.due-none')).toBeNull();
+  });
+
   it('the late tasks of a goal are rows too: done is queued, «تراجع» takes it back; a task of no goal or not late is not listed', async () => {
     const LATE = serverTask({ n: 1, title: 'إرسال التقرير', due_day: '2026-11-05', goal_ref: 'G-00000008' });
     const LOOSE = serverTask({ n: 2, title: 'مهمة بلا هدف', due_day: '2026-11-05' });
@@ -1009,6 +1080,19 @@ describe('«الجارية» narrows every view (V3-07)', () => {
   it('without the filter they are listed', async () => {
     await open('/goals?view=due', { goals: plan() });
     expect(document.querySelector('[data-due="m-blood"]')).not.toBeNull();
+  });
+
+  it('the late tasks of a goal that is over leave the due view too; without the filter they stay', async () => {
+    const OVER = serverTask({ n: 4, title: 'مهمة هدف منتهٍ', due_day: '2026-11-05', goal_ref: 'G-00000001' });
+    const LIVE = serverTask({ n: 5, title: 'مهمة هدف جارٍ', due_day: '2026-11-05', goal_ref: 'G-00000008' });
+    await open('/goals?view=due&active=1', { goals: plan(), tasks: [OVER, LIVE] });
+    const section = await screen.findByRole('region', { name: /^مهام متأخرة/ });
+    expect(within(section).queryByText('مهمة هدف منتهٍ')).toBeNull();
+    expect(within(section).getByText('مهمة هدف جارٍ')).toBeTruthy();
+    cleanup();
+    await open('/goals?view=due', { goals: plan(), tasks: [OVER, LIVE] });
+    const all = await screen.findByRole('region', { name: /^مهام متأخرة/ });
+    expect(within(all).getByText('مهمة هدف منتهٍ')).toBeTruthy();
   });
 
   it('the table of milestones leaves them out too', async () => {

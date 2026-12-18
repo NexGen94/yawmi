@@ -74,6 +74,10 @@ export function onlyActive(plan: GoalsOut): GoalsOut {
   return { ...plan, outcomes, cards, milestones };
 }
 
+/** Every ref a task can be tied to in this plan: its big goals, cards and milestones. */
+const refsOf = (plan: GoalsOut): ReadonlySet<string> =>
+  new Set([...plan.outcomes.map((o) => o.code), ...plan.cards.map((c) => c.page_id), ...plan.milestones.map((m) => m.page_id)]);
+
 const NEW_ITEMS: readonly { kind: NewGoalKind; label: string }[] = [
   { kind: 'outcome', label: 'هدف كبير جديد' },
   { kind: 'card', label: 'بطاقة جديدة' },
@@ -178,6 +182,7 @@ export default function GoalsPage() {
                   milestones={data.milestones}
                   today={today}
                   titles={new Map(data.outcomes.map((o) => [o.code, o.title]))}
+                  goalRefs={active ? refsOf(data) : undefined}
                   nameOf={(ref) => goalTitle(plan, ref) ?? undefined}
                   online={online}
                   onChanged={goals.replaceMilestone}

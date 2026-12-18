@@ -166,11 +166,13 @@ export function undoChange(changeId: string): Promise<GoalChangeOut> {
 /** The change an edit just made to `field` of milestone `pageId`, from the log (`GET /v1/goal-changes`, the newest
  *  first): the one «تراجع» gives back through `undoChange`, so an undo is guarded by the server (a newer change of the
  *  field makes it a 409) instead of writing the old value over whatever is there now. */
-export async function changeOf(pageId: string, field: string): Promise<GoalChangeOut | undefined> {
+export async function changeOf(pageId: string, field: string, value: GoalChangeOut['new_value']): Promise<GoalChangeOut | undefined> {
   const page = await send((signal, fetch) =>
     api.GET('/v1/goal-changes', { params: { query: { target_kind: 'milestone', target_id: pageId, limit: 10 } }, signal, fetch }),
   );
-  return page.items.find((c) => c.field === field && c.undone_at === null);
+  // the newest change of the field that wrote this value: a newer one written elsewhere is not this edit's
+  const wrote = JSON.stringify(value);
+  return page.items.find((c) => c.field === field && c.undone_at === null && JSON.stringify(c.new_value) === wrote);
 }
 
 /** A log read from the server: the newest first. */

@@ -7,10 +7,12 @@ import { changeOf, editMilestone, EditError, FAILED_MESSAGE, NOT_UNDOABLE, OFFLI
 import { NOTHING_DUE } from '../../goals/horizons';
 import { FIRST_DAY, LAST_DAY } from '../../goals/span';
 import type { GoalChangeOut, MilestoneFull, MilestonePatch } from '../../goals/types';
+import { lateWord } from '../../habits/amount';
+import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
 import { stateOf } from '../../tasks/save-task';
 import type { TaskItem } from '../../tasks/types';
-import { useTasks } from '../../tasks/useTasks';
+import { type UseTasks, useTasks } from '../../tasks/useTasks';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Dialog } from '../../ui/Dialog';
@@ -109,7 +111,57 @@ function MilestoneRow({ item, titles, actions }: { item: DueItem; titles: Readon
 /** The late tasks of the goals (3.7): open, not archived, tied to a goal, and due before today, the most late first.
  *  «إنجاز» and «نقل الموعد» go through the tasks' outbox like on the tasks page, and «تراجع» takes the queued change
  *  back (or sends the opposite one when it already left). */
+/** The open, not archived tasks tied to a goal whose day is past, the oldest first; with `goalRefs` only those of the
+ *  goals the view shows. */
+export function lateTasksOf(items: readonly TaskItem[], today: Day, goalRefs: ReadonlySet<string> | undefined): TaskItem[] {
+  return items
+    .filter((t) => t.goal_ref !== null && (goalRefs === undefined || goalRefs.has(t.goal_ref)))
+    .filter((t) => !t.done && !t.archived && t.due_day !== null && t.due_day < today)
+    .sort((a, b) => (a.due_day ?? '').localeCompare(b.due_day ?? ''));
+}
+
+/** The goal a habit serves: its big goal, else its card. */
+const habitGoal = (item: HabitTodayItem): string | null => item.habit.outcome ?? item.habit.goal_ref ?? null;
+
+/** The habits of the goals whose period is behind (3.7; the state `late`, called «قيد الاستحقاق» or «خلف الوتيرة» and
+ *  never «متأخرة», W8): with `goalRefs` only those of the goals the view shows. */
+export function lateHabitsOf(items: readonly HabitTodayItem[], goalRefs: ReadonlySet<string> | undefined): HabitTodayItem[] {
+  return items.filter((i) => {
+    const goal = habitGoal(i);
+    return i.state === 'late' && goal !== null && (goalRefs === undefined || goalRefs.has(goal));
+  });
+}
+
+/** The late habits of the goals: a link to each habit (it is logged there or from «اليوم»), its goal and its state. */
+function LateHabits({ late, nameOf }: { late: readonly HabitTodayItem[]; nameOf(ref: string): string | undefined }) {
+  const heading = useId();
+  return (
+    <section aria-labelledby={heading}>
+      <h3 id={heading} class="due-heading" tabIndex={-1}>{`عادات قيد الاستحقاق (${fmt.num(late.length)})`}</h3>
+      <ol class="due-list">
+        {late.map((item) => {
+          const goal = habitGoal(item);
+          const name = goal === null ? undefined : nameOf(goal);
+          return (
+            <li key={item.habit.code} class="due-row" data-due-habit={item.habit.code}>
+              <span class="due-main">
+                <a href={`/habits/${encodeURIComponent(item.habit.code)}`}>{item.habit.title_ar}</a>
+                {name !== undefined && <Badge>{name}</Badge>}
+              </span>
+              <span class="due-meta">
+                <Badge tone="late">{lateWord(item.habit.period)}</Badge>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
 function LateTasks({
+  tasks,
+  late,
   today,
   nameOf,
   online,
@@ -117,6 +169,8 @@ function LateTasks({
   onMove,
   focusNext,
 }: {
+  tasks: UseTasks;
+  late: readonly TaskItem[];
   today: Day;
   nameOf(ref: string): string | undefined;
   online: boolean;
@@ -124,13 +178,8 @@ function LateTasks({
   onMove(moving: Moving): void;
   focusNext(from: HTMLElement | null): () => void;
 }) {
-  const tasks = useTasks();
   const heading = useId();
   const now = toOrdinal(today);
-  const late = tasks.items
-    .filter((t) => t.goal_ref !== null && !t.done && !t.archived && t.due_day !== null && t.due_day < today)
-    .sort((a, b) => (a.due_day ?? '').localeCompare(b.due_day ?? ''));
-  if (late.length === 0) return null;
 
   const latest = (task: TaskItem): TaskItem => tasks.items.find((t) => t.id === task.id) ?? task;
   const undoBy = (eventId: string, revert: () => Promise<unknown>) => async (): Promise<void> => {
@@ -195,6 +244,7 @@ export function DueReport({
   milestones,
   today,
   titles = new Map(),
+  goalRefs,
   nameOf,
   online,
   onChanged,
@@ -204,6 +254,9 @@ export function DueReport({
   today: Day;
   /** The user's own names of their big goals by code: a code alone is never shown. */
   titles?: ReadonlyMap<string, string>;
+  /** The goals the view shows («الجارية» narrows them): a late task is listed only when its goal is one of them.
+   *  Without it every goal counts. */
+  goalRefs?: ReadonlySet<string>;
   /** The name of the goal a task is tied to (an outcome, a card or a milestone). */
   nameOf?(ref: string): string | undefined;
   /** With these the rows offer «إنجاز» and «نقل الموعد» (a change of the plan needs a connection), and the late tasks of
@@ -213,6 +266,8 @@ export function DueReport({
   /** After a change or its undo: the plan is read again, so every number on the page says the same. */
   onReread?(): void;
 }) {
+  const tasks = useTasks();
+  const habits = useHabitsToday('all');
   const [note, setNote] = useState<Note | null>(null);
   const [moving, setMoving] = useState<Moving | null>(null);
   const [date, setDate] = useState('');
@@ -226,8 +281,14 @@ export function DueReport({
     const rows = [...(box.current?.querySelectorAll<HTMLElement>('.due-row') ?? [])];
     const at = from === null ? -1 : rows.indexOf(from);
     const row = at < 0 ? undefined : (rows[at + 1] ?? rows[at - 1]);
-    const target = row?.querySelector<HTMLElement>('a, button:not([disabled])') ?? box.current?.querySelector<HTMLElement>('.due-heading') ?? null;
-    return () => requestAnimationFrame(() => target?.focus());
+    const target = row?.querySelector<HTMLElement>('a, button:not([disabled])') ?? null;
+    // read once the change is drawn: the row taken may be gone too, and the heading with its section; the report
+    // itself is the last place (it stays, with «لا شيء مستحق» when it is empty)
+    return () =>
+      requestAnimationFrame(() => {
+        const live = target?.isConnected === true ? target : (box.current?.querySelector<HTMLElement>('.due-heading') ?? box.current);
+        live?.focus();
+      });
   };
 
   /** «تراجع» of a milestone's change: the change the edit made, undone through the log, so a newer change of the field
@@ -256,7 +317,7 @@ export function DueReport({
     }
     onReread?.();
     // the change this edit wrote, looked up now: «تراجع» undoes exactly that one
-    const change = changeOf(m.page_id, field).catch(() => undefined);
+    const change = changeOf(m.page_id, field, patch[field] ?? null).catch(() => undefined);
     setNote({ message, subject: m.title, undo: () => void undoEdit(change) });
     return true;
   };
@@ -328,9 +389,13 @@ export function DueReport({
       />
     </>
   );
+  const late = onChanged === undefined ? [] : lateTasksOf(tasks.items, today, goalRefs);
+  const lateHabits = onChanged === undefined ? [] : lateHabitsOf(habits.allItems, goalRefs);
   const lateTasks =
-    onChanged === undefined ? null : (
+    late.length === 0 ? null : (
       <LateTasks
+        tasks={tasks}
+        late={late}
         today={today}
         nameOf={nameOf ?? ((ref) => titles.get(ref))}
         online={online ?? true}
@@ -342,7 +407,7 @@ export function DueReport({
   const { overdue, upcoming } = dueReport(milestones, today);
   const shown = upcoming.slice(0, UPCOMING_SHOWN);
   return (
-    <div class="due" ref={box}>
+    <div class="due" ref={box} tabIndex={-1}>
       {overdue.length > 0 && (
         <section aria-labelledby="due-late">
           <h3 id="due-late" class="due-heading" tabIndex={-1}>{`متأخرة (${fmt.num(overdue.length)})`}</h3>
@@ -354,6 +419,7 @@ export function DueReport({
         </section>
       )}
       {lateTasks}
+      {lateHabits.length > 0 && <LateHabits late={lateHabits} nameOf={nameOf ?? ((ref) => titles.get(ref))} />}
       {shown.length > 0 && (
         <section aria-labelledby="due-next">
           <h3 id="due-next" class="due-heading" tabIndex={-1}>
@@ -369,7 +435,7 @@ export function DueReport({
           )}
         </section>
       )}
-      {overdue.length === 0 && upcoming.length === 0 && <p class="due-none">{NOTHING_DUE}</p>}
+      {overdue.length === 0 && upcoming.length === 0 && late.length === 0 && lateHabits.length === 0 && <p class="due-none">{NOTHING_DUE}</p>}
       {extras}
     </div>
   );
