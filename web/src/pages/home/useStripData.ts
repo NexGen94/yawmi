@@ -22,7 +22,7 @@ export interface MindfulWeek {
  *  load) and of meditation completed in the week of `day` (the rows are read from the start of that week). */
 export function useMindfulWeek(day: Day, weekStart: WeekStart): QueryResult<MindfulWeek> {
   const { start } = periodBounds(day, 'week', weekStart);
-  return useQuery<MindfulWeek>(`home-mindful-v3:${start}`, async (signal) => {
+  return useQuery<MindfulWeek>(`home-mindful-v3:${start}:${day}`, async (signal) => {
     const rows = await readAllPages(
       (cursor) => api.GET('/v1/breath/sessions', { params: { query: { from: start, to: day, ...(cursor ? { cursor } : {}) } }, signal }).then(unwrap),
       undefined,
