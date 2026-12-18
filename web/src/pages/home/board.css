@@ -116,17 +116,30 @@
   min-inline-size: 0;
 }
 
-/* the two cards the page is for take two tracks where that fills the row: the habits from three tracks (992px of
-   board), the tasks as well from four (1328px). With fewer tracks they sit side by side, one each. */
+/* a wide board (992px and up) is 24 tracks: the two cards the page is for share their row 38/62 as in the prototype
+   (tasks 9, habits 15), and every card under them takes half a row, so the plan and the goals fill theirs. The
+   whole-row cards stay whole. Narrower, the auto-fit tracks above hold: side by side, one track each. */
 @container home (min-width: 992px) {
-  .home-card-habits {
-    grid-column: span 2;
+  .home-grid {
+    grid-template-columns: repeat(24, minmax(0, 1fr));
   }
-}
 
-@container home (min-width: 1328px) {
+  .home-cell {
+    grid-column: span 12;
+  }
+
   .home-card-tasks {
-    grid-column: span 2;
+    grid-column: span 9;
+  }
+
+  .home-card-habits {
+    grid-column: span 15;
+  }
+
+  .home-card-indicators,
+  .home-card-domains,
+  .home-install {
+    grid-column: 1 / -1;
   }
 }
 
@@ -174,6 +187,7 @@
 }
 
 .kpi {
+  container: kpi / inline-size;
   min-inline-size: 0;
 }
 
@@ -249,6 +263,44 @@
   font-size: var(--fs-small);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* a tile too narrow for its ring beside its number (the tablet widths, and a desk with the panel open): the ring goes
+   above the name and the number, so the number is whole; the line under it goes (it stays in the link's name) */
+@container kpi (width < 170px) {
+  .kpi-in {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    block-size: auto;
+    min-block-size: 84px;
+    padding: 8px 4px;
+    text-align: center;
+  }
+
+  .kpi-ring,
+  .kpi-ring .ring {
+    inline-size: 32px;
+    block-size: 32px;
+  }
+
+  .kpi-icon {
+    display: none;
+  }
+
+  .kpi-text {
+    align-items: center;
+    max-inline-size: 100%;
+  }
+
+  .kpi-sub {
+    display: none;
+  }
+
+  .kpi-label {
+    line-height: 1.2;
+    white-space: normal;
+  }
 }
 
 /* a phone: the five stay in one row, a small ring over the number and a short word; the line under it goes */

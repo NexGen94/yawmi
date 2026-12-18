@@ -24,7 +24,7 @@ const even = (k: number): Record<Anchor, number> => ({ after_wake: k, free: k, b
 async function freshBoard(
   page: Page,
   request: APIRequestContext,
-  seed: { groups: Record<Anchor, number>; tasks: number; firstTitle?: string },
+  seed: { groups: Record<Anchor, number>; tasks: number; firstTitle?: string; timed?: boolean },
 ): Promise<void> {
   await pairFreshUser(page, request);
   const refreshed = await page.request.post('/v1/auth/refresh', { data: {} });
@@ -48,7 +48,11 @@ async function freshBoard(
       });
     }
   }
-  for (let i = 1; i <= seed.tasks; i += 1) await send('/v1/tasks', { title: `مهمة اليوم ${i}`, due_day: riyadhToday() });
+  for (let i = 1; i <= seed.tasks; i += 1) {
+    // a timed task has the line «مجدولة HH:MM» under its title (the clock is set to 13:00 in Riyadh below)
+    const time = seed.timed ? { due_time: `${String(15 + i).padStart(2, '0')}:00` } : {};
+    await send('/v1/tasks', { title: `مهمة اليوم ${i}`, due_day: riyadhToday(), ...time });
+  }
   await page.clock.setFixedTime(new Date(`${riyadhToday()}T10:00:00Z`));
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
@@ -138,6 +142,14 @@ test.describe('1440 by 900', () => {
     // V3-04 (acceptance 1): a title of the length people write is whole, not cut
     await expectWholeHabitTitles(page);
     await expectNoHorizontalScroll(page);
+    // V3-04 round 1: the tasks and the habits share their row about 38/62, as in the prototype
+    const split = await page.evaluate(() => {
+      const width = (sel: string): number => (document.querySelector(sel) as HTMLElement).getBoundingClientRect().width;
+      return width('.home-cell.home-card-tasks') / (width('.home-cell.home-card-tasks') + width('.home-cell.home-card-habits'));
+    });
+    expect(split, 'the tasks take about 38% of the row they share with the habits').toBeGreaterThan(0.34);
+    expect(split, 'the tasks take about 38% of the row they share with the habits').toBeLessThan(0.42);
+    await expectWholeKpiFigures(page);
 
     // opening a folded group draws its rows in place, and closing it takes them away
     await folds.first().click();
@@ -206,12 +218,43 @@ test.describe('1920 by 1080', () => {
       expect(Math.abs(left - m.gridLeft), `a row starts ${Math.round(left - m.gridLeft)}px from the grid edge`).toBeLessThanOrEqual(1);
       expect(Math.abs(right - m.gridRight), `a row ends ${Math.round(m.gridRight - right)}px short of the grid edge`).toBeLessThanOrEqual(1);
     }
-    // tasks and habits share the second row, two tracks each
+    // tasks and habits share the second row
     expect(full[1]?.[1].map((c) => c.id)).toEqual(expect.arrayContaining(['tasks', 'habits']));
+    // V3-04 round 1: the plan and the goals share the next row and fill it (they took half of it)
+    const plan = m.cells.find((c) => c.id === 'plan');
+    const goals = m.cells.find((c) => c.id === 'goals');
+    expect(plan?.top, 'the plan and the goals are on one row').toBe(goals?.top);
+    const pair = [plan, goals].filter((c) => c !== undefined);
+    expect(pair).toHaveLength(2);
+    expect(Math.abs(Math.min(...pair.map((c) => c.left)) - m.gridLeft), 'the plan and goals row starts at the grid edge').toBeLessThanOrEqual(1);
+    expect(Math.abs(Math.max(...pair.map((c) => c.right)) - m.gridRight), 'the plan and goals row ends at the grid edge').toBeLessThanOrEqual(1);
     await expectNoHorizontalScroll(page);
     await shotBothSchemes(page, 'home-board-1920');
   });
 });
+
+/** Each number of the strip is whole: no figure is cut with an ellipsis (V3-04 round 1, «0 من 50 د» at 640 and 800). */
+async function expectWholeKpiFigures(page: Page): Promise<void> {
+  const cut = await page
+    .locator('.kpi-figure')
+    .evaluateAll((els) => els.filter((el) => el.getClientRects().length > 0 && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+  expect(cut, 'no figure of the strip is cut').toEqual([]);
+}
+
+for (const width of [640, 800]) {
+  test.describe(`${width} by 900`, () => {
+    test.use({ viewport: { width, height: 900 } });
+
+    test(`home at ${width}: every number of the strip is whole`, async ({ page, request }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'a tablet size: the desktop project');
+      await freshBoard(page, request, { groups: even(1), tasks: 3 });
+      await expect(page.getByRole('list', { name: 'المؤشرات' }).getByRole('link')).toHaveCount(5);
+      await expectWholeKpiFigures(page);
+      await expectNoHorizontalScroll(page);
+      await shot(page, `home-board-${width}`);
+    });
+  });
+}
 
 /** Each habit title drawn on the home card is whole: no title is cut (the seeds hold one of the length of the
  *  prototype's, REAL_TITLE; a title past the width of the card is cut with an ellipsis, as the first test checks). */
@@ -230,7 +273,8 @@ test.describe('a phone', () => {
     request,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'a phone size: the mobile project');
-    await freshBoard(page, request, { groups: even(3), tasks: 5, firstTitle: REAL_TITLE });
+    // the tasks are timed: the line «مجدولة HH:MM» under each title must not make a row taller than a plain one
+    await freshBoard(page, request, { groups: even(3), tasks: 5, timed: true, firstTitle: REAL_TITLE });
     const order = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.home-grid > .home-cell')].map((c) => c.dataset.card));
     expect(order.slice(0, 3)).toEqual(['indicators', 'tasks', 'habits']);
     await expect(page.locator('.home-task')).toHaveCount(3);

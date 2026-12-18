@@ -319,10 +319,13 @@ p.summary-note {
   font-size: var(--fs-small);
 }
 
+/* words, not controls: as tall as their text (a chip elsewhere is a 44px control) */
 .t-meta .chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-block-size: 0;
+  min-inline-size: 0;
 }
 
 .t-meta .late-chip {
