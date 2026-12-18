@@ -272,3 +272,28 @@ describe('habit detail v3: changing the goal', () => {
     online.mockRestore();
   });
 });
+
+describe('habit detail v3: three parts on a phone (A5-82)', () => {
+  it('sorts the cards into «نظرة», «السجل والملاحظات» and «الخطة», and the switch says which part shows', async () => {
+    await open([ENGLISH], 'english');
+    const page = document.querySelector('.detail-page') as HTMLElement;
+    const parts = screen.getByRole('radiogroup', { name: 'القسم' });
+    expect(within(parts).getAllByRole('radio').map((r) => r.textContent)).toEqual(['نظرة', 'السجل والملاحظات', 'الخطة']);
+    expect(page.dataset.show).toBe('overview');
+    const partOf = (name: string): string | undefined =>
+      (screen.getByRole('region', { name }).closest('[data-part]') as HTMLElement | null)?.dataset.part;
+    expect(partOf('اليوم')).toBe('overview');
+    expect(partOf('درجة القوة')).toBe('overview');
+    expect(partOf('تسجيل يوم فائت')).toBe('log');
+    expect(partOf('الخطة')).toBe('plan');
+    fireEvent.click(within(parts).getByRole('radio', { name: 'الخطة' }));
+    expect(page.dataset.show).toBe('plan');
+  });
+
+  it('on the wide page «اليوم» opens the first column (§3.6)', async () => {
+    await open([ENGLISH], 'english');
+    const first = document.querySelector('.detail-page .page-cols > .detail-col');
+    const cards = first ? Array.from(first.querySelectorAll('section.card')) : [];
+    expect(cards[0]?.getAttribute('aria-labelledby')).toBe(screen.getByRole('region', { name: 'اليوم' }).getAttribute('aria-labelledby'));
+  });
+});

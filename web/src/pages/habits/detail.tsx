@@ -29,6 +29,7 @@ import { goalOf, MissedDayCard, PlanCard, TodayCard } from './detail-parts';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { FavoriteToggle } from '../../ui/FavoriteToggle';
+import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Toast } from '../../ui/Toast';
@@ -69,6 +70,15 @@ function gridNoteOf(habit: HabitTodayItem['habit']): string | undefined {
   if (habit.period === 'day') return 'اليوم يظهر «لا تسجيل» حتى يُسجَّل.';
   return `العادة ${habit.period === 'week' ? 'الأسبوعية' : 'الشهرية'} يُحكم عليها بفترتها كلها لا بأيامها، فاليوم بلا تسجيل ليس تفويتاً.`;
 }
+
+type Part = 'overview' | 'log' | 'plan';
+
+/** The three parts of the page on a phone (§3.6): «نظرة», «السجل والملاحظات», «الخطة». */
+const PARTS: readonly { value: Part; label: string }[] = [
+  { value: 'overview', label: 'نظرة' },
+  { value: 'log', label: 'السجل والملاحظات' },
+  { value: 'plan', label: 'الخطة' },
+];
 
 function reminderDays(mask: number): string {
   if (mask === ALL_DAYS) return 'كل يوم';
@@ -232,6 +242,8 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
   // Its «تراجع» is the person's who logged it: a change of person drops it (SEC-7).
   useEffect(() => onPersonChange(() => setMissed(null)), []);
   const missedTicket = useRef<ScopeTicket | null>(null);
+  // The part shown on a phone (A5-82); the two columns of a wide page show all three.
+  const [part, setPart] = useState<Part>('overview');
   // A log made since (a tick, a skip, a rest) has its own note: the missed day's goes.
   useEffect(() => {
     if (habits.last) setMissed(null);
@@ -276,7 +288,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
         skeleton={<DetailSkeleton />}
       >
         {habit && item && indicators && (
-          <>
+          <div class="detail-page" data-show={part}>
             <div class="detail-meta">
               {habit.identity_text && <p class="detail-identity">{habit.identity_text}</p>}
               <p class="detail-badges">
@@ -285,159 +297,175 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                 {badge && <Badge tone={badge.late ? 'late' : 'neutral'}>{badge.text}</Badge>}
               </p>
             </div>
+            {/* on a phone one part at a time (A5-82): the two columns show them all and hide this switch */}
+            <div class="detail-parts">
+              <Segmented<Part> label="القسم" options={PARTS} value={part} onChange={(value) => setPart(value)} />
+            </div>
             <div class="page-cols">
               <div class="detail-col">
-                <IndicatorPanel
-                  subject={{ kind: 'habit', ref: habit.code, title: habit.title_ar }}
-                  view={habitIndicator(
-                    habit,
-                    toDomainLogs(habits.logs, habit.code),
-                    config,
-                    habits.day,
-                    getWeekStart(),
-                    indicators.strength,
-                    cycleStart,
-                  )}
-                  display={config?.display ?? 'ring'}
-                  online={online}
-                  habit={habit}
-                  config={config}
-                  onChanged={() => {
-                    habits.reload();
-                    stored.query.reload();
-                  }}
-                />
-                <Card title="درجة القوة" class="strength-card">
-                  <div class="strength-body">
-                    <Ring value={indicators.strength} label="درجة القوة" size={120} />
-                    <p class="strength-note">لا تُصفَّر: يوم فائت يخفضها قليلاً ولا يمحو ما بُني.</p>
-                  </div>
-                </Card>
-                <Card title="آخر 8 فترات">
-                  <WeekBars
-                    label="نسبة إنجاز آخر 8 فترات"
-                    values={indicators.last_8_periods.map((v) => Math.round(v * 100))}
-                    slots={8}
+                <div class="detail-part" data-part="overview">
+                  <TodayCard
+                    item={item}
+                    live={live}
+                    canRest={canRest}
+                    restLine={restLine}
+                    onTick={() => void habits.tick(habit.code)}
+                    onAdd={(step) => void habits.add(habit.code, step)}
+                    onUntick={() => note.untick(habit.code)}
+                    onSkip={() => void habits.skip(habit.code)}
+                    onRest={() => void habits.vacation(habit.code)}
                   />
-                  <p class="bars-axis" aria-hidden="true">
-                    <span>الأقدم</span>
-                    <span>الأحدث</span>
-                  </p>
-                </Card>
-                <Card title={grid.cycle ? 'أيام الدورة' : 'آخر 56 يوماً'}>
-                  <Heatmap label={grid.cycle ? 'أيام الدورة' : 'آخر 56 يوماً'} days={dayStates(habit, habits.logs, grid.first, habits.day, grid.days)} />
-                  {habit.period !== 'day' && (
-                    <PeriodMarks period={habit.period} marks={periodMarks(habit, habits.logs, grid.first, habits.day)} />
-                  )}
-                  {gridNote && <p class="detail-note">{gridNote}</p>}
-                </Card>
-                <HabitYearGrid habit={habit} today={habits.day} recent={habits.logs} />
-              </div>
-              <div class="detail-col">
-                <VotesCount habit={habit} total={indicators.total_done} />
-                <HabitAchievementsView
-                  query={kept}
-                  code={habit.code}
-                  abstain={habit.polarity === 'abstain'}
-                  rest={habit.polarity !== 'abstain' && habit.schedule_kind === 'every_day'}
-                  reason={habit.identity_text}
-                />
-                <Card title="التقدّم">
-                  <dl class="facts">
-                    <div>
-                      <dt>{habit.polarity === 'abstain' ? 'اليوم' : 'الفترة الحالية'}</dt>
-                      <dd>
-                        {habit.polarity === 'abstain'
-                          ? abstainNote(item, { dated: false })
-                          : `${fmt.num(item.progress.done)} من ${amount(item.progress.target, habit.kind === 'boolean' ? '' : habit.unit, 'after')} ${PERIOD_WORD[habit.period]}`}
-                      </dd>
+                  <IndicatorPanel
+                    subject={{ kind: 'habit', ref: habit.code, title: habit.title_ar }}
+                    view={habitIndicator(
+                      habit,
+                      toDomainLogs(habits.logs, habit.code),
+                      config,
+                      habits.day,
+                      getWeekStart(),
+                      indicators.strength,
+                      cycleStart,
+                    )}
+                    display={config?.display ?? 'ring'}
+                    online={online}
+                    habit={habit}
+                    config={config}
+                    onChanged={() => {
+                      habits.reload();
+                      stored.query.reload();
+                    }}
+                  />
+                  <Card title="درجة القوة" class="strength-card">
+                    <div class="strength-body">
+                      <Ring value={indicators.strength} label="درجة القوة" size={120} />
+                      <p class="strength-note">لا تُصفَّر: يوم فائت يخفضها قليلاً ولا يمحو ما بُني.</p>
                     </div>
-                    {/* the kept streak is the one streak of the page: no second «السلسلة الحالية» here */}
-                    {showProgressStreak && (
+                  </Card>
+                  <Card title="التقدّم">
+                    <dl class="facts">
                       <div>
-                        <dt>السلسلة الحالية</dt>
-                        <dd>{periodsText(indicators.streak, habit.period)}</dd>
-                      </div>
-                    )}
-                    {indicators.adherence !== null && (
-                      <div>
-                        <dt>الالتزام</dt>
-                        <dd>{fmt.pct(indicators.adherence)}</dd>
-                      </div>
-                    )}
-                    {indicators.challenge && (
-                      <div>
-                        <dt>التحدّي</dt>
+                        <dt>{habit.polarity === 'abstain' ? 'اليوم' : 'الفترة الحالية'}</dt>
                         <dd>
-                          {challengeText(indicators.challenge, habit.period)}
+                          {habit.polarity === 'abstain'
+                            ? abstainNote(item, { dated: false })
+                            : `${fmt.num(item.progress.done)} من ${amount(item.progress.target, habit.kind === 'boolean' ? '' : habit.unit, 'after')} ${PERIOD_WORD[habit.period]}`}
                         </dd>
                       </div>
+                      {/* the kept streak is the one streak of the page: no second «السلسلة الحالية» here */}
+                      {showProgressStreak && (
+                        <div>
+                          <dt>السلسلة الحالية</dt>
+                          <dd>{periodsText(indicators.streak, habit.period)}</dd>
+                        </div>
+                      )}
+                      {indicators.adherence !== null && (
+                        <div>
+                          <dt>الالتزام</dt>
+                          <dd>{fmt.pct(indicators.adherence)}</dd>
+                        </div>
+                      )}
+                      {indicators.challenge && (
+                        <div>
+                          <dt>التحدّي</dt>
+                          <dd>
+                            {challengeText(indicators.challenge, habit.period)}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+                  </Card>
+                  <Card title="آخر 8 فترات">
+                    <WeekBars
+                      label="نسبة إنجاز آخر 8 فترات"
+                      values={indicators.last_8_periods.map((v) => Math.round(v * 100))}
+                      slots={8}
+                    />
+                    <p class="bars-axis" aria-hidden="true">
+                      <span>الأقدم</span>
+                      <span>الأحدث</span>
+                    </p>
+                  </Card>
+                  <Card title={grid.cycle ? 'أيام الدورة' : 'آخر 56 يوماً'}>
+                    <Heatmap label={grid.cycle ? 'أيام الدورة' : 'آخر 56 يوماً'} days={dayStates(habit, habits.logs, grid.first, habits.day, grid.days)} />
+                    {habit.period !== 'day' && (
+                      <PeriodMarks period={habit.period} marks={periodMarks(habit, habits.logs, grid.first, habits.day)} />
                     )}
-                  </dl>
-                </Card>
-                <Card title="المرسى والتذكيرات">
-                  <p class="detail-anchor">{ANCHOR[habit.anchor]}</p>
-                  {habit.reminders.length === 0 ? (
-                    <>
-                      <p class="detail-note">لا تذكيرات.</p>
-                      <LinkButton href={`/habits/${encodeURIComponent(habit.code)}/edit`}>إضافة تذكير</LinkButton>
-                    </>
-                  ) : (
-                    <ul class="reminders">
-                      {habit.reminders.map((r) => (
-                        <li key={`${r.time}-${r.days_mask}`}>{`${r.time} · ${reminderDays(r.days_mask)}`}</li>
-                      ))}
-                    </ul>
+                    {gridNote && <p class="detail-note">{gridNote}</p>}
+                  </Card>
+                  <HabitYearGrid habit={habit} today={habits.day} recent={habits.logs} />
+                </div>
+              </div>
+              <div class="detail-col">
+                <div class="detail-part" data-part="log">
+                  {habit.polarity !== 'abstain' && (
+                    <MissedDayCard
+                      key={habit.code}
+                      habit={habit}
+                      today={habits.day}
+                      inForce={inForce}
+                      onLog={(input) => {
+                        // the person this log is for, decided before the await of the queue
+                        missedTicket.current = scopeTicket();
+                        return habits.logPast(habit.code, input);
+                      }}
+                      onLogged={(day, eventId) => {
+                        const ticket = missedTicket.current ?? scopeTicket();
+                        if (!ticketHolds(ticket)) return;
+                        setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId, ticket });
+                        habits.reload();
+                      }}
+                    />
                   )}
-                </Card>
-                <TodayCard
-                  item={item}
-                  live={live}
-                  canRest={canRest}
-                  restLine={restLine}
-                  onTick={() => void habits.tick(habit.code)}
-                  onAdd={(step) => void habits.add(habit.code, step)}
-                  onUntick={() => note.untick(habit.code)}
-                  onSkip={() => void habits.skip(habit.code)}
-                  onRest={() => void habits.vacation(habit.code)}
-                />
-                {habit.polarity !== 'abstain' && (
-                  <MissedDayCard
-                    key={habit.code}
-                    habit={habit}
-                    today={habits.day}
-                    inForce={inForce}
-                    onLog={(input) => {
-                      // the person this log is for, decided before the await of the queue
-                      missedTicket.current = scopeTicket();
-                      return habits.logPast(habit.code, input);
-                    }}
-                    onLogged={(day, eventId) => {
-                      const ticket = missedTicket.current ?? scopeTicket();
-                      if (!ticketHolds(ticket)) return;
-                      setMissed({ message: `سُجّل ${fmt.day(day)}: ${habit.title_ar}`, eventId, ticket });
-                      habits.reload();
-                    }}
+                </div>
+                <div class="detail-part" data-part="plan">
+                  <PlanCard habit={habit} goals={goals.data} online={online} onSaved={reread} />
+                  <Card title="المرسى والتذكيرات">
+                    <p class="detail-anchor">{ANCHOR[habit.anchor]}</p>
+                    {habit.reminders.length === 0 ? (
+                      <>
+                        <p class="detail-note">لا تذكيرات.</p>
+                        <LinkButton href={`/habits/${encodeURIComponent(habit.code)}/edit`}>إضافة تذكير</LinkButton>
+                      </>
+                    ) : (
+                      <ul class="reminders">
+                        {habit.reminders.map((r) => (
+                          <li key={`${r.time}-${r.days_mask}`}>{`${r.time} · ${reminderDays(r.days_mask)}`}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </Card>
+                </div>
+                <div class="detail-part" data-part="log">
+                  <NotesThreadMount
+                    kind="habit"
+                    item={habit.code}
+                    pinned={loggedNotes(habits.logs, habit.code)}
                   />
-                )}
-                <PlanCard habit={habit} goals={goals.data} online={online} onSaved={reread} />
-                <NotesThreadMount
-                  kind="habit"
-                  item={habit.code}
-                  pinned={loggedNotes(habits.logs, habit.code)}
-                />
-                {!habit.system && (
-                  <ArchiveCard
-                    archived={!habit.active}
-                    online={online}
-                    busy={archive.busy}
-                    error={archive.error}
-                    onSet={(active) => void archive.set(active, !active)}
+                </div>
+                <div class="detail-part" data-part="overview">
+                  <VotesCount habit={habit} total={indicators.total_done} />
+                  <HabitAchievementsView
+                    query={kept}
+                    code={habit.code}
+                    abstain={habit.polarity === 'abstain'}
+                    rest={habit.polarity !== 'abstain' && habit.schedule_kind === 'every_day'}
+                    reason={habit.identity_text}
                   />
-                )}
+                </div>
+                <div class="detail-part" data-part="plan">
+                  {!habit.system && (
+                    <ArchiveCard
+                      archived={!habit.active}
+                      online={online}
+                      busy={archive.busy}
+                      error={archive.error}
+                      onSet={(active) => void archive.set(active, !active)}
+                    />
+                  )}
+                </div>
               </div>
             </div>
-          </>
+          </div>
         )}
       </StateFrame>
       {/* One live region, kept mounted: the note of an archive, else of a missed day, else of a log. */}

@@ -824,3 +824,50 @@ li.goal-item.goal-off {
   color: var(--ink-2);
   font-size: var(--fs-note);
 }
+
+/* V3-08 (§3.6): the board is two columns of the full width once it has room, the habits and their filters on the
+   right and «نظرة على العادات» on the left; one column on a phone, the card below the groups. */
+.habits-board {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-5);
+}
+
+.habits-main,
+.habits-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+@container (min-width: 860px) {
+  .habits-board.has-side {
+    grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+  }
+}
+
+/* V3-08 (A5-82): the habit page shows one of its three parts on a phone; the two columns show them all. */
+.detail-part {
+  display: contents;
+}
+
+.detail-parts {
+  margin-block-end: var(--sp-4);
+}
+
+@media (width >= 900px) {
+  .detail-parts {
+    display: none;
+  }
+}
+
+@media (width < 900px) {
+  .detail-page[data-show='overview'] [data-part]:not([data-part='overview']),
+  .detail-page[data-show='log'] [data-part]:not([data-part='log']),
+  .detail-page[data-show='plan'] [data-part]:not([data-part='plan']) {
+    display: none;
+  }
+}
