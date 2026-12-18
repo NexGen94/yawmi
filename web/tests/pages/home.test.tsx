@@ -81,6 +81,12 @@ afterEach(() => {
 const row = (title: string): HTMLElement =>
   within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByText(title).closest('li') as HTMLElement;
 
+/** «تخطي» of a row: behind its «⋯» on the home card of v3 (V3-04). */
+function skipOf(rowEl: HTMLElement): HTMLElement {
+  fireEvent.click(within(rowEl).getByRole('button', { name: /^خيارات: / }));
+  return within(rowEl).getByRole('button', { name: /^تخطي/ });
+}
+
 async function renderStory(data: Parameters<typeof routeFetch>[1] = {}): Promise<void> {
   routeFetch(fetchMock, data);
   render(<HomePage />);
@@ -153,7 +159,7 @@ describe('home: one-tap habits', () => {
 
   it('«تخطي» queues a skip', async () => {
     await renderStory();
-    fireEvent.click(within(row('إطفاء الشاشات')).getByRole('button', { name: /^تخطي/ }));
+    fireEvent.click(skipOf(row('إطفاء الشاشات')));
     await waitFor(async () => expect(await listPending()).toHaveLength(1));
     const [event] = await listPending();
     expect(event?.payload).toMatchObject({ habit_code: SLEEP_1.code, status: 'skip' });
@@ -216,7 +222,7 @@ describe('home: the morning and evening cards', () => {
     render(<HomePage />);
     await screen.findByText('حُفظت · 90 دقيقة مقررة');
     const focus = screen.getByRole('link', { name: 'بدء تركيز 90 دقيقة' });
-    expect(focus.getAttribute('href')).toBe('/focus');
+    expect(focus.getAttribute('href')).toBe('/focus?minutes=90');
     expect(focus.classList.contains('btn-primary')).toBe(true);
     expect(document.querySelectorAll('.btn-primary')).toHaveLength(1);
   });
@@ -332,6 +338,10 @@ describe('home: the four states come from the route', () => {
     expect(document.querySelector('.state-frame')?.getAttribute('aria-busy')).toBe('true');
     expect(document.querySelectorAll('.skeleton').length).toBeGreaterThan(3);
     expect(screen.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeTruthy();
+    // V3-04: once the board is drawn, the habits card is the one that waits for its read, busy, with its skeletons
+    const habits = await screen.findByRole('region', { name: 'العادات المستحقة' });
+    await waitFor(() => expect(habits.querySelector('.state-frame')?.getAttribute('aria-busy')).toBe('true'));
+    expect(habits.querySelectorAll('.skeleton').length).toBeGreaterThan(0);
   });
 
   it('empty: «لا عادات مستحقة اليوم» with «عادة جديدة», and the day cards stay', async () => {
@@ -347,7 +357,8 @@ describe('home: the four states come from the route', () => {
     render(<HomePage />);
     await screen.findByText('تعذّر التحميل');
     routeFetch(fetchMock);
-    fireEvent.click(screen.getByRole('button', { name: 'إعادة المحاولة' }));
+    // V3-04 (acceptance 2): each card has its own retry; the day's habits are retried from their card
+    fireEvent.click(within(screen.getByRole('region', { name: 'العادات المستحقة' })).getByRole('button', { name: 'إعادة المحاولة' }));
     await screen.findByText('3 من 6');
   });
 
@@ -447,7 +458,7 @@ describe('home: the note stays until the next action or a dismissal', () => {
     fireEvent.click(within(row('إطفاء الشاشات')).getByRole('button', { pressed: false }));
     await screen.findByText('سُجّل: إطفاء الشاشات');
     expect(delays).not.toContain(8000);
-    fireEvent.click(within(row('المشي')).getByRole('button', { name: /^تخطي/ }));
+    fireEvent.click(skipOf(row('المشي')));
     await screen.findByText('سُجّل تخطّي اليوم: المشي');
     expect(screen.queryByText('سُجّل: إطفاء الشاشات')).toBeNull();
   });
