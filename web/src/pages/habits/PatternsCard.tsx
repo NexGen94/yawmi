@@ -48,7 +48,7 @@ export function PatternsCard({ habit, logs, today, cycleFirst }: PatternsCardPro
       <Segmented<Span> label="المدة" options={SPANS} value={span} onChange={(value) => setSpan(value)} />
       <svg class="chart pattern-bars" role="img" aria-label={label} viewBox={`0 0 ${W} ${H}`} focusable="false">
         {pattern.map((p, i) => {
-          // right to left: the first day of the week on the right
+          // in the reading direction, the first day of the week at the inline start
           const x = W - (i + 1) * slot + slot * 0.2;
           const width = slot * 0.6;
           const height = p.rate === null ? 0 : Math.max(2, (BAR_BOTTOM - BAR_TOP) * p.rate);
