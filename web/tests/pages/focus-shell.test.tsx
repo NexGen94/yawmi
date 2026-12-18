@@ -7,9 +7,11 @@ import { LocationProvider } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearFollowUp, peekFollowUp } from '../../src/focus/start';
-import { loadSession } from '../../src/focus/timer';
+import { scopeTicket } from '../../src/data/cache';
+import { clearSession, loadEnding, loadSession, saveSession } from '../../src/focus/timer';
 import FocusPage from '../../src/pages/focus/index';
-import { resetSession } from '../../src/shell/session';
+import { pauseSession, resetSession } from '../../src/shell/session';
+import { FOCUS_KEY } from '../../src/shell/tabs';
 import { SessionBar } from '../../src/shell/SessionBar';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { routeFocus } from '../helpers/focus-fixtures';
@@ -86,7 +88,7 @@ describe('the focus session and the bar', () => {
     view.rerender(<Shell open={false} />);
     await waitFor(() => expect(barOf()?.getAttribute('data-kind')).toBe('focus'));
     await waitFor(() => expect(barOf()?.querySelector('.sess-left')?.textContent).toBe('متبقٍ 15:00'));
-    expect(barOf()?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus');
+    expect(barOf()?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus/session');
     view.rerender(<Shell open />);
     await screen.findByRole('timer');
     expect(screen.getByRole('timer').textContent).toBe('15:00');
@@ -131,7 +133,8 @@ describe('a pause across midnight', () => {
     view.rerender(<Shell open={false} />);
     await waitFor(() => expect(barOf()).not.toBeNull());
     press('إيقاف الجلسة مؤقتاً');
-    await waitFor(async () => expect((await loadSession())?.pausedAt).toBeDefined());
+    // the bar says it stands once it has read the pause: the button it shows is the one pressed next
+    await screen.findByRole('button', { name: 'استئناف الجلسة' });
     await clock(5);
     // the store holds the pause before the bar has read it back (the bar reads it again once told): wait for the
     // bar to say it, as a person waits for the button to turn into «استئناف»
@@ -162,5 +165,140 @@ describe('«تنفّس أولاً»', () => {
     fireEvent.click(link, { preventDefault: () => undefined });
     expect(peekFollowUp()).toMatchObject({ minutes: 25 });
     expect(await loadSession()).toBeNull();
+  });
+});
+
+// D-175: a pause made in another tab (its own session bar) reaches this tab's page: the clock stands here too, and
+// what is saved here is read from the stored session, so the minutes it stood are never counted as active.
+describe('a pause from another tab', () => {
+  /** What the other tab does: it writes the pause to the shared store (no listener of this tab hears that). */
+  async function pauseElsewhere(minutes: number): Promise<void> {
+    const stored = await loadSession();
+    if (stored === null) throw new Error('no session');
+    await saveSession({ ...stored, pausedAt: new Date(start0 + minutes * 60_000).toISOString() }, scopeTicket());
+  }
+  const ended = async () => (await listPending()).filter((e) => e.type === 'focus_ended').map((e) => e.payload as Record<string, unknown>);
+
+  it('the page follows the signal of the other tab: the clock stands and «استئناف» is offered', async () => {
+    await startSession();
+    await at(10);
+    await pauseElsewhere(10);
+    await act(async () => {
+      window.dispatchEvent(new StorageEvent('storage', { key: FOCUS_KEY, newValue: 'other-tab' }));
+    });
+    await screen.findByRole('button', { name: 'استئناف' });
+    await at(30);
+    expect(screen.getByRole('timer').textContent).toBe('15:00');
+  });
+
+  it('saves from the stored session even when no signal arrived: the minutes it stood are not active minutes', async () => {
+    await startSession();
+    await at(10);
+    await pauseElsewhere(10);
+    await at(30);
+    press('إنهاء');
+    fireEvent.click(await screen.findByRole('button', { name: 'حفظ الجلسة' }));
+    await waitFor(async () => expect(await ended()).toHaveLength(1));
+    const [event] = await ended();
+    // ten minutes ran, twenty stood still in the other tab's pause
+    expect(event).toMatchObject({ started_at: new Date(start0).toISOString(), actual_minutes: 10 });
+  });
+
+  it('a session another tab already saved is not saved again from the open wrap-up, and its frozen end goes', async () => {
+    await startSession();
+    await at(10);
+    press('إنهاء');
+    const saveButton = await screen.findByRole('button', { name: 'حفظ الجلسة' });
+    // the other tab saved it: the session and its end are gone from the store, no signal reached this tab
+    await clearSession();
+    fireEvent.click(saveButton);
+    await waitFor(async () => expect(await loadEnding()).toBeNull());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(await ended()).toHaveLength(0);
+  });
+
+  it('«إنهاء» on a session another tab already ended opens no wrap-up and leaves no frozen end', async () => {
+    await startSession();
+    await at(10);
+    await clearSession();
+    press('إنهاء');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(screen.queryByRole('button', { name: 'حفظ الجلسة' })).toBeNull();
+    expect(await loadEnding()).toBeNull();
+    expect(await ended()).toHaveLength(0);
+  });
+
+  it('a pause from this tab\'s bar tells the other tabs (a storage write they hear)', async () => {
+    const view = await startSession();
+    await at(5);
+    view.rerender(<Shell open={false} />);
+    await waitFor(() => expect(barOf()).not.toBeNull());
+    const before = localStorage.getItem(FOCUS_KEY);
+    await act(async () => {
+      await pauseSession();
+    });
+    expect(localStorage.getItem(FOCUS_KEY)).not.toBe(before);
+    expect(localStorage.getItem(FOCUS_KEY)).not.toBeNull();
+  });
+});
+
+// D-171 #15: the running session has its own route, /focus/session, as the meditation has /meditate/session. The
+// start page and the session page are one component, so nothing is lost on the way between them.
+describe('the route of the session', () => {
+  it('«بدء» moves to /focus/session in place (no new history entry), and saving comes back to /focus with the note', async () => {
+    const before = history.length;
+    await startSession();
+    await waitFor(() => expect(location.pathname).toBe('/focus/session'));
+    expect(history.length).toBe(before);
+    await at(10);
+    press('إنهاء');
+    fireEvent.click(await screen.findByRole('button', { name: 'حفظ الجلسة' }));
+    await waitFor(() => expect(location.pathname).toBe('/focus'));
+    expect(await screen.findByText(/^حُفظت الجلسة/)).toBeTruthy();
+  });
+
+  it('a session started from a link with ?goal lands on /focus/session without the query', async () => {
+    history.replaceState(null, '', '/focus?goal=G-1');
+    await startSession();
+    await waitFor(() => expect(location.pathname).toBe('/focus/session'));
+    expect(location.search).toBe('');
+  });
+
+  it('opened again on /focus/session with a stored session, it stays there and shows the clock (no bounce before the read)', async () => {
+    await startSession();
+    cleanup();
+    resetSession();
+    history.replaceState(null, '', '/focus/session');
+    routeFocus(fetchMock);
+    render(<Shell open />);
+    await screen.findByRole('timer');
+    expect(location.pathname).toBe('/focus/session');
+  });
+
+  it('a link away from a running session is followed: the page, still drawn while the next one loads, does not pull back', async () => {
+    await startSession();
+    await waitFor(() => expect(location.pathname).toBe('/focus/session'));
+    // the router keeps the focus page on the screen until the next page is loaded, with the new path already
+    act(() => {
+      history.pushState(null, '', '/breath');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 40)));
+    expect(location.pathname).toBe('/breath');
+  });
+
+  it('/focus/session with no session goes to /focus in place', async () => {
+    history.replaceState(null, '', '/focus/session');
+    routeFocus(fetchMock);
+    render(<Shell open />);
+    await screen.findByRole('button', { name: 'بدء' });
+    await waitFor(() => expect(location.pathname).toBe('/focus'));
+  });
+
+  it('the bar leads back to /focus/session', async () => {
+    const view = await startSession();
+    view.rerender(<Shell open={false} />);
+    await waitFor(() => expect(barOf()).not.toBeNull());
+    expect(barOf()?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus/session');
   });
 });

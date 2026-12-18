@@ -16,6 +16,7 @@ import { loadScope, setCurrentUser } from '../../src/sync/scope';
 import { USER_A, USER_B } from '../helpers/tokens';
 import { goals } from '../helpers/goals-fixtures';
 import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, type ProgressOut, routeFetch, todayOut } from '../helpers/today-fixtures';
+import { ENGLISH_GOAL } from '../helpers/habit-goal-fixtures';
 
 vi.mock('../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../src/sync/outbox')>()),
@@ -45,20 +46,7 @@ const PROGRESS: ProgressOut = {
 };
 
 const OVERVIEW: Overview = {
-  outcomes: [
-    {
-      code: 'G-00000007',
-      title: 'إتقان الإنجليزية',
-      track: 'مهني',
-      target_date: '2027-12-31',
-      status: 'جارٍ',
-      milestones_total: 4,
-      milestones_done: 1,
-      completion: 0.25,
-      habits: [],
-      next_milestone: { page_id: 'ms-7', title: 'اختبار المستوى', due_date: '2026-12-20', cycle_no: 2 },
-    },
-  ],
+  outcomes: [ENGLISH_GOAL],
   cards: [{ page_id: 'card-1', title: 'قراءة كتاب', status: null, outcome_codes: [], habits: [], habits_adherence_avg: null }],
 };
 

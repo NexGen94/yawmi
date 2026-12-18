@@ -1,8 +1,10 @@
 import type { TargetedKeyboardEvent } from 'preact';
 
-import { type Theme, useTheme } from '../settings/theme';
+import type { Theme } from '../settings/theme';
+import { useTheme } from '../settings/theme-choice';
 import { Icon, type IconShape } from '../ui/Icon';
-import { monitor, moon, sun } from '../ui/icons';
+import { sun } from '../ui/icons';
+import { monitor, moon } from '../ui/page-icons';
 
 const OPTIONS: readonly { value: Theme; label: string; icon: IconShape }[] = [
   { value: 'system', label: 'تلقائي', icon: monitor },
@@ -17,19 +19,15 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const selected = OPTIONS.findIndex((o) => o.value === theme);
 
   const onKeyDown = (event: TargetedKeyboardEvent<HTMLButtonElement>, index: number): void => {
-    let next: number;
-    if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = OPTIONS.length - 1;
-    else {
-      // In the right-to-left header ArrowLeft goes forward. (Not ui/direction: that module lives in the
-      // lazy chunk of the pages, and this control is in the first load.)
-      const rtl = event.currentTarget.closest('[dir]')?.getAttribute('dir') !== 'ltr';
-      const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
-      const back = rtl ? 'ArrowRight' : 'ArrowLeft';
-      const step = event.key === forward || event.key === 'ArrowDown' ? 1 : event.key === back || event.key === 'ArrowUp' ? -1 : 0;
-      if (step === 0) return;
-      next = (index + step + OPTIONS.length) % OPTIONS.length;
-    }
+    // The arrows only: a choice group answers no Home and no End (D-171, D-183). In the right-to-left header
+    // ArrowLeft goes forward. (Not ui/direction: that module lives in the lazy chunk of the pages, and this
+    // control is in the first load.)
+    const rtl = event.currentTarget.closest('[dir]')?.getAttribute('dir') !== 'ltr';
+    const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
+    const back = rtl ? 'ArrowRight' : 'ArrowLeft';
+    const step = event.key === forward || event.key === 'ArrowDown' ? 1 : event.key === back || event.key === 'ArrowUp' ? -1 : 0;
+    if (step === 0) return;
+    const next = (index + step + OPTIONS.length) % OPTIONS.length;
     event.preventDefault();
     const option = OPTIONS[next];
     if (!option) return;

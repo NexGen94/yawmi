@@ -143,11 +143,16 @@ class DeviceStore(Protocol):
         """Swap the refresh hash iff `old_hash` is current, the device is not revoked and the
         hash was issued (paired or last rotated) less than `max_age` ago; restart that clock.
 
-        A successful rotation keeps the replaced hash as the device's previous one. Reuse
-        detection (C-27): when `old_hash` is exactly that previous hash, the device is live and its
-        current hash is older than `REFRESH_REUSE_GRACE`, the device is revoked (push subscriptions
-        dropped, as `revoke` does) before `False` is returned. Any other wrong hash, the previous
-        one inside the grace, and an expired but current hash only return `False`."""
+        A successful rotation keeps the replaced hash as the device's previous one. The grace
+        (D-186): when `old_hash` is exactly that previous hash, `new_hash` is the device's current
+        hash (the successor the route derives from the token, `successor_refresh`), the device is
+        live and not a service device and its current hash is younger than `REFRESH_REUSE_GRACE`,
+        `True` is returned without a rotation and without any change (the caller hands that
+        successor out again; idempotent). Reuse detection (C-27): when `old_hash` is exactly the
+        previous hash past the grace, the
+        device is revoked (push subscriptions dropped, as `revoke` does) before `False` is
+        returned. Any other wrong hash, the previous one inside the grace with another successor,
+        and an expired but current hash only return `False`."""
         ...
 
     async def revoke(self, device_id: UUID, *, by_owner: UUID | None = None) -> bool:
@@ -161,6 +166,17 @@ class DeviceStore(Protocol):
     async def list_devices(self) -> list[DeviceInfo]:
         """Every device, oldest pairing first, for `yawmi-admin devices`."""
         ...
+
+
+def log_grace_replay(device_id: UUID, rotated_at: datetime, at: datetime) -> None:
+    """The audit line for a refresh replay the grace accepted (D-186): the device and the times
+    (the rotation the replay belongs to, and now), never a token, a hash or an address."""
+    log.info(
+        "refresh grace replay accepted (device=%s, rotated_at=%s, at=%s)",
+        device_id,
+        rotated_at.isoformat(),
+        at.isoformat(),
+    )
 
 
 def account_changed(request: Request, what: str) -> HTTPException:

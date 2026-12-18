@@ -3,14 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { HabitLog, WeekStart } from '../../src/domain/types';
-import {
-  countByFilter,
-  habitState,
-  matchesFilter,
-  type HabitState,
-  type HabitStateInput,
-  type StatusFilterValue,
-} from '../../src/progress/state';
+import { habitState, type HabitState, type HabitStateInput, type StatusFilterValue } from '../../src/progress/state';
+import { countByFilter, matchesFilter } from '../../src/progress/filter';
 
 interface Case {
   id: string;

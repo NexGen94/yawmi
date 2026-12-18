@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import type { BreathSessionOut } from '../breath/calc';
-import { onPersonChange } from '../sync/scope';
+import { onPersonChange, type ScopeTicket } from '../sync/scope';
 import type { Bell } from './bell';
 import { type BellChoice, DEFAULT_MINUTES } from './config';
 
@@ -22,9 +22,14 @@ export interface Choice {
 export interface StartPlan extends Choice {
   createdMs: number;
   player: Bell | null;
+  /** The person in force at «بدء التأمل» (SEC-7): the run begins, ends and is recorded for that person or for nobody. */
+  ticket: ScopeTicket;
   /** When the minutes began (the end of the settle, or «بدء الآن»; moved on by a pause that was resumed), once they
    *  have: a session page opened again after the session was put aside finds its place by it. */
   beganMs?: number;
+  /** The real start of the minutes. It never moves (a resume moves `beganMs`): it is the start the server is told,
+   *  and the day of the session (D-175). */
+  firstMs?: number;
 }
 
 export interface SavedNote {

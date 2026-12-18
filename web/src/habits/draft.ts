@@ -16,9 +16,13 @@ export interface DraftRequest {
   /** An indicator of the plan, for a draft with a numeric target. */
   kpi?: string | null;
   period?: HabitPeriod;
+  /** The person's own `fetch` (`scopeFetch`) when the draft is the first request of a longer action (SEC-7). */
+  fetch?: (request: Request) => Promise<Response>;
 }
 
-/** The suggested habit for the milestone or card `ref`. Never throws: a failure is `{ ok: false }`. */
+/** The suggested habit for the milestone or card `ref`. A failure is `{ ok: false }`, with one exception:
+ *  with `request.fetch` (`scopeFetch`), a token that names another person throws `UserChanged`, which the
+ *  caller's longer action turns into its own failure (SEC-7). */
 export async function requestDraft(ref: string, request: DraftRequest = {}): Promise<DraftResult> {
   const period = request.period ?? 'week';
   const body = request.kpi ? { kpi_code: request.kpi, period } : { period };
@@ -27,6 +31,7 @@ export async function requestDraft(ref: string, request: DraftRequest = {}): Pro
       params: { path: { ref } },
       body,
       signal: AbortSignal.timeout(DRAFT_TIMEOUT_MS),
+      ...(request.fetch ? { fetch: request.fetch } : {}),
     });
     return result.response.ok && result.data !== undefined ? { ok: true, draft: result.data } : { ok: false };
   } catch (error: unknown) {

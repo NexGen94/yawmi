@@ -75,7 +75,8 @@ describe('settings: رسالتي ورؤيتي', () => {
     await screen.findByRole('region', { name: 'رسالتي ورؤيتي' });
     fireEvent.input(screen.getByLabelText('رسالتي'), { target: { value: 'نص' } });
     fireEvent.click(screen.getByRole('button', { name: 'حفظ رسالتي ورؤيتي' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('تعذّر الحفظ');
+    // the page may hold another alert of its own (this server has no rest days to read): the save's is among them
+    await waitFor(() => expect(screen.getAllByRole('alert').map((a) => a.textContent ?? '')).toContainEqual(expect.stringContaining('تعذّر الحفظ')));
     expect((screen.getByLabelText('رسالتي') as HTMLTextAreaElement).value).toBe('نص');
   });
 });

@@ -5,11 +5,13 @@
 // has no heartbeat for 90 s belongs to a tab that is gone and is not read. The marker is the person's own: another
 // person's marker in the same browser is nothing to this one.
 
-import { useEffect, useState } from 'preact/hooks';
-
 import { storedUser } from '../sync/scope';
 
 export const RUN_KEY = 'yawmi.run';
+/** Written once each time this tab changes the stored focus session (a pause, a resume, a longer plan, the wrap-up):
+ *  the other tabs hear its `storage` event and read the session again (D-175). The tab that writes it hears nothing,
+ *  so no tab writes it back. */
+export const FOCUS_KEY = 'yawmi.focus';
 /** A marker older than this has no tab behind it. */
 export const FRESH_MS = 90_000;
 /** How often a tab that runs a session says so again. */
@@ -74,21 +76,21 @@ export function remoteRun(now: number = Date.now()): { kind: RunKind } | null {
   return { kind: marker.kind };
 }
 
-/** The marker as it changes, in this tab and from another: the key's `storage` events, and a slow tick for a marker that
- *  went stale without being removed. Draws again on a change. */
-export function useRemoteRun(): { kind: RunKind } | null {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const update = (event?: Event): void => {
-      if (event instanceof StorageEvent && event.key !== null && event.key !== RUN_KEY) return;
-      tick((n) => n + 1);
-    };
-    window.addEventListener('storage', update);
-    const timer = setInterval(update, HEARTBEAT_MS);
-    return () => {
-      window.removeEventListener('storage', update);
-      clearInterval(timer);
-    };
-  }, []);
-  return remoteRun();
+/** Tells the other tabs that this one changed the stored focus session: they read it again. */
+export function signalFocus(): void {
+  try {
+    localStorage.setItem(FOCUS_KEY, `${TAB}:${Date.now()}:${Math.random().toString(36).slice(2)}`);
+  } catch {
+    // a browser that refuses storage has no other tab to tell
+  }
+}
+
+/** `listener` is called when another tab changed the stored focus session (its `signalFocus`). */
+export function onFocusSignal(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const hear = (event: StorageEvent): void => {
+    if (event.key === FOCUS_KEY) listener();
+  };
+  window.addEventListener('storage', hear);
+  return () => window.removeEventListener('storage', hear);
 }

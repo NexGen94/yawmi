@@ -17,12 +17,17 @@ for (const order of ['first', 'second'] as const) {
       if (res.url().endsWith('/v1/auth/refresh')) refresh.push(res.status());
     });
 
+    // The home page draws the saved copies before the network answers, so its headings can be on screen before the
+    // refresh's response: wait for that response itself (PR 214: one refresh took 120 ms on the server, and the count
+    // was read while it was in flight). The test still fails when no refresh is sent.
+    const refreshed = page.waitForResponse((res) => res.url().endsWith('/v1/auth/refresh'));
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'العادات المستحقة' })).toBeVisible();
 
     expect(new URL(page.url()).pathname).toBe('/');
     expect(urls).not.toContain('/pair');
+    await refreshed;
     expect(refresh.length, 'the reload refreshed the session once').toBeGreaterThan(0);
     expect(refresh.filter((status) => status !== 200), 'refresh answers other than 200').toEqual([]);
 

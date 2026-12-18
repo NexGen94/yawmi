@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { loadTurnstile, type TurnstileApi } from '../../auth/captcha';
-import { useTheme } from '../../settings/theme';
+import { useTheme } from '../../settings/theme-choice';
 import { Button } from '../../ui/Button';
 
 /** What the page may ask of the widget: a fresh challenge (its token is single use). */

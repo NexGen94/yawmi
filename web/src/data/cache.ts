@@ -107,6 +107,17 @@ export function kvSetFor(key: string, value: unknown, ticket: ScopeTicket): Prom
   return putFor(KV_STORE, key, value, ticket);
 }
 
+/** Puts each value of `entries` at its key of `kv`, in one transaction, in the scope `ticket` was taken for:
+ *  all of them or none. Resolves false, writing nothing, when that scope is not the one in force. */
+export async function kvSetManyFor(entries: Record<string, unknown>, ticket: ScopeTicket): Promise<boolean> {
+  if (!ticketHolds(ticket)) return false;
+  const db = await openDb();
+  if (!ticketHolds(ticket)) return false;
+  const tx = db.transaction(KV_STORE, 'readwrite');
+  await Promise.all([...Object.entries(entries).map(([key, value]) => tx.store.put(value, key)), tx.done]);
+  return true;
+}
+
 /**
  * Delete one key from the `kv` store of the scope `ticket` was taken for. Resolves false, deleting
  * nothing, when that scope is not the one in force (the counterpart of `kvSetFor`).

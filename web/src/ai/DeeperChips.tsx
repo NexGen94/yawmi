@@ -4,7 +4,7 @@
 import { useState } from 'preact/hooks';
 
 import type { components } from '../api/schema';
-import { OPTIONS_MAX } from './guard';
+import { OPTIONS_MAX } from './lines';
 import './insight.css';
 
 type Priority = components['schemas']['Priority'];

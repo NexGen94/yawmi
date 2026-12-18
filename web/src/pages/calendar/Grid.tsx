@@ -104,8 +104,11 @@ export function Grid(props: GridProps) {
         {Array.from({ length: 7 }, (_, i) => {
           const weekday = (first + i) % 7;
           return (
-            <div key={weekday} class="cal-wd" role="columnheader" aria-label={WEEKDAYS[weekday]}>
+            // the whole name as text for a screen reader (a header named only by aria-label has no text: axe
+            // «empty-table-header»), the short one drawn
+            <div key={weekday} class="cal-wd" role="columnheader">
               <span aria-hidden="true">{WEEKDAYS_SHORT[weekday]}</span>
+              <span class="visually-hidden">{WEEKDAYS[weekday]}</span>
             </div>
           );
         })}

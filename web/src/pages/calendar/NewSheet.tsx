@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from 'preact/hooks';
 
 import { api } from '../../api/client';
+import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../../data/cache';
+import { scopeHeld } from '../../sync/scope';
 import type { components } from '../../api/schema';
 import { uuidv7 } from '../../domain/uuidv7';
 import { fmt } from '../../lib/format';
@@ -70,6 +72,9 @@ export interface NewSheetProps {
    *  «حذف الموعد» (`onDelete`). */
   editing?: AppointmentOut;
   onDelete?(appointment: AppointmentOut): void;
+  /** The person the sheet acts for (SEC-7): an edit's, taken when the appointment was pressed; without it, the one in
+   *  force when the sheet opened («جديد», often opened by the address). Nothing is sent for anyone else. */
+  ticket?: ScopeTicket;
   /** Saved: the sentence the page shows (what was added or changed, or that a retry found the appointment
    *  saved as first sent and which fields were not). A task is saved on the device (the page sends it). */
   onSaved(kind: NewKind, said: string): void;
@@ -95,17 +100,20 @@ function refusal(response: Response, error: unknown): Saved {
   return fail(NEW_WORDS.lost);
 }
 
-const sendAppointment = (body: AppointmentIn) => api.POST('/v1/appointments', { body });
+/** The `fetch` of the person the sheet acts for (`scopeFetch`): the write never goes out with another's token. */
+type ScopedFetch = (request: Request) => Promise<Response>;
+
+const sendAppointment = (body: AppointmentIn, fetch: ScopedFetch) => api.POST('/v1/appointments', { body, fetch });
 
 /** `tried`: an earlier try with this id may have been stored though its reply was lost. Only then can the
  *  stored row differ from what is sent now (it is the first copy: a resent create returns it unchanged),
  *  and the sentence names what was not saved; a first save says it was added however the reply is written. */
-async function saveAppointment(t: Typed, tz: string, id: string, tried: boolean): Promise<Saved> {
+async function saveAppointment(t: Typed, tz: string, id: string, tried: boolean, fetch: ScopedFetch): Promise<Saved> {
   const body = appointmentOf(t, tz, id);
   if (typeof body === 'string') return fail(body);
   let result: Awaited<ReturnType<typeof sendAppointment>>;
   try {
-    result = await sendAppointment(body);
+    result = await sendAppointment(body, fetch);
   } catch {
     return fail(NEW_WORDS.lost);
   }
@@ -116,12 +124,12 @@ async function saveAppointment(t: Typed, tz: string, id: string, tried: boolean)
 }
 
 /** The fields of a stored appointment that changed, sent with `PATCH`; nothing changed closes the sheet. */
-async function saveEdit(stored: AppointmentOut, first: Typed, now: Typed, tz: string): Promise<Saved> {
+async function saveEdit(stored: AppointmentOut, first: Typed, now: Typed, tz: string, fetch: ScopedFetch): Promise<Saved> {
   const patch = patchOf(stored, first, now, tz);
   if (typeof patch === 'string') return fail(patch);
   if (patch === null) return { done: true, said: '' };
   try {
-    const { data, error, response } = await api.PATCH('/v1/appointments/{appointment_id}', { params: { path: { appointment_id: stored.id } }, body: patch });
+    const { data, error, response } = await api.PATCH('/v1/appointments/{appointment_id}', { params: { path: { appointment_id: stored.id } }, body: patch, fetch });
     if (response.ok && data !== undefined) return { done: true, said: `${EDIT_WORDS.saved}: ${data.title}` };
     return response.status === 404 ? fail(EDIT_WORDS.gone) : refusal(response, error);
   } catch {
@@ -235,7 +243,8 @@ function AppointmentTimes(props: {
  *  it was opened on, or a stored appointment's fields. An appointment is sent to the server at once (it
  *  says so when it cannot be), with one id while the sheet is open; a task is saved on the device like
  *  every task and the sheet closes (the page sends it). One primary: «حفظ». */
-export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, onSaved, onClose }: NewSheetProps) {
+export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, ticket, onSaved, onClose }: NewSheetProps) {
+  const [own] = useState<ScopeTicket>(() => ticket ?? scopeTicket());
   const formId = useId();
   const first = useRef<Typed>(firstTyped(day, time, editing, tz));
   const opened = first.current;
@@ -293,24 +302,26 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
     setSaid(undefined);
   };
 
-  const save = (typed: Typed): Promise<Saved> => {
-    if (editing) return saveEdit(editing, first.current, typed, tz);
-    return appointment ? saveAppointment(typed, tz, appointmentId.current, triedId.current) : saveNewTask(typed);
+  const save = (typed: Typed, fetch: ScopedFetch): Promise<Saved> => {
+    if (editing) return saveEdit(editing, first.current, typed, tz, fetch);
+    return appointment ? saveAppointment(typed, tz, appointmentId.current, triedId.current, fetch) : saveNewTask(typed);
   };
 
-  const submit = async (event: Event): Promise<void> => {
-    event.preventDefault();
-    if (sending.current) return;
-    if (firstAlert === ALERT_INVALID || secondAlert === ALERT_INVALID) {
-      setSaid(NEW_WORDS.badAlert);
-      return;
-    }
-    sending.current = true;
-    setBusy(true);
-    const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(firstAlert, secondAlert), endDays: opened.endDays };
-    const problem = await save(typed);
-    sending.current = false;
-    setBusy(false);
+  /** Why the sheet sends nothing now: a word to say, `close` (the sheet goes), or `undefined` (it sends). */
+  const stopped = (): string | 'close' | undefined => {
+    if (firstAlert === ALERT_INVALID || secondAlert === ALERT_INVALID) return NEW_WORDS.badAlert;
+    // the page belongs to a person no longer in force here (another tab changed it): it keeps what was typed and
+    // says the save failed, as any request there does. A task is the outbox's to refuse (`enqueue`), as before.
+    if (appointment && !mayAct()) return NEW_WORDS.lost;
+    // a change of person since the sheet opened: what is typed is the previous person's (SEC-7). A held page keeps
+    // it and says it was not saved; any other closes the sheet.
+    if (ticketHolds(own)) return undefined;
+    if (!scopeHeld()) return 'close';
+    return appointment ? NEW_WORDS.lost : NEW_WORDS.taskLost;
+  };
+
+  /** What the page does with the answer of a save it sent. */
+  const answered = (problem: Saved): void => {
     if (problem.done) {
       if (appointment) renewId();
       onSaved(kind, problem.said);
@@ -321,6 +332,31 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
     setSaid(problem.said);
   };
 
+  const submit = async (event: Event): Promise<void> => {
+    event.preventDefault();
+    if (sending.current) return;
+    const stop = stopped();
+    if (stop === 'close') onClose();
+    else if (stop !== undefined) setSaid(stop);
+    if (stop !== undefined) return;
+    sending.current = true;
+    setBusy(true);
+    const typed: Typed = { title, dayText, allDay, start: appointment ? start : taskTime, end, note, alerts: alertMinutes(firstAlert, secondAlert), endDays: opened.endDays };
+    const problem = await save(typed, scopeFetch());
+    sending.current = false;
+    setBusy(false);
+    // a reply after a change of person: the page is the next person's, and is told nothing of it
+    if (ticketHolds(own)) answered(problem);
+  };
+
+  /** A field's setter that also clears what the sheet last said. */
+  const typing =
+    <T,>(set: (value: T) => void) =>
+    (value: T): void => {
+      set(value);
+      setSaid(undefined);
+    };
+
   return (
     <Drawer
       open
@@ -330,14 +366,8 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
     >
       <form id={formId} class="cal-new-form" onSubmit={(event) => void submit(event)} noValidate>
         {!editing && <Segmented label="النوع" options={KINDS} value={kind} onChange={switchKind} />}
-        <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={(v) => {
-            setTitle(v);
-            setSaid(undefined);
-          }} />
-        <Field label="اليوم" type="date" value={dayText} hint={readableDay(dayText)} onInput={(v) => {
-            setDayText(v);
-            setSaid(undefined);
-          }} />
+        <Field label="العنوان" value={title} maxLength={appointment ? APPOINTMENT_TITLE_MAX : 200} required autoComplete="off" onInput={typing(setTitle)} />
+        <Field label="اليوم" type="date" value={dayText} hint={readableDay(dayText)} onInput={typing(setDayText)} />
         {appointment ? (
           <AppointmentTimes allDay={allDay} onAllDay={setAllDay} start={start} end={end} hints={hints} onStart={(v) => {
               setStart(v);
@@ -347,8 +377,8 @@ export function NewSheet({ day, time, kind: firstKind, tz, editing, onDelete, on
           <Field label="الوقت (اختياري)" type="time" value={taskTime} onInput={setTaskTime} />
         )}
         <div class="cal-new-row">
-          <AlertSelect raw={firstRaw} onRaw={setFirstRaw} label="التنبيه" value={firstAlert} options={options} custom onChange={(v) => (setFirstAlert(v), setSaid(undefined))} />
-          <AlertSelect raw={secondRaw} onRaw={setSecondRaw} label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={(v) => (setSecondAlert(v), setSaid(undefined))} />
+          <AlertSelect raw={firstRaw} onRaw={setFirstRaw} label="التنبيه" value={firstAlert} options={options} custom onChange={typing(setFirstAlert)} />
+          <AlertSelect raw={secondRaw} onRaw={setSecondRaw} label="التنبيه الثاني" value={secondAlert} options={options} custom onChange={typing(setSecondAlert)} />
         </div>
         <Field label="ملاحظة (اختيارية)" multiline value={note} maxLength={TASK_NOTE_MAX} onInput={setNote} />
         {said !== undefined && (

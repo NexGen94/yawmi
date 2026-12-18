@@ -122,11 +122,11 @@ describe('the morning is one page (2أ)', () => {
     expect(radio('منخفض').getAttribute('aria-checked')).toBe('true');
     fireEvent.keyDown(radio('منخفض'), { key: 'ArrowRight' });
     expect(radio('منخفض جداً').getAttribute('aria-checked')).toBe('true');
-    fireEvent.keyDown(radio('منخفض جداً'), { key: 'End' });
-    expect(radio('عالٍ جداً').getAttribute('aria-checked')).toBe('true');
-    expect(radio('عالٍ جداً').getAttribute('tabindex')).toBe('0');
-    fireEvent.keyDown(radio('عالٍ جداً'), { key: 'Home' });
+    // V3-11 (D-171, D-183): a choice group answers no Home and no End (was: End chose «عالٍ جداً», Home «منخفض جداً»)
+    expect(fireEvent.keyDown(radio('منخفض جداً'), { key: 'End' }), 'End is left to the browser').toBe(true);
+    expect(fireEvent.keyDown(radio('منخفض جداً'), { key: 'Home' }), 'Home is left to the browser').toBe(true);
     expect(radio('منخفض جداً').getAttribute('aria-checked')).toBe('true');
+    expect(radio('منخفض جداً').getAttribute('tabindex')).toBe('0');
   });
 
   // V3-05 (plan 3.2): a new morning shows its three lines at once. Replaced «gratitude starts with one line, adds

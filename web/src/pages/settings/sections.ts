@@ -16,7 +16,8 @@ export type SectionId =
   | 'session'
   | 'privacy';
 
-const SECTION_IDS: readonly SectionId[] = [
+/** Every section, in the order of the page. */
+export const SECTION_IDS: readonly SectionId[] = [
   'profile',
   'notifications',
   'nudges',

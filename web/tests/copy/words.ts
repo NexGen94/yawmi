@@ -68,6 +68,10 @@ export const ADDRESS = new RegExp(String.raw`(^|[\s«(])(${ADDRESS_WORDS})(?=[\s
  *  everyone (R-handover M-19). Impersonal forms («وفي حال وجود», «يُستشار») are the way out. */
 export const GENDERED_THIRD = /(^|[\s«(])(?:ومن لديه|من لديه|ومن كان|صاحبها|صاحبه|بكلمات صاحبها)(?=[\s»).,:؟؛،]|$)/;
 
+/** A sentence that opens with a masculine state of the reader («متأخر بمحطة…», V3-09 review): it says a man for
+ *  everyone and reads as a verdict. A noun of the state is the way out («التأخر عن الوتيرة: …»). */
+export const GENDERED_STATE = /^\s*(?:متأخر|متقدم|مقصر|مقصّر)(?=[\s»).,:؟؛،]|$)/;
+
 /** Praise and blame: the app says what happened and nothing more. */
 export const JUDGEMENT = /(^|[\s«(])(ممتاز|رائع|أحسنت|أحسنتِ|مبروك|برافو|فاشل|كسول|تقصير|مقصّر|إهمال|للأسف|لم تُكمل|لم تكمل)(?=[\s»).,:؟؛،]|$)/;
 
@@ -105,6 +109,7 @@ export function problem(text: string, file: string): string | null {
   if (IMPERATIVE.test(text)) return 'imperative';
   if (ADDRESS.test(text)) return 'second person';
   if (GENDERED_THIRD.test(text)) return 'gendered third person';
+  if (GENDERED_STATE.test(text)) return 'gendered state';
   if (JUDGEMENT.test(text) && !NOT_JUDGEMENT.some((n) => n.file === file && n.text === text.trim())) return 'judgement';
   return null;
 }

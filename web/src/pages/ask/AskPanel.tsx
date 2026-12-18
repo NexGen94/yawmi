@@ -20,7 +20,8 @@ import {
   useAskState,
 } from '../../ai/conversation';
 import { ConsentNotice, SENT_ITEMS } from '../../ai/ConsentDialog';
-import { acceptInsight, type GroundedInsight, UNAVAILABLE_TEXT } from '../../ai/guard';
+import { acceptInsight, type GroundedInsight } from '../../ai/guard';
+import { UNAVAILABLE_TEXT } from '../../ai/lines';
 import { PROVIDER_LABELS } from '../../ai/providers';
 import { SourceCards } from '../../ai/SourceCards';
 import { type AiResult, unwrapAi, useAi } from '../../ai/useAi';
@@ -36,7 +37,8 @@ import { Button } from '../../ui/Button';
 import { Disclosure } from '../../ui/Disclosure';
 import { Field } from '../../ui/Field';
 import { Icon } from '../../ui/Icon';
-import { max, plus, send as sendIcon } from '../../ui/icons';
+import { plus } from '../../ui/icons';
+import { max, send as sendIcon } from '../../ui/page-icons';
 import { Skeleton } from '../../ui/Skeleton';
 import { RangeChips } from './RangeChips';
 import { Suggestions } from './Suggestions';

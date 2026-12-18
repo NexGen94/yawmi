@@ -4,7 +4,7 @@ import { takeCelebration } from '../../../settings/celebrations';
 import { Button } from '../../../ui/Button';
 import { Card } from '../../../ui/Card';
 import { Icon } from '../../../ui/Icon';
-import { x } from '../../../ui/icons';
+import { x } from '../../../ui/page-icons';
 import { LinkButton } from '../../home/LinkButton';
 import { celebrationWord, milestoneName, type AchievementsOut } from './data';
 

@@ -13,6 +13,7 @@ import type { components } from '../../src/api/schema';
 import { kvSet } from '../../src/data/cache';
 import SettingsPage from '../../src/pages/settings/index';
 import { saveRest } from '../../src/pages/settings/RestDaySection';
+import { WEEKDAYS } from '../../src/habits/days';
 import { celebrationsEnabled } from '../../src/settings/celebrations';
 import { closeDb } from '../../src/sync/outbox';
 import { loadScope, scopeTicket, setCurrentUser } from '../../src/sync/scope';
@@ -74,13 +75,27 @@ async function open(settings: Partial<typeof SETTINGS> = {}): Promise<void> {
 
 const patches = (): unknown[] => server.called('PATCH', '/v1/settings').map((c) => c.body);
 
+// V3-09: the rest day is a strip of the seven days and «بلا يوم راحة» (a radio group), shown at once, not a list.
+const restStrip = (card: HTMLElement): HTMLElement => within(card).getByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+const REST_NAMES = [...WEEKDAYS, 'بلا يوم راحة'];
+/** The value the strip holds: the weekday as text ('0'..'6'), or 'none'. */
+function restValue(card: HTMLElement): string {
+  const on = within(restStrip(card)).getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true');
+  const i = REST_NAMES.indexOf(on?.textContent?.trim() ?? '');
+  return i === 7 ? 'none' : String(i);
+}
+function restPick(card: HTMLElement, value: string): void {
+  fireEvent.click(within(restStrip(card)).getByRole('radio', { name: value === 'none' ? 'بلا يوم راحة' : WEEKDAYS[Number(value)] }));
+}
+
 describe('settings: يوم الراحة', () => {
   it('is Friday unless changed, and says a change is in force from today', async () => {
     await open();
     const card = await screen.findByRole('region', { name: 'يوم الراحة' });
-    const select = (await within(card).findByLabelText('يوم الراحة الأسبوعي')) as HTMLSelectElement;
-    expect(select.value).toBe('5');
-    expect(select.selectedOptions[0]?.textContent).toBe('الجمعة');
+    await within(card).findByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+    expect(restValue(card)).toBe('5');
+    expect(within(restStrip(card)).getByRole('radio', { name: 'الجمعة' }).getAttribute('aria-checked')).toBe('true');
+    expect(within(restStrip(card)).getAllByRole('radio')).toHaveLength(8);
     expect(card.textContent).toContain('التغيير يسري من اليوم، ولا يتبدّل حكم يوم مضى');
     expect((within(card).getByRole('button', { name: 'حفظ يوم الراحة' }) as HTMLButtonElement).disabled).toBe(true);
   });
@@ -88,7 +103,8 @@ describe('settings: يوم الراحة', () => {
   it('a change is saved to the server with its own id and no date (the server sets it), then shown', async () => {
     await open();
     const card = await screen.findByRole('region', { name: 'يوم الراحة' });
-    fireEvent.change(await within(card).findByLabelText('يوم الراحة الأسبوعي'), { target: { value: '6' } });
+    await within(card).findByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+    restPick(card, '6');
     const btn = within(card).getByRole('button', { name: 'حفظ يوم الراحة' }) as HTMLButtonElement;
     fireEvent.click(btn);
     await within(card).findByText('تم الحفظ');
@@ -102,7 +118,8 @@ describe('settings: يوم الراحة', () => {
   it('«بلا يوم راحة» sends no weekday', async () => {
     await open();
     const card = await screen.findByRole('region', { name: 'يوم الراحة' });
-    fireEvent.change(await within(card).findByLabelText('يوم الراحة الأسبوعي'), { target: { value: 'none' } });
+    await within(card).findByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+    restPick(card, 'none');
     fireEvent.click(within(card).getByRole('button', { name: 'حفظ يوم الراحة' }));
     await waitFor(() => expect(restPuts).toEqual([expect.objectContaining({ weekday: null })]));
   });
@@ -110,11 +127,11 @@ describe('settings: يوم الراحة', () => {
   it("forgets one person's saved and unsaved choice when the person in this tab changes", async () => {
     await open();
     const card = await screen.findByRole('region', { name: 'يوم الراحة' });
-    const select = (await within(card).findByLabelText('يوم الراحة الأسبوعي')) as HTMLSelectElement;
-    fireEvent.change(select, { target: { value: '6' } });
+    await within(card).findByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+    restPick(card, '6');
     fireEvent.click(within(card).getByRole('button', { name: 'حفظ يوم الراحة' }));
     await within(card).findByText('تم الحفظ');
-    fireEvent.change(select, { target: { value: '0' } });
+    restPick(card, '0');
     // another person signs in here: their rest day is the server's (Wednesday), untouched by the last one's
     rest = { weekday: 3, changes: [{ weekday: 3, effective_from: '2026-10-01' }] };
     setAccessToken(tokenFor(USER_B));
@@ -122,7 +139,7 @@ describe('settings: يوم الراحة', () => {
     // the section may draw new nodes for the new person: read the card and its list afresh each time
     const fresh = (): HTMLElement => screen.getByRole('region', { name: 'يوم الراحة' });
     await waitFor(
-      () => expect((within(fresh()).getByLabelText('يوم الراحة الأسبوعي') as HTMLSelectElement).value).toBe('3'),
+      () => expect(restValue(fresh())).toBe('3'),
       { timeout: 4000 },
     );
     expect(fresh().textContent).toContain('آخر تغيير يسري من الخميس، 1 أكتوبر 2026');
@@ -131,7 +148,8 @@ describe('settings: يوم الراحة', () => {
   it("the last person's «تم الحفظ» goes when the person in this tab changes", async () => {
     await open();
     const card = await screen.findByRole('region', { name: 'يوم الراحة' });
-    fireEvent.change(await within(card).findByLabelText('يوم الراحة الأسبوعي'), { target: { value: '6' } });
+    await within(card).findByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+    restPick(card, '6');
     fireEvent.click(within(card).getByRole('button', { name: 'حفظ يوم الراحة' }));
     await within(card).findByText('تم الحفظ');
     rest = { weekday: 3, changes: [] };
@@ -139,7 +157,7 @@ describe('settings: يوم الراحة', () => {
     setCurrentUser(USER_B);
     const fresh = (): HTMLElement => screen.getByRole('region', { name: 'يوم الراحة' });
     await waitFor(
-      () => expect((within(fresh()).getByLabelText('يوم الراحة الأسبوعي') as HTMLSelectElement).value).toBe('3'),
+      () => expect(restValue(fresh())).toBe('3'),
       { timeout: 4000 },
     );
     expect(fresh().textContent).not.toContain('تم الحفظ');
@@ -158,15 +176,15 @@ describe('settings: يوم الراحة', () => {
       };
       await open();
       const card = await screen.findByRole('region', { name: 'يوم الراحة' });
-      const select = (await within(card).findByLabelText('يوم الراحة الأسبوعي')) as HTMLSelectElement;
-      expect(select.value).toBe('6');
+      await within(card).findByRole('radiogroup', { name: 'يوم الراحة الأسبوعي' });
+      expect(restValue(card)).toBe('6');
       expect(card.textContent).toContain('يوم الراحة الآن الجمعة، ويسري يوم السبت من الأحد، 15 نوفمبر 2026');
       expect(card.textContent).toContain('لا يكسر سلسلة عادة كل يوم');
       expect(card.textContent).toContain('وتغيير قبل مرور أسبوع على سابقه يسري بعد أسبوع منه');
       const btn = within(card).getByRole('button', { name: 'حفظ يوم الراحة' }) as HTMLButtonElement;
       expect(btn.disabled).toBe(true);
       // the day in force cancels the change that waits
-      fireEvent.change(select, { target: { value: '5' } });
+      restPick(card, '5');
       expect(btn.disabled).toBe(false);
       // the server replaces the waiting change with Friday on its own day: it changes nothing, so no note
       putAnswer = {
@@ -179,7 +197,7 @@ describe('settings: يوم الراحة', () => {
       fireEvent.click(btn);
       await waitFor(() => expect(restPuts).toEqual([expect.objectContaining({ weekday: 5 })]));
       await within(card).findByText('تم الحفظ');
-      expect(select.value).toBe('5');
+      expect(restValue(card)).toBe('5');
       expect(card.textContent).not.toContain('يسري يوم');
       expect(card.textContent).not.toContain('آخر تغيير يسري من');
     } finally {
@@ -205,6 +223,14 @@ describe('settings: المراجعة الأسبوعية', () => {
     const day = screen.getByRole('region', { name: 'تذكيرات اليوم والمتأخرات' });
     expect(within(day).queryByLabelText('وقت تذكير المراجعة')).toBeNull();
     expect(within(day).getByLabelText('وقت تذكير المساء')).toBeTruthy();
+  });
+
+  it('its days are a strip in view, not folded under a summary (V3-09)', async () => {
+    await open();
+    const card = screen.getByRole('region', { name: 'المراجعة الأسبوعية' });
+    const days = within(card).getByRole('group', { name: 'أيام تذكير المراجعة' });
+    expect(days.closest('details')).toBeNull();
+    expect(within(days).getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed'))).toHaveLength(7);
   });
 
   it('switching it off patches weekly_review_enabled and hides its reminder row', async () => {

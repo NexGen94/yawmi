@@ -2,6 +2,7 @@ import { useLocation } from 'preact-iso';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { useNow } from '../../breath/useClock';
+import { ticketHolds } from '../../data/cache';
 import { createBell } from '../../meditate/bell';
 import { type Feeling, sessionSeconds } from '../../meditate/calc';
 import { ANSWERS, bellMarks, CHECKIN, CUE, MIN_RECORDED_SECONDS, POSTURE, SAFETY_TEXT, SETTLE_SECONDS } from '../../meditate/config';
@@ -50,6 +51,10 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   const bellRef = useRef(plan.player);
   const natural = useRef(false);
   const waiting = useRef<Finished | null>(null);
+  // The person of the session, decided at «بدء التأمل» (SEC-7): its run begins, ends and is recorded for that person or
+  // for nobody. A change of person in this tab does not hold the page and does not unmount it (the shell drops the run,
+  // the page stays), so without this the minutes would begin or be recorded under the next person with this plan.
+  const ticket = plan.ticket;
   const [hard, setHard] = useState(false);
   const headingRef = useRef<HTMLHeadingElement | null>(null);
 
@@ -63,7 +68,10 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   // The page holds the run while it is open; leaving it puts the run aside on the session bar.
   useEffect(() => holdRun('meditate'), []);
 
-  const record = useCallback((finished: Finished, feeling: Feeling | null): void => recordMeditation(plan, finished, feeling), [plan]);
+  const record = useCallback(
+    (finished: Finished, feeling: Feeling | null): void => recordMeditation(plan, finished, feeling, ticket),
+    [plan, ticket],
+  );
   const settle = useCallback(
     (feeling: Feeling | null): void => {
       const finished = waiting.current;
@@ -78,6 +86,12 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
 
   const begin = (startedMs: number): void => {
     if (stageRef.current.kind !== 'settle') return;
+    // another person is in force: no run begins for them with this plan, and nothing is written
+    if (!ticketHolds(ticket)) {
+      bellRef.current?.cancel();
+      toIdle();
+      return;
+    }
     // another session running holds the bell and the bar: this one does not begin (the start page does not offer it)
     if (!beginMeditationRun(plan, startedMs)) {
       bellRef.current?.cancel();
@@ -88,6 +102,12 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
   };
   const finish = (startedMs: number, elapsedMs: number): void => {
     if (stageRef.current.kind !== 'run') return;
+    // another person is in force: the shell already let go of this run; nothing is recorded, for anyone
+    if (!ticketHolds(ticket)) {
+      bellRef.current?.cancel();
+      toIdle();
+      return;
+    }
     endRun({ kind: 'meditate' });
     const seconds = sessionSeconds(elapsedMs, plannedSeconds);
     if (seconds < MIN_RECORDED_SECONDS) {
@@ -96,7 +116,9 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
       toIdle();
       return;
     }
-    const finished: Finished = { startedMs, seconds, completed: seconds >= plannedSeconds };
+    // the real start is told, not the clock moved on by the pauses: the session stays on the day it began (D-175)
+    const first = plan.firstMs ?? startedMs;
+    const finished: Finished = { startedMs: first, stoodMs: startedMs - first, seconds, completed: seconds >= plannedSeconds };
     if (finished.completed) natural.current = true;
     else bellRef.current?.cancel();
     waiting.current = finished;
@@ -181,7 +203,7 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
 
   const soundButton = (
     <button type="button" class="btn btn-quiet med-sound" aria-pressed={sound ? 'true' : 'false'} onClick={toggleSound}>
-      صوت الجرس
+      <span>صوت الجرس</span>
       <span class="med-sound-state" aria-hidden="true">
         {sound ? 'يعمل' : 'مكتوم'}
       </span>
@@ -278,13 +300,13 @@ export function MeditateSession({ plan }: { plan: StartPlan }) {
           </div>
         ) : (
           <>
-            <div class="med-answers" role="group" aria-labelledby="med-question">
+            <fieldset class="med-answers" aria-labelledby="med-question">
               {ANSWERS.map((a) => (
                 <Button key={a.feeling} onClick={() => (a.feeling === 'tense' ? setHard(true) : answer(a.feeling))}>
                   {a.label}
                 </Button>
               ))}
-            </div>
+            </fieldset>
             <p class="med-note">{CHECKIN.note}</p>
             <div class="med-actions">
               <Button onClick={() => answer(null)}>{CHECKIN.skip}</Button>

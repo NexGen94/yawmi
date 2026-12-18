@@ -249,17 +249,26 @@ test('meditate: the length, the start and the end with the keyboard alone', asyn
   expect(await meditationsToday(api)).toBe(before);
 });
 
-test('goals: the view switcher is one tab stop and the arrows follow the eye in RTL', async ({ paired: page }) => {
+test('goals: every view is its own Tab stop, Enter or Space chooses it (D-171), and the arrows still follow the eye in RTL', async ({ paired: page }) => {
   await page.goto('/goals?view=tree');
   await expect(page.getByRole('heading', { level: 1, name: 'الأهداف' })).toBeVisible();
   await expect(page.locator('main .skeleton')).toHaveCount(0);
   const group = page.getByRole('radiogroup', { name: 'العرض' });
-  await expect(group.locator('[role="radio"][tabindex="0"]')).toHaveCount(1);
-  await tabTo(page, group.locator('[role="radio"][tabindex="0"]'));
-  await page.keyboard.press('ArrowLeft');
-  await expect(page.getByRole('radio', { name: 'الجدول', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await expect(group.locator('[role="radio"][tabindex="-1"]')).toHaveCount(0);
+  const tree = page.getByRole('radio', { name: 'الشجرة', exact: true });
+  const table = page.getByRole('radio', { name: 'الجدول', exact: true });
+  await tabTo(page, tree);
+  await page.keyboard.press('Tab');
+  await expect(table).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(table).toHaveAttribute('aria-checked', 'true');
   await expect(page).toHaveURL(/view=table/);
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'الشجرة', exact: true })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Shift+Tab');
+  await expect(tree).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(tree).toHaveAttribute('aria-checked', 'true');
   await expect(page).toHaveURL(/view=tree/);
+  await page.keyboard.press('ArrowLeft');
+  await expect(table).toHaveAttribute('aria-checked', 'true');
+  await expect(page).toHaveURL(/view=table/);
 });

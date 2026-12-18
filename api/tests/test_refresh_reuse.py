@@ -5,13 +5,17 @@ Each rotation keeps the hash it replaced (`devices.prev_refresh_hash`, migration
 exactly that previous token for a live device whose hash was last rotated more than
 `REFRESH_REUSE_GRACE` ago is reuse: the device is revoked and its push subscriptions dropped, so
 whoever holds the newer token (the thief or the owner) loses it too, and the next refresh says
-`revoked`. Inside the grace it is a plain 401 and nothing changes (two refreshes racing with one
-token, a retry after a lost reply). Any other wrong token (random text with a known device id, a
+`revoked`. Inside the grace (D-186) the previous token is accepted once and answers with the very
+successor its rotation issued (a reload while the startup refresh was in flight, two refreshes
+racing with one token): the session goes on and nothing else changes. A second replay inside the
+grace is reuse, as one past it. Any other wrong token (random text with a known device id, a
 token two rotations old) is a plain 401 that changes nothing: knowing a device id is not enough to
 log anyone out (C-27 fix). A current hash that is merely too old is no reuse either. The answer to
 the reused token itself is the same 401 as before: no new oracle.
 """
 
+import asyncio
+import logging
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from typing import Any
@@ -23,7 +27,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport
 from pydantic import SecretStr
 
-from yawmi.auth.tokens import REFRESH_REUSE_GRACE, hash_refresh, new_refresh
+from yawmi.auth.tokens import REFRESH_REUSE_GRACE, hash_refresh, new_refresh, successor_refresh
 from yawmi.main import create_app
 from yawmi.push.memory_store import InMemoryPushStore
 from yawmi.settings import Settings
@@ -90,8 +94,9 @@ class World:
         return device.revoked_at is not None and device.refresh_hash is None
 
     async def rotate(self, device_id: UUID, raw: str) -> str | None:
-        """One rotation as the route does it: the new raw token, or `None` if refused."""
-        new_raw, new_digest = new_refresh()
+        """One rotation as the route does it (the successor derived from `raw`): the raw token the
+        route would hand out, or `None` if refused."""
+        new_raw, new_digest = successor_refresh(raw, device_id, SECRET)
         ok = await self.backend.devices.rotate_refresh(
             device_id, hash_refresh(raw), new_digest, max_age=TTL
         )
@@ -129,16 +134,138 @@ async def test_a_rotated_token_presented_again_revokes_the_device(world: World) 
     assert await world.rotate(device_id, second) is None  # the newer token is dead too
 
 
-async def test_inside_the_grace_a_replay_is_refused_and_changes_nothing(world: World) -> None:
+async def test_inside_the_grace_the_predecessor_once_gets_its_successor_back(world: World) -> None:
+    """D-186 (was: inside the grace a replay is refused and changes nothing). The reply to the first
+    rotation never arrived: the same old token, once, gets the successor that rotation issued."""
     device_id, first = await world.device()
     second = await world.rotate(device_id, first)
     assert second is not None
     await world.age(device_id, REFRESH_REUSE_GRACE - timedelta(seconds=5))
 
-    assert await world.rotate(device_id, first) is None
+    assert await world.rotate(device_id, first) == second  # the same successor, no new family
     assert not await world.revoked(device_id)
     assert await world.push_count(device_id) == 1
-    assert await world.rotate(device_id, second) is not None
+    assert await world.rotate(device_id, second) is not None  # the session goes on
+
+
+async def test_replays_inside_the_grace_are_idempotent_and_reuse_past_it(world: World) -> None:
+    """HOLD (idempotent grace, was: a second replay inside the grace is reuse): every replay inside
+    the grace gets the same successor and changes nothing; past the grace it is reuse."""
+    device_id, first = await world.device()
+    second = await world.rotate(device_id, first)
+    assert second is not None
+    for _ in range(3):
+        assert await world.rotate(device_id, first) == second
+    assert not await world.revoked(device_id)
+    assert await world.push_count(device_id) == 1
+
+    await world.age(device_id, PAST_GRACE)
+    assert await world.rotate(device_id, first) is None
+    assert await world.revoked(device_id)
+    assert await world.push_count(device_id) == 0
+    assert await world.rotate(device_id, second) is None
+
+
+async def test_every_accepted_replay_is_logged_and_one_past_the_grace_is_reuse(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Audit (security review of D-186): every replay the grace accepts is one `yawmi.auth` line
+    with the device id and the times, never a token, a hash or an address. A plain rotation logs
+    nothing, and a replay past the grace is still reuse (revoked, no audit line)."""
+    device_id, first = await world.device()
+    with caplog.at_level(logging.INFO, logger="yawmi.auth"):
+        second = await world.rotate(device_id, first)
+        assert second is not None
+        assert not [r for r in caplog.records if "grace" in r.getMessage()]  # a rotation: silent
+
+        assert await world.rotate(device_id, first) == second
+        assert await world.rotate(device_id, first) == second
+    accepted = [r for r in caplog.records if "grace replay accepted" in r.getMessage()]
+    assert len(accepted) == 2
+    assert {r.name for r in accepted} == {"yawmi.auth"}
+    line = accepted[0].getMessage()
+    assert str(device_id) in line
+    assert "rotated_at=" in line
+    assert "at=" in line
+    for secret in (first, second, hash_refresh(first), hash_refresh(second)):
+        assert secret not in caplog.text
+
+    caplog.clear()
+    await world.age(device_id, PAST_GRACE)
+    with caplog.at_level(logging.INFO, logger="yawmi.auth"):
+        assert await world.rotate(device_id, first) is None
+    assert await world.revoked(device_id)
+    assert await world.push_count(device_id) == 0
+    assert not [r for r in caplog.records if "grace replay accepted" in r.getMessage()]
+
+
+async def test_a_replay_whose_current_hash_is_not_its_successor_is_refused(world: World) -> None:
+    """The grace answers only with the successor derived from the presented token: a device whose
+    current hash came from elsewhere (a token rotated before D-186, random) gets the old plain 401
+    inside the grace, and nothing changes."""
+    device_id, first = await world.device()
+    newer, newer_digest = new_refresh()
+    assert await world.backend.devices.rotate_refresh(
+        device_id, hash_refresh(first), newer_digest, max_age=TTL
+    )
+    assert await world.rotate(device_id, first) is None
+    assert not await world.revoked(device_id)
+    assert await world.rotate(device_id, newer) is not None
+
+
+async def test_a_replay_for_a_revoked_device_inside_the_grace_is_refused(world: World) -> None:
+    device_id, first = await world.device()
+    assert await world.rotate(device_id, first) is not None
+    assert await world.backend.devices.revoke(device_id)
+    assert await world.rotate(device_id, first) is None
+
+
+async def test_a_replay_with_another_device_or_another_users_token_succeeds_nowhere(
+    world: World,
+) -> None:
+    """Isolation: the grace is per device. My predecessor under your device id, or your token under
+    mine, is a plain wrong token: refused, nobody revoked, and my own one replay is still there."""
+    mine, first = await world.device()
+    theirs, their_raw = await world.device()
+    second = await world.rotate(mine, first)
+    assert second is not None
+    their_next = await world.rotate(theirs, their_raw)
+    assert their_next is not None
+
+    assert await world.rotate(theirs, first) is None
+    assert await world.rotate(mine, their_raw) is None
+    assert successor_refresh(first, theirs, SECRET) != successor_refresh(first, mine, SECRET)
+    assert not await world.revoked(mine)
+    assert not await world.revoked(theirs)
+    assert await world.rotate(mine, first) == second
+    assert await world.rotate(theirs, their_raw) == their_next
+
+
+async def test_two_rotations_racing_with_one_token_get_the_same_successor(world: World) -> None:
+    """(e) Concurrency: two refreshes with the same token at once. One rotates, the other gets the
+    grace; both hold the same successor, which is the device's only live hash: never two."""
+    device_id, first = await world.device()
+    a, b = await asyncio.gather(world.rotate(device_id, first), world.rotate(device_id, first))
+    assert a is not None
+    assert a == b
+    assert not await world.revoked(device_id)
+    device = await world.backend.devices.get_device(device_id)
+    assert device is not None
+    assert device.refresh_hash == hash_refresh(a)
+    assert await world.rotate(device_id, a) is not None
+
+
+def test_the_successor_is_derived_per_token_device_and_secret() -> None:
+    device_id, other = uuid4(), uuid4()
+    raw, digest = successor_refresh("token", device_id, SECRET)
+    assert (raw, digest) == successor_refresh("token", device_id, SECRET)
+    assert digest == hash_refresh(raw)
+    assert len(raw) == 43  # the shape of `new_refresh`: 256 bits, URL-safe, unpadded
+    assert raw.replace("-", "").replace("_", "").isalnum()
+    assert raw != successor_refresh("token2", device_id, SECRET)[0]
+    assert raw != successor_refresh("token", other, SECRET)[0]
+    assert raw != successor_refresh("token", device_id, SECRET + "x")[0]
+    assert successor_refresh("\ud800", device_id, SECRET)[1]  # a lone surrogate hashes, no error
 
 
 async def test_a_current_token_past_the_ttl_is_refused_but_not_revoked(world: World) -> None:
@@ -207,12 +334,12 @@ async def test_a_token_two_rotations_old_is_refused_and_revokes_nothing(world: W
 
 
 async def test_a_replay_inside_the_grace_then_again_past_it_revokes(world: World) -> None:
-    """A lost reply retried at once is refused and harmless; the same old token presented again once
-    the grace is over is reuse."""
+    """A lost reply retried at once gets the successor back (D-186; was: refused and harmless); the
+    same old token presented again once the grace is over is reuse."""
     device_id, first = await world.device()
     second = await world.rotate(device_id, first)
     assert second is not None
-    assert await world.rotate(device_id, first) is None  # at once: inside the grace
+    assert await world.rotate(device_id, first) == second  # at once: inside the grace
     assert not await world.revoked(device_id)
 
     await world.age(device_id, PAST_GRACE)
@@ -339,3 +466,80 @@ async def test_through_the_route_a_random_token_is_a_plain_401_and_the_session_l
     client.cookies.clear()
     real = await client.post("/v1/auth/refresh", **ask(first))
     assert real.status_code == 200
+
+
+@pytest.mark.parametrize("carrier", ["body", "cookie"])
+async def test_through_the_route_a_reload_during_the_startup_refresh_keeps_the_session(
+    world: World, client: httpx.AsyncClient, carrier: str
+) -> None:
+    """The e2e failure (CI run 50271056500, `e2e/tasks.spec.ts:122`): the server rotated, the reply
+    was lost to a reload, the reload sends the old token. It gets the same successor, and the
+    session goes on."""
+    device_id, first = await world.device("web" if carrier == "cookie" else "iphone")
+
+    def ask(raw: str) -> dict[str, Any]:
+        if carrier == "body":
+            return {"json": {"device_id": str(device_id), "refresh_token": raw}}
+        return {"headers": {"Cookie": f"yawmi_rt={device_id}.{raw}"}}
+
+    def issued(response: httpx.Response) -> str:
+        if carrier == "body":
+            return response.json()["refresh_token"]
+        return response.cookies["yawmi_rt"].split(".", 1)[1]
+
+    lost = await client.post("/v1/auth/refresh", **ask(first))  # its reply never reached the page
+    assert lost.status_code == 200
+    client.cookies.clear()
+
+    reload = await client.post("/v1/auth/refresh", **ask(first))
+    assert reload.status_code == 200
+    assert "x-yawmi-session" not in reload.headers
+    assert issued(reload) == issued(lost)
+    assert not await world.revoked(device_id)
+    client.cookies.clear()
+    assert (await client.post("/v1/auth/refresh", **ask(issued(reload)))).status_code == 200
+
+
+async def test_through_the_route_two_racing_refreshes_share_one_successor(
+    world: World, client: httpx.AsyncClient
+) -> None:
+    device_id, first = await world.device("web")
+    cookie = {"Cookie": f"yawmi_rt={device_id}.{first}"}
+    a, b = await asyncio.gather(
+        client.post("/v1/auth/refresh", headers=cookie),
+        client.post("/v1/auth/refresh", headers=cookie),
+    )
+    assert (a.status_code, b.status_code) == (200, 200)
+    assert a.cookies["yawmi_rt"] == b.cookies["yawmi_rt"]
+    assert not await world.revoked(device_id)
+    device = await world.backend.devices.get_device(device_id)
+    assert device is not None
+    assert device.refresh_hash == hash_refresh(a.cookies["yawmi_rt"].split(".", 1)[1])
+
+
+async def test_three_rotations_racing_with_one_token_all_get_the_same_successor(
+    world: World,
+) -> None:
+    """HOLD (idempotent grace, was: the third is reuse and revokes): three refreshes with the same
+    token at once all get the same successor, the device's only live hash; nothing is revoked."""
+    device_id, first = await world.device()
+    results = await asyncio.gather(*(world.rotate(device_id, first) for _ in range(3)))
+    assert None not in results
+    assert len(set(results)) == 1
+    assert not await world.revoked(device_id)
+    device = await world.backend.devices.get_device(device_id)
+    assert device is not None
+    assert device.refresh_hash == hash_refresh(results[0])  # type: ignore[arg-type]
+
+
+async def test_through_the_route_three_racing_refreshes_share_one_successor(
+    world: World, client: httpx.AsyncClient
+) -> None:
+    device_id, first = await world.device("web")
+    cookie = {"Cookie": f"yawmi_rt={device_id}.{first}"}
+    answers = await asyncio.gather(
+        *(client.post("/v1/auth/refresh", headers=cookie) for _ in range(3))
+    )
+    assert [a.status_code for a in answers] == [200, 200, 200]
+    assert len({a.cookies["yawmi_rt"] for a in answers}) == 1
+    assert not await world.revoked(device_id)

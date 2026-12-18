@@ -4,9 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HourBars, hourText } from '../../charts/HourBars';
 import { combine } from '../../data/combine';
 import { clampCustom, type FocusPlanOut, focusTarget, hourBins, minutesOn, PRESET_MINUTES } from '../../focus/calc';
-import { restoreCustom } from '../../focus/custom';
+import { restoreChoice } from '../../focus/custom';
+import { onPersonChange } from '../../sync/scope';
 import { SESSION_WINDOW_DAYS, useFocusSessions } from '../../focus/data';
-import { useGoals, useOnline, useToday } from '../../goals/data';
+import { useGoals, useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { setFollowUp } from '../../focus/start';
@@ -45,7 +47,9 @@ function plannedOf(answers: Record<string, unknown> | undefined): number | null 
 export default function FocusPage() {
   const day = useToday();
   const online = useOnline();
-  const { query } = useLocation();
+  const { query, path, route } = useLocation();
+  const here = path.replace(/\/+$/, '');
+  const onSessionPage = here === '/focus/session';
   // One reading of the plans (`?all=true`): the active ones are derived from it, not read again
   // (R-handover M-1: one request less on every load).
   const plans = useAllFocusPlans();
@@ -58,6 +62,17 @@ export default function FocusPage() {
   const focus = useFocusSession(habits, sessions.refresh);
   // The page holds the session while it is open; leaving it puts the session aside on the session bar.
   useEffect(() => holdRun('focus'), []);
+  // A running session has its own route (D-171 #15): the start page goes on to it, and the session's page with no
+  // session (saved, discarded, ended elsewhere, or a cold visit) comes back to the start, in place both ways. Only
+  // after the stored session was read, or a reload of the session's page would bounce before it. And only from the
+  // start page itself: the router keeps this page drawn while the next one loads, with the new path already, and a link
+  // away from a running session must be followed, not pulled back.
+  const running = focus.session !== null;
+  useEffect(() => {
+    if (!focus.ready) return;
+    if (running && here === '/focus') route('/focus/session', true);
+    else if (!running && onSessionPage) route('/focus', true);
+  }, [focus.ready, running, here]);
 
   // What the next session will be: the minutes, a plan and a goal, from the links `?plan`, `?goal` and
   // `?minutes` or from the person's choice. A plan fills all three.
@@ -66,20 +81,38 @@ export default function FocusPage() {
   const goalParam = query?.goal;
   const planList: FocusPlanOut[] = useMemo(() => (plans.data ?? []).filter((p) => p.active), [plans.data]);
   const [minutes, setMinutes] = useState<number>(minutesParam ?? DEFAULT_MINUTES);
+  // The minutes are the person's own custom pick, remembered as such: it comes back as «مخصص», also when it is one of
+  // the three. Any other choice (a preset, a typed value, a plan, a `?minutes` link) clears it.
+  const [ownMinutes, setOwnMinutes] = useState(false);
   const [planId, setPlanId] = useState<string | null>(null);
   const [goalRef, setGoalRef] = useState<string | null>(goalParam ?? null);
   const appliedPlan = useRef<string | null>(null);
   // The person picked a duration or a plan: the one this device remembers must not replace it.
   const decided = useRef(planParam !== undefined || minutesParam !== undefined);
 
-  // The custom duration this device remembers for the person comes back with the page.
+  // The last duration this device remembers for the person comes back with the page, with its kind: a preset as the
+  // preset, the person's own value as «مخصص». Another person on this tab starts again from the link and reads theirs.
   useEffect(() => {
     let cancelled = false;
-    void restoreCustom().then((saved) => {
-      if (!cancelled && saved !== undefined && !decided.current) setMinutes(saved);
+    const fromLink = decided.current;
+    const load = (): void => {
+      void restoreChoice().then((saved) => {
+        if (!cancelled && saved !== undefined && !decided.current) {
+          setMinutes(saved.minutes);
+          setOwnMinutes(saved.kind === 'custom');
+        }
+      });
+    };
+    load();
+    const stop = onPersonChange(() => {
+      decided.current = fromLink;
+      setMinutes(minutesParam ?? DEFAULT_MINUTES);
+      setOwnMinutes(false);
+      load();
     });
     return () => {
       cancelled = true;
+      stop();
     };
   }, []);
 
@@ -87,6 +120,7 @@ export default function FocusPage() {
     decided.current = true;
     setPlanId(plan.id);
     setMinutes(plan.minutes);
+    setOwnMinutes(false);
     setGoalRef(plan.goal_ref ?? goalParam ?? null);
   };
   useEffect(() => {
@@ -99,6 +133,7 @@ export default function FocusPage() {
     appliedPlan.current = planParam;
     setPlanId(found.id);
     setMinutes(found.minutes);
+    setOwnMinutes(false);
     setGoalRef(found.goal_ref ?? goalParam ?? null);
   }, [planParam, goalParam, planList]);
 
@@ -132,11 +167,12 @@ export default function FocusPage() {
       <SessionTimer
         focus={focus}
         plans={planList}
-        selection={{ minutes, plan, goalRef }}
+        selection={{ minutes, custom: ownMinutes, plan, goalRef }}
         goalTitle={goalTitle}
         onMinutes={(n) => {
           decided.current = true;
           setMinutes(n);
+          setOwnMinutes(false);
           setPlanId(null);
         }}
         onClearPlan={() => setPlanId(null)}
@@ -154,46 +190,54 @@ export default function FocusPage() {
           <span class="focus-note">اختياري تماماً، ثم يبدأ التركيز بعد التنفّس</span>
         </p>
       )}
-      <StateFrame
-        state={state}
-        stale={stale}
-        empty={empty}
-        emptyText="لا خطط ولا جلسات بعد"
-        emptyAction={
-          <>
-            <PlanTools {...tools} />
-            <StoppedPlans plans={stopped} online={online} onChanged={reloadPlans} />
-          </>
-        }
-        onRetry={() => {
-          plans.reload();
-          sessions.query.reload();
-        }}
-        skeleton={
-          <div class="focus-col">
-            <Skeleton blockSize="180px" />
-            <Skeleton blockSize="180px" />
+      {/* the session's page is the session alone: the plans and the numbers wait on the start page */}
+      {!onSessionPage && (
+        <StateFrame
+          state={state}
+          stale={stale}
+          empty={false}
+          emptyText="لا خطط ولا جلسات بعد"
+          onRetry={() => {
+            plans.reload();
+            sessions.query.reload();
+          }}
+          skeleton={
+            <div class="focus-col">
+              <Skeleton blockSize="180px" />
+              <Skeleton blockSize="180px" />
+            </div>
+          }
+        >
+          <div class="page-cols">
+            <div class="focus-col">
+              {/* The zero start keeps the two columns (V3-09): what is missing and the templates here, the score
+                  ring and the hours at zero beside them, so the page reads the same before the first session. */}
+              {empty ? (
+                <>
+                  <p class="focus-empty">لا خطط ولا جلسات بعد</p>
+                  <PlanTools {...tools} />
+                </>
+              ) : (
+                <>
+                  <PlansList {...tools} plans={planList} chosenId={planId} onChoose={choose} />
+                  <ScheduledBlocks plans={planList} />
+                </>
+              )}
+              <StoppedPlans plans={stopped} online={online} onChanged={reloadPlans} />
+            </div>
+            <div class="focus-col">
+              <FocusScore minutes={minutesToday} target={target} />
+              <Card title="توزيع الساعات" class="focus-hours">
+                <HourBars bins={bins} />
+                <p class="focus-note">{`آخر ${fmt.count(SESSION_WINDOW_DAYS, 'day')}، ${zoneName(timeZone)}`}</p>
+                <Disclosure summary="جدول الساعات">
+                  <HoursTable bins={bins} />
+                </Disclosure>
+              </Card>
+            </div>
           </div>
-        }
-      >
-        <div class="page-cols">
-          <div class="focus-col">
-            <PlansList {...tools} plans={planList} chosenId={planId} onChoose={choose} />
-            <ScheduledBlocks plans={planList} />
-            <StoppedPlans plans={stopped} online={online} onChanged={reloadPlans} />
-          </div>
-          <div class="focus-col">
-            <FocusScore minutes={minutesToday} target={target} />
-            <Card title="توزيع الساعات" class="focus-hours">
-              <HourBars bins={bins} />
-              <p class="focus-note">{`آخر ${fmt.count(SESSION_WINDOW_DAYS, 'day')}، ${zoneName(timeZone)}`}</p>
-              <Disclosure summary="جدول الساعات">
-                <HoursTable bins={bins} />
-              </Disclosure>
-            </Card>
-          </div>
-        </div>
-      </StateFrame>
+        </StateFrame>
+      )}
     </div>
   );
 }

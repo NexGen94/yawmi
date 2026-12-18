@@ -6,17 +6,8 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { kvGet, kvSet } from '../src/data/cache';
-import {
-  CORE_CARDS,
-  defaultLayout,
-  HOME_CARDS,
-  hideCard,
-  loadLayout,
-  moveCard,
-  saveLayout,
-  type HomeCardId,
-  type HomeLayout,
-} from '../src/home/layout';
+import { CORE_CARDS, defaultLayout, HOME_CARDS, loadLayout, saveLayout, type HomeCardId, type HomeLayout } from '../src/home/layout';
+import { hideCard, moveCard } from '../src/home/layout-edit';
 import { closeDb } from '../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../src/sync/scope';
 import { freshDevice } from './helpers/scope-fixtures';

@@ -1,16 +1,19 @@
 import { useLocation } from 'preact-iso';
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useId, useMemo, useRef, useState } from 'preact/hooks';
 
 import { mergeSessions } from '../../breath/data';
+import { scopeTicket } from '../../data/cache';
 import { getWeekStart } from '../../lib/calendar';
 import { createBell } from '../../meditate/bell';
 import { weekDays, weekMinutes, weekSessions } from '../../meditate/calc';
 import { BELLS, type BellChoice, bellMarks, DURATIONS, MAX_MINUTES, MIN_MINUTES, SAFETY_TEXT } from '../../meditate/config';
 import { useMeditationSessions } from '../../meditate/data';
 import { type Choice, getChoice, handOver, setChoice, useMeditateStore } from '../../meditate/local';
-import { useOnline, useToday } from '../../goals/data';
+import { useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import { fmt } from '../../lib/format';
-import { OTHER_RUNNING, useOtherRunning, useRun } from '../../shell/session';
+import { useRun } from '../../shell/session';
+import { OTHER_RUNNING, useOtherRunning } from '../../shell/other-running';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Disclosure } from '../../ui/Disclosure';
@@ -21,6 +24,66 @@ import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
 import { Switch } from '../../ui/Switch';
 import { StillLine } from './StillLine';
+import type { TargetedKeyboardEvent } from 'preact';
+
+const GUIDE_STEPS = [
+  'جلسة مريحة، والظهر معتدل، والعينان مغمضتان أو تنظران إلى الأسفل.',
+  'ملاحظة النفَس عند الأنف أو البطن، دون تغييره.',
+  'إذا شرد الانتباه، يُلاحَظ ذلك بلطف ويعود إلى النفَس.',
+  'عند الجرس الأخير، لحظة هدوء قبل النهوض.',
+] as const;
+
+/** «كيف أتأمل؟» (plan 3.11): four short steps for a beginner, in a disclosure that Escape closes, the focus going back
+ *  to its summary. */
+function Guide() {
+  // on the summary, the one control of the disclosure and where the focus is while it is open
+  const onKeyDown = (event: TargetedKeyboardEvent<HTMLElement>): void => {
+    const summary = event.currentTarget;
+    const details = summary.closest('details');
+    if (event.key !== 'Escape' || details === null || !details.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    details.open = false;
+    summary.focus();
+  };
+  return (
+    <details class="disclosure med-guide">
+      <summary class="disclosure-summary" onKeyDown={onKeyDown}>
+        <span>كيف أتأمل؟</span>
+      </summary>
+      <ol class="disclosure-body med-guide-steps">
+        {GUIDE_STEPS.map((step) => (
+          <li key={step}>{step}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+const RECENT = 4;
+
+/** «آخر الجلسات» (plan 3.11): the latest four sessions, newest first, each with its day and its minutes. */
+function RecentSessions({ sessions, loading }: { sessions: readonly { id: string; day: string; started_at: string; duration_seconds: number | null }[]; loading: boolean }) {
+  const latest = [...sessions].sort((a, b) => b.started_at.localeCompare(a.started_at)).slice(0, RECENT);
+  return (
+    <Card title="آخر الجلسات" class="med-recent">
+      {loading ? (
+        <Skeleton inlineSize="70%" />
+      ) : latest.length === 0 ? (
+        <p class="med-not-treatment">لا جلسات مسجّلة.</p>
+      ) : (
+        <ul class="med-recent-list">
+          {latest.map((s) => (
+            <li key={s.id}>
+              <span>{fmt.dayShort(s.day)}</span>
+              <span class="num">{fmt.count(Math.round((s.duration_seconds ?? 0) / 60), 'minute')}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 /** «مدة أخرى»: whole minutes from `MIN_MINUTES` to `MAX_MINUTES`, typed in any digits; empty means none chosen. */
 function parseCustom(raw: string): { minutes: number | null; invalid: boolean } {
@@ -88,7 +151,8 @@ export function MeditateIdle() {
       player = createBell();
       player.prime();
     }
-    handOver({ ...choice, createdMs: Date.now(), player });
+    // the person of the session is decided in this click, not while the session page is drawn
+    handOver({ ...choice, createdMs: Date.now(), player, ticket: scopeTicket() });
     location.route('/meditate/session');
   };
 
@@ -96,7 +160,12 @@ export function MeditateIdle() {
   const shown = figure(choice.minutes);
   const weekFigure = figure(minutesOfWeek);
   const isChip = (DURATIONS as readonly number[]).includes(choice.minutes) && custom === '';
-  const bellOptions = BELLS.map((b) => ({ ...b, disabled: b.value === 'every5' && choice.minutes <= 5 }));
+  const every5Reason = useId();
+  const every5Off = choice.minutes <= 5;
+  const bellOptions = BELLS.map((b) => {
+    const off = b.value === 'every5' && every5Off;
+    return { ...b, disabled: off, describedBy: off ? every5Reason : undefined };
+  });
   const rangeText = `المدة من ${fmt.num(MIN_MINUTES)} إلى ${fmt.num(MAX_MINUTES)} دقيقة`;
 
   return (
@@ -130,6 +199,11 @@ export function MeditateIdle() {
                 value={choice.bell}
                 onChange={(bell: BellChoice) => change({ bell })}
               />
+              {every5Off && (
+                <p class="med-note" id={every5Reason}>
+                  «كل 5 دقائق» يحتاج جلسة أطول من 5 دقائق.
+                </p>
+              )}
               <Switch
                 label="صوت الجرس"
                 hint="عند الإيقاف تبقى علامة الجرس على الخط."
@@ -147,17 +221,20 @@ export function MeditateIdle() {
                   جلسة تأمل جارية الآن، <a href="/meditate/session">العودة إلى الجلسة</a>
                 </p>
               )}
+              <p class="med-not-treatment">التأمل تمرين انتباه، لا بديل عن رعاية مختص.</p>
               <p class="med-safety">{SAFETY_TEXT}</p>
               {!online && <p class="med-note">الجلسة نفسها تعمل بلا اتصال، ويتحدّث الأسبوع عند عودة الاتصال.</p>}
             </div>
           </HeroCard>
           {store.saved !== null && (
-            <p class="med-saved" role="status">
+            <output class="med-saved">
               {store.saved.offline ? 'حُفظت الجلسة على هذا الجهاز وتُرسل عند عودة الاتصال.' : 'حُفظت الجلسة.'}
-            </p>
+            </output>
           )}
         </div>
         <div class="med-side">
+          <Guide />
+          <RecentSessions sessions={sessions} loading={query.state === 'loading'} />
           <Card title="هذا الأسبوع" class="med-week">
             <StateFrame
               state={query.state}

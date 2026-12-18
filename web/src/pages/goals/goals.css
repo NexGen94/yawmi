@@ -73,7 +73,7 @@
 
 .cycle-day,
 .cycle-dates {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-body);
 }
 
@@ -90,9 +90,9 @@
 
 .tree-outcome {
   padding-inline: var(--sp-5);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -135,7 +135,7 @@
 }
 
 .tree-acceptance {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
   font-weight: 400;
   line-height: 1.5;
@@ -143,7 +143,7 @@
 
 .tree-sub {
   margin: var(--sp-4) 0 var(--sp-2);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
   font-weight: 600;
 }
@@ -162,7 +162,7 @@
 
 .tree-none {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-body);
 }
 
@@ -182,7 +182,7 @@
   justify-content: space-between;
   gap: var(--sp-1) var(--sp-4);
   padding-block: var(--sp-2);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--hair);
   font-size: var(--fs-body);
 }
 
@@ -205,12 +205,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-1) var(--sp-3);
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
 .due-main {
-  color: var(--c-ink);
+  color: var(--ink);
   font-size: var(--fs-body);
 }
 
@@ -241,18 +241,18 @@
 }
 
 .chip:disabled {
-  border-color: var(--c-border);
-  color: var(--c-ink-2);
+  border-color: var(--hair);
+  color: var(--ink-2);
   cursor: not-allowed;
 }
 
 .chip:disabled[aria-pressed='true'] {
-  background: var(--c-surface-2);
+  background: var(--surface-2);
 }
 
 .column-note {
   margin: var(--sp-2) 0 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
@@ -262,16 +262,16 @@
 
 .goals-table-none {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
 }
 
 .table-scroll {
   max-inline-size: 100%;
   max-block-size: 70dvh;
   overflow: auto;
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -284,16 +284,65 @@
 .data-table th,
 .data-table td {
   padding: var(--sp-3) var(--sp-4);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--hair);
   text-align: start;
   vertical-align: top;
+}
+
+/* On a phone the goals table is a list of cards (3.7.3): a row is a card, each cell under its column's name; the
+   head stays for screen readers only. */
+@media (width < 640px) {
+  .goals-table .table-scroll {
+    max-block-size: none;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .goals-table .data-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .goals-table .data-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  .goals-table .data-table tr {
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+    border: 1px solid var(--hair);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+
+  .goals-table .data-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 8em) minmax(0, 1fr);
+    gap: var(--sp-3);
+    padding: 0;
+    border: 0;
+  }
+
+  .goals-table .data-table td::before {
+    content: attr(data-label);
+    color: var(--ink-3);
+    font-size: var(--fs-small);
+  }
 }
 
 .data-table th {
   position: sticky;
   inset-block-start: 0;
-  background: var(--c-surface);
-  color: var(--c-ink-2);
+  background: var(--surface);
+  color: var(--ink-2);
   font-size: var(--fs-note);
   font-weight: 600;
   white-space: nowrap;
@@ -327,9 +376,9 @@
 
 .due section {
   padding: var(--sp-4) var(--sp-5);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -350,13 +399,26 @@
 .due-more,
 .due-none {
   margin: var(--sp-3) 0 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-note);
 }
 
 .due-none {
   margin: 0;
   font-size: var(--fs-body);
+}
+
+/* The tasks or the habits could not be read: what is late is not known, so it is said, with a retry. */
+.due-unread {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: center;
+}
+
+.due-unread p {
+  margin: 0;
+  color: var(--ink-2);
 }
 
 /* ---------- Horizons ---------- */
@@ -367,15 +429,15 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
 .horizon {
   padding: var(--sp-4) var(--sp-5);
-  border-block-end: 1px solid var(--c-border);
+  border-block-end: 1px solid var(--hair);
   font-size: var(--fs-body);
   line-height: 1.6;
 }
@@ -385,7 +447,7 @@
 }
 
 .horizon-label {
-  color: var(--c-ink-2);
+  color: var(--ink-2);
 }
 
 /* The local plan (Phase A): the two creation buttons beside the title. */
@@ -400,9 +462,9 @@
 
 .goals-strip {
   padding-inline: var(--sp-5);
-  border: 1px solid var(--c-border);
+  border: 1px solid var(--hair);
   border-radius: var(--radius-card);
-  background: var(--c-surface);
+  background: var(--surface);
   box-shadow: var(--card-shadow);
 }
 
@@ -412,7 +474,76 @@
 
 .goals-empty-note {
   margin: 0;
-  color: var(--c-ink-2);
+  color: var(--ink-2);
   font-size: var(--fs-body);
   line-height: var(--lh);
+}
+
+/* ---------- V3-07: «جديد», «الجارية», the pace of the cycle, and the actions of «الأقرب استحقاقاً» ---------- */
+
+.goals-create > .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.goals-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.cycle-pace {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+  margin-block-start: var(--sp-3);
+}
+
+.cycle-pace-line {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.cycle-pace-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cycle-pace-count {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-block-size: 32px;
+  padding-inline: var(--sp-3);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: var(--fs-note);
+}
+
+.pace-n {
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.due-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.due-moving {
+  margin-block: 0 var(--sp-3);
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }

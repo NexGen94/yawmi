@@ -97,7 +97,7 @@ describe('leaving the page of a running breath', () => {
     expect(await breathEvents()).toHaveLength(0);
     const bar = barOf();
     expect(bar?.getAttribute('data-kind')).toBe('breath');
-    expect(bar?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/breath');
+    expect(bar?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/breath/session');
 
     // back: the same run, not a fresh start, and the bar steps aside
     view.rerender(<Shell open />);
@@ -190,7 +190,7 @@ describe('«تنفّس أولاً»: the focus after the breath', () => {
     expect(peekFollowUp()).toBeNull();
   });
 
-  it('answering starts the focus session and takes the person to /focus', async () => {
+  it('answering starts the focus session and takes the person to /focus/session', async () => {
     setFollowUp({ minutes: 25, goalRef: null, habitCode: null, planId: null });
     render(<Shell open />);
     await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
@@ -201,7 +201,7 @@ describe('«تنفّس أولاً»: the focus after the breath', () => {
     await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
     press('تجاوز');
     await waitFor(async () => expect((await loadSession())?.plannedMinutes).toBe(25));
-    await waitFor(() => expect(location.pathname).toBe('/focus'));
+    await waitFor(() => expect(location.pathname).toBe('/focus/session'));
     expect(await breathEvents()).toHaveLength(1);
     expect(peekFollowUp()).toBeNull();
   });
@@ -247,5 +247,114 @@ describe('«تنفّس أولاً»: the focus after the breath', () => {
       </LocationProvider>,
     );
     await waitFor(() => expect(barOf()?.getAttribute('data-kind')).toBe('focus'));
+  });
+});
+
+// D-175: a pause across midnight. The bar's resume moves the run's clock on by the time it stood, but the start the
+// server is told is the real one, so the session stays on the day it began and counts its active seconds only.
+describe('a pause across midnight', () => {
+  it('keeps the real start (the day it began on) and records the active seconds only', async () => {
+    // Riyadh: it begins 23:58 on the 10th, runs a minute, stands still three minutes across midnight, ends at 00:03
+    const begun = Date.parse('2026-11-10T23:58:00+03:00');
+    const clock = (ms: number): void => {
+      vi.setSystemTime(begun + ms);
+    };
+    clock(0);
+    const view = await openAndStart(5);
+    clock(60_000);
+    view.rerender(<Shell open={false} />);
+    await pause();
+    press('إيقاف الجلسة مؤقتاً');
+    clock(240_000);
+    press('استئناف الجلسة');
+    await pause();
+    clock(300_000);
+    view.rerender(<Shell open />);
+    await bubble();
+    press('إنهاء');
+    await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
+    press('أهدأ');
+    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
+    const [event] = await breathEvents();
+    expect(event).toMatchObject({
+      started_at: new Date(begun).toISOString(),
+      ended_at: new Date(begun + 300_000).toISOString(),
+      duration_seconds: 120,
+      completed: false,
+    });
+  });
+
+  it('a breath paused across midnight that runs out away from its page keeps its real start too', async () => {
+    const begun = Date.parse('2026-11-10T23:58:00+03:00');
+    vi.setSystemTime(begun);
+    const view = await openAndStart(1);
+    vi.setSystemTime(begun + 59_800);
+    view.rerender(<Shell open={false} />);
+    await pause();
+    press('إيقاف الجلسة مؤقتاً');
+    // three minutes stand still, across midnight; then it runs its last 200 ms with nobody on its page (the shell
+    // holds the end on the real clock, so it is armed at the resume with what is left)
+    vi.setSystemTime(begun + 239_800);
+    press('استئناف الجلسة');
+    await pause();
+    vi.setSystemTime(begun + 240_100);
+    await waitFor(async () => expect(await breathEvents()).toHaveLength(1));
+    const [event] = await breathEvents();
+    expect(event).toMatchObject({
+      started_at: new Date(begun).toISOString(),
+      ended_at: new Date(begun + 240_000).toISOString(),
+      duration_seconds: 60,
+      completed: true,
+    });
+  });
+});
+
+// D-171 #15: the running breath and its question have their own route, /breath/session.
+describe('the route of the breath', () => {
+  it('«بدء» moves to /breath/session in place, and the answered question comes back to /breath', async () => {
+    const before = history.length;
+    await openAndStart(5);
+    await waitFor(() => expect(location.pathname).toBe('/breath/session'));
+    expect(history.length).toBe(before);
+    at(30_000);
+    press('إنهاء');
+    await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
+    expect(location.pathname).toBe('/breath/session');
+    press('أهدأ');
+    await waitFor(() => expect(location.pathname).toBe('/breath'));
+    await screen.findByRole('button', { name: 'بدء' });
+  });
+
+  it('a link away from a running breath is followed: the page, still drawn while the next one loads, does not pull back', async () => {
+    await openAndStart(5);
+    await waitFor(() => expect(location.pathname).toBe('/breath/session'));
+    // the router keeps the breath page on the screen until the next page is loaded, with the new path already
+    act(() => {
+      history.pushState(null, '', '/tasks');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await pause();
+    expect(location.pathname).toBe('/tasks');
+  });
+
+  it('/breath/session with nothing running (a cold visit, a reload) goes to /breath in place', async () => {
+    history.replaceState(null, '', '/breath/session');
+    render(<Shell open />);
+    await screen.findByRole('button', { name: 'بدء' });
+    await waitFor(() => expect(location.pathname).toBe('/breath'));
+  });
+
+  it('the breath to focus hand-over, left unanswered: the bar is the focus, and it leads back to /focus/session', async () => {
+    setFollowUp({ minutes: 25 });
+    const view = render(<Shell open />);
+    await screen.findByRole('heading', { level: 1, name: 'التنفّس' });
+    chooseMinutes(1);
+    press('بدء');
+    await bubble();
+    at(60_000);
+    await screen.findByRole('group', { name: 'الشعور بعد الجلسة' });
+    view.rerender(<Shell open={false} />);
+    await waitFor(() => expect(barOf()?.getAttribute('data-kind')).toBe('focus'));
+    expect(barOf()?.querySelector('a.sess-back')?.getAttribute('href')).toBe('/focus/session');
   });
 });

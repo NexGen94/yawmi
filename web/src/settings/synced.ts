@@ -8,12 +8,9 @@
 // value of the server is newer. Only a change of the person stamps and queues: a value read or adopted
 // never does, so a device that was away cannot put its old copy over a newer one.
 
-import { useEffect, useState } from 'preact/hooks';
-
 import type { components } from '../api/schema';
-import { kvGet, kvSetFor, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
-import { enqueue, scheduleFlush } from '../sync/outbox';
-import { onPersonChange } from '../sync/scope';
+import { kvGet, kvSetManyFor, mayAct, type ScopeTicket, ticketHolds } from '../data/cache';
+import { enqueue, scheduleFlush, ScopeHeldError } from '../sync/outbox';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
 export type SyncedKey = 'favorites' | 'home_layout' | 'nudges';
@@ -33,22 +30,30 @@ export function stampOf(mine: string | null): string {
   return new Date(Math.max(Date.now(), after)).toISOString();
 }
 
-/** Keeps `local` and its moment on the device of the person the ticket names; settles once both are written
- *  (or failed). Never rejects. */
+/** Keeps `local` and its moment on the device of the person the ticket names, in one write: a page that goes away
+ *  keeps both or neither (a value without its moment would take any older value of the server). Settles once
+ *  written (or failed). Never rejects. */
 export function keepCopy(kv: string, local: unknown, at: string, ticket: ScopeTicket): Promise<void> {
-  const value = kvSetFor(kv, local, ticket).catch(() => undefined);
-  const stamp = kvSetFor(stampKey(kv), at, ticket).catch(() => undefined);
-  return Promise.all([value, stamp]).then(() => undefined);
+  return kvSetManyFor({ [kv]: local, [stampKey(kv)]: at }, ticket).then(
+    () => undefined,
+    () => undefined,
+  );
 }
 
-/** A change of the person: kept on the device with its moment, and queued for the server. */
-export function keepChange<K extends SyncedKey>(kv: string, key: K, local: unknown, value: ServerValue<K>, at: string, ticket: ScopeTicket): void {
-  void keepCopy(kv, local, at, ticket);
+/** A change of the person: kept on the device with its moment and queued for the server, in one write, so a page
+ *  that goes away mid-way leaves all of it or none (the e2e of «رسالتي ورؤيتي», 2026-12-18). A page that may not
+ *  act (held for the person another tab signed in) keeps nothing: the ticket is that person's, and a copy of this
+ *  page's change with a fresh moment would beat their own value. A queue that refuses it (the page is held, or a
+ *  revoked session's cut) keeps nothing either; any other failure still keeps the copy. Settles once written (or
+ *  failed); never rejects. */
+export function keepChange<K extends SyncedKey>(kv: string, key: K, local: unknown, value: ServerValue<K>, at: string, ticket: ScopeTicket): Promise<void> {
   // the queue is the signed-in person's: a page that follows another person sends nothing of this one
-  if (!ticketHolds(ticket)) return;
-  void enqueue('prefs_saved', { key, value } as Record<string, unknown>, new Date(at))
-    .then(() => scheduleFlush())
-    .catch(() => undefined);
+  if (!ticketHolds(ticket) || !mayAct()) return Promise.resolve();
+  const withKv = { kv: { [kv]: local, [stampKey(kv)]: at }, holds: () => ticketHolds(ticket) };
+  return enqueue('prefs_saved', { key, value } as Record<string, unknown>, new Date(at), withKv).then(
+    () => scheduleFlush(),
+    (error: unknown) => (error instanceof ScopeHeldError ? undefined : keepCopy(kv, local, at, ticket)),
+  );
 }
 
 /** What a store gives the merge of the server's values (synced-merge.ts): the moment of its own copy, once it
@@ -70,101 +75,4 @@ export function onSyncTarget(weigh: (key: SyncedKey) => void): void {
 export function onServerValue(key: SyncedKey, target: SyncTarget): void {
   syncTargets.set(key, target);
   replay?.(key);
-}
-
-export interface SyncedSpec<K extends SyncedKey, T> {
-  kv: string;
-  key: K;
-  fallback(): T;
-  /** A device value made whole (anything else is the fallback). */
-  read(saved: unknown): T;
-  fromServer(value: ServerValue<K>, mine: T): T;
-  toServer(value: T): ServerValue<K>;
-}
-
-export interface SyncedStore<T> {
-  get(): T;
-  restore(): Promise<void>;
-  /** A change of the person: in force at once, kept, and queued. */
-  update(next: T): void;
-  /** The value in force; the component draws again on every change. */
-  use(): T;
-}
-
-/** One person's synced value in memory: the device copy first, then the newer of it and the server's. Back
- *  to the fallback on every change of person, and the next person's copy is read for them. */
-export function syncedStore<K extends SyncedKey, T>(spec: SyncedSpec<K, T>): SyncedStore<T> {
-  let current = spec.fallback();
-  let stamp: string | null = null;
-  let loaded = false;
-  let loading: Promise<void> | null = null;
-  const listeners = new Set<() => void>();
-  const publish = (): void => {
-    for (const listener of [...listeners]) listener();
-  };
-
-  const restore = (): Promise<void> => {
-    if (loaded) return Promise.resolve();
-    if (loading !== null) return loading;
-    const ticket = scopeTicket();
-    const run: Promise<void> = (async () => {
-      const [saved, at] = await Promise.all([kvGet<unknown>(spec.kv).catch(() => undefined), readStamp(spec.kv)]);
-      if (!ticketHolds(ticket) || loaded) return;
-      current = spec.read(saved);
-      stamp = at;
-      loaded = true;
-      publish();
-    })().finally(() => {
-      if (loading === run) loading = null;
-    });
-    loading = run;
-    return run;
-  };
-
-  onServerValue(spec.key, {
-    newest: () => restore().then(() => stamp),
-    take(value, at, ticket) {
-      current = spec.fromServer(value as ServerValue<K>, current);
-      stamp = at;
-      void keepCopy(spec.kv, current, at, ticket);
-      publish();
-    },
-  });
-
-  onPersonChange(() => {
-    current = spec.fallback();
-    stamp = null;
-    loaded = false;
-    loading = null;
-    publish();
-  });
-
-  const update = (next: T): void => {
-    const ticket = scopeTicket();
-    // a change made before the copy was read is newer than it: the read must not undo it
-    loaded = true;
-    current = next;
-    stamp = stampOf(stamp);
-    keepChange(spec.kv, spec.key, next, spec.toServer(next), stamp, ticket);
-    publish();
-  };
-
-  const use = (): T => {
-    const [value, setValue] = useState<T>(current);
-    useEffect(() => {
-      const on = (): void => {
-        setValue(current);
-        if (!loaded && loading === null) void restore();
-      };
-      listeners.add(on);
-      void restore();
-      on();
-      return () => {
-        listeners.delete(on);
-      };
-    }, []);
-    return value;
-  };
-
-  return { get: () => current, restore, update, use };
 }

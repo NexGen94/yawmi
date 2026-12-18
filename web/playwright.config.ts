@@ -25,6 +25,8 @@ const inCI = Boolean(process.env.CI);
 // the dark palette) and WebKit (the engine of iOS Safari). They run the sweep of every page and the
 // accessibility spec only, and read the habits of the «mobile» project (`metadata.data`).
 const PAGES_AND_A11Y = /(?:pages|a11y)\.spec\.ts$/;
+/** The files of the V3-11 matrix (e2e/matrix.ts), run by the desktop project only. */
+const MATRIX = /matrix-[\w-]+\.spec\.ts$/;
 
 /** The folder Playwright keeps its browsers in. */
 function browsersPath(): string {
@@ -81,6 +83,8 @@ export default defineConfig({
     },
     {
       name: 'mobile',
+      // the matrix sets its own widths and schemes: the desktop project alone runs it (e2e/matrix.ts)
+      testIgnore: MATRIX,
       use: { ...devices['Desktop Chrome'], channel, viewport: { width: 390, height: 844 } },
     },
     ...extraProjects,

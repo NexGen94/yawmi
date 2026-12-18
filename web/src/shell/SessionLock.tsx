@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 
-import { resolveSession, SESSION_UNRESOLVED } from '../data/session';
+import { resolveSession, SESSION_UNRESOLVED } from '../data/session-core';
 import { startOver } from '../data/start-over';
 import { reloadPage } from '../lib/navigate';
 import { onScopeChange, sessionUnresolved } from '../sync/scope';

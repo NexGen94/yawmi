@@ -22,7 +22,8 @@ import { RestToday } from './RestToday';
 import { Grid } from './Grid';
 import { isTime } from './alerts';
 import { flush } from '../../sync/outbox';
-import { onPersonChange } from '../../sync/scope';
+import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../../data/cache';
+import { onPersonChange, scopeHeld } from '../../sync/scope';
 import type { components } from '../../api/schema';
 import { uuidv7 } from '../../domain/uuidv7';
 import { DELETE_WORDS, DeleteAppointment } from './DeleteAppointment';
@@ -46,15 +47,17 @@ import { Legend, Toolbar } from './Toolbar';
 import { BUSY, daySentence, EMPTY_PERIOD, HINT, HINT_CLOSE, monthName, REST_BUSY, REST_PARTIAL, REST_SENT, REST_UNDONE, SAVED_COPY, TITLE, yearOf } from './words';
 import type { TakeBackTally } from '../../habits/useHabitsToday';
 import { Icon } from '../../ui/Icon';
-import { x } from '../../ui/icons';
+import { x } from '../../ui/page-icons';
 import './calendar.css';
 
 const NO_ITEMS: readonly CalendarItem[] = [];
 
 type AppointmentOut = components['schemas']['AppointmentOut'];
-/** An appointment the page holds: the calendar's row, and the stored appointment once it is read. */
-type Held = { item: CalendarItem; stored?: AppointmentOut };
-type Undo = { copy: AppointmentOut; id: string };
+/** An appointment the page holds: the calendar's row, the stored appointment once it is read, and the
+ *  ticket of the person it was opened for (SEC-7): the sheet and the question act for that person only. */
+type Held = { item: CalendarItem; stored?: AppointmentOut; ticket: ScopeTicket };
+/** A deleted copy «تراجع» puts back, under `id`, for the person who deleted it (`ticket`, SEC-7). */
+type Undo = { copy: AppointmentOut; id: string; ticket: ScopeTicket };
 
 /** The Gregorian label of the period on screen, from `fmt` alone: «نوفمبر 2026»,
  *  «8 نوفمبر – 14 نوفمبر 2026», «من 10 نوفمبر إلى 23 نوفمبر 2026». */
@@ -145,18 +148,28 @@ export default function CalendarPage() {
   const [deleting, setDeleting] = useState<Held | null>(null);
   /** The way back from «يوم راحة لهذا اليوم» while its logs are unsent (V3-06), offered as «تراجع». */
   const [restUndo, setRestUndo] = useState<RestUndo | null>(null);
-  // A change of person takes the notice and its «تراجع» away: they were the last person's.
+  /** The appointment open in the sheet («تعديل الموعد»). */
+  const [editing, setEditing] = useState<Required<Held> | null>(null);
+  // A change of person takes the notice and its «تراجع» away, and closes an open sheet or question: they
+  // were the last person's (SEC-7). A held page keeps them, as it keeps the rest of the page until it is
+  // reloaded; it sends nothing (`mayAct`), and their tickets never hold again.
   useEffect(
     () =>
       onPersonChange(() => {
         setNote('');
         setUndo(null);
         setRestUndo(null);
+        // `endScope` marks the page held right after it notifies, in the same step: read it once that step is over
+        queueMicrotask(() => {
+          if (scopeHeld()) return;
+          setDeleting(null);
+          setEditing(null);
+          // «جديد» is in the address: it closes by leaving it
+          if (typeof askedRef.current === 'string') closeNewRef.current();
+        });
       }),
     [],
   );
-  /** The appointment open in the sheet («تعديل الموعد»). */
-  const [editing, setEditing] = useState<Required<Held> | null>(null);
   // the number of the latest appointment read (a press or a deep link): only its reply opens the sheet
   const readSeq = useRef(0);
   const urlNow = useRef(location.url);
@@ -201,6 +214,11 @@ export default function CalendarPage() {
   const openNew = (time?: string): void => go(day, view, false, ['new=event', time === undefined ? '' : `time=${time}`].filter(Boolean).join('&'));
   const openNewOf = (kind: 'event' | 'task'): void => go(day, view, false, `new=${kind}`);
   const closeNew = (): void => go(day, view);
+  // read by the change of person (a listener taken once): the address and the way out as they are now
+  const askedRef = useRef(asked);
+  askedRef.current = asked;
+  const closeNewRef = useRef(closeNew);
+  closeNewRef.current = closeNew;
   // A task saved from «جديد» is in the outbox: send it, then ask the calendar again. A send already out
   // reads the queue again after each batch, so it takes the task; the second flush is for a task saved
   // after that send's last (empty) read and before it settled, when flush() still returns its promise.
@@ -218,12 +236,16 @@ export default function CalendarPage() {
   // may open or replace the sheet; a deep link's (`askedAt`) also needs the address it was asked at. A second
   // press while a read is out starts the newer read (V3-05 r4; was: an in-flight guard that dropped it).
   const openAppointment = (item: CalendarItem, askedAt?: string): void => {
-    const ticket = (readSeq.current += 1);
+    const seq = (readSeq.current += 1);
     if (!toastOn) setToastOn(true);
-    void loadAppointment(item).then((stored) => {
-      if (readSeq.current !== ticket) return;
+    const ticket = scopeTicket();
+    // read with the person in force at the press, as the ticket says
+    void loadAppointment(item, scopeFetch()).then((stored) => {
+      if (readSeq.current !== seq) return;
       if (askedAt !== undefined && urlNow.current !== askedAt) return;
-      if (stored) setEditing({ item, stored });
+      // read for the last person: their appointment never opens in the next person's page (SEC-7)
+      if (!ticketHolds(ticket)) return;
+      if (stored) setEditing({ item, stored, ticket });
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
     });
   };
@@ -263,9 +285,22 @@ export default function CalendarPage() {
   };
   const putBack = (back: Undo): void => {
     if (restoring.current) return;
+    // a held page sends nothing and keeps «تراجع», as it keeps the rest of the page until it is reloaded
+    if (!mayAct()) {
+      say(EDIT_WORDS.restoreLost, back);
+      return;
+    }
+    // A's copy goes back into A's account only (SEC-7): after a change of person it is never sent, nor offered again
+    if (!ticketHolds(back.ticket)) {
+      say('');
+      return;
+    }
+    const fetch = scopeFetch();
     restoring.current = true;
-    void restoreAppointment(back.copy, timeZone, back.id).then((done) => {
+    void restoreAppointment(back.copy, timeZone, back.id, fetch).then((done) => {
       restoring.current = false;
+      // the person changed while it was out: nothing of the last person's is said or offered back
+      if (!ticketHolds(back.ticket)) return;
       if (done === 'back') {
         read.reload();
         say(`${EDIT_WORDS.restored}: ${back.copy.title}`);
@@ -342,7 +377,7 @@ export default function CalendarPage() {
               onAdd={openNew}
               onNew={openNewOf}
               onOpen={openAppointment}
-              onDelete={(item) => setDeleting({ item })}
+              onDelete={(item) => setDeleting({ item, ticket: scopeTicket() })}
             />
           )}
         </div>
@@ -404,9 +439,10 @@ export default function CalendarPage() {
           kind="appointment"
           tz={timeZone}
           editing={editing.stored}
+          ticket={editing.ticket}
           onDelete={(stored) => {
             setEditing(null);
-            setDeleting({ item: editing.item, stored });
+            setDeleting({ item: editing.item, stored, ticket: editing.ticket });
           }}
           onClose={() => setEditing(null)}
           onSaved={(_kind, said) => {
@@ -420,11 +456,12 @@ export default function CalendarPage() {
         <DeleteAppointment
           item={deleting.item}
           stored={deleting.stored}
+          ticket={deleting.ticket}
           onClose={() => setDeleting(null)}
-          onDeleted={(title, copy) => {
+          onDeleted={(title, copy, ticket) => {
             setDeleting(null);
             read.reload();
-            say(`${DELETE_WORDS.deleted}: ${title}`, copy ? { copy, id: uuidv7() } : null);
+            say(`${DELETE_WORDS.deleted}: ${title}`, copy ? { copy, id: uuidv7(), ticket } : null);
           }}
         />
       )}

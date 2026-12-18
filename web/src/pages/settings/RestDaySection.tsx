@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import type { components } from '../../api/schema';
 import { api } from '../../api/client';
@@ -6,6 +6,7 @@ import { unwrap } from '../../api/unwrap';
 import { mayAct, scopeFetch, type ScopeTicket, scopeTicket, ticketHolds } from '../../data/cache';
 import { useQuery } from '../../data/query';
 import { WEEKDAYS } from '../../habits/days';
+import { type Option, Segmented } from '../../ui/Segmented';
 import { fmt } from '../../lib/format';
 import { userToday } from '../../lib/today';
 import { OFFLINE_NOTE, SaveNote, useSaving } from '../../settings/saving';
@@ -21,7 +22,7 @@ type RestOut = components['schemas']['RestOut'];
 export const restDaysKey = 'rest-days';
 const NONE = 'none';
 
-async function loadRest(signal: AbortSignal): Promise<RestOut> {
+function loadRest(signal: AbortSignal): Promise<RestOut> {
   return api.GET('/v1/rest-days', { signal }).then(unwrap);
 }
 
@@ -40,6 +41,8 @@ export async function saveRest(weekday: number | null, ticket: ScopeTicket): Pro
   }
 }
 
+const REST_OPTIONS: readonly Option<string>[] = [...WEEKDAYS.map((name, weekday) => ({ value: String(weekday), label: name })), { value: NONE, label: 'بلا يوم راحة' }];
+
 const valueOf = (weekday: number | null | undefined): string => (weekday == null ? NONE : String(weekday));
 
 const nameOf = (weekday: number | null): string => (weekday == null ? '«بلا يوم راحة»' : `يوم ${WEEKDAYS[weekday] ?? ''}`);
@@ -49,8 +52,20 @@ const nameOf = (weekday: number | null): string => (weekday == null ? '«بلا 
  *  was less than a week ago: the days already passed keep their judgement. The select shows the latest
  *  change (the one chosen), and a change that waits says when it takes effect; choosing the day in force
  *  again cancels it. */
+/** The rest day before it is read: a placeholder while it loads, then the failure and a retry. */
+function RestUnread({ loading, reload }: { loading: boolean; reload: () => void }) {
+  if (loading) return <Skeleton blockSize="64px" />;
+  return (
+    <>
+      <p class="settings-note" role="alert">
+        تعذّرت قراءة يوم الراحة.
+      </p>
+      <Button onClick={reload}>إعادة المحاولة</Button>
+    </>
+  );
+}
+
 export function RestDaySection({ online }: { online: boolean }) {
-  const id = useId();
   const query = useQuery(restDaysKey, loadRest);
   const [current, setCurrent] = useState<RestOut | undefined>(undefined);
   // What the person picked and has not saved yet; until then the select shows the latest change.
@@ -93,42 +108,25 @@ export function RestDaySection({ online }: { online: boolean }) {
   return (
     <Card title="يوم الراحة" class="settings-card" id={sectionAnchor('rest-day')}>
       {rest === undefined ? (
-        query.state === 'loading' ? (
-          <Skeleton blockSize="64px" />
-        ) : (
-          <>
-            <p class="settings-note" role="alert">
-              تعذّرت قراءة يوم الراحة.
-            </p>
-            <Button onClick={query.reload}>إعادة المحاولة</Button>
-          </>
-        )
+        <RestUnread loading={query.state === 'loading'} reload={query.reload} />
       ) : (
         <>
           <p class="settings-note">
             يوم في الأسبوع لا يكسر سلسلة عادة كل يوم ولا يُحسب يوماً فائتاً. والتغيير يسري من اليوم، ولا يتبدّل حكم يوم
             مضى. وتغيير قبل مرور أسبوع على سابقه يسري بعد أسبوع منه.
           </p>
-          <div class="field">
-            <label class="field-label" for={id}>
-              يوم الراحة الأسبوعي
-            </label>
-            <select
-              id={id}
-              class="field-input"
+          {/* V3-09: a strip of the seven days and «بلا يوم راحة», all in view (not a closed list). */}
+          <div class="settings-days">
+            <Segmented
+              label="يوم الراحة الأسبوعي"
+              showLabel
+              options={REST_OPTIONS}
               value={choice}
-              onChange={(event) => {
+              onChange={(next) => {
                 saving.reset();
-                setPicked(event.currentTarget.value);
+                setPicked(next);
               }}
-            >
-              {WEEKDAYS.map((name, weekday) => (
-                <option key={name} value={String(weekday)}>
-                  {name}
-                </option>
-              ))}
-              <option value={NONE}>بلا يوم راحة</option>
-            </select>
+            />
           </div>
           <div class="settings-actions">
             <Button disabled={!online || saving.busy || choice === valueOf(chosen)} onClick={() => void saving.run(save)}>
