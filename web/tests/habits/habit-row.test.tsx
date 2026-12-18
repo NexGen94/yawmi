@@ -437,6 +437,12 @@ describe('HabitRow: a compact row (V2-P5)', () => {
     expect(title).toMatch(/line-height:\s*1\.3;/);
   });
 
+  // V3-13 (review of PR 220): a title of one long word (168 letters, no space) broke the page out sideways at 390 and
+  // 768; it breaks anywhere in its line, in every habit row (an abstain row's own label too)
+  it('breaks a title with no space anywhere in its line, so it never runs out of the row', () => {
+    expect(css).toMatch(/\.habit-row \.check-label\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+
   // D-191 (V3-13): on a phone (a card under 640px) the title wraps whole: the clamp is in the 640px container rule only
   it('clamps no title outside the two columns of the home card, so a phone shows the whole title', () => {
     const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';

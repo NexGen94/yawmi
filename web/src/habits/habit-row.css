@@ -156,6 +156,12 @@ a.habit-act {
   color: var(--c-ink-2);
 }
 
+/* A title of one long word (no space in 168 letters) breaks anywhere in its line instead of pushing the row, and the
+   page, out sideways; `anywhere` (not `break-word`) also lowers the title's min-content width (V3-13, review of PR 220). */
+.habit-row .check-label {
+  overflow-wrap: anywhere;
+}
+
 @media (width < 560px) {
   /* Every row has one shape: the check and the title, then the actions under the text (not only the
      rows with a «+» button: they used to drop in three different ways). */
