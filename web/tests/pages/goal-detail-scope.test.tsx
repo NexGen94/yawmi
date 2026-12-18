@@ -106,9 +106,9 @@ describe('«تراجع» of a habit link across a change of person', () => {
     expect(screen.queryByText(/نُقلت العادة إلى هذا الهدف/)).toBeNull();
   });
 
-  // This one passes without the ticket too: `currentLink` goes through `send`, which checks its own ticket when
-  // the reply comes and throws. It stays as the guard of the first await.
-  it('a switch in this tab while «تراجع» reads the link sends no PATCH under B', async () => {
+  // `currentLink` goes through `send`, which checks its own ticket when the reply comes and throws: no PATCH goes out
+  // either way. What the page's ticket adds is that B is shown nothing of it, neither the note nor the failure.
+  it('a switch in this tab while «تراجع» reads the link sends no PATCH under B, and says nothing to B', async () => {
     const undo = await linkCalm();
     holdNext = 'GET /v1/habits';
     fireEvent.click(undo);
@@ -118,6 +118,9 @@ describe('«تراجع» of a habit link across a change of person', () => {
     await settle();
 
     expect(patches()).toEqual([{ method: 'PATCH', path: '/v1/habits/calm', auth: A_AUTH }]);
+    expect(screen.queryByText(/نُقلت العادة إلى هذا الهدف/)).toBeNull();
+    expect(screen.queryByText(FAILED_MESSAGE)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('a switch while «ربط عادة قائمة» is open sends no link under B (the habit picked is A\'s)', async () => {
