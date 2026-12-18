@@ -18,6 +18,8 @@ import type { TaskItem } from '../../tasks/types';
 import { useTasks } from '../../tasks/useTasks';
 import { SAVE_FAILED } from '../../tasks/words';
 import { fmt } from '../../lib/format';
+import type { Day } from '../../domain/types';
+import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
@@ -45,6 +47,7 @@ import {
   TASKS_EMPTY,
   ticked,
   TITLE,
+  UNDO,
 } from '../../week/words';
 import { useCalendarItems } from '../calendar/data';
 import { weekSpan } from '../calendar/model';
@@ -180,6 +183,7 @@ export default function WeekPage() {
     () =>
       onPersonChange(() => {
         setNote('');
+        setLastTick(null);
         setPerson((n) => n + 1);
       }),
     [],
@@ -197,13 +201,29 @@ export default function WeekPage() {
       return false;
     }
   };
+  // the last tick, offered back with «تراجع» (V3-06 review): the task as it is now, and what it was
+  const [lastTick, setLastTick] = useState<{ task: TaskItem; done: boolean } | null>(null);
   const onTick = (task: TaskItem): void => {
     const done = !task.done;
+    setLastTick(null);
     tasks.tick(task, done).then(
-      () => setNote(ticked(done, task.title)),
+      () => {
+        setNote(ticked(done, task.title));
+        setLastTick({ task: { ...task, done }, done });
+      },
       () => setNote(SAVE_FAILED),
     );
   };
+  const untick = (): void => {
+    if (lastTick === null) return;
+    const { task, done } = lastTick;
+    setLastTick(null);
+    tasks.tick(task, !done).then(
+      () => setNote(ticked(!done, task.title)),
+      () => setNote(SAVE_FAILED),
+    );
+  };
+  const [pick, setPick] = useState<{ day: Day; n: number } | undefined>(undefined);
 
   return (
     <div class="wk-page">
@@ -222,12 +242,19 @@ export default function WeekPage() {
       <FirstHint />
       {/* what the last add or tick did, said on the page and to a screen reader; kept in the tree while
           empty so a live region exists before its first message */}
-      <p class="wk-note" role="status">
-        {note}
-      </p>
+      <div class="wk-note-row">
+        <p class="wk-note" role="status">
+          {note}
+        </p>
+        {lastTick !== null && note !== '' && (
+          <Button class="wk-undo" onClick={untick}>
+            {UNDO}
+          </Button>
+        )}
+      </div>
 
       <section class="card wk-days-card" aria-label={SUMMARY}>
-        <DayStrip stats={stats} habitsKnown={habitsKnown} tasksKnown={tasksKnown} />
+        <DayStrip stats={stats} habitsKnown={habitsKnown} tasksKnown={tasksKnown} onPick={(d) => setPick((p) => ({ day: d, n: (p?.n ?? 0) + 1 }))} />
         <p class="wk-sum-line">
           {share !== null && <span>{share}</span>}
           {tasksKnown && tasksDue > 0 && <span>{`المهام ${fmtCount(tasksDone, tasksDue)}`}</span>}
@@ -246,7 +273,7 @@ export default function WeekPage() {
         <div class="wk-stack">
           <Card title={TASKS} class="wk-card wk-card-tasks">
             {/* the add sits outside the list's frame: it works while the list cannot be read (the outbox takes it) */}
-            <QuickAdd key={`${person}:${first}`} days={days} addOn={addDay(days, today)} onAdd={onAdd} />
+            <QuickAdd key={`${person}:${first}`} days={days} addOn={addDay(days, today)} onAdd={onAdd} pick={pick} />
             <StateFrame state={tasks.state} stale={tasks.stale} cachedAt={tasks.cachedAt} onRetry={tasks.reload} skeleton={lines(4)} emptyText={TASKS_EMPTY}>
               <WeekTaskList grouped={grouped} today={today} onTick={onTick} />
             </StateFrame>

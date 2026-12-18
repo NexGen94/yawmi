@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { fmt } from '../../lib/format';
 
@@ -27,6 +27,8 @@ export interface QuickAddProps {
   addOn: Day;
   /** Queues a new task; resolves with true when it was queued. */
   onAdd(task: { title: string; due_day: Day }): Promise<boolean>;
+  /** A day picked on the strip (`n` counts the picks): the add moves to it and its title takes the focus. */
+  pick?: { day: Day; n: number };
 }
 
 /** A task of the week: its check (its own 44px button) and its title, a link to the task in the tasks
@@ -103,9 +105,15 @@ function Group({ id, title, tasks, today, late, onTick }: GroupProps) {
 /** The add of the week: a title, then the day among the seven (one choice: a radio group; today when
  *  the week holds it), then the button; Enter adds. An empty title or a write the device refused is said
  *  under the field and nothing is lost. It works whatever the task list's state: the outbox takes it. */
-export function QuickAdd({ days, addOn, onAdd }: QuickAddProps) {
+export function QuickAdd({ days, addOn, onAdd, pick }: QuickAddProps) {
   const [title, setTitle] = useState('');
   const [day, setDay] = useState<Day>(addOn);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (pick === undefined || !days.includes(pick.day)) return;
+    setDay(pick.day);
+    form.current?.querySelector<HTMLInputElement>('input:not([type="radio"])')?.focus();
+  }, [pick?.n]);
   const [said, setSaid] = useState<string | undefined>();
   const submit = async (event: Event): Promise<void> => {
     event.preventDefault();
@@ -123,7 +131,7 @@ export function QuickAdd({ days, addOn, onAdd }: QuickAddProps) {
     }
   };
   return (
-    <form class="task-quick wk-quick" onSubmit={(event) => void submit(event)} noValidate>
+    <form ref={form} class="task-quick wk-quick" onSubmit={(event) => void submit(event)} noValidate>
       <Field
         label={ADD_LABEL}
         placeholder={ADD_PLACEHOLDER}

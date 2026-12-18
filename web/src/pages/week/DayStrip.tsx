@@ -1,9 +1,10 @@
 import { Ring } from '../../charts/Ring';
 import { toOrdinal, weekdayOf } from '../../domain/days';
 import { Icon } from '../../ui/Icon';
-import { leaf } from '../../ui/icons';
+import { fmt } from '../../lib/format';
+import { leaf, plus } from '../../ui/icons';
 import type { DayStat } from '../../week/model';
-import { dayTitle, habitsLine, REST_DAY, STRIP, tasksLine, TODAY } from '../../week/words';
+import { dayTitle, habitsLine, pickDay, REST_DAY, STRIP, tasksLine, TODAY } from '../../week/words';
 import { dayNumber, WEEKDAYS_SHORT, weekdayName } from '../calendar/words';
 
 export interface DayStripProps {
@@ -12,6 +13,8 @@ export interface DayStripProps {
   habitsKnown: boolean;
   /** The tasks are known (the list answered, or a saved copy is shown); else the strip says «…». */
   tasksKnown: boolean;
+  /** A press on a day's «+» picks it as the day of the add (V3-06 review). */
+  onPick?(day: string): void;
 }
 
 const UNKNOWN = '…';
@@ -19,9 +22,10 @@ const UNKNOWN = '…';
 /** The seven days in one row of seven equal columns, at every width (no second line, no sideways
  *  scroll: V3-06): each with the share of its habits done (a ring), its tasks due and done, today marked
  *  by a word and `aria-current`, and the weekly rest day in force shaded and named «يوم راحة» (the
- *  server says which day it is, each change from its own day on). Not controls: nothing to press. The
+ *  server says which day it is, each change from its own day on). Its only control is «+», which picks the
+ *  day of the add. The
  *  classes are the page's own (`wk-`), apart from the habits page's strip of the last seven days. */
-export function DayStrip({ stats, habitsKnown, tasksKnown }: DayStripProps) {
+export function DayStrip({ stats, habitsKnown, tasksKnown, onPick }: DayStripProps) {
   return (
     <ol class="wk-days" aria-label={STRIP}>
       {stats.map((s) => (
@@ -58,6 +62,17 @@ export function DayStrip({ stats, habitsKnown, tasksKnown }: DayStripProps) {
               <Icon icon={leaf} size={16} />
               <span>{REST_DAY}</span>
             </span>
+          )}
+          {/* the short count a phone shows when the lines are too wide for a seventh of the row */}
+          {tasksKnown && s.tasks.due > 0 && (
+            <span class="wk-day-count" aria-hidden="true">
+              {`${fmt.num(s.tasks.done)}/${fmt.num(s.tasks.due)}`}
+            </span>
+          )}
+          {onPick !== undefined && (
+            <button type="button" class="icon-btn wk-day-pick" aria-label={pickDay(dayTitle(s.day))} onClick={() => onPick(s.day)}>
+              <Icon icon={plus} size={16} />
+            </button>
           )}
           <span class="wk-day-lines">
             <span>{habitsKnown ? habitsLine(s.habits.done, s.habits.due) : UNKNOWN}</span>

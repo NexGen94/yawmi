@@ -34,6 +34,10 @@ export const ADD_LABEL = 'مهمة جديدة لهذا الأسبوع';
 export const ADD_PLACEHOLDER = 'عنوان قصير';
 export const ADD_DAY = 'يوم المهمة';
 export const ADD = 'إضافة';
+/** «تراجع» after a tick: puts the task back as it was. */
+export const UNDO = 'تراجع';
+/** The «+» of a day in the strip: picks it as the day of the add. */
+export const pickDay = (title: string): string => `إضافة مهمة: ${title}`;
 export const WAITING = 'بانتظار الإرسال';
 
 export const HABITS = 'العادات';

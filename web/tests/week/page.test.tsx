@@ -191,6 +191,36 @@ describe('week_tasks', () => {
     await waitFor(async () => expect((await listPending()).map((e) => e.payload.title)).toEqual(['زيارة الأهل']));
   });
 
+  // V3-06 review (minors): the strip picks the add's day; a tick offers «تراجع»; each day says its count
+  it('a day of the strip picks the add\'s day and takes the focus to the title', async () => {
+    await open();
+    const card = await waitFor(() => tasksCard());
+    fireEvent.click(within(strip()).getByRole('button', { name: /إضافة مهمة: .*12 نوفمبر/ }));
+    expect((within(card).getByRole('radio', { name: /الخميس 12/ }) as HTMLElement).getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(within(card).getByLabelText('مهمة جديدة لهذا الأسبوع'));
+  });
+
+  it('a tick offers «تراجع», which puts the task back as it was', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    const card = await waitFor(() => tasksCard());
+    fireEvent.click(await within(card).findByRole('button', { name: 'إنجاز: شراء هدية' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => {
+      const saves = (await listPending()).map((e) => e.payload as { done?: boolean });
+      expect(saves.at(-1)?.done).toBe(false);
+    });
+    expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+  });
+
+  it('each day of the strip says how many of its tasks are done, in a short count', async () => {
+    server.tasks = [TUESDAY];
+    await open();
+    await waitFor(() => tasksCard());
+    const tuesday = within(strip()).getAllByRole('listitem')[2] as HTMLElement;
+    await waitFor(() => expect(tuesday.querySelector('.wk-day-count')?.textContent).toBe('0/1'));
+  });
+
   it('opens a task in the tasks page', async () => {
     server.tasks = [TUESDAY];
     await open();

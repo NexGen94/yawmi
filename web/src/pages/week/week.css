@@ -117,6 +117,17 @@
   display: none;
 }
 
+.wk-note-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wk-note-row:has(.wk-note:empty) {
+  display: none;
+}
+
 /* ---------- the seven days: one row of seven equal columns at every width ---------- */
 
 .wk-days-card {
@@ -231,8 +242,23 @@
   line-height: 1.35;
 }
 
+/* the short count of the tasks done of those due: shown on a phone, where the two lines are hidden */
+.wk-day-count {
+  display: none;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* «+»: picks the day for the add under the row (its own 44px target) */
+.wk-day-pick {
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  justify-self: center;
+}
+
 /* a phone: seven columns of about 46px. The short weekday, the ring and the rest word stay; the two
-   lines stay for a screen reader only (their figures are in the week's summary under the row). */
+   lines stay for a screen reader only, and the tasks show as a short count (V3-06 review). */
 @container wk (max-width: 640px) {
   .wk-days {
     gap: 4px;
@@ -262,6 +288,10 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .wk-day-count {
+    display: block;
   }
 }
 
