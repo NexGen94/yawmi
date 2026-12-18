@@ -108,13 +108,14 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
     for (const width of [1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       const card = await page.locator('.ask-main').boundingBox();
+      const scroller = await page.getByRole('region', { name: 'نص المحادثة' }).boundingBox();
       const thread = await page.locator('.ask-main .ask-turns').boundingBox();
       const composer = await page.locator('.ask-main .ask-composer').boundingBox();
-      if (!card || !thread || !composer) throw new Error('the /ask card is not laid out');
-      // the card is about as tall as the window and ends inside it; the composer is in view, under the thread
+      if (!card || !scroller || !thread || !composer) throw new Error('the /ask card is not laid out');
+      // the card is about as tall as the window and ends inside it; the composer is in view, under the scrolling thread
       expect(card.height).toBeGreaterThan(900 * 0.66);
       expect(card.y + card.height).toBeLessThanOrEqual(900);
-      expect(composer.y).toBeGreaterThanOrEqual(thread.y);
+      expect(composer.y).toBeGreaterThanOrEqual(scroller.y + scroller.height - 1);
       expect(composer.y + composer.height).toBeLessThanOrEqual(card.y + card.height);
       // the reading width is capped on a wide screen
       expect(thread.width).toBeLessThanOrEqual(760);
