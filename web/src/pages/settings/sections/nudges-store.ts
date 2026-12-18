@@ -59,9 +59,11 @@ const store = syncedStore({
   toServer: (value: Nudges) => ({ ...value }),
 });
 
-/** The nudges in force and a way to change them; the component draws again on every change. */
-export function useNudges(): { nudges: Nudges; update(next: Nudges): void } {
-  return { nudges: store.use(), update: store.update };
+/** The nudges in force and a way to change them; the component draws again on every change. `loaded` is null until
+ *  the copy of the person in force is read (before it the nudges are the default, not theirs), then new for each
+ *  person. */
+export function useNudges(): { nudges: Nudges; update(next: Nudges): void; loaded: number | null } {
+  return { nudges: store.use(), update: store.update, loaded: store.useLoaded() };
 }
 
 // The limit they had while on, for the switch to bring back (V3-09). Kept on this device for the person in force (the

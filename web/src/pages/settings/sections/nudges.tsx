@@ -52,28 +52,33 @@ function QuietClock({ label, value, onTake }: { label: string; value: string; on
 }
 
 export function NudgesSection() {
-  const { nudges, update } = useNudges();
+  const { nudges, update, loaded } = useNudges();
   const change = (patch: Partial<Nudges>): void => update({ ...nudges, ...patch });
   const on = nudges.daily_limit > 0;
+  // Until the copy of the person in force is read, the nudges are the default (two a day, on), not theirs: the limit
+  // they had is neither kept from it nor brought back over it. A change of person starts this again.
+  const ready = loaded !== null;
   // the limit they had while on: turning them on again brings it back, also after a reload (kept on this device)
-  const lastOn = useRef(on ? nudges.daily_limit : DEFAULT_ON_LIMIT);
-  if (on) lastOn.current = nudges.daily_limit;
+  const lastOn = useRef(DEFAULT_ON_LIMIT);
+  if (ready && on) lastOn.current = nudges.daily_limit;
   const onNow = useRef(on);
   onNow.current = on;
   useEffect(() => {
+    if (loaded === null) return;
     let live = true;
     // while they are on, the limit in force is the one to bring back; the kept one is for when they are off
+    if (!onNow.current) lastOn.current = DEFAULT_ON_LIMIT;
     void restoreLastOn().then((saved) => {
       if (live && saved !== undefined && !onNow.current) lastOn.current = saved;
     });
     return () => {
       live = false;
     };
-  }, []);
+  }, [loaded]);
   // kept whenever it is in force, so an off that comes from another device still leaves it here
   useEffect(() => {
-    if (on) rememberLastOn(nudges.daily_limit);
-  }, [on, nudges.daily_limit]);
+    if (ready && on) rememberLastOn(nudges.daily_limit);
+  }, [ready, on, nudges.daily_limit]);
   const turn = (next: boolean): void => change({ daily_limit: next ? lastOn.current : 0 });
   const titleId = useId();
   const examplesId = useId();

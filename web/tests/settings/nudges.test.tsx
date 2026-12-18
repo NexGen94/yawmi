@@ -11,12 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { scopeTicket } from '../../src/data/cache';
 import SettingsPage from '../../src/pages/settings/index';
 import { NudgesSection } from '../../src/pages/settings/sections/nudges';
-import { NUDGE_DEFAULTS, nudgeExamples } from '../../src/pages/settings/sections/nudges-store';
+import { LAST_ON_KEY, NUDGE_DEFAULTS, nudgeExamples } from '../../src/pages/settings/sections/nudges-store';
 import { sectionAnchor, sectionFromQuery } from '../../src/pages/settings/sections';
 import { applySynced } from '../../src/settings/synced-merge';
 import { closeDb, listPending } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser } from '../../src/sync/scope';
-import { readNamed } from '../helpers/idb-named';
+import { readNamed, seedNamed } from '../helpers/idb-named';
 import { withIndicators } from '../helpers/indicator-fixtures';
 import { freshDevice } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
@@ -210,6 +210,52 @@ describe('the smart nudges section', () => {
     setCurrentUser(USER_B);
     await waitFor(() => expect(screen.getByRole('radio', { name: '2' }).getAttribute('aria-checked')).toBe('true'));
     expect(examples()).toEqual(nudgeExamples('calm'));
+  });
+});
+
+// A reload, cold: every module is loaded anew, so the store of the nudges starts from its default (two a day, on)
+// before this device's copy is read. Nothing may be kept or brought back from that default.
+describe('the limit they had, on a cold load', () => {
+  const B_DB = `yawmi-user-${USER_B}`;
+  const OFF = { tone: 'calm', daily_limit: 0, quiet_from: '22:00', quiet_to: '07:00' };
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 60)));
+  const toggle = (): HTMLElement => screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' });
+  async function coldPage() {
+    vi.resetModules();
+    const scope = await import('../../src/sync/scope');
+    scope.loadScope();
+    const { NudgesSection: Section } = await import('../../src/pages/settings/sections/nudges');
+    return { scope, Section };
+  }
+
+  it('off with 4 kept: the 4 is not written over, and the switch brings it back', async () => {
+    await seedNamed(A_DB, 'kv', 'nudges', OFF);
+    await seedNamed(A_DB, 'kv', LAST_ON_KEY, 4);
+    const { Section } = await coldPage();
+    render(<Section />);
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'));
+    await settle();
+    expect(await readNamed(A_DB, 'kv', LAST_ON_KEY)).toBe(4);
+    fireEvent.click(toggle());
+    await waitFor(() => expect(screen.getByRole('radio', { name: '4' }).getAttribute('aria-checked')).toBe('true'));
+  });
+
+  it('a change of person with the section open: the kept 5 of the next person is not written over, and comes back', async () => {
+    await seedNamed(A_DB, 'kv', 'nudges', { ...OFF, daily_limit: 3 });
+    await seedNamed(B_DB, 'kv', 'nudges', OFF);
+    await seedNamed(B_DB, 'kv', LAST_ON_KEY, 5);
+    const { scope, Section } = await coldPage();
+    render(<Section />);
+    await waitFor(() => expect(screen.getByRole('radio', { name: '3' }).getAttribute('aria-checked')).toBe('true'));
+    await settle();
+    await act(async () => {
+      scope.setCurrentUser(USER_B);
+    });
+    await waitFor(() => expect(toggle().getAttribute('aria-checked')).toBe('false'));
+    await settle();
+    expect(await readNamed(B_DB, 'kv', LAST_ON_KEY)).toBe(5);
+    fireEvent.click(toggle());
+    await waitFor(() => expect(screen.getByRole('radio', { name: '5' }).getAttribute('aria-checked')).toBe('true'));
   });
 });
 
