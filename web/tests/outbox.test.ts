@@ -11,6 +11,7 @@ import {
   closeDb,
   DatabaseNeedsReload,
   discard,
+  takeBackAll,
   enqueue,
   EVENT_TYPES,
   flushedBefore,
@@ -913,6 +914,51 @@ describe('discard while a batch is out', () => {
   it.skipIf(!hasWebLocks)('takes an event back when no tab is sending', async () => {
     const id = await enqueue('habit_logged', { i: 1 });
     expect(await discard(id)).toBe(true);
+    expect(await pending()).toBe(0);
+  });
+
+  // V3-06 cleanup round: a take-back that met another tab's send says so («busy»), and says nothing
+  // was taken; the caller must not read it as «sent».
+  it.skipIf(!hasWebLocks)('a take-back while another tab sends says «busy» for each event, and leaves them', async () => {
+    const one = await enqueue('habit_logged', { i: 1 });
+    const two = await enqueue('habit_logged', { i: 2 });
+    closeDb();
+    vi.resetModules();
+    const tabA = await import('../src/sync/outbox');
+    vi.resetModules();
+    const tabB = await import('../src/sync/outbox');
+    let answer: (r: Response) => void = () => undefined;
+    send.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
+    const sending = tabA.flush(1, send);
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+
+    // `one` is in tabA's batch, `two` waits for the next: neither is taken while the lock is held
+    const result = await tabB.takeBackAll([one, two]);
+    expect([result.get(one), result.get(two)]).toEqual(['busy', 'busy']);
+    expect(await tabB.listPending()).toHaveLength(2);
+
+    answer(ok());
+    send.mockResolvedValueOnce(ok());
+    await sending;
+    tabA.closeDb();
+    tabB.closeDb();
+  });
+
+  it.skipIf(!hasWebLocks)('a take-back of several events holds the lock once: taken, and gone for one already sent', async () => {
+    const one = await enqueue('habit_logged', { i: 1 });
+    const two = await enqueue('habit_logged', { i: 2 });
+    expect(await discard(two)).toBe(true); // as if another tab had sent it
+    const result = await takeBackAll([one, two]);
+    expect([result.get(one), result.get(two)]).toEqual(['taken', 'gone']);
+    expect(await pending()).toBe(0);
+  });
+
+  // V3-06 cleanup round: two take-backs in one tab at once wait for each other instead of one refusing
+  // the other (the first held the flush lock, so the second was «busy»)
+  it.skipIf(!hasWebLocks)('two take-backs in one tab at once both take their event', async () => {
+    const one = await enqueue('habit_logged', { i: 1 });
+    const two = await enqueue('habit_logged', { i: 2 });
+    expect(await Promise.all([discard(one), discard(two)])).toEqual([true, true]);
     expect(await pending()).toBe(0);
   });
 

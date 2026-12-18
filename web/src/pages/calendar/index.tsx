@@ -43,7 +43,8 @@ import {
   weekDays,
 } from './model';
 import { Legend, Toolbar } from './Toolbar';
-import { BUSY, daySentence, EMPTY_PERIOD, HINT, HINT_CLOSE, monthName, REST_SENT, REST_UNDONE, SAVED_COPY, TITLE, yearOf } from './words';
+import { BUSY, daySentence, EMPTY_PERIOD, HINT, HINT_CLOSE, monthName, REST_BUSY, REST_PARTIAL, REST_SENT, REST_UNDONE, SAVED_COPY, TITLE, yearOf } from './words';
+import type { TakeBackTally } from '../../habits/useHabitsToday';
 import { Icon } from '../../ui/Icon';
 import { x } from '../../ui/icons';
 import './calendar.css';
@@ -113,6 +114,15 @@ function FirstHint() {
   );
 }
 
+/** The way back from a rest day: what it took back, found sent, and left while another tab sent. */
+type RestUndo = () => Promise<TakeBackTally>;
+
+/** What «تراجع» on a rest day says once no tab was sending: all of it back, none, or a part. */
+function restBackWord(tally: TakeBackTally): string {
+  if (tally.gone === 0) return REST_UNDONE;
+  return tally.taken === 0 ? REST_SENT : REST_PARTIAL;
+}
+
 /** `/calendar`: what is in front of the person this week, this month or in the next two weeks, in one
  *  place: habits, tasks due, milestones, sessions and journal days, from `GET /v1/calendar`. Gregorian
  *  dates alone (D-159). The view and the day are in the address
@@ -134,7 +144,7 @@ export default function CalendarPage() {
   /** The appointment whose «حذف الموعد» was pressed: the question is open. */
   const [deleting, setDeleting] = useState<Held | null>(null);
   /** The way back from «يوم راحة لهذا اليوم» while its logs are unsent (V3-06), offered as «تراجع». */
-  const [restUndo, setRestUndo] = useState<(() => Promise<boolean>) | null>(null);
+  const [restUndo, setRestUndo] = useState<RestUndo | null>(null);
   // A change of person takes the notice and its «تراجع» away: they were the last person's.
   useEffect(
     () =>
@@ -180,7 +190,7 @@ export default function CalendarPage() {
   // «جديد» is in the address too (`?new=event|task&time=HH:MM`): the quick actions link to `?new=event`.
   const asked = location.query?.new;
   if ((typeof asked === 'string' || deleting !== null || editing !== null) && !toastOn) setToastOn(true);
-  const say = (message: string, back: Undo | null = null, restBack: (() => Promise<boolean>) | null = null): void => {
+  const say = (message: string, back: Undo | null = null, restBack: RestUndo | null = null): void => {
     setNote(message);
     setUndo(back);
     setRestUndo(() => restBack);
@@ -214,7 +224,7 @@ export default function CalendarPage() {
   };
   // «يوم راحة لهذا اليوم»: the logs wait in the outbox for its scheduled send, so «تراجع» can still take
   // them back (a forced send here would close that window); RestToday says when they left it
-  const rested = (message: string, back: () => Promise<boolean>): void => {
+  const rested = (message: string, back: RestUndo): void => {
     if (!toastOn) setToastOn(true);
     say(message, null, back);
   };
@@ -222,9 +232,11 @@ export default function CalendarPage() {
     if (!toastOn) setToastOn(true);
     say(message);
   };
-  const restBack = (back: () => Promise<boolean>): void => {
-    void back().then((all) => {
-      say(all ? REST_UNDONE : REST_SENT);
+  const restBack = (back: RestUndo): void => {
+    void back().then((tally) => {
+      // another tab was sending: nothing was taken, nor is it known to be sent, so «تراجع» stays offered
+      if (tally.busy > 0) say(REST_BUSY, null, back);
+      else say(restBackWord(tally));
       read.reload();
     });
   };

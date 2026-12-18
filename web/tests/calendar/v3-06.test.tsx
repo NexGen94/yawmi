@@ -9,9 +9,9 @@ import { alertOptions, alertWords } from '../../src/pages/calendar/alerts';
 import { EDIT_WORDS, NEW_WORDS } from '../../src/pages/calendar/NewSheet';
 import { logHabit } from '../../src/data/events';
 import { emitHabitsLogged } from '../../src/habits/logged';
-import { clearOutbox, flush, listPending } from '../../src/sync/outbox';
+import { clearOutbox, discard, flush, listPending } from '../../src/sync/outbox';
 import { setCurrentUser } from '../../src/sync/scope';
-import { REST_SENT, REST_UNDONE, REST_UNREAD } from '../../src/pages/calendar/words';
+import { REST_BUSY, REST_PARTIAL, REST_SENT, REST_UNDONE, REST_UNREAD } from '../../src/pages/calendar/words';
 import { calendarOut, habit, item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 import { scopeTicket as cacheTicket, writeCache } from '../../src/data/cache';
 import { calendarKey } from '../../src/pages/calendar/data';
@@ -304,6 +304,49 @@ describe('rest_today', () => {
     expect(await screen.findByText(REST_SENT)).toBeTruthy();
     expect(REST_SENT).toContain('ربما');
     expect(screen.queryByText(REST_UNDONE)).toBeNull();
+  });
+
+  // V3-06 cleanup round: while another tab sends, nothing is taken back and that is not «sent»
+  it('«تراجع» while another tab sends takes nothing, says so, and stays offered', async () => {
+    server.habits = [habitOut('water', 'كوب ماء')];
+    server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water')];
+    await open('?view=week&day=2026-11-10');
+    fireEvent.click(await panel().findByRole('button', { name: /يوم راحة لهذا اليوم/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    // another tab holds the flush lock: a request «if available» gets no lock
+    const busy = { request: (_name: string, _options: unknown, task: (lock: null) => unknown) => Promise.resolve(task(null)) };
+    Object.defineProperty(globalThis.navigator, 'locks', { value: busy, configurable: true });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+      expect(await screen.findByText(REST_BUSY)).toBeTruthy();
+      expect(screen.queryByText(REST_SENT)).toBeNull();
+      expect((await listPending()).filter(isRest)).toHaveLength(1);
+      expect(screen.getByRole('button', { name: 'تراجع' })).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(globalThis.navigator, 'locks');
+    }
+    // the lock is free again: the same «تراجع» takes it back
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(REST_UNDONE)).toBeTruthy();
+    expect((await listPending()).filter(isRest)).toHaveLength(0);
+  });
+
+  it('«تراجع» that takes back some of the rest and finds the rest sent says it was partial', async () => {
+    server.habits = [habitOut('water', 'كوب ماء'), habitOut('read', 'قراءة')];
+    server.items = [habit('2026-11-10', 'none', 'كوب ماء', 'water'), habit('2026-11-10', 'none', 'قراءة', 'read')];
+    await open('?view=week&day=2026-11-10');
+    fireEvent.click(await panel().findByRole('button', { name: /يوم راحة لهذا اليوم/ }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await screen.findByRole('button', { name: 'تراجع' });
+    const rests = (await listPending()).filter(isRest);
+    expect(rests).toHaveLength(2);
+    // another tab sent one of them
+    expect(await discard(rests[0]!.id)).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(REST_PARTIAL)).toBeTruthy();
+    expect(screen.queryByText(REST_UNDONE)).toBeNull();
+    expect((await listPending()).filter(isRest)).toHaveLength(0);
   });
 
   it('is offered on today only', async () => {

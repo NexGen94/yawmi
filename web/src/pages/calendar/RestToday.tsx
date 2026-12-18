@@ -4,7 +4,7 @@ import { api } from '../../api/client';
 import type { Day } from '../../domain/types';
 
 import { restCandidates } from '../../habits/rest-day';
-import { useHabitsToday } from '../../habits/useHabitsToday';
+import { type TakeBackTally, useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
 import { scopeTicket, ticketHolds } from '../../sync/scope';
 import { Button } from '../../ui/Button';
@@ -14,9 +14,9 @@ import { REST_TODAY, REST_UNREAD } from './words';
 export interface RestTodayProps {
   /** The day the rest is offered for (today on the person's calendar): every log it queues names it. */
   day: Day;
-  /** The rest is queued: the sentence to show, and the way back while its logs are still unsent (false:
-   *  one of them was sent already, so it stays). */
-  onRested(message: string, undo: () => Promise<boolean>): void;
+  /** The rest is queued: the sentence to show, and the way back while its logs are still unsent (it tells
+   *  how many it took back, found sent, and left while another tab was sending). */
+  onRested(message: string, undo: () => Promise<TakeBackTally>): void;
   /** The rest's logs left the outbox (sent by the outbox's own scheduled send, or taken back): the page
    *  reads the calendar again. The rest never forces a send, so «تراجع» keeps its window. */
   onSettled(): void;
@@ -86,6 +86,8 @@ export function RestToday({ day, onRested, onSettled, onRefused }: RestTodayProp
       }
       codes = offered.filter((code) => !logged.has(code));
       for (const code of codes) {
+        // the person may change while a log is queued: nothing more is queued for anyone (isolation review)
+        if (!ticketHolds(ticket)) break;
         const id = await habits.vacation(code, day);
         if (id !== undefined) queued.push(id);
       }
@@ -96,10 +98,8 @@ export function RestToday({ day, onRested, onSettled, onRefused }: RestTodayProp
       if (queued.length > 0 && ticketHolds(ticket)) {
         setWaiting(codes);
         onRested(`يوم راحة اليوم: ${habitsWord(queued.length)}`, async () => {
-          if (!ticketHolds(ticket)) return false;
-          let all = true;
-          for (const id of queued) all = (await habits.undo(id)) && all;
-          return all;
+          if (!ticketHolds(ticket)) return { taken: 0, gone: queued.length, busy: 0 };
+          return habits.takeBack(queued);
         });
       }
     }
