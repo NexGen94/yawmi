@@ -59,6 +59,14 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan, disa
     hand(n);
     rememberCustom(n);
   };
+  // «−5» and «+5» beside the field (V3-09): a step of the limits, kept like a typed value.
+  const step = (by: number): void => {
+    const n = clampCustom(minutes + by);
+    setDraft(null);
+    typed.current = false;
+    hand(n);
+    rememberCustom(n);
+  };
   const choose = (value: string): void => {
     if (value === CUSTOM) {
       setArmed(true);
@@ -92,6 +100,14 @@ export function PresetButtons({ minutes, onMinutes, favorites, onStartPlan, disa
               setDraft(text);
             }}
           />
+          <div class="focus-stepper">
+            <button type="button" class="btn" aria-label="إنقاص 5 دقائق" disabled={minutes <= CUSTOM_MIN} onClick={() => step(-CUSTOM_STEP)}>
+              −
+            </button>
+            <button type="button" class="btn" aria-label="زيادة 5 دقائق" disabled={minutes >= CUSTOM_MAX} onClick={() => step(CUSTOM_STEP)}>
+              +
+            </button>
+          </div>
         </div>
       )}
       <p class="focus-note">المدد الثلاث تفضيل، لا قاعدة</p>

@@ -492,6 +492,26 @@ describe('the custom duration', () => {
     expect((await ofType('focus_started'))[0]?.payload).toEqual({ planned_minutes: 40 });
   });
 
+  it('«إنقاص 5 دقائق» and «زيادة 5 دقائق» step the custom minutes, stop at 5 and 180, and are remembered (V3-09)', async () => {
+    routeFocus(fetchMock);
+    renderPage();
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'المدة' })).getByRole('radio', { name: 'مخصص' }));
+    const less = (): HTMLButtonElement => screen.getByRole('button', { name: 'إنقاص 5 دقائق' }) as HTMLButtonElement;
+    const more = (): HTMLButtonElement => screen.getByRole('button', { name: 'زيادة 5 دقائق' }) as HTMLButtonElement;
+    expect(customField().value).toBe('25');
+    fireEvent.click(more());
+    expect(customField().value).toBe('30');
+    expect(chosen()).toBe('مخصص');
+    await waitFor(async () => expect(await kvGet(CUSTOM_KEY)).toBe(30));
+    fireEvent.change(customField(), { target: { value: '5' } });
+    expect(less().disabled).toBe(true);
+    expect(more().disabled).toBe(false);
+    fireEvent.change(customField(), { target: { value: '180' } });
+    expect(more().disabled).toBe(true);
+    fireEvent.click(less());
+    expect(customField().value).toBe('175');
+  });
+
   it('a value out of the limits is brought to them when the field is left', async () => {
     routeFocus(fetchMock);
     renderPage();
@@ -697,6 +717,9 @@ describe('the four states', () => {
     renderPage();
     expect(await screen.findByText(/لا خطط ولا جلسات بعد/)).toBeTruthy();
     expect(screen.getByRole('group', { name: 'قوالب جاهزة' })).toBeTruthy();
+    // V3-09 criterion 1: the zero start still shows the score ring and the hours, at zero, beside the templates
+    expect(screen.getByRole('region', { name: 'درجة التركيز' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'توزيع الساعات' })).toBeTruthy();
   });
 
   it('error: «تعذّر التحميل» with «إعادة المحاولة» and no raw code', async () => {

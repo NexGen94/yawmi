@@ -86,7 +86,23 @@
 }
 
 .focus-custom {
-  inline-size: min(100%, 12rem);
+  display: flex;
+  align-items: end;
+  gap: var(--sp-2);
+  inline-size: min(100%, 18rem);
+}
+
+/* «−5» and «+5» (V3-09): two square targets of the hit size beside the field. */
+.focus-stepper {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.focus-stepper .btn {
+  min-inline-size: var(--hit);
+  min-block-size: var(--hit);
+  padding-inline: 0;
+  font-weight: 600;
 }
 
 .focus-favorites,
@@ -278,4 +294,10 @@
 
 .focus-breathe-link:hover {
   background: var(--c-blue-pale);
+}
+
+/* The zero start (V3-09): one quiet line above the templates. */
+.focus-empty {
+  margin: 0;
+  color: var(--c-ink-2);
 }

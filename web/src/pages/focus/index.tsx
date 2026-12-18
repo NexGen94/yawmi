@@ -162,14 +162,7 @@ export default function FocusPage() {
         <StateFrame
           state={state}
           stale={stale}
-          empty={empty}
-          emptyText="لا خطط ولا جلسات بعد"
-          emptyAction={
-            <>
-              <PlanTools {...tools} />
-              <StoppedPlans plans={stopped} online={online} onChanged={reloadPlans} />
-            </>
-          }
+          empty={false}
           onRetry={() => {
             plans.reload();
             sessions.query.reload();
@@ -183,8 +176,19 @@ export default function FocusPage() {
         >
           <div class="page-cols">
             <div class="focus-col">
-              <PlansList {...tools} plans={planList} chosenId={planId} onChoose={choose} />
-              <ScheduledBlocks plans={planList} />
+              {/* The zero start keeps the two columns (V3-09): what is missing and the templates here, the score
+                  ring and the hours at zero beside them, so the page reads the same before the first session. */}
+              {empty ? (
+                <>
+                  <p class="focus-empty">لا خطط ولا جلسات بعد</p>
+                  <PlanTools {...tools} />
+                </>
+              ) : (
+                <>
+                  <PlansList {...tools} plans={planList} chosenId={planId} onChoose={choose} />
+                  <ScheduledBlocks plans={planList} />
+                </>
+              )}
               <StoppedPlans plans={stopped} online={online} onChanged={reloadPlans} />
             </div>
             <div class="focus-col">
