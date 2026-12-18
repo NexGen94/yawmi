@@ -3,18 +3,8 @@
 // the locked state's retry, the clearing of a session's data) is data/session-core.ts, re-exported here, so the
 // first load does not carry these flows (tests/chunks.test.ts).
 
-import {
-  authedFetch,
-  commitPairing,
-  fetchWithCurrentToken,
-  isOutcomeUnknown,
-  logout as apiLogout,
-  LogoutError,
-  type PairedSession,
-  requestPairing,
-  sessionTimeouts,
-  Unauthorized,
-} from '../api/auth';
+import { authedFetch, commitPairing, fetchWithCurrentToken, isOutcomeUnknown, logout as apiLogout, LogoutError, sessionTimeouts, Unauthorized } from '../api/auth';
+import { type PairedSession, requestPairing } from '../api/pairing';
 import { browserDeviceName, establishSession, SessionChanged } from '../auth/session';
 import { exclusive } from '../auth/transition';
 import { navigate } from '../lib/navigate';

@@ -1,17 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  authedFetch,
-  clearAccessToken,
-  logout,
-  LogoutError,
-  pair,
-  PairError,
-  RefreshError,
-  refreshTimeouts,
-  setAccessToken,
-  Unauthorized,
-} from '../src/api/auth';
+import { authedFetch, clearAccessToken, logout, LogoutError, RefreshError, refreshTimeouts, setAccessToken, Unauthorized } from '../src/api/auth';
+import { pair, PairError } from '../src/api/pairing';
 
 // Node 24 ships navigator.locks in recent minors; where it is missing the fallback runs and the
 // tests that need two real tabs sharing one lock are skipped (the engines floor stays >=24).
