@@ -121,12 +121,12 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   // ---- a question: Tab to the «سؤال» button, Enter, type, Tab to «سؤال», Enter, then the consent with Enter on «موافقة» ----
   await tabTo(page, page.getByRole('banner').getByRole('button', { name: 'سؤال' }), 160);
   await page.keyboard.press('Enter');
-  const panel = page.getByRole('dialog', { name: 'سؤال' });
+  const panel = page.getByRole('dialog', { name: 'مساعد يومي' });
   await expect(panel).toBeVisible();
   const question = panel.getByLabel('السؤال');
   await expect(question).toBeFocused();
   await page.keyboard.type(QUESTION);
-  await tabTo(page, panel.getByRole('button', { name: 'سؤال', exact: true }));
+  await tabTo(page, panel.getByRole('button', { name: 'إرسال', exact: true }));
   await page.keyboard.press('Enter');
   const consent = page.getByRole('dialog', { name: /Anthropic/ });
   await expect(consent).toBeVisible();
@@ -151,7 +151,7 @@ test('on the Arabic layout Ctrl+K and / open nothing (D-171), and the «سؤال
       },
       { code, key, ctrlKey },
     );
-  const panel = page.getByRole('dialog', { name: 'سؤال' });
+  const panel = page.getByRole('dialog', { name: 'مساعد يومي' });
 
   await press('KeyK', 'ن', true);
   await press('Slash', 'ظ', false);

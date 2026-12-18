@@ -7,13 +7,17 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
 import { RefreshError, Unauthorized, UserChanged } from '../api/auth';
 import { api } from '../api/client';
+import type { components } from '../api/schema';
 import { HttpError } from '../api/unwrap';
 import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
 import { OFFLINE_NOTE } from '../lib/notes';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { ConsentDialog } from './ConsentDialog';
+import { consentChanged } from './consent-events';
 import { UNAVAILABLE_TEXT } from './guard';
 import type { Provider } from './providers';
+
+type ConsentOut = components['schemas']['ConsentOut'];
 
 export { PROVIDER_LABELS, type Provider } from './providers';
 
@@ -21,7 +25,9 @@ export type AiResult<T> =
   | { kind: 'ok'; value: T }
   | { kind: 'consent_required' }
   | { kind: 'offline' }
-  | { kind: 'unavailable'; message: string }
+  /** `code`: the server's code of a 503 (`ai_not_configured`, `ai_disabled`, `ai_global_limit`), so a screen can tell the
+   *  service that is not open yet apart from a passing failure. No other status carries one. */
+  | { kind: 'unavailable'; message: string; code?: string }
   | { kind: 'refused'; message: string }
   | { kind: 'limited'; message: string };
 
@@ -85,6 +91,7 @@ export async function callAi<T>(call: () => Promise<T>): Promise<AiResult<T>> {
       if (error.status === 429 && (error.code === AI_QUOTA_EXCEEDED || error.code === AI_RATE_LIMITED)) {
         return { kind: 'limited', message };
       }
+      if (error.status === 503 && error.code !== undefined) return { kind: 'unavailable', message, code: error.code };
       return { kind: 'unavailable', message };
     }
     // A refresh that failed for a passing reason (5xx, no answer in time, another tab holding it)
@@ -135,6 +142,11 @@ export function useAi(): UseAi {
     alive.current = true;
     return () => {
       alive.current = false;
+      // A question still waiting on the dialog of a view that is gone ends without a consent, so its caller is not
+      // left waiting (V3-10A: the conversation outlives the panel that asked).
+      const current = waiting.current;
+      waiting.current = null;
+      current?.settle({ kind: 'consent_required' });
     };
   }, []);
 
@@ -157,7 +169,8 @@ export function useAi(): UseAi {
       // The person changed while the call was out: A's reply is not handed over, and the consent dialog does
       // not open for B. `consent_required` is what `grant` answers for a failed ticket; each caller shows it.
       if (!ticketHolds(ticket)) return { kind: 'consent_required' };
-      if (first.kind !== 'consent_required' || options.prompt === false) return first;
+      // No dialog can open for a view that is gone: the caller shows the consent notice in its place.
+      if (first.kind !== 'consent_required' || options.prompt === false || !alive.current) return first;
       // One question at a time: an older one that still waits ends without a consent.
       waiting.current?.settle({ kind: 'consent_required' });
       return new Promise<AiResult<T>>((resolve) => {
@@ -192,8 +205,10 @@ export function useAi(): UseAi {
     }
     setBusy(true);
     setError(null);
+    let stored: ConsentOut | undefined;
     try {
       const put = await api.PUT('/v1/ai/consent', { body: { provider, personal_text: personalText }, fetch: current.fetch });
+      stored = put.data;
       if (put.response.status === 409) {
         setBusy(false);
         setError(MISMATCH);
@@ -223,6 +238,8 @@ export function useAi(): UseAi {
       current.settle({ kind: 'consent_required' });
       return;
     }
+    // the same person: what shows the consent says it now, over any reading started before the put
+    if (stored !== undefined) consentChanged(stored);
     current.settle(await callAi(current.call));
   };
 

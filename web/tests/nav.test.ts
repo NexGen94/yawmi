@@ -121,6 +121,8 @@ describe('nav: the breadcrumbs of the top bar', () => {
   it('puts a child page under its section, which is a link', () => {
     expect(crumbsOf('/habits/abc')).toEqual([{ label: 'يومي', href: '/' }, { label: 'العادات', href: '/habits' }, { label: 'العادة' }]);
     expect(crumbsOf('/day/morning')).toEqual([{ label: 'يومي', href: '/' }, { label: 'اليوم', href: '/day' }, { label: 'يومية الصباح' }]);
+    // V3-10A (D-171 #6): the page of the assistant carries its name; «سؤال» is the button that opens it
+    expect(crumbsOf('/ask')).toEqual([{ label: 'يومي', href: '/' }, { label: 'مساعد يومي' }]);
   });
 
   // V3-05 (plan 3.2): the three pages under «اليوم» carry the names the day board's links use, and the log keeps

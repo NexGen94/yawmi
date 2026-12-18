@@ -69,7 +69,8 @@ describe('callAi: what a call becomes', () => {
 
   it('503 and 502: unavailable, with the words of the server', async () => {
     stubServer({ 'POST /v1/ask': () => json({ detail: 'الخدمة الذكية غير مفعّلة', errors: [{ loc: ['body'], type: 'ai_not_configured' }] }, 503) });
-    expect(await callAi(ask)).toEqual({ kind: 'unavailable', message: 'الخدمة الذكية غير مفعّلة' });
+    // V3-10A: a 503 also carries the code of the server, so the assistant can tell «not open yet» apart
+    expect(await callAi(ask)).toEqual({ kind: 'unavailable', message: 'الخدمة الذكية غير مفعّلة', code: 'ai_not_configured' });
   });
 
   it('422: refused, with the words of the server', async () => {

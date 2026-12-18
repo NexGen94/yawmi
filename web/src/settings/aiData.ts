@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../api/client';
 import type { components } from '../api/schema';
 import { unwrap } from '../api/unwrap';
+import { consentChanged } from '../ai/consent-events';
 import { aiError, callAi, unwrapAi } from '../ai/useAi';
 import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../data/cache';
 import { useQuery } from '../data/query';
@@ -74,6 +75,7 @@ export function useConsent(): UseConsent {
         return reason(result);
       }
       setSaved({ value: result.value, base: query.data });
+      consentChanged(result.value);
       return null;
     },
     [data, reload, query.data, query.ticket],
@@ -86,6 +88,7 @@ export function useConsent(): UseConsent {
     if (!ticketHolds(scope.ticket)) return FAILED;
     if (result.kind !== 'ok') return reason(result);
     setSaved({ value: result.value, base: query.data });
+    consentChanged(result.value);
     return null;
   }, [query.data, query.ticket]);
 
