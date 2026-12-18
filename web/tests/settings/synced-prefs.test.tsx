@@ -16,8 +16,8 @@ import { type HomeLayoutState, useHomeLayout } from '../../src/pages/home/useHom
 import { useSettings } from '../../src/settings/data';
 import { applySynced } from '../../src/settings/synced-merge';
 import { clearOutbox, closeDb, enqueue, listPending } from '../../src/sync/outbox';
-import { loadScope, setCurrentUser } from '../../src/sync/scope';
-import { readNamed } from '../helpers/idb-named';
+import { loadScope, setCurrentUser, syncScope } from '../../src/sync/scope';
+import { keysNamed, readNamed } from '../helpers/idb-named';
 import { freshDevice } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
 
@@ -554,5 +554,28 @@ describe('a layout change is kept whole before the sheet says it is done', () =>
     hold();
     await layoutSaved(10_000);
     expect(await pending('home_layout')).toHaveLength(1);
+  });
+});
+
+// Isolation review of PR 212 (SHOULD 1): on a page held for B (another tab signed B in), the ticket is B's and the
+// queue refuses A's change; nothing of A's layout or favorites may then land in B's kv (with a fresh stamp it would
+// beat B's own value from the server), and nothing goes to either queue.
+describe("a page held for another person keeps none of this one's preferences", () => {
+  it("a layout save and a favorite pressed on A's page after another tab signed B in write nothing to B or to a queue", async () => {
+    await kvSet('home-layout', defaultLayout());
+    await fav.restoreFavorites();
+    localStorage.setItem('yawmi.user', USER_B);
+    syncScope();
+
+    saveLayout(hideCard(defaultLayout(), 'mission', false));
+    await fav.toggleFavorite({ kind: 'habit', ref: 'mine', title: 'mine' });
+    await layoutSaved();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    for (const key of ['home-layout', 'home-layout.at', 'favorites', 'favorites.at']) {
+      expect(await readNamed(B_DB, 'kv', key), key).toBeUndefined();
+    }
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
   });
 });

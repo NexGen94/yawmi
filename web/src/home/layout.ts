@@ -5,7 +5,7 @@
 // The cards and their order follow the person across devices (V2-P8, settings/synced.ts); the density is
 // this device's own. A newer layout from the server is kept here, and an open page draws it at once.
 
-import { kvGet, kvSetFor, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
+import { kvGet, kvSetFor, mayAct, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
 import { keepChange, keepCopy, onServerValue, readStamp, stampOf } from '../settings/synced';
 import { onPersonChange } from '../sync/scope';
 
@@ -182,7 +182,8 @@ const sameCards = (a: HomeLayout, b: HomeLayout): boolean =>
  *  taken since the page drew), and nothing is sent. Never throws. */
 export function saveLayout(layout: HomeLayout): void {
   const ticket = scopeTicket();
-  if (!ticketHolds(ticket)) return;
+  // a page held for the person another tab signed in keeps nothing of its own person's layout (the ticket is theirs)
+  if (!mayAct() || !ticketHolds(ticket)) return;
   const whole = normaliseLayout(layout);
   const drawn = shown;
   shown = whole;

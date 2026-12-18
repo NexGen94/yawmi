@@ -11,8 +11,8 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import type { components } from '../api/schema';
-import { kvGet, kvSetManyFor, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
-import { enqueue, scheduleFlush } from '../sync/outbox';
+import { kvGet, kvSetManyFor, mayAct, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
+import { enqueue, scheduleFlush, ScopeHeldError } from '../sync/outbox';
 import { onPersonChange } from '../sync/scope';
 
 export type SettingsOut = components['schemas']['SettingsOut'];
@@ -44,16 +44,18 @@ export function keepCopy(kv: string, local: unknown, at: string, ticket: ScopeTi
 }
 
 /** A change of the person: kept on the device with its moment and queued for the server, in one write, so a page
- *  that goes away mid-way leaves all of it or none (the e2e of «رسالتي ورؤيتي», 2026-12-18). A queue that refuses
- *  it (another person's page, a revoked session's cut) still keeps the copy, as before. Settles once written (or
+ *  that goes away mid-way leaves all of it or none (the e2e of «رسالتي ورؤيتي», 2026-12-18). A page that may not
+ *  act (held for the person another tab signed in) keeps nothing: the ticket is that person's, and a copy of this
+ *  page's change with a fresh moment would beat their own value. A queue that refuses it (the page is held, or a
+ *  revoked session's cut) keeps nothing either; any other failure still keeps the copy. Settles once written (or
  *  failed); never rejects. */
 export function keepChange<K extends SyncedKey>(kv: string, key: K, local: unknown, value: ServerValue<K>, at: string, ticket: ScopeTicket): Promise<void> {
   // the queue is the signed-in person's: a page that follows another person sends nothing of this one
-  if (!ticketHolds(ticket)) return Promise.resolve();
+  if (!ticketHolds(ticket) || !mayAct()) return Promise.resolve();
   const withKv = { kv: { [kv]: local, [stampKey(kv)]: at }, holds: () => ticketHolds(ticket) };
   return enqueue('prefs_saved', { key, value } as Record<string, unknown>, new Date(at), withKv).then(
     () => scheduleFlush(),
-    () => keepCopy(kv, local, at, ticket),
+    (error: unknown) => (error instanceof ScopeHeldError ? undefined : keepCopy(kv, local, at, ticket)),
   );
 }
 

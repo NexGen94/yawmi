@@ -10,7 +10,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import { kvGet, kvSetFor, scopeTicket, ticketHolds } from './cache';
+import { kvGet, kvSetFor, mayAct, scopeTicket, ticketHolds } from './cache';
 import { keepChange, keepCopy, onServerValue, readStamp, type ServerValue, stampOf } from '../settings/synced';
 import { onPersonChange } from '../sync/scope';
 
@@ -127,6 +127,8 @@ export function favoritesFull(): boolean {
  *  after the other, in the order they were made. */
 export async function toggleFavorite(f: Favorite): Promise<boolean> {
   const ticket = scopeTicket();
+  // a page held for the person another tab signed in changes nothing: the ticket and the list in memory are theirs
+  if (!mayAct()) return false;
   if (!loaded) {
     await restoreFavorites();
     // a person changed while the read was out: the press belongs to the one who made it, and that one is gone
