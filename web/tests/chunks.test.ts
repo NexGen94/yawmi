@@ -164,6 +164,32 @@ describe('the modules only lazy pages import', () => {
   });
 });
 
+// The cold start of a signed-in page (PR 214): the token lives in memory only, so on every load the route guard asks
+// the server who is signed in, and the first authed request renews the token (POST /v1/auth/refresh) through the
+// refresh cookie. That path must load with the entry, statically: never behind a lazy page, where a reload of `/`
+// would draw the saved copies with nobody renewing the session.
+describe('the startup session path', () => {
+  it.each([
+    'src/auth/guard.ts',
+    'src/auth/session.ts',
+    'src/auth/transition.ts',
+    'src/api/auth.ts',
+    'src/data/session-core.ts',
+    'src/shell/AppShell.tsx',
+  ])('is in a chunk the entry imports statically: %s', (module) => {
+    const first = firstLoad();
+    const carriers = chunks.filter((c) => first.has(c.fileName) && c.moduleIds.some((id) => id.endsWith(`/${module}`)));
+    expect(carriers.map((c) => c.fileName)).not.toEqual([]);
+  });
+
+  it('sends the refresh and asks who is signed in from the entry', () => {
+    const first = firstLoad();
+    const code = chunks.filter((c) => first.has(c.fileName)).map((c) => c.code).join('\n');
+    expect(code).toContain('/v1/auth/refresh');
+    expect(code).toContain('/v1/me');
+  });
+});
+
 // The icons that only lazy pages (and the lazy cards of the home page) draw live in ui/page-icons.ts: a shape in
 // ui/icons.ts ships in the entry for every page that imports it, the first screen's or not.
 const PAGE_ICONS = [
