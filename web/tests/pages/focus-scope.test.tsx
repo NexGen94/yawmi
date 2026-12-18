@@ -19,6 +19,9 @@ import { tokenFor, USER_A, USER_B } from '../helpers/tokens';
 
 let afterEvent: (() => void) | undefined;
 let afterKvDelete: (() => void) | undefined;
+// One-shot hooks around the read of the stored session (`loadSession`), armed after the page has mounted.
+let beforeSessionRead: (() => void) | undefined;
+let afterSessionRead: (() => void) | undefined;
 vi.mock('../../src/data/events', async (original) => {
   const real = await original<typeof import('../../src/data/events')>();
   return {
@@ -36,6 +39,17 @@ vi.mock('../../src/data/cache', async (original) => {
   const real = await original<typeof import('../../src/data/cache')>();
   return {
     ...real,
+    kvGet: async <T,>(key: string): Promise<T | undefined> => {
+      if (key !== 'focus_session') return real.kvGet<T>(key);
+      const before = beforeSessionRead;
+      beforeSessionRead = undefined;
+      before?.();
+      const value = await real.kvGet<T>(key);
+      const after = afterSessionRead;
+      afterSessionRead = undefined;
+      after?.();
+      return value;
+    },
     kvDelete: async (...keys: string[]) => {
       await real.kvDelete(...keys);
       const hook = afterKvDelete;
@@ -73,6 +87,8 @@ beforeEach(() => {
   freshDevice();
   afterEvent = undefined;
   afterKvDelete = undefined;
+  beforeSessionRead = undefined;
+  afterSessionRead = undefined;
   becomeA();
 });
 afterEach(() => {
@@ -152,6 +168,79 @@ describe('a focus action of a page that no longer belongs to its person', () => 
 
     expect(await readNamed(B_DB, 'kv', 'focus_ending')).toBe('2026-11-10T09:12:00.000Z');
     expect(await readNamed(A_DB, 'kv', 'focus_session')).toBeUndefined();
+    expect(await readNamed(A_DB, 'kv', 'focus_ending')).toBeUndefined();
+  });
+});
+
+// SEC-7 (push review): `save` reads the stored session before it queues `focus_ended`. A change of person in this tab
+// does not hold the page, so `enqueue` would queue A's session in B's outbox: the ticket of the start decides after
+// every await, before every write.
+describe('a change of person in this tab while a focus action reads the stored session', () => {
+  const habitItem = {
+    habit: { code: 'u_read', kind: 'duration', unit: 'min', title_ar: 'قراءة' },
+    valueToday: 0,
+  };
+
+  it("`save`: a switch once A's session is read queues no `focus_ended` and logs no habit minutes under B", async () => {
+    const linked = { ...stateA, habitCode: 'u_read' };
+    await seedNamed(A_DB, 'kv', 'focus_session', linked);
+    await seedNamed(B_DB, 'kv', 'focus_session', stateB);
+    const add = vi.fn(async () => undefined);
+    const linkedHabits = { allItems: [habitItem], logs: [], add } as unknown as UseHabitsToday;
+    const hook = renderHook(() => useFocusSession(linkedHabits, async () => undefined));
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    afterSessionRead = becomeB;
+
+    await act(async () => {
+      await hook.result.current.save(wrapup);
+    });
+
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(add).not.toHaveBeenCalled();
+    expect(await readNamed(B_DB, 'kv', 'focus_session')).toEqual(stateB);
+    // A's session is still A's to save: nothing of it was dropped
+    expect(await readNamed(A_DB, 'kv', 'focus_session')).toEqual(linked);
+  });
+
+  it("`save`: a switch before the read finds no session in B's store and deletes nothing of B's", async () => {
+    await seedNamed(A_DB, 'kv', 'focus_session', stateA);
+    await seedNamed(B_DB, 'kv', 'focus_ending', '2026-11-10T09:12:00.000Z');
+    const { result } = await mounted();
+    beforeSessionRead = becomeB;
+
+    await act(async () => {
+      await result.current.save(wrapup);
+    });
+
+    expect(await readNamed(B_DB, 'kv', 'focus_ending')).toBe('2026-11-10T09:12:00.000Z');
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+
+  it("`extend`: a switch once A's session is read writes nothing in B's store", async () => {
+    await seedNamed(A_DB, 'kv', 'focus_session', stateA);
+    await seedNamed(B_DB, 'kv', 'focus_session', stateB);
+    const { result } = await mounted();
+    afterSessionRead = becomeB;
+
+    await act(async () => {
+      await result.current.extend();
+    });
+
+    expect(await readNamed(B_DB, 'kv', 'focus_session')).toEqual(stateB);
+    expect(await readNamed(A_DB, 'kv', 'focus_session')).toEqual(stateA);
+  });
+
+  it("`beginEnding`: a switch once A's session is read freezes no end in B's store", async () => {
+    await seedNamed(A_DB, 'kv', 'focus_session', stateA);
+    await seedNamed(B_DB, 'kv', 'focus_session', stateB);
+    const { result } = await mounted();
+    afterSessionRead = becomeB;
+
+    await act(async () => {
+      await result.current.beginEnding();
+    });
+
+    expect(await readNamed(B_DB, 'kv', 'focus_ending')).toBeUndefined();
     expect(await readNamed(A_DB, 'kv', 'focus_ending')).toBeUndefined();
   });
 });

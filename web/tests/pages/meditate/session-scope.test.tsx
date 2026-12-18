@@ -40,6 +40,18 @@ vi.mock('../../../src/data/events', async (original) => {
     },
   };
 });
+// The stacks of the scope tickets taken while the page is used: none may be taken by a component while it renders.
+let ticketStacks: string[] = [];
+vi.mock('../../../src/data/cache', async (original) => {
+  const real = await original<typeof import('../../../src/data/cache')>();
+  return {
+    ...real,
+    scopeTicket: () => {
+      ticketStacks.push(new Error().stack ?? '');
+      return real.scopeTicket();
+    },
+  };
+});
 vi.mock('../../../src/sync/outbox', async (original) => ({
   ...(await original<typeof import('../../../src/sync/outbox')>()),
   scheduleFlush: vi.fn(),
@@ -196,6 +208,117 @@ describe('a session whose person changes while its event is queued (M1 c)', () =
     await settle();
 
     expect(store.result.current.sessions).toEqual([]);
+  });
+});
+
+// SEC-7 (push review): a session that ended under A waits for its question. A change of person in this tab does not
+// hold the page, so the answer (or leaving the page) would queue A's session in B's outbox: the person of the session
+// is the one in force when it ended.
+describe('a change of person in this tab while the question after the session is open', () => {
+  it("passing the question over after the switch queues nothing for B", async () => {
+    await beginSession(5);
+    await at(SETTLE_MS + 300_000);
+    await screen.findByText(QUESTION);
+    await act(async () => becomeB());
+
+    press('تجاوز السؤال');
+    await settle();
+
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('leaving the page with the question open after the switch queues nothing for B', async () => {
+    await beginSession(5);
+    await at(SETTLE_MS + 300_000);
+    await screen.findByText(QUESTION);
+    await act(async () => becomeB());
+
+    await act(async () => cleanup());
+    await settle();
+
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+});
+
+// SEC-7 (isolation review): the page is not unmounted by a change of person in this tab (the shell drops the run, the
+// page and its plan stay). The minutes must not begin, end or be recorded under the next person.
+describe('a change of person in this tab while the page holds the settle or the minutes', () => {
+  it('a switch in the minutes, then «إنهاء»: no question, nothing queued for B or A, and leaving queues nothing', async () => {
+    await beginSession(5);
+    await at(SETTLE_MS + 60_000);
+    await act(async () => becomeB());
+
+    press('إنهاء');
+    await settle();
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    await act(async () => cleanup());
+    await settle();
+
+    expect(endCalls).toBe(0);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('a switch in the minutes, then their planned time: no question and nothing queued for B', async () => {
+    await beginSession(5);
+    await at(SETTLE_MS + 60_000);
+    await act(async () => becomeB());
+
+    await at(SETTLE_MS + 300_000);
+    await settle();
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    await act(async () => cleanup());
+    await settle();
+
+    expect(endCalls).toBe(0);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+    expect(rejections).toEqual([]);
+  });
+
+  it('a switch in the settle: the minutes do not begin under B with this plan, and nothing is queued', async () => {
+    render(
+      <LocationProvider>
+        <MeditatePage />
+      </LocationProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'التأمل' });
+    press('بدء التأمل');
+    await screen.findByText(/تبدأ الجلسة بعد/);
+    await act(async () => becomeB());
+
+    await at(SETTLE_MS);
+    await settle();
+
+    expect(liveRun()).toBeNull();
+    expect(screen.queryByRole('timer')).toBeNull();
+    await act(async () => cleanup());
+    await settle();
+    expect(endCalls).toBe(0);
+    expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+});
+
+// The person of the session is decided at «بدء التأمل», in the click, not while the session page is drawn: reading
+// the scope reads the stored person and can notify listeners, which must never happen while rendering.
+describe('the person of the session is decided at «بدء التأمل»', () => {
+  it('the session page takes no scope ticket while it is drawn', async () => {
+    render(
+      <LocationProvider>
+        <MeditatePage />
+      </LocationProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: 'التأمل' });
+    ticketStacks = [];
+    press('بدء التأمل');
+    await screen.findByText(/تبدأ الجلسة بعد/);
+    await at(SETTLE_MS);
+    await screen.findByRole('timer');
+
+    expect(ticketStacks.length).toBeGreaterThan(0);
+    expect(ticketStacks.filter((stack) => /\bat \S*\b(MeditateSession|SessionRoute)\b/.test(stack))).toEqual([]);
   });
 });
 
