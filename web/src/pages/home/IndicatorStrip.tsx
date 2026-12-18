@@ -118,7 +118,9 @@ function Kpi({ label, href, icon, ring, figure, unit, sub, tail, wide = false }:
           <span class="kpi-figure">
             <bdi>{shown}</bdi>
           </span>{' '}
-          <span class="kpi-sub">{sub}</span>
+          <span class="kpi-sub" title={sub}>
+            {sub}
+          </span>
         </span>
       </a>
     </li>
