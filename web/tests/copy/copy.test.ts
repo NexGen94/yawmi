@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ADDRESS, GENDERED_THIRD, CLAIM, CLAIM_FILES, IMPERATIVE, JUDGEMENT, NOT_IMPERATIVE, NOT_JUDGEMENT, problem, shortName, sourceFiles, src, strings } from './words';
+import { ADDRESS, GENDERED_THIRD, CLAIM, CLAIM_FILES, IMPERATIVE, JUDGEMENT, NOT_ADDRESS_KAF, NOT_GENDERED_STATE, NOT_IMPERATIVE, NOT_JUDGEMENT, problem, shortName, sourceFiles, src, strings } from './words';
 
 // The one copy scan of the app (CLAIM in words.ts is the breathing page's alone). It replaces the
 // four scans that lived in tests/ai, tests/review, tests/focus and tests/breath, each over its own
@@ -105,6 +105,29 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       // round 2: «في وقت تختاره» (the object form; the bare «تختار» stays a third person)
       'تذكير كل يوم في وقت تختاره',
       'في وقت تختارينه',
+      // V3-12 review: the customize sheet said «في حسابك فيتبعانك على أجهزتك». The nouns, and a verb or a noun
+      // that carries the reader as its attached «ـك» after a dual, a plural or a feminine ending.
+      'يُحفظ الترتيب والإظهار في حسابك فيتبعانك على أجهزتك، والكثافة لهذا الجهاز وحده.',
+      'في حسابك',
+      'على أجهزتك',
+      'لحسابك',
+      'فيتبعانك',
+      'يساعدونك على البدء',
+      'على جهازك',
+      'تمارينك',
+      'في مكانك',
+      'حسب رغبتك',
+      'عندك',
+      'معك',
+      // the singular: a verb or a noun with the suffix after any letter
+      'فيتبعك',
+      'يساعدك',
+      'يذكّرك',
+      'بريدك',
+      'اسمك',
+      'هاتفك',
+      'رأيكِ',
+      'لحسابكَ',
     ]) {
       expect(ADDRESS.test(planted) || IMPERATIVE.test(planted), planted).toBe(true);
     }
@@ -158,8 +181,37 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       'انتهاء الزفير',
       'حبس النفس',
       'بدء',
+      // Words that merely end in «ك» (V3-12): the suffix of address is read from its ending, not from the letter.
+      'ذلك',
+      'كذلك',
+      'هناك',
+      'وهناك',
+      'تلك',
+      'مبارك',
+      'مشترك',
+      'المالك',
+      'يُترك',
+      'فك',
+      'بنك',
+      'إدراك',
+      'تحريك',
+      'يشارك',
+      'أملاك',
+      'لذلك',
+      'بذلك',
+      'والمالك',
+      'المشترك',
+      'تحرّك',
+      'يُشارِك',
+      'يُحفظ الترتيب والإظهار في الحساب فيظهران على كل الأجهزة، والكثافة لهذا الجهاز وحده.',
     ]) {
       expect(IMPERATIVE.test(fine) || ADDRESS.test(fine) || JUDGEMENT.test(fine), fine).toBe(false);
+    }
+  });
+
+  it('every word of the «ـك» root list is spared, bare and after a prefix (V3-12)', () => {
+    for (const word of NOT_ADDRESS_KAF) {
+      for (const form of [word, `و${word}`, `بال${word}`]) expect(ADDRESS.test(form), form).toBe(false);
     }
   });
 
@@ -171,6 +223,13 @@ describe('the scan catches what it is for (so a pass means something)', () => {
     expect(problem('التأخر عن الوتيرة: محطة واحدة', 'pages/review/WeeklyReview.tsx')).toBeNull();
     expect(problem('تسجيل عادة', 'pages/day/MorningForm.tsx')).toBeNull();
   });
+
+  it('a gendered state whatever marks sit on it (V3-12: «متقدّم» with a shadda passed)', () => {
+    for (const planted of ['متقدم بمحطة', 'متقدّم بمحطة', 'متقدِّم', 'متأخّر عن الوتيرة', 'مُتأخِّر', 'مقصّر', 'مقصر']) {
+      expect(problem(planted, 'pages/review/WeeklyReview.tsx'), planted).toBe('gendered state');
+    }
+    expect(problem('التقدّم على الوتيرة', 'pages/review/WeeklyReview.tsx')).toBeNull();
+  });
 });
 
 describe('the exceptions are real', () => {
@@ -178,6 +237,15 @@ describe('the exceptions are real', () => {
     expect(strings(join(src, n.file)).map((s) => s.trim())).toContain(n.text);
     expect(problem(n.text, n.file)).toBeNull();
     expect(problem(n.text, 'pages/day/MorningForm.tsx')).not.toBeNull();
+  });
+});
+
+describe('the gendered-state exceptions are real (V3-12)', () => {
+  it.each(NOT_GENDERED_STATE.map((n) => [`${n.file}: ${n.text}`, n] as const))('%s is still said by its file, and spared there only', (_label, n) => {
+    expect(strings(join(src, n.file)).map((s) => s.trim())).toContain(n.text);
+    expect(problem(n.text, n.file)).toBeNull();
+    expect(problem(n.text, 'pages/review/WeeklyReview.tsx')).toBe('gendered state');
+    expect(problem(`${n.text} بمحطة واحدة`, n.file)).toBe('gendered state');
   });
 });
 

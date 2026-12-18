@@ -53,14 +53,42 @@ export const IMPERATIVE = new RegExp(
   String.raw`(^|[\s«(])(${IMPERATIVE_VERBS})(?=[\s»).,:؟؛،]|$)|^\s*(?:تنفّس|تنفس)(?=[\s»).,:؟؛،]|$)`,
 );
 
-// Second-person pronouns and verb endings, and the attached suffix on the nouns the app names. The
-// suffix is an explicit list: a blanket «ـك» would also match ذلك and تلك.
+/** An Arabic letter or a mark on it (harakat, shadda, tatweel): one letter of a word, with what sits on it. */
+const LETTER = '[\u0621-\u064A\u0640\u064B-\u0652]';
+
+/** A word matched whatever marks sit on its letters (V3-12 review: «متقدّم», with a shadda, passed a rule written
+ *  as «متقدم»): each letter may carry harakat, a shadda or a tatweel. */
+function loose(word: string): string {
+  return [...word].map((ch) => `${ch}[\u0640\u064B-\u0652]*`).join('');
+}
+
+// Second-person pronouns and verb endings, and the attached suffix «ـك» (V3-12 review: «في حسابك فيتبعانك على
+// أجهزتك» passed a scan that knew the suffix only on a list of nouns). Any word of four letters or more that ends
+// in «ك» now counts as address, except the words whose own root ends in «ك»: those are listed in
+// `NOT_ADDRESS_KAF`, so a new one fails the scan until someone looks at it and adds it there. Three letters and
+// fewer («ذلك», «تلك», «فك») are left to the explicit lists below («لك», «معك», «منك»).
+
+/** Words that end in «ك» by their root, not by the suffix of address. Matched whatever marks sit on them and
+ *  after «و», «ف», «ب», «ل», «ك» and «ال». */
+export const NOT_ADDRESS_KAF: readonly string[] = [
+  'ذلك', 'كذلك', 'هناك', 'هنالك', 'تلك', 'أولئك', 'مبارك', 'مشترك', 'مالك', 'يترك', 'تترك', 'ترك', 'يشارك', 'تشارك',
+  'نشارك', 'مشارك', 'يدرك', 'إدراك', 'تحريك', 'تحرك', 'يتحرك', 'تتحرك', 'أملاك', 'اشتراك', 'إشراك', 'شريك', 'يملك',
+  'تملك', 'تماسك', 'تمسك', 'يتمسك', 'تفكيك', 'تشكيك', 'إرباك', 'ارتباك', 'سميك', 'تكتيك', 'بنك', 'سلك', 'شبك',
+];
+
+const KAF_PREFIX = '(?:[وفبلك]?(?:ال|لل)?)';
+const NOT_KAF = `(?!${KAF_PREFIX}(?:${NOT_ADDRESS_KAF.map(loose).join('|')})(?=[\\s»).,:؟؛،]|$))`;
+const ADDRESS_SUFFIX = `${NOT_KAF}${LETTER}{3,}ك[\u064B-\u0652]*`;
+
 const ADDRESS_WORDS = [
   'أنت|أنتِ|لك|لكِ|عليك|عليكِ|ضدك|ضدّك|بإمكانك|يمكنك|يمكنكِ|تستطيع|تستطيعين|هل تريد|هل تريدين',
+  // Prepositions that carry the reader («عندك», «معك»).
+  'عندك|عندكِ|معك|معكِ|منك|منكِ|عنك|عنكِ|إليك|إليكِ|فيك|فيكِ|بك|بكِ',
   // Present verbs of address that the app's own third person never says (V3-08 review: «أي جانب تبدأ به؟»).
   // «تحتاج» and the bare «تختار» are left out: «الأيام المحددة تحتاج يوماً» is a third person; «وقت تختاره» is not.
   'تبدأ به|تبدئين|تريد|تريده|تريدين|تحب|تحبين|تفضّل|تفضل|تفضلين|تفضّلين|تختاره|تختارينه|تختارها|تختارينها',
-  '[لبو]?(?:مزاجك|يومك|يوميتك|يومياتك|أسبوعك|عاداتك|عادتك|بياناتك|أهدافك|هدفك|ملاحظاتك|مراجعتك|وقتك|أيامك|مشاعرك|جلستك|تركيزك|نفسك|نفسكِ|رسالتك|رؤيتك|خطتك|شهرك|سؤالك|أسئلتك|إجابتك|كلماتك)',
+  '[لبوف]?(?:مزاجك|يومك|يوميتك|يومياتك|أسبوعك|عاداتك|عادتك|بياناتك|أهدافك|هدفك|ملاحظاتك|مراجعتك|وقتك|أيامك|مشاعرك|جلستك|تركيزك|نفسك|نفسكِ|رسالتك|رؤيتك|خطتك|شهرك|سؤالك|أسئلتك|إجابتك|كلماتك|حسابك|حسابكِ|جهازك|جهازكِ|أجهزتك|أجهزتكِ)',
+  ADDRESS_SUFFIX,
 ].join('|');
 export const ADDRESS = new RegExp(String.raw`(^|[\s«(])(${ADDRESS_WORDS})(?=[\s»).,:؟؛،]|$)`);
 
@@ -70,7 +98,9 @@ export const GENDERED_THIRD = /(^|[\s«(])(?:ومن لديه|من لديه|وم�
 
 /** A sentence that opens with a masculine state of the reader («متأخر بمحطة…», V3-09 review): it says a man for
  *  everyone and reads as a verdict. A noun of the state is the way out («التأخر عن الوتيرة: …»). */
-export const GENDERED_STATE = /^\s*(?:متأخر|متقدم|مقصر|مقصّر)(?=[\s»).,:؟؛،]|$)/;
+export const GENDERED_STATE = new RegExp(
+  String.raw`^\s*(?:${['متأخر', 'متقدم', 'مقصر'].map(loose).join('|')})(?=[\s»).,:؟؛،]|$)`,
+);
 
 /** Praise and blame: the app says what happened and nothing more. */
 export const JUDGEMENT = /(^|[\s«(])(ممتاز|رائع|أحسنت|أحسنتِ|مبروك|برافو|فاشل|كسول|تقصير|مقصّر|إهمال|للأسف|لم تُكمل|لم تكمل)(?=[\s»).,:؟؛،]|$)/;
@@ -103,13 +133,21 @@ export const NOT_JUDGEMENT: readonly { file: string; text: string }[] = [
   { file: 'pages/day/MoodScale.tsx', text: 'رائع' },
 ];
 
+/** Strings spared the gendered-state rule only, as one exact string in one file: «متقدّم» there is not the reader. */
+export const NOT_GENDERED_STATE: readonly { file: string; text: string }[] = [
+  // The count of goals ahead of their pace on the cycle card, beside «على الوتيرة» and «خلف الوتيرة» (V3-12).
+  { file: 'pages/goals/CycleCard.tsx', text: 'متقدّم' },
+  // «Advanced»: the fold of the habit editor that holds the older period, the exact target and the schedule.
+  { file: 'pages/habits/editor.tsx', text: 'متقدّم' },
+];
+
 /** The first problem found in a string of `file` (a path from `src`), or `null`. */
 export function problem(text: string, file: string): string | null {
   if (NOT_IMPERATIVE.some((n) => n.file === file && n.text === text.trim())) return null;
   if (IMPERATIVE.test(text)) return 'imperative';
   if (ADDRESS.test(text)) return 'second person';
   if (GENDERED_THIRD.test(text)) return 'gendered third person';
-  if (GENDERED_STATE.test(text)) return 'gendered state';
+  if (GENDERED_STATE.test(text) && !NOT_GENDERED_STATE.some((n) => n.file === file && n.text === text.trim())) return 'gendered state';
   if (JUDGEMENT.test(text) && !NOT_JUDGEMENT.some((n) => n.file === file && n.text === text.trim())) return 'judgement';
   return null;
 }

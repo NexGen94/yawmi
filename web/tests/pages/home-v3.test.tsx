@@ -344,7 +344,9 @@ describe('home v3: the customize sheet', () => {
   it('says the order and the cards shown follow the account, and the density stays on this device', async () => {
     const sheet = await openSheet();
     const intro = sheet.querySelector('.sheet-intro')?.textContent ?? '';
-    expect(intro).toContain('حسابك');
+    // V3-12: the old line addressed the reader («في حسابك فيتبعانك على أجهزتك»); the account is named, not owned.
+    expect(intro).toContain('في الحساب');
+    expect(intro).toContain('على كل الأجهزة');
     expect(intro).toContain('لهذا الجهاز');
   });
 
