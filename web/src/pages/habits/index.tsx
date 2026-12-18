@@ -68,6 +68,8 @@ interface RestNote {
   ids?: string[];
   /** The person the rest was made for: «تراجع» does nothing once another person holds the tab (SEC-7). */
   ticket: ScopeTicket;
+  /** When it was set, in the page's order of notes: a log note from before it does not replace it. */
+  at: number;
 }
 
 /** What the page is for, said to an account with no habit yet. */
@@ -115,6 +117,8 @@ function HabitsBoard() {
   useSyncFavorites('habit', liveHabits);
   const [restOpen, setRestOpen] = useState(false);
   const [restNote, setRestNote] = useState<RestNote | null>(null);
+  // The order in which notes appeared on this page (log notes and rest notes).
+  const order = useRef(0);
   // After a rest day every habit that qualified is resting, so the button that opened the dialog is gone and
   // the dialog has nothing to give the focus back to: it goes to the heading, a stable place (WCAG 2.4.3).
   const heading = useRef<HTMLHeadingElement>(null);
@@ -175,7 +179,7 @@ function HabitsBoard() {
       const codes = [...new Set(plan.map((p) => p.code))];
       // the person changed while the rest was queued: no note, and no «تراجع» for the next person
       if (!ticketHolds(ticket)) return;
-      setRestNote({ codes, ids, ticket, message: `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`, undoable: true });
+      setRestNote({ codes, ids, ticket, at: ++order.current, message: `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`, undoable: true });
       setRestDone((n) => n + 1);
       return;
     }
@@ -187,7 +191,7 @@ function HabitsBoard() {
     }
     habits.clearLast();
     if (!ticketHolds(ticket)) return;
-    setRestNote({ codes, ticket, message: `يوم راحة اليوم: ${habitsWord(codes.length)}`, undoable: true });
+    setRestNote({ codes, ticket, at: ++order.current, message: `يوم راحة اليوم: ${habitsWord(codes.length)}`, undoable: true });
     setRestDone((n) => n + 1);
   };
   const undoRest = async (): Promise<void> => {
@@ -214,9 +218,14 @@ function HabitsBoard() {
       }),
     [],
   );
-  // Another log replaces the rest note (as it replaces any note); Escape on it closes it.
+  // Another log replaces the rest note (as it replaces any note); Escape on it closes it. Only a note newer than the
+  // rest note does: effects run after paint, so the one queued by the render of the rest's own last log («سُجّلت
+  // إجازة اليوم», cleared before the rest note is set) can run after the rest note, and must not close it.
+  const noteSeen = useRef({ message: note.message, at: 0 });
+  if (note.message !== noteSeen.current.message) noteSeen.current = { message: note.message, at: ++order.current };
   useEffect(() => {
-    if (note.message) setRestNote(null);
+    if (!note.message) return;
+    setRestNote((rest) => (rest !== null && noteSeen.current.message && noteSeen.current.at > rest.at ? null : rest));
   }, [note.message]);
   useEffect(() => {
     if (restNote === null) return;
