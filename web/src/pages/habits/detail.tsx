@@ -396,10 +396,13 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     )}
                     {gridNote && <p class="detail-note">{gridNote}</p>}
                   </Card>
-                  <HabitYearGrid habit={habit} today={habits.day} recent={habits.logs} />
                 </div>
               </div>
               <div class="detail-col">
+                {/* the year opens the second column, so on a wide screen it is in the first view (prototype V3-00) */}
+                <div class="detail-part" data-part="overview">
+                  <HabitYearGrid habit={habit} today={habits.day} recent={habits.logs} />
+                </div>
                 <div class="detail-part" data-part="log">
                   <LogCard
                     habit={habit}

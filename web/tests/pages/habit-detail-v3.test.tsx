@@ -307,6 +307,15 @@ describe('habit detail v3: three parts on a phone (A5-82)', () => {
     expect(page.dataset.show).toBe('plan');
   });
 
+  it('on the wide page «السنة» opens the second column, so the year shows in the first screen (prototype V3-00)', async () => {
+    await open([ENGLISH], 'english');
+    const second = document.querySelectorAll('.detail-page .page-cols > .detail-col')[1];
+    const cards = second ? Array.from(second.querySelectorAll('section.card')) : [];
+    const year = await screen.findByRole('region', { name: 'السنة' });
+    expect(cards[0]?.getAttribute('aria-labelledby')).toBe(year.getAttribute('aria-labelledby'));
+    expect((year.closest('[data-part]') as HTMLElement | null)?.dataset.part).toBe('overview');
+  });
+
   it('on the wide page «اليوم» opens the first column (§3.6)', async () => {
     await open([ENGLISH], 'english');
     const first = document.querySelector('.detail-page .page-cols > .detail-col');
