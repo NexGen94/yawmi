@@ -81,6 +81,18 @@ describe('home next step: one primary button by time of day', () => {
     expect(screen.getByRole('link', { name: 'بدء تركيز 90 دقيقة' }).getAttribute('href')).toBe('/focus?minutes=90');
   });
 
+  // V3-04 round 3: the focus page holds a link's minutes to its custom range (5 to 180, steps of 5): the button says
+  // what the session will be, not the raw figure (a daily target of 240 opened a session of 180)
+  it('a daily target of 240 says and opens 180 minutes, the most one session takes', async () => {
+    await renderHome(9, { journal: [morningEntry({ planned_minutes: null })], settings: { focus_daily_target_min: 240 } });
+    expect(screen.getByRole('link', { name: 'بدء تركيز 180 دقيقة' }).getAttribute('href')).toBe('/focus?minutes=180');
+  });
+
+  it('a planned 52 minutes says and opens 50, the step the focus page takes', async () => {
+    await renderHome(9, { journal: [morningEntry({ planned_minutes: 52 })] });
+    expect(screen.getByRole('link', { name: 'بدء تركيز 50 دقيقة' }).getAttribute('href')).toBe('/focus?minutes=50');
+  });
+
   it('09:00, saved, and no minutes known anywhere: «بدء تركيز» without a number', async () => {
     await renderHome(9, { journal: [morningEntry({ planned_minutes: null })] });
     expect(screen.getByRole('link', { name: 'بدء تركيز' }).getAttribute('href')).toBe('/focus');

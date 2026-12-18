@@ -1,3 +1,4 @@
+import { clampCustom } from '../../focus/calc';
 import { EVENING_FROM_HOUR, userHour } from '../../lib/day-part';
 import { fmt } from '../../lib/format';
 import { LinkButton } from './LinkButton';
@@ -23,9 +24,13 @@ export function NextStep({ now, morningSaved, closed, focusMinutes }: NextStepPr
   if (userHour(now) >= EVENING_FROM_HOUR) link = { href: '/day/evening', label: 'إغلاق اليوم' };
   else if (!morningSaved) link = { href: '/day/morning', label: 'بدء يومية الصباح' };
   else {
-    // the session opens at the minutes the button says (the focus page reads `?minutes=`)
+    // the session opens at the minutes the button says: the figure held to what one session takes, as the focus
+    // page holds `?minutes=` (5 to 180, in steps of 5), so a daily target of 240 says and opens 180
     if (focusMinutes === null) link = { href: '/focus', label: 'بدء تركيز' };
-    else link = { href: `/focus?minutes=${focusMinutes}`, label: `بدء تركيز ${fmt.count(focusMinutes, 'minute')}` };
+    else {
+      const minutes = clampCustom(focusMinutes);
+      link = { href: `/focus?minutes=${minutes}`, label: `بدء تركيز ${fmt.count(minutes, 'minute')}` };
+    }
   }
   return (
     <div class="next-step">
