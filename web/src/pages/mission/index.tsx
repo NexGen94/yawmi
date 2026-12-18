@@ -18,7 +18,8 @@ import { useTasks } from '../../tasks/useTasks';
 import { useDigits } from '../../settings/digits';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
-import { compass, quote } from '../../ui/icons';
+import { compass } from '../../ui/icons';
+import { quote } from '../../ui/page-icons';
 import { Skeleton } from '../../ui/Skeleton';
 import './mission.css';
 

@@ -1,5 +1,6 @@
 import type { components } from '../../api/schema';
-import { acceptInsight, UNAVAILABLE_TEXT } from '../../ai/guard';
+import { acceptInsight } from '../../ai/guard';
+import { UNAVAILABLE_TEXT } from '../../ai/lines';
 import { InsightCard } from '../../ai/InsightCard';
 import { fmt } from '../../lib/format';
 import { storedLines } from '../../review/stored';

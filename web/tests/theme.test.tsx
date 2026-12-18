@@ -5,7 +5,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { DisplaySection } from '../src/pages/settings/DisplaySection';
-import { readTheme, setTheme, THEME_KEY } from '../src/settings/theme';
+import { readTheme, THEME_KEY } from '../src/settings/theme';
+import { setTheme } from '../src/settings/theme-choice';
 import { SETTINGS } from './helpers/indicator-fixtures';
 import { ThemeToggle } from '../src/shell/ThemeToggle';
 

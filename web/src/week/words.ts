@@ -3,7 +3,8 @@
 
 import { fmt } from '../lib/format';
 import type { Day } from '../domain/types';
-import { amount, periodsText } from '../habits/amount';
+import { amount } from '../habits/amount';
+import { periodsText } from '../habits/periods-text';
 import { weekdayName, yearOf } from '../pages/calendar/words';
 import type { CellState, HabitFigure } from './model';
 

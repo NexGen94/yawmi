@@ -1,13 +1,14 @@
 import type { TargetedKeyboardEvent } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
-import { defaultLayout, hideCard, isCore, moveCard, placeCard, withCompact, type HomeCardId, type HomeLayout } from '../../home/layout';
+import { defaultLayout, isCore, type HomeCardId, type HomeLayout } from '../../home/layout';
+import { hideCard, moveCard, placeCard, withCompact } from '../../home/layout-edit';
 import { fmt } from '../../lib/format';
 import { onPersonChange } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Drawer } from '../../ui/Drawer';
 import { Icon } from '../../ui/Icon';
-import { grip, lock } from '../../ui/icons';
+import { grip, lock } from '../../ui/page-icons';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
 import { CARD_TITLE, cardNote } from './cards';

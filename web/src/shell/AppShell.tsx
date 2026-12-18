@@ -5,7 +5,7 @@ import { useEffect } from 'preact/hooks';
 import { useSessionGuard } from '../auth/guard';
 import { isSignedOutPath, PAIR_PATH } from '../auth/paths';
 import { installTabSync } from '../auth/tabs';
-import { installUnauthorizedWipe } from '../data/session';
+import { installUnauthorizedWipe } from '../data/session-core';
 import { dropOfferedSettings, useSettings } from '../settings/data';
 import { AskDrawer } from './AskDrawer';
 import { BottomBar } from './BottomBar';

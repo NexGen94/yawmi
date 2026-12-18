@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { acceptDeeper, acceptInsight, NO_DATA_LINE, OUT_OF_SCOPE_LINE } from '../../src/ai/guard';
+import { acceptInsight } from '../../src/ai/guard';
+import { acceptDeeper, NO_DATA_LINE, OUT_OF_SCOPE_LINE } from '../../src/ai/lines';
 import { card, grounded, insightOut } from '../helpers/ai-fixtures';
 
 describe('acceptInsight: the client check of a reply (design section 10)', () => {

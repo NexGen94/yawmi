@@ -15,13 +15,15 @@ import { type BreathEndedPayload, breathPayload, type Feeling } from '../../brea
 import { mayAct, type ScopeTicket, scopeTicket, ticketHolds } from '../../data/cache';
 import { endBreath } from '../../data/events';
 import { clearFollowUp, takeFollowUp, useFollowUp } from '../../focus/start';
-import { useOnline, useToday } from '../../goals/data';
+import { useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import { navigate } from '../../lib/navigate';
 import { userToday } from '../../lib/today';
 import { fmt } from '../../lib/format';
 import { useSettings } from '../../settings/data';
 import { useDigits } from '../../settings/digits';
-import { holdRun, OTHER_RUNNING, useOtherRunning, useRun } from '../../shell/session';
+import { holdRun, useRun } from '../../shell/session';
+import { OTHER_RUNNING, useOtherRunning } from '../../shell/other-running';
 import { onPersonChange } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';

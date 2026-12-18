@@ -7,7 +7,8 @@ import { clampCustom, type FocusPlanOut, focusTarget, hourBins, minutesOn, PRESE
 import { restoreChoice } from '../../focus/custom';
 import { onPersonChange } from '../../sync/scope';
 import { SESSION_WINDOW_DAYS, useFocusSessions } from '../../focus/data';
-import { useGoals, useOnline, useToday } from '../../goals/data';
+import { useGoals, useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { useHabitsToday } from '../../habits/useHabitsToday';
 import { setFollowUp } from '../../focus/start';
