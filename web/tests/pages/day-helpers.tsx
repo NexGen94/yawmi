@@ -153,7 +153,8 @@ export const go = (path: string): void => history.replaceState(null, '', path);
 export async function openDay(path: '/day/morning' | '/day/evening') {
   go(path);
   const view = render(<RoutedDay />);
-  await screen.findByRole('heading', { level: 1, name: 'اليوم' });
+  // V3-05: the page is named after its side (was «اليوم», which is the board's name now)
+  await screen.findByRole('heading', { level: 1, name: path === '/day/morning' ? 'يومية الصباح' : 'يومية المساء' });
   return view;
 }
 

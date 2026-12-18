@@ -1,0 +1,51 @@
+/* The list of a MenuButton («جديد», «إضافة») floats under its button: a floating layer, so it takes the glass (D-171), solid by default. */
+.menu-button {
+  position: relative;
+}
+
+.menu-button > .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.menu-button-list {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: calc(100% + var(--sp-2));
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 220px;
+  margin: 0;
+  padding: var(--sp-2);
+  list-style: none;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--r-card);
+  background: var(--glass-solid);
+  box-shadow: var(--shadow-float);
+}
+
+.menu-button-list[hidden] {
+  display: none;
+}
+
+.menu-button-item {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.menu-button-item:hover {
+  background: var(--surface-2);
+}

@@ -1453,6 +1453,12 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
   fill: var(--c-calm);
 }
 
+/* The time gone on a pace bar (charts/PaceBar): a thin upright mark the fill is read against. */
+.pace-mark {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
 .bars {
   inline-size: 100%;
   block-size: 120px;

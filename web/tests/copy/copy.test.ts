@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ADDRESS, GENDERED_THIRD, CLAIM, CLAIM_FILES, IMPERATIVE, JUDGEMENT, NOT_IMPERATIVE, problem, shortName, sourceFiles, src, strings } from './words';
+import { ADDRESS, GENDERED_THIRD, CLAIM, CLAIM_FILES, IMPERATIVE, JUDGEMENT, NOT_IMPERATIVE, NOT_JUDGEMENT, problem, shortName, sourceFiles, src, strings } from './words';
 
 // The one copy scan of the app (CLAIM in words.ts is the breathing page's alone). It replaces the
 // four scans that lived in tests/ai, tests/review, tests/focus and tests/breath, each over its own
@@ -178,6 +178,28 @@ describe('the exceptions are real', () => {
     expect(strings(join(src, n.file)).map((s) => s.trim())).toContain(n.text);
     expect(problem(n.text, n.file)).toBeNull();
     expect(problem(n.text, 'pages/day/MorningForm.tsx')).not.toBeNull();
+  });
+});
+
+// D-177: «رائع» is the top word of the mood scale, a label the person picks for their own day. Spared there,
+// as that exact string in that one file, and still judgement everywhere else.
+describe('the judgement exception of the mood scale (D-177)', () => {
+  it('is said by the mood scale and spared there only', () => {
+    expect(NOT_JUDGEMENT).toEqual([{ file: 'pages/day/MoodScale.tsx', text: 'رائع' }]);
+    expect(strings(join(src, 'pages/day/MoodScale.tsx')).map((s) => s.trim())).toContain('رائع');
+    expect(problem('رائع', 'pages/day/MoodScale.tsx')).toBeNull();
+  });
+
+  it('still flags «رائع» in any other file, and in any other string of the mood scale', () => {
+    expect(problem('رائع', 'pages/day/EveningForm.tsx')).toBe('judgement');
+    expect(problem('رائع', 'pages/home/index.tsx')).toBe('judgement');
+    expect(problem('رائع', 'pages/review/index.tsx')).toBe('judgement');
+    expect(problem('يوم رائع', 'pages/day/MoodScale.tsx')).toBe('judgement');
+    expect(problem('أحسنت', 'pages/day/MoodScale.tsx')).toBe('judgement');
+  });
+
+  it('spares the judgement rule only: the other rules still read that string', () => {
+    expect(problem('اكتب رائع', 'pages/day/MoodScale.tsx')).toBe('imperative');
   });
 });
 

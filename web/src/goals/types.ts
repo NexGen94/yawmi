@@ -3,6 +3,7 @@ import type { components } from '../api/schema';
 
 type Schemas = components['schemas'];
 export type GoalsOut = Schemas['GoalsOut'];
+export type OutcomeIn = Schemas['OutcomeIn'];
 export type GoalOutcome = Schemas['GoalOutcome'];
 export type MilestoneFull = Schemas['MilestoneFull'];
 export type CardFull = Schemas['CardFull'];

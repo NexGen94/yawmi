@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import 'fake-indexeddb/auto';
 
-import { cleanup, render, screen, waitFor } from '@testing-library/preact';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/preact';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,6 +68,13 @@ describe('/settings?section=', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading));
     // Once: the page being drawn again does not pull the person back.
     expect(scrolled.filter((el) => el === card)).toHaveLength(1);
+  });
+
+  it('with &field=mission the focus goes into the field «رسالتي» itself (the edit link of «رسالتي ورؤيتي»)', async () => {
+    await openAt('?section=profile&field=mission');
+    const card = document.getElementById('settings-profile') as HTMLElement;
+    await waitFor(() => expect(scrolled).toContain(card));
+    await waitFor(() => expect(document.activeElement).toBe(within(card).getByLabelText('رسالتي')));
   });
 
   it('every section of the list is a card with its own anchor', async () => {

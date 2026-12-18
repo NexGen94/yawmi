@@ -27,7 +27,7 @@ export interface BoardProps {
 export function Board({ map, today, scale, panel, side }: BoardProps) {
   const todayLine = useRef<SVGLineElement>(null);
   const rows = map.rows.flatMap((r) => (r.kind === 'group' ? [] : [r]));
-  const nav = useGoalNavigation(panel, side, rows.length);
+  const nav = useGoalNavigation(panel, side);
   const names = categoriesOf(map.rows);
   const x: X = (offset) => flip(offset, map.width);
   // The axis is the heaviest part (a label a day on the day scale); a move between the goals leaves it as it is.
@@ -53,18 +53,18 @@ export function Board({ map, today, scale, panel, side }: BoardProps) {
         <svg class="rm-plot" width={map.width} height={map.height} viewBox={`0 0 ${map.width} ${map.height}`} focusable="false">
           {axis}
           <RoadmapToday map={map} x={x} today={today} line={todayLine} />
-          {rows.map((row, index) => (
+          {rows.map((row) => (
             <a
               key={row.id}
               class={row.kind === 'card' ? 'rm-goal rm-goal-card' : 'rm-goal'}
               href={row.href}
               data-goal={row.id}
               data-inverted={row.inverted ? 'true' : 'false'}
-              tabindex={index === nav.focused ? 0 : -1}
+              tabindex={0}
               aria-label={barName(row, names.get(row.id) ?? '')}
               onClick={(event) => nav.onClick(event, row.href)}
-              onKeyDown={(event) => nav.onKeyDown(event, index, row.href)}
-              onFocus={(event) => nav.onFocus(event, index)}
+              onKeyDown={(event) => nav.onKeyDown(event, row.href)}
+              onFocus={(event) => nav.onFocus(event)}
             >
               <Bar row={row} x={x} />
               <RowMarks row={row} x={x} />

@@ -146,6 +146,14 @@ export default function SettingsPage(props: SettingsPageProps) {
     if (card === null) return;
     const calm = motionReduced();
     card.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    // `&field=…` names a field of the section (`/mission`'s edit link: «رسالتي»): the focus goes into it; else the
+    // heading takes it
+    const field = new URLSearchParams(window.location.search).get('field');
+    const input = field === null || !/^[a-z]+$/.test(field) ? null : card.querySelector<HTMLElement>(`[name="${field}"]`);
+    if (input !== null) {
+      input.focus({ preventScroll: true });
+      return;
+    }
     const heading = card.querySelector<HTMLElement>('.card-title');
     heading?.setAttribute('tabindex', '-1');
     heading?.focus({ preventScroll: true });
