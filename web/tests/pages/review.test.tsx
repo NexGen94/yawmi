@@ -367,6 +367,7 @@ describe('the week tab: the pace of the cycle', () => {
     const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
     expect(card.textContent).toContain('على الوتيرة');
     expect(card.textContent).not.toContain('التأخر');
+    expect(card.textContent).not.toContain('متأخر');
   });
 });
 
