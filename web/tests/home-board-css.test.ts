@@ -123,6 +123,25 @@ describe('home board css', () => {
     expect(css).not.toMatch(/\.home-task-title::(after|before)/);
   });
 
+  // V3-04 round 3: on that one line the chips do not shrink into each other («مجدولة 16:00» and a long goal title
+  // drew over one another at 390); they keep their width and the last one is cut with an ellipsis
+  it('compact: the chips of a task line keep their width, and the last one is cut with an ellipsis', () => {
+    const meta = ".home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) > .t-meta";
+    const at = (selector: string): string => {
+      const where = css.indexOf(`${selector} {`);
+      expect(where, `${selector} is a rule of its own`).toBeGreaterThan(-1);
+      expect(enclosing(css, where)).toEqual(['@media (width < 640px)']);
+      return ruleBody(selector);
+    };
+    expect(at(`${meta} > .chip`)).toMatch(/flex-shrink:\s*0/);
+    const last = at(`${meta} > .chip:last-child`);
+    expect(last).toMatch(/display:\s*block/);
+    expect(last).toMatch(/flex-shrink:\s*1/);
+    expect(last).toMatch(/min-inline-size:\s*0/);
+    expect(last).toMatch(/overflow:\s*hidden/);
+    expect(last).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
   it('the «عرض الكل» links are 44 px in both directions, whatever their word is', () => {
     expect(ruleBody('.home-more')).toMatch(/min-block-size:\s*var\(--hit\)/);
     expect(ruleBody('.home-more')).toMatch(/min-inline-size:\s*var\(--hit\)/);

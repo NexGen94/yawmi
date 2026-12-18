@@ -614,6 +614,24 @@
     pointer-events: none;
   }
 
+  /* on that one line the chips keep their width (shrunk, their words drew over each other); the last one, often the
+     goal's title, is cut with an ellipsis where the line ends */
+  .home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) > .t-meta > .chip {
+    flex-shrink: 0;
+  }
+
+  .home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) > .t-meta > .chip:last-child {
+    display: block;
+    flex-shrink: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) > .t-meta > .chip:last-child > svg {
+    vertical-align: middle;
+  }
+
   /* the habits are one flat list: no group heads in sight (the screen reader still has them), no strength or
      identity lines, and the actions on the row's own line */
   .home-board[data-compact='true'] .due-habits .habit-group + .habit-group {
