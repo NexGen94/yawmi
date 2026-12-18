@@ -5,7 +5,7 @@
 // The cards and their order follow the person across devices (V2-P8, settings/synced.ts); the density is
 // this device's own. A newer layout from the server is kept here, and an open page draws it at once.
 
-import { kvGet, kvSetFor, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
+import { kvGet, kvSetFor, mayAct, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
 import { keepChange, keepCopy, onServerValue, readStamp, stampOf } from '../settings/synced';
 import { onPersonChange } from '../sync/scope';
 
@@ -182,32 +182,50 @@ const sameCards = (a: HomeLayout, b: HomeLayout): boolean =>
  *  taken since the page drew), and nothing is sent. Never throws. */
 export function saveLayout(layout: HomeLayout): void {
   const ticket = scopeTicket();
-  if (!ticketHolds(ticket)) return;
+  // a page held for the person another tab signed in keeps nothing of its own person's layout (the ticket is theirs)
+  if (!mayAct() || !ticketHolds(ticket)) return;
   const whole = normaliseLayout(layout);
   const drawn = shown;
   shown = whole;
   if (drawn !== null && kept !== null) {
-    keepSaved(drawn, kept, whole, ticket);
+    track(keepSaved(drawn, kept, whole, ticket));
     return;
   }
   // nothing drawn or known yet: what the device keeps is read first
-  void readLayout().then((before) => {
-    if (!ticketHolds(ticket)) return;
-    const base = kept ?? before;
-    keepSaved(drawn ?? base, base, whole, ticket);
-  });
+  track(
+    readLayout().then((before) => {
+      if (!ticketHolds(ticket)) return;
+      const base = kept ?? before;
+      return keepSaved(drawn ?? base, base, whole, ticket);
+    }),
+  );
+}
+
+/** The saves of this page not yet on the device. */
+let saving: Promise<void> = Promise.resolve();
+const track = (save: Promise<void>): void => {
+  const settled = save.catch(() => undefined);
+  saving = Promise.all([saving, settled]).then(() => undefined);
+};
+
+/** Settles once every layout saved so far is on the device (or failed to be), or after `ms` at most: the customize
+ *  sheet closes then, so leaving the page right after cannot cut a change half kept. Never rejects. */
+export function layoutSaved(ms = 1000): Promise<void> {
+  return Promise.race([saving, new Promise<void>((resolve) => setTimeout(resolve, ms))]);
 }
 
 /** `whole` saved over `drawn` (what the page showed), `base` being what the device keeps now. */
-function keepSaved(drawn: HomeLayout, base: HomeLayout, whole: HomeLayout, ticket: ScopeTicket): void {
+function keepSaved(drawn: HomeLayout, base: HomeLayout, whole: HomeLayout, ticket: ScopeTicket): Promise<void> {
   if (sameCards(drawn, whole)) {
     kept = { ...base, compact: whole.compact };
-    void kvSetFor(LAYOUT_KEY, kept, ticket).catch(() => undefined);
-    return;
+    return kvSetFor(LAYOUT_KEY, kept, ticket).then(
+      () => undefined,
+      () => undefined,
+    );
   }
   kept = whole;
   changedAt = stampOf(later(changedAt, keptAt));
-  keepChange(LAYOUT_KEY, 'home_layout', whole, { order: whole.order, hidden: whole.hidden }, changedAt, ticket);
+  return keepChange(LAYOUT_KEY, 'home_layout', whole, { order: whole.order, hidden: whole.hidden }, changedAt, ticket);
 }
 
 // A newer layout from the server: kept with its moment, the density of this device kept as it is.

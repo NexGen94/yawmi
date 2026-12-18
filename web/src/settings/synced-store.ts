@@ -88,7 +88,7 @@ export function syncedStore<K extends SyncedKey, T>(spec: SyncedSpec<K, T>): Syn
     loaded = true;
     current = next;
     stamp = stampOf(stamp);
-    keepChange(spec.kv, spec.key, next, spec.toServer(next), stamp, ticket);
+    void keepChange(spec.kv, spec.key, next, spec.toServer(next), stamp, ticket);
     publish();
   };
 

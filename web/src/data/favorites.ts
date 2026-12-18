@@ -11,7 +11,7 @@
 import { useEffect, useState } from 'preact/hooks';
 
 import { fmt } from '../lib/format';
-import { kvGet, kvSetFor, scopeTicket, ticketHolds } from './cache';
+import { kvGet, kvSetFor, mayAct, scopeTicket, ticketHolds } from './cache';
 import { keepChange, keepCopy, onServerValue, readStamp, type ServerValue, stampOf } from '../settings/synced';
 import { onPersonChange } from '../sync/scope';
 
@@ -132,6 +132,8 @@ export function favoritesFull(): boolean {
  *  after the other, in the order they were made. */
 export async function toggleFavorite(f: Favorite): Promise<boolean> {
   const ticket = scopeTicket();
+  // a page held for the person another tab signed in changes nothing: the ticket and the list in memory are theirs
+  if (!mayAct()) return false;
   if (!loaded) {
     await restoreFavorites();
     // a person changed while the read was out: the press belongs to the one who made it, and that one is gone
@@ -147,7 +149,7 @@ export async function toggleFavorite(f: Favorite): Promise<boolean> {
   publish();
   // The write goes to the scope the press was made in; a person changed since gets nothing of it.
   void kvSetFor(KEY, current, ticket).catch(() => undefined);
-  keepChange(KEY, 'favorites', current, toServer(current), at, ticket);
+  void keepChange(KEY, 'favorites', current, toServer(current), at, ticket);
   return true;
 }
 
@@ -158,6 +160,8 @@ export async function toggleFavorite(f: Favorite): Promise<boolean> {
  */
 export function amendFavorites(change: (list: Favorite[]) => Favorite[] | null): void {
   const ticket = scopeTicket();
+  // a page held for the person another tab signed in knows only its own person's items: it changes nothing of theirs
+  if (!mayAct()) return;
   const run = (): void => {
     if (!ticketHolds(ticket)) return;
     const next = change([...current]);
