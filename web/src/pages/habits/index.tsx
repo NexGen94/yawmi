@@ -7,7 +7,8 @@ import { useGoals } from '../../goals/data';
 import { resolveGoal, titleOf } from '../../goals/target';
 import { REST_REASON_WORD, type RestChoice, restCandidates, restPlan } from '../../habits/rest-day';
 import { EmptyStart } from '../../habits/EmptyStart';
-import { useHabitsToday } from '../../habits/useHabitsToday';
+import { type TakeBackTally, useHabitsToday } from '../../habits/useHabitsToday';
+import { REST_BUSY, REST_PARTIAL } from '../calendar/words';
 import { fmt } from '../../lib/format';
 import { onPersonChange, type ScopeTicket, scopeTicket, ticketHolds } from '../../sync/scope';
 import { escapeOnNotice } from '../../lib/notice-key';
@@ -63,6 +64,15 @@ function AddLink({ variant }: { variant: 'primary' | 'quiet' }) {
 }
 
 const REST_SENT = 'أُرسل التسجيل؛ تسجيل العادة لاحقاً اليوم يستبدل يوم الراحة.';
+/** «تراجع» of a rest over past days took some back and found the others sent (today's says REST_PARTIAL). */
+const REST_PARTIAL_DAYS = 'أُلغيت أيام الراحة لبعض الأيام، وربما أُرسل غيرها فبقي. ويستبدله تسجيل العادة لذلك اليوم.';
+
+/** What «تراجع» on a rest says once no tab was sending: nothing (all back), sent, or a part (V3-06's words). */
+function restBackWord(tally: TakeBackTally, today: boolean): string | null {
+  if (tally.gone === 0) return null;
+  if (tally.taken === 0) return REST_SENT;
+  return today ? REST_PARTIAL : REST_PARTIAL_DAYS;
+}
 
 /** The note after a rest day: what was done, with «تراجع» while the logs are still in the outbox. */
 interface RestNote {
@@ -73,6 +83,8 @@ interface RestNote {
   ids: string[];
   /** The person the rest was made for: «تراجع» does nothing once another person holds the tab (SEC-7). */
   ticket: ScopeTicket;
+  /** A rest of today alone (its partial undo says «اليوم»), not one over past days. */
+  today: boolean;
   /** When it was set, in the page's order of notes: a log note from before it does not replace it. */
   at: number;
 }
@@ -194,26 +206,21 @@ function HabitsBoard() {
     if (!ticketHolds(ticket)) return;
     const codes = [...new Set(plan.map((p) => p.code))];
     const message = choice === undefined ? `يوم راحة اليوم: ${habitsWord(codes.length)}` : `أيام راحة: ${fmt.num(ids.length)} في ${habitsWord(codes.length)}`;
-    setRestNote({ codes, ids, ticket, at: ++order.current, message, undoable: true });
+    setRestNote({ codes, ids, ticket, today: choice === undefined, at: ++order.current, message, undoable: true });
     setRestDone((n) => n + 1);
   };
   const undoRest = async (): Promise<void> => {
-    if (restNote === null) return;
-    let all = true;
-    // exactly the logs this rest queued, each only while the person it was made for still holds the tab (SEC-7)
-    for (const id of restNote.ids) {
-      if (!ticketHolds(restNote.ticket)) {
-        setRestNote(null);
-        return;
-      }
-      all = (await habits.undo(id)) && all;
-    }
-    // the person may have changed during the last undo: their page says nothing of this rest
-    if (!ticketHolds(restNote.ticket)) {
-      setRestNote(null);
-      return;
-    }
-    setRestNote(all ? null : { ...restNote, message: REST_SENT, undoable: false });
+    const rest = restNote;
+    // exactly the logs this rest queued, only while the person it was made for still holds the tab (SEC-7)
+    if (rest === null || !ticketHolds(rest.ticket)) return setRestNote(null);
+    // one lock for all of them, with a tally (V3-06's takeBack)
+    const tally = await habits.takeBack(rest.ids);
+    // the person may have changed during the take-back: their page says nothing of this rest
+    if (!ticketHolds(rest.ticket)) return setRestNote(null);
+    // another tab was sending: nothing was taken, nor is it known to be sent, so «تراجع» stays offered
+    if (tally.busy > 0) return setRestNote({ ...rest, message: REST_BUSY });
+    const word = restBackWord(tally, rest.today);
+    setRestNote(word === null ? null : { ...rest, message: word, undoable: false });
   };
   // A change of person drops the rest note and its «تراجع» (the next person's logs are not this rest's).
   // The log note of the hook goes too: its «تراجع» was the previous person's.

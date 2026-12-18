@@ -18,7 +18,8 @@ import { progressQueryKey } from '../../src/habits/progress';
 import { todayQueryKey } from '../../src/habits/todayData';
 import { fmt, setDigits } from '../../src/lib/format';
 import HabitsPage from '../../src/pages/habits/index';
-import { clearOutbox, closeDb, listPending } from '../../src/sync/outbox';
+import { clearOutbox, closeDb, discard, listPending } from '../../src/sync/outbox';
+import { REST_BUSY, REST_PARTIAL } from '../../src/pages/calendar/words';
 import { EMPTY_GOALS, milestone } from '../helpers/goals-fixtures';
 import { DAY, habit, type HabitLogOut, type HabitOut, NOON_RIYADH, type ProgressOut, routeFetch, todayOut } from '../helpers/today-fixtures';
 
@@ -1056,6 +1057,54 @@ describe('habits list: V3-08 a rest from a past day, with a reason', () => {
       setCurrentUser(null);
       loadScope();
     }
+  });
+
+  // V3-08 round 3: «تراجع» takes the rest back through V3-06's takeBack (one lock, a tally) and words it as the calendar
+  it('«تراجع» while another tab sends takes nothing, says so, and stays offered', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(2));
+    const busy = { request: (_name: string, _options: unknown, task: (lock: null) => unknown) => Promise.resolve(task(null)) };
+    Object.defineProperty(globalThis.navigator, 'locks', { value: busy, configurable: true });
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+      expect(await screen.findByText(REST_BUSY)).toBeTruthy();
+      expect(await listPending()).toHaveLength(2);
+      expect(screen.getByRole('button', { name: 'تراجع' })).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(globalThis.navigator, 'locks');
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'تراجع' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(0));
+  });
+
+  it('«تراجع» that takes back some of today\'s rest and finds the rest sent says it was partial', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'يوم راحة' })).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect(await listPending()).toHaveLength(2));
+    const [first] = await listPending();
+    expect(await discard(first!.id)).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText(REST_PARTIAL)).toBeTruthy();
+    expect(await listPending()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'تراجع' })).toBeNull();
+  });
+
+  it('«تراجع» of a rest over past days, partly sent, says so without «اليوم»', async () => {
+    await openTwo();
+    fireEvent.click(screen.getByRole('button', { name: 'يوم راحة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'يوم راحة' });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'من يوم' }), { target: { value: '2026-11-08' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: '3 أيام' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'تأكيد يوم الراحة' }));
+    await waitFor(async () => expect((await listPending()).length).toBeGreaterThan(1));
+    const [first] = await listPending();
+    expect(await discard(first!.id)).toBe(true);
+    fireEvent.click(await screen.findByRole('button', { name: 'تراجع' }));
+    expect(await screen.findByText('أُلغيت أيام الراحة لبعض الأيام، وربما أُرسل غيرها فبقي. ويستبدله تسجيل العادة لذلك اليوم.')).toBeTruthy();
+    expect(await listPending()).toHaveLength(0);
   });
 
   it('«تراجع» takes back exactly the logs the rest queued, not a newer log of the same habit', async () => {
