@@ -426,7 +426,7 @@ export default function HomePage() {
     habits: cell('habits', habitsCard),
     review: cell('review', reviewDay ? <ReviewCard /> : null),
     closed: cell('closed', entries.closed ? <ClosedCard /> : null),
-    plan: cell('plan', <LazyPlanCard day={day} nowMinutes={userMinutes(now)} />),
+    plan: cell('plan', <LazyPlanCard day={day} nowMinutes={userMinutes(now)} tasks={tasks.items} />),
     goals: cell('goals', <LazyGoalsCard goals={goals.data} state={planState} late={lateList} onRetry={goals.reload} />),
     late: cell('late', late),
     mission: cell('mission', mission),

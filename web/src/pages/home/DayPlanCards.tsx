@@ -9,6 +9,7 @@ import { useQuery } from '../../data/query';
 import type { Day } from '../../domain/types';
 import { fmt } from '../../lib/format';
 import type { LateItem } from '../../progress/impact';
+import type { TaskItem } from '../../tasks/types';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -40,14 +41,37 @@ export interface PlanCardProps {
   day: Day;
   /** The minutes of the day on the person's clock, now. */
   nowMinutes: number;
+  /** The tasks as this device has them (the server's copy with the changes still in the outbox): a task done,
+   *  archived, moved or re-timed here counts as such at once, and a timed task made here is in the plan. */
+  tasks: readonly TaskItem[];
+}
+
+/** The calendar's items of `day` with the tasks as this device has them: a task it knows is shown with its own
+ *  title and time, or left out once done, archived or moved to another day; a timed open task of `day` that the
+ *  calendar does not have yet is added. */
+export function withLocalTasks(items: readonly CalendarItem[], tasks: readonly TaskItem[], day: Day): CalendarItem[] {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const live = (task: TaskItem): boolean => !task.done && !task.archived && task.due_day === day;
+  const out: CalendarItem[] = [];
+  for (const item of items) {
+    const task = item.kind === 'task' ? byId.get(item.id) : undefined;
+    if (task === undefined) out.push(item);
+    else if (live(task)) out.push({ ...item, title: task.title, start: task.due_time === undefined ? item.start : task.due_time });
+  }
+  const shown = new Set(items.map((item) => item.id));
+  for (const task of tasks) {
+    if (shown.has(task.id) || !live(task) || !task.due_time) continue;
+    out.push({ id: task.id, kind: 'task', title: task.title, day, start: task.due_time, end: null, status: 'open', category: null, goal_ref: task.goal_ref, minutes: null, part: null, source_ref: null });
+  }
+  return out;
 }
 
 /** «خطة اليوم»: the next timed item of today (an appointment, a task with a time, a habit with one), how long until it,
  *  then the next three. What has passed or is done is left out. */
-export function PlanCard({ day, nowMinutes }: PlanCardProps) {
+export function PlanCard({ day, nowMinutes, tasks }: PlanCardProps) {
   // Its own read of today's calendar (the calendar page's module is not part of the first load).
   const read = useQuery(`home-plan:${day}`, (signal) => api.GET('/v1/calendar', { params: { query: { from: day, to: day } }, signal }).then(unwrap));
-  const items = read.data?.from === day ? read.data.items : [];
+  const items = withLocalTasks(read.data?.from === day ? read.data.items : [], tasks, day);
   const coming = items
     .filter((item: CalendarItem) => item.start !== null && (item.status === 'open' || item.status === 'none') && minutesOf(item.start) >= nowMinutes)
     .sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
