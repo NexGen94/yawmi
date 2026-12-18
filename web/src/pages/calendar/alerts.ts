@@ -1,6 +1,7 @@
 // The alerts of an appointment or a task, the way Apple's Calendar offers them: a first and a second alert,
 // each one of a fixed list of durations before the start (V2-P10). The server takes minutes, at most two,
-// distinct, from 0 (at the start) to 40320 (four weeks). A task or an all-day appointment without a time is
+// distinct, from 0 (at the start) to 40320 (four weeks). V3-06 took «قبل 10 دقائق» off the ready list (a
+// stored 10 still reads, as any value off the list does). A task or an all-day appointment without a time is
 // alerted at 09:00 of its day, so «عند الموعد» reads «يوم الموعد» there. Pure: the sheet, the task form
 // and their tests read it.
 
@@ -16,7 +17,7 @@ export interface AlertOption {
 const HOUR = 60;
 const DAY = 24 * HOUR;
 const WEEK = 7 * DAY;
-const DURATIONS: readonly number[] = [5, 10, 15, 30, HOUR, 2 * HOUR, DAY, 2 * DAY, WEEK, 2 * WEEK, 4 * WEEK];
+const DURATIONS: readonly number[] = [5, 15, 30, HOUR, 2 * HOUR, DAY, 2 * DAY, WEEK, 2 * WEEK, 4 * WEEK];
 
 /** An Arabic count, as the server's `duration_ar`: «ساعة» · «ساعتين» · «3 ساعات» to 10 · «11 ساعة». */
 function count(n: number, one: string, two: string, few: string, many: string): string {
@@ -99,7 +100,8 @@ export function zonedInstant(day: Day, time: string, tz: string): string {
   const after = offsetMsAt(wall + DAY_MS, tz);
   const reads = (offset: number): boolean => offsetMsAt(wall - offset, tz) === offset;
   // in a gap neither reads back: the offset before the jump lands just after it
-  const offset = reads(before) ? before : reads(after) ? after : before;
+  let offset = before;
+  if (!reads(before) && reads(after)) offset = after;
   return isoAt(wall - offset, tz);
 }
 

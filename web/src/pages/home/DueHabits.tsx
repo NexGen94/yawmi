@@ -79,6 +79,7 @@ export function DueHabits({ items, current, strengths, columns = 1, flat = false
               <div class="group-head">
                 <h3 class="group-title">{title}</h3>
                 {isCurrent && <span class="now-tag">الآن</span>}
+                <span class="group-count">{`${fmt.num(doneCount)} من ${fmt.num(rows.length)} مكتملة`}</span>
               </div>
             )}
             {expanded && (
@@ -89,6 +90,7 @@ export function DueHabits({ items, current, strengths, columns = 1, flat = false
                     item={item}
                     strength={strengths.get(item.habit.code)}
                     celebrate
+                    menu
                     onTick={() => onTick(item.habit.code)}
                     onAdd={(step) => onAdd(item.habit.code, step)}
                     onUntick={() => onUntick(item.habit.code)}

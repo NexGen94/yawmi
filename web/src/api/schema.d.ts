@@ -309,7 +309,7 @@ export interface paths {
         };
         /**
          * التقويم: عناصر مدى من الأيام في قائمة واحدة
-         * @description عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها (وفي ساعتها إن كان لها وقت)، ومواعيد في كل يوم تغطيه، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها.
+         * @description عادات (عنصر لكل يوم مجدول بحالة سجل ذلك اليوم، و`none` بلا سجل)، ومهام في يوم استحقاقها (وفي ساعتها إن كان لها وقت)، ومواعيد في كل يوم تغطيه، ومحطات في موعدها، وجلسات التركيز والتنفّس والتأمل، وأيام كُتبت فيها يومية. `from` و`to` يومان شاملان والمدى 62 يوماً على الأكثر. `kinds` أنواع مفصولة بفواصل (الغياب: كلها)، و`category` يحصر العادات بفئة. الأيام والساعات بالمنطقة الزمنية للمستخدم. ترتيب العناصر: اليوم، ثم بلا وقت قبل الموقوت، ثم الوقت، ثم النوع، ثم المعرّف. الأيام الفارغة بلا عناصر و`days` يعدّها. `rest_days` أيام الراحة الأسبوعية السارية في المدى (كل تغيير من يومه، وبلا تغيير الجمعة)، و`rest` على عنصر العادة في يوم راحة يسري عليها.
          */
         get: operations["get_calendar_items_v1_calendar_get"];
         put?: never;
@@ -1686,6 +1686,12 @@ export interface components {
             /** Part */
             part: ("morning" | "evening") | null;
             /**
+             * Rest
+             * @description عادة في يوم الراحة الأسبوعي الساري في يومها، وهي عادة بناء جدولها «كل يوم» (عادة الامتناع والعادة بأيام مسمّاة بلا راحة)؛ false لغير العادات. لا يغيّر `status`
+             * @default false
+             */
+            rest: boolean;
+            /**
              * Source Ref
              * @description رمز العادة أو معرّف المهمة أو الجلسة أو المحطة أو الموعد
              */
@@ -1718,6 +1724,11 @@ export interface components {
             from: string;
             /** Items */
             items: components["schemas"]["CalendarItem"][];
+            /**
+             * Rest Days
+             * @description أيام المدى التي هي يوم الراحة الأسبوعي الساري فيها: كل تغيير يسري من يومه فلا يتبدّل يوم مضى، وبلا تغيير الجمعة
+             */
+            rest_days?: string[];
             /**
              * To
              * Format: date
@@ -3339,9 +3350,9 @@ export interface components {
          */
         HomeLayoutIO: {
             /** Hidden */
-            hidden: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains")[];
+            hidden: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains" | "review" | "closed" | "plan" | "goals")[];
             /** Order */
-            order: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains")[];
+            order: ("indicators" | "tasks" | "habits" | "late" | "mission" | "quick" | "entries" | "summary" | "domains" | "review" | "closed" | "plan" | "goals")[];
         };
         /** HomeLayoutOut */
         HomeLayoutOut: {

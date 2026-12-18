@@ -893,3 +893,25 @@ async def test_progress_reads_the_callers_rest_day_not_another_users(kind: str) 
             assert progress.status_code == 200, progress.text
             assert row["streak"] == STREAK_AFTER_SATURDAY, row  # 15..19 November, from B's row
             assert progress.json()["streak"] == row["streak"]
+
+
+@pytest.mark.parametrize("kind", BACKENDS)
+async def test_the_calendar_reads_the_callers_rest_day_not_another_users(kind: str) -> None:
+    """V3-06: `/v1/calendar` marks the weekly rest day in force on each day (`rest_days`, and
+    `rest` on a daily habit's item). A's rest day is Saturday, B's Sunday, C has none: each user's
+    week shows that user's own day, never another's."""
+    async with open_walk(kind) as world:
+        week = {"from": "2026-11-22", "to": "2026-11-28"}  # Sunday to Saturday, after every change
+        expected = {"A": ["2026-11-28"], "B": ["2026-11-22"], "C": []}
+        for label, days in expected.items():
+            actor = world.actors[label]
+            body = {**habit_body(actor.marker), "title_ar": f"راحة {actor.marker}"}
+            made = await world.client.post("/v1/habits", headers=actor.headers, json=body)
+            assert made.status_code == 201, made.text
+            code = made.json()["code"]
+            response = await world.client.get("/v1/calendar", headers=actor.headers, params=week)
+            assert response.status_code == 200, response.text
+            calendar = response.json()
+            assert calendar["rest_days"] == days, (label, calendar["rest_days"])
+            rested = [i["day"] for i in calendar["items"] if i["source_ref"] == code and i["rest"]]
+            assert rested == days, (label, rested)

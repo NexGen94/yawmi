@@ -1,5 +1,6 @@
 import { expectNoSeriousA11y } from './a11y';
 import { expect, riyadhToday, test } from './fixtures';
+import { showHomeCard } from './home-cards';
 import { expectNoHorizontalScroll, shot } from './shots';
 
 interface StoredIndicator {
@@ -117,7 +118,8 @@ test('a milestone past its day is listed as late on the home page with its impac
   await expect(row.getByText(written(day))).toBeVisible();
 
   await page.goto('/');
-  const section = page.getByRole('region', { name: 'قيد الاستحقاق' });
+  // V3-04 (HOME.md §5): the late milestones are listed in «مهام اليوم», with the late tasks
+  const section = page.getByRole('region', { name: 'مهام اليوم' });
   const item = section.getByRole('listitem').filter({ hasText: 'المحطة التجريبية الثالثة' });
   await expect(item).toBeVisible();
   await expect(item).toContainText('خلف الوتيرة');
@@ -139,6 +141,8 @@ test('رسالتي and رؤيتي are written in the settings and shown on the h
   const vision = `رؤية ${projectName} حتى نهاية العام`;
 
   await page.goto('/');
+  // V3-04 (HOME.md §5): the mission card starts off; it is turned on in «تخصيص»
+  await showHomeCard(page, /رسالتي ورؤيتي/);
   const card = page.getByRole('region', { name: 'رسالتي ورؤيتي' });
   await expect(card).toBeVisible();
 

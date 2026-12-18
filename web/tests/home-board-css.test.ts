@@ -41,12 +41,27 @@ describe('home board css', () => {
     expect(grid).not.toContain('flex');
   });
 
-  it('gives the habits and, when four tracks fit, the tasks two tracks, inside a container query', () => {
-    const at = css.indexOf('.home-card-habits');
-    expect(at).toBeGreaterThan(-1);
-    const spans = [...css.matchAll(/\.home-card-(habits|tasks)[^{]*\{[^}]*grid-column:\s*span 2/g)];
-    expect(spans.length).toBeGreaterThanOrEqual(2);
-    for (const m of spans) expect(enclosing(css, m.index ?? 0).some((p) => p.startsWith('@container'))).toBe(true);
+  // V3-04 round 1: a wide board is 24 tracks so the two cards the page is for are 38/62 as in the prototype (1440),
+  // and the cards under them go two to a row, so the plan and the goals fill their row (1920) instead of half of it.
+  it('on a wide board (a container query): 24 tracks, the tasks 9 and the habits 15, every other card half a row', () => {
+    const wide = [...css.matchAll(/@container home \(min-width: 992px\)\s*\{/g)];
+    expect(wide.length).toBe(1);
+    const at = wide[0]?.index ?? 0;
+    const block = css.slice(at, css.indexOf('\n}', at));
+    expect(block).toMatch(/\.home-grid\s*\{[^}]*grid-template-columns:\s*repeat\(24,\s*minmax\(0,\s*1fr\)\)/);
+    expect(block).toMatch(/\.home-cell\s*\{[^}]*grid-column:\s*span 12/);
+    expect(block).toMatch(/\.home-card-tasks\s*\{[^}]*grid-column:\s*span 9/);
+    expect(block).toMatch(/\.home-card-habits\s*\{[^}]*grid-column:\s*span 15/);
+    // the whole-row cards stay whole: their rule comes after the half-row default inside the block
+    expect(block.indexOf('grid-column: 1 / -1')).toBeGreaterThan(block.indexOf('span 12'));
+  });
+
+  it('a tile of the strip that is too narrow for its ring beside its number puts the ring above it (no cut figure)', () => {
+    expect(ruleBody('.kpi')).toMatch(/container:\s*kpi \/ inline-size/);
+    const narrow = [...css.matchAll(/@container kpi \(width < 170px\)\s*\{/g)];
+    expect(narrow.length).toBe(1);
+    const at = narrow[0]?.index ?? 0;
+    expect(css.slice(at, css.indexOf('\n}', at))).toMatch(/\.kpi-in\s*\{[^}]*flex-direction:\s*column/);
   });
 
   it('the indicators, the domains and the install card take a whole line', () => {
@@ -71,6 +86,60 @@ describe('home board css', () => {
   it('the mission card is one line per piece, and the board no longer overrides the page width (PR 177 dropped the cap)', () => {
     expect(css).toMatch(/\.home-mission \.mission-text\s*\{[^}]*-webkit-line-clamp:\s*1/);
     expect(css).not.toMatch(/\.page:has\(\.home-board\)/);
+  });
+
+  // V3-04 round 1: the chips in the line under a task («مجدولة 16:00», «متأخرة») are words, not controls: they do not
+  // take the 44px of a control (a scheduled row was 20px taller and pushed the habits under the fold on a phone)
+  it('the chips under a task are as tall as their text, not a control', () => {
+    const home = readFileSync(join(__dirname, '..', 'src', 'pages', 'home', 'home.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const chip = /(^|[\n}])\s*\.t-meta \.chip\s*\{([^}]*)\}/.exec(home)?.[2] ?? '';
+    expect(chip).toMatch(/min-block-size:\s*0/);
+    expect(chip).toMatch(/min-inline-size:\s*0/);
+  });
+
+  // V3-04 round 2: on a phone in «مضغوطة» a timed or late task stays one 44px row (two timed tasks pushed the third
+  // habit to 774px of 748). The line under the title sits inside the title link's own 44px, at its foot; the link
+  // keeps its 44px (no stretched pseudo-element) and the line does not take the pointer from it.
+  it('compact: the line under a task sits inside the 44px of its title link, so a timed row is no taller', () => {
+    const body = ".home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty))";
+    const at = (selector: string): string => {
+      const body2 = ruleBody(selector);
+      const where = css.indexOf(`${selector} {`);
+      expect(where, `${selector} is a rule of its own`).toBeGreaterThan(-1);
+      expect(enclosing(css, where)).toEqual(['@media (width < 640px)']);
+      return body2;
+    };
+    expect(at(body)).toMatch(/display:\s*grid/);
+    expect(at(`${body} > *`)).toMatch(/grid-area:\s*1\s*\/\s*1/);
+    const title = at(`${body} > .home-task-title`);
+    expect(title).toMatch(/align-items:\s*flex-start/);
+    expect(title).toMatch(/line-height:\s*1\.25/);
+    expect(title).not.toMatch(/min-block-size/);
+    const meta = at(`${body} > .t-meta`);
+    expect(meta).toMatch(/align-self:\s*end/);
+    expect(meta).toMatch(/flex-wrap:\s*nowrap/);
+    expect(meta).toMatch(/line-height:\s*1\.25/);
+    expect(meta).toMatch(/pointer-events:\s*none/);
+    expect(css).not.toMatch(/\.home-task-title::(after|before)/);
+  });
+
+  // V3-04 round 3: on that one line the chips do not shrink into each other («مجدولة 16:00» and a long goal title
+  // drew over one another at 390); they keep their width and the last one is cut with an ellipsis
+  it('compact: the chips of a task line keep their width, and the last one is cut with an ellipsis', () => {
+    const meta = ".home-board[data-compact='true'] .home-task:not(.home-task-milestone) .t-body:has(> .t-meta:not(:empty)) > .t-meta";
+    const at = (selector: string): string => {
+      const where = css.indexOf(`${selector} {`);
+      expect(where, `${selector} is a rule of its own`).toBeGreaterThan(-1);
+      expect(enclosing(css, where)).toEqual(['@media (width < 640px)']);
+      return ruleBody(selector);
+    };
+    expect(at(`${meta} > .chip`)).toMatch(/flex-shrink:\s*0/);
+    const last = at(`${meta} > .chip:last-child`);
+    expect(last).toMatch(/display:\s*block/);
+    expect(last).toMatch(/flex-shrink:\s*1/);
+    expect(last).toMatch(/min-inline-size:\s*0/);
+    expect(last).toMatch(/overflow:\s*hidden/);
+    expect(last).toMatch(/text-overflow:\s*ellipsis/);
   });
 
   it('the «عرض الكل» links are 44 px in both directions, whatever their word is', () => {

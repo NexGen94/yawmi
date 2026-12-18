@@ -108,19 +108,19 @@ test('a new habit fills the habit × day grid of the week of today, which fits a
       await expect(heading(page)).toBeVisible({ timeout: SYNC_TIMEOUT });
       const grid = page.getByRole('table', { name: 'العادات في أيام الأسبوع' });
       const row = grid.getByRole('row').filter({ has: page.getByRole('rowheader', { name: 'إطفاء الشاشات قبل النوم' }) });
-      await expect(row.getByRole('cell')).toHaveCount(7, { timeout: SYNC_TIMEOUT });
+      // seven days, then the habit's figure for the week (V3-06, «المنجز من الهدف»)
+      await expect(row.getByRole('cell')).toHaveCount(8, { timeout: SYNC_TIMEOUT });
       await expect(page.locator('main .skeleton')).toHaveCount(0);
       const strip = page.getByRole('list', { name: 'أيام الأسبوع' });
       await expect(strip.getByRole('listitem').first()).toHaveAttribute('data-day', sundayOf(today));
       const todayItem = strip.locator('[aria-current="date"]');
       await expect(todayItem).toHaveAttribute('data-day', today);
-      if (width === 390) {
-        // the seven days do not fit: the strip scrolls in its own frame, which starts with today in view
-        const frame = page.locator('.week-strip-scroll');
-        expect(await frame.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
-        await expect(frame).toHaveAttribute('tabindex', '0');
-        await expect(todayItem).toBeInViewport();
-      }
+      // V3-06 (plan 3.3, acceptance 1): the seven days are one row of seven equal columns at every width,
+      // with no second line at 1440 and no sideways overflow at 390; today is in view without a scroll
+      const tops = await strip.getByRole('listitem').evaluateAll((items) => items.map((li) => Math.round(li.getBoundingClientRect().top)));
+      expect(new Set(tops).size, `the seven days on one line at ${width}`).toBe(1);
+      expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `no overflow at ${width}`).toBe(true);
+      await expect(todayItem).toBeInViewport();
       await expectMainFits(page, `habits ${width} ${scheme}`);
       await expectNoSeriousA11y(page);
       await shot(page, `week-habits-${width}-${scheme}`);

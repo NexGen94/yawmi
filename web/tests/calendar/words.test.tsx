@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { render, screen, waitFor } from '@testing-library/preact';
+import { render, screen, waitFor, within } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
 import { describe, expect, it } from 'vitest';
 
@@ -41,12 +41,13 @@ describe('the word for an open task', () => {
         <CalendarPage />
       </LocationProvider>,
     );
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     await waitFor(() => expect(document.querySelector('.cal-sel')?.textContent ?? '').toContain('مهمة'));
     const sentence = document.querySelector('.cal-sel')?.textContent ?? '';
     expect(sentence).toContain('متأخرة');
     expect(sentence).not.toContain('مستحقة');
-    const row = screen.getByText('تقرير').closest('.cal-li');
+    // the day panel's row (the month cell names the task too since the V3-06 review)
+    const row = within(document.querySelector('.cal-panel') as HTMLElement).getByText('تقرير').closest('.cal-li');
     expect(row?.querySelector('.cal-li-s')?.textContent).toContain('متأخرة');
   });
 });
@@ -61,7 +62,7 @@ describe('the «اليوم» button', () => {
         <CalendarPage />
       </LocationProvider>,
     );
-    await screen.findByRole('grid');
+    await screen.findByRole('table');
     return screen.getByRole('button', { name: /^اليوم/ });
   }
 

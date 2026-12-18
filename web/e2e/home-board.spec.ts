@@ -12,16 +12,20 @@ import { expectLayerFits, expectNoHorizontalScroll, shot } from './shots';
 
 type Anchor = 'after_wake' | 'free' | 'before_sleep';
 
+/** A habit title of the length people write (the prototype's longest). */
+const REAL_TITLE = 'تعلّم الإنجليزية 15 دقيقة يومياً';
+
 /** `k` habits in each of the three groups. */
 const even = (k: number): Record<Anchor, number> => ({ after_wake: k, free: k, before_sleep: k });
 
 /** A new person, paired in this page, with the given number of habits in each group and `tasks` tasks for today. The page's
  *  clock is held at 13:00 in Riyadh, so «الآن» is always «خلال اليوم» and a run at night or in the morning draws the
- *  same board. */
+ *  same board. `weeklyReview: false` turns the weekly review off, so the board is the same on the day of the review
+ *  (its card shows on that day only, HOME.md §5). */
 async function freshBoard(
   page: Page,
   request: APIRequestContext,
-  seed: { groups: Record<Anchor, number>; tasks: number; firstTitle?: string },
+  seed: { groups: Record<Anchor, number>; tasks: number; firstTitle?: string; timed?: boolean; weeklyReview?: boolean },
 ): Promise<void> {
   await pairFreshUser(page, request);
   const refreshed = await page.request.post('/v1/auth/refresh', { data: {} });
@@ -45,7 +49,15 @@ async function freshBoard(
       });
     }
   }
-  for (let i = 1; i <= seed.tasks; i += 1) await send('/v1/tasks', { title: `مهمة اليوم ${i}`, due_day: riyadhToday() });
+  for (let i = 1; i <= seed.tasks; i += 1) {
+    // a timed task has the line «مجدولة HH:MM» under its title (the clock is set to 13:00 in Riyadh below)
+    const time = seed.timed ? { due_time: `${String(15 + i).padStart(2, '0')}:00` } : {};
+    await send('/v1/tasks', { title: `مهمة اليوم ${i}`, due_day: riyadhToday(), ...time });
+  }
+  if (seed.weeklyReview !== undefined) {
+    const res = await page.request.patch('/v1/settings', { data: { weekly_review_enabled: seed.weeklyReview }, headers: { Authorization: `Bearer ${token}` } });
+    expect(res.ok(), 'PATCH /v1/settings').toBe(true);
+  }
   await page.clock.setFixedTime(new Date(`${riyadhToday()}T10:00:00Z`));
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
@@ -106,7 +118,7 @@ test.describe('1440 by 900', () => {
   test('home first screen ends above the fold at 1440x900', async ({ page, request }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'a desk size: the desktop project');
     // 17 habits, 10 rows drawn in two columns: tall enough that the card folds the two groups that are not «الآن»
-    await freshBoard(page, request, { groups: { after_wake: 7, free: 3, before_sleep: 7 }, tasks: 8 });
+    await freshBoard(page, request, { groups: { after_wake: 7, free: 3, before_sleep: 7 }, tasks: 8, firstTitle: REAL_TITLE });
 
     await shotBothSchemes(page, 'home-board-1440');
     const strip = await lastBottom(page, '.home-strip');
@@ -132,7 +144,17 @@ test.describe('1440 by 900', () => {
     expect(lastFold, 'the last fold button is drawn').not.toBeNull();
     expect((lastFold?.y ?? 0) + (lastFold?.height ?? 0), 'the last fold button ends above the fold').toBeLessThanOrEqual(900);
     await expect(page.getByRole('region', { name: 'العادات المستحقة' }).getByRole('link', { name: 'عرض الكل' })).toHaveAttribute('href', '/habits');
+    // V3-04 (acceptance 1): a title of the length people write is whole, not cut
+    await expectWholeHabitTitles(page);
     await expectNoHorizontalScroll(page);
+    // V3-04 round 1: the tasks and the habits share their row about 38/62, as in the prototype
+    const split = await page.evaluate(() => {
+      const width = (sel: string): number => (document.querySelector(sel) as HTMLElement).getBoundingClientRect().width;
+      return width('.home-cell.home-card-tasks') / (width('.home-cell.home-card-tasks') + width('.home-cell.home-card-habits'));
+    });
+    expect(split, 'the tasks take about 38% of the row they share with the habits').toBeGreaterThan(0.34);
+    expect(split, 'the tasks take about 38% of the row they share with the habits').toBeLessThan(0.42);
+    await expectWholeKpiFigures(page);
 
     // opening a folded group draws its rows in place, and closing it takes them away
     await folds.first().click();
@@ -145,7 +167,7 @@ test.describe('1440 by 900', () => {
   test('«مضغوطة» is a phone setting: on a desk it cuts no task row and keeps the strip as it is', async ({ page, request }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'a desk size: the desktop project');
     await freshBoard(page, request, { groups: even(2), tasks: 8 });
-    const columns = (): Promise<string> => page.locator('.strip-tiles').evaluate((el) => getComputedStyle(el).gridTemplateColumns);
+    const columns = (): Promise<string> => page.locator('.kpis').evaluate((el) => getComputedStyle(el).gridTemplateColumns);
     const before = await columns();
     await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
     await page.getByRole('dialog', { name: 'تخصيص الرئيسية' }).getByRole('radio', { name: 'مضغوطة' }).click();
@@ -161,7 +183,9 @@ test.describe('1920 by 1080', () => {
 
   test('home fills the width at 1920', async ({ page, request }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'a desk size: the desktop project');
-    await freshBoard(page, request, { groups: even(3), tasks: 4 });
+    // the weekly review is off: on its day its card would take the place beside the goals (isReviewDay)
+    await freshBoard(page, request, { groups: even(3), tasks: 4, weeklyReview: false });
+    await expect(page.getByRole('region', { name: 'مراجعة الأسبوع' })).toHaveCount(0);
 
     const m = await page.evaluate(() => {
       const main = document.querySelector('main') as HTMLElement;
@@ -201,23 +225,80 @@ test.describe('1920 by 1080', () => {
       expect(Math.abs(left - m.gridLeft), `a row starts ${Math.round(left - m.gridLeft)}px from the grid edge`).toBeLessThanOrEqual(1);
       expect(Math.abs(right - m.gridRight), `a row ends ${Math.round(m.gridRight - right)}px short of the grid edge`).toBeLessThanOrEqual(1);
     }
-    // tasks and habits share the second row, two tracks each
+    // tasks and habits share the second row
     expect(full[1]?.[1].map((c) => c.id)).toEqual(expect.arrayContaining(['tasks', 'habits']));
+    // V3-04 round 1: the plan and the goals share the next row and fill it (they took half of it)
+    const plan = m.cells.find((c) => c.id === 'plan');
+    const goals = m.cells.find((c) => c.id === 'goals');
+    expect(plan?.top, 'the plan and the goals are on one row').toBe(goals?.top);
+    const pair = [plan, goals].filter((c) => c !== undefined);
+    expect(pair).toHaveLength(2);
+    expect(Math.abs(Math.min(...pair.map((c) => c.left)) - m.gridLeft), 'the plan and goals row starts at the grid edge').toBeLessThanOrEqual(1);
+    expect(Math.abs(Math.max(...pair.map((c) => c.right)) - m.gridRight), 'the plan and goals row ends at the grid edge').toBeLessThanOrEqual(1);
     await expectNoHorizontalScroll(page);
     await shotBothSchemes(page, 'home-board-1920');
   });
 });
 
+/** Each number of the strip is whole: no figure is cut with an ellipsis (V3-04 round 1, «0 من 50 د» at 640 and 800). */
+async function expectWholeKpiFigures(page: Page): Promise<void> {
+  const cut = await page
+    .locator('.kpi-figure')
+    .evaluateAll((els) => els.filter((el) => el.getClientRects().length > 0 && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+  expect(cut, 'no figure of the strip is cut').toEqual([]);
+}
+
+for (const width of [640, 800]) {
+  test.describe(`${width} by 900`, () => {
+    test.use({ viewport: { width, height: 900 } });
+
+    test(`home at ${width}: every number of the strip is whole`, async ({ page, request }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'a tablet size: the desktop project');
+      await freshBoard(page, request, { groups: even(1), tasks: 3 });
+      await expect(page.getByRole('list', { name: 'المؤشرات' }).getByRole('link')).toHaveCount(5);
+      await expectWholeKpiFigures(page);
+      await expectNoHorizontalScroll(page);
+      await shot(page, `home-board-${width}`);
+    });
+  });
+}
+
+/** Each habit title drawn on the home card is whole: no title is cut (the seeds hold one of the length of the
+ *  prototype's, REAL_TITLE; a title past the width of the card is cut with an ellipsis, as the first test checks). */
+async function expectWholeHabitTitles(page: Page): Promise<void> {
+  const cut = await page
+    .locator('.home-habits .habit-row .check-label')
+    .evaluateAll((els) => els.filter((el) => el.getClientRects().length > 0 && el.scrollWidth > el.clientWidth + 1).map((el) => el.textContent));
+  expect(cut, 'no habit title is cut').toEqual([]);
+}
+
 test.describe('a phone', () => {
-  test('home at 390: indicators and tasks come first; «مضغوطة» (kept on the device) makes one flat list with two habit rows above the tab bar', async ({
+  // V3-04 (acceptance 1 and §8): on 390x844 the tasks (three, then «عرض الكل») end above 748px and the habits card starts
+  // in the first screen; «مضغوطة» (kept on the device) keeps two tasks, and the tasks and three habit rows end above 748px.
+  test('home at 390: indicators and tasks come first; «مضغوطة» (kept on the device) makes one flat list with the habits in the first screen', async ({
     page,
     request,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'mobile', 'a phone size: the mobile project');
-    await freshBoard(page, request, { groups: even(3), tasks: 5 });
+    // the tasks are timed: the line «مجدولة HH:MM» under each title must not make a row taller than a plain one
+    await freshBoard(page, request, { groups: even(3), tasks: 5, timed: true, firstTitle: REAL_TITLE });
     const order = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.home-grid > .home-cell')].map((c) => c.dataset.card));
     expect(order.slice(0, 3)).toEqual(['indicators', 'tasks', 'habits']);
-    await expect(page.locator('.home-task')).toHaveCount(4);
+    await expect(page.locator('.home-task')).toHaveCount(3);
+    await expect(page.getByRole('region', { name: 'مهام اليوم' }).getByRole('link', { name: 'عرض الكل (5)' })).toHaveAttribute('href', '/tasks');
+    // the five indicators are links of at least 44x44 with a name, on one line
+    const tiles = page.getByRole('list', { name: 'المؤشرات' }).getByRole('link');
+    await expect(tiles).toHaveCount(5);
+    for (const box of await tiles.evaluateAll((els) => els.map((el) => ({ w: el.getBoundingClientRect().width, h: el.getBoundingClientRect().height, name: el.getAttribute('aria-label') ?? '' })))) {
+      expect(box.w, `${box.name} is at least 44px wide`).toBeGreaterThanOrEqual(44);
+      expect(box.h, `${box.name} is at least 44px tall`).toBeGreaterThanOrEqual(44);
+      expect(box.name.length, 'each indicator has a name').toBeGreaterThan(3);
+    }
+    const tasksEnd = await lastBottom(page, '.home-tasks');
+    expect(tasksEnd.bottom, 'the tasks card ends above 748px').toBeLessThanOrEqual(748);
+    const habitsTop = await page.getByRole('region', { name: 'العادات المستحقة' }).boundingBox();
+    expect(habitsTop?.y ?? Infinity, 'the habits card starts in the first screen').toBeLessThan(748);
+    await expectWholeHabitTitles(page);
     await expectNoHorizontalScroll(page);
     await shotBothSchemes(page, 'home-board-390');
 
@@ -227,23 +308,25 @@ test.describe('a phone', () => {
     await sheet.getByRole('radio', { name: 'مضغوطة' }).click();
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
-    await expect(page.locator('.home-task')).toHaveCount(3);
+    await expect(page.locator('.home-task')).toHaveCount(2);
     await settleAnimations(page);
 
     // the strip is one row of five; the habits are one flat run (the group heads are for the screen reader only) and
-    // the first two rows are whole above the tab bar that floats over the foot of the window (about 76px)
-    const tops = await page.locator('.strip-tile').evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().top)));
+    // the tasks and the first three rows are whole above 748px, clear of the tab bar that floats over the foot of the window
+    const tops = await page.locator('.kpi').evaluateAll((tiles) => tiles.map((t) => Math.round(t.getBoundingClientRect().top)));
     expect(new Set(tops).size, 'the five indicators are on one line').toBe(1);
     const heads = await page.locator('.due-habits .group-head').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
     expect(heads.length).toBeGreaterThan(0);
     for (const height of heads) expect(height, 'a group head is out of sight in the flat list').toBeLessThanOrEqual(2);
+    expect((await lastBottom(page, '.home-tasks')).bottom, 'the compact tasks card ends above 748px').toBeLessThanOrEqual(748);
     const rows = page.locator('.home-habits .habit-row');
-    expect(await rows.count()).toBeGreaterThanOrEqual(2);
-    for (const i of [0, 1]) {
+    expect(await rows.count()).toBeGreaterThanOrEqual(3);
+    for (const i of [0, 1, 2]) {
       const box = await rows.nth(i).boundingBox();
       expect(box, `habit row ${i} is drawn`).not.toBeNull();
-      expect((box?.y ?? 0) + (box?.height ?? 0), `habit row ${i} ends above the tab bar`).toBeLessThanOrEqual(844 - 76);
+      expect((box?.y ?? 0) + (box?.height ?? 0), `habit row ${i} ends above 748px`).toBeLessThanOrEqual(748);
     }
+    await expectWholeHabitTitles(page);
     await shotBothSchemes(page, 'home-board-390-compact');
     await expectNoHorizontalScroll(page);
 
@@ -253,6 +336,86 @@ test.describe('a phone', () => {
     await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
     await page.getByRole('dialog', { name: 'تخصيص الرئيسية' }).getByRole('radio', { name: 'مريحة' }).click();
     await expect(page.locator('.home-board[data-compact="false"]')).toBeVisible();
+  });
+});
+
+/** The order of the cells of the board, as the page draws them. */
+const cellOrder = (page: Page): Promise<string[]> =>
+  page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.home-grid > .home-cell')].map((c) => c.dataset.card ?? ''));
+
+test.describe('V3-04', () => {
+  test('a journal that cannot be read leaves today\'s tasks whole (acceptance 2)', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name === 'mobile-webkit', 'one engine is enough');
+    await page.route('**/v1/journal**', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"e2e"}' }));
+    await freshBoard(page, request, { groups: even(1), tasks: 2 });
+    const tasks = page.getByRole('region', { name: 'مهام اليوم' });
+    await expect(tasks.locator('.home-task')).toHaveCount(2);
+    await expect(tasks.getByRole('button', { name: 'إنجاز: مهمة اليوم 1' })).toBeEnabled();
+    await expect(tasks.getByText('تعذّر التحميل')).toHaveCount(0);
+  });
+
+  test('the cards are reordered with the keyboard and by dragging, and the order stays after a reload (acceptance 3)', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'one size is enough: the desktop project');
+    await freshBoard(page, request, { groups: even(1), tasks: 1 });
+    const before = await cellOrder(page);
+    expect(before.indexOf('plan')).toBeLessThan(before.indexOf('goals'));
+
+    // the keyboard: lift «أهدافي الجارية», move it up one, put it down
+    await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'تخصيص الرئيسية' });
+    const goalsGrip = sheet.getByRole('button', { name: 'نقل: أهدافي الجارية' });
+    await goalsGrip.focus();
+    await page.keyboard.press('Space');
+    await expect(goalsGrip).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Space');
+    await expect(goalsGrip).toHaveAttribute('aria-pressed', 'false');
+    await sheet.getByRole('button', { name: 'تم' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(async () => { const o = await cellOrder(page); return o.indexOf('goals') < o.indexOf('plan'); }).toBe(true);
+    await page.reload();
+    await expect(page.locator('.home-grid')).toBeVisible();
+    await expect.poll(async () => { const o = await cellOrder(page); return o.indexOf('goals') < o.indexOf('plan'); }).toBe(true);
+
+    // the pointer: drag «خطة اليوم» by its grip above «أهدافي الجارية»
+    await page.getByRole('button', { name: 'تخصيص الرئيسية', exact: true }).click();
+    await expect(sheet).toBeVisible();
+    const planGrip = sheet.getByRole('button', { name: 'نقل: خطة اليوم' });
+    const from = await planGrip.boundingBox();
+    const to = await sheet.getByRole('button', { name: 'نقل: أهدافي الجارية' }).boundingBox();
+    expect(from && to, 'both grips are drawn').toBeTruthy();
+    if (!from || !to) return;
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2 - 4, { steps: 8 });
+    await page.mouse.move(to.x + to.width / 2, to.y + 4, { steps: 4 });
+    await page.mouse.up();
+    await sheet.getByRole('button', { name: 'تم' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(async () => { const o = await cellOrder(page); return o.indexOf('plan') < o.indexOf('goals'); }).toBe(true);
+    await page.reload();
+    await expect(page.locator('.home-grid')).toBeVisible();
+    await expect.poll(async () => { const o = await cellOrder(page); return o.indexOf('plan') < o.indexOf('goals'); }).toBe(true);
+  });
+
+  test('the strip reads the tasks and the minutes of breathing; the last task done says so and keeps the done list (§8)', async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name === 'mobile-webkit', 'one engine is enough');
+    await freshBoard(page, request, { groups: even(1), tasks: 1 });
+    const strip = page.getByRole('list', { name: 'المؤشرات' });
+    await expect(strip.getByRole('link', { name: /^المهام: 0 من 1/ })).toHaveAttribute('href', '/tasks');
+    await expect(strip.getByRole('link', { name: /^التنفّس والتأمل: .* د، .*بالدقائق/ })).toHaveAttribute('href', '/breath');
+    await expect(strip.getByRole('link', { name: /^المزاج: / })).toHaveAttribute('href', '/review?tab=mood');
+    await expect(strip.getByText('الصحة')).toHaveCount(0);
+
+    const tasks = page.getByRole('region', { name: 'مهام اليوم' });
+    await tasks.getByRole('button', { name: 'إنجاز: مهمة اليوم 1' }).click();
+    await expect(tasks.getByText('أُنجزت كل مهام اليوم')).toBeVisible();
+    const done = tasks.getByRole('button', { name: 'منجزة اليوم (1)' });
+    await expect(done).toBeVisible();
+    await done.click();
+    await expect(done).toHaveAttribute('aria-expanded', 'true');
+    await expect(tasks.getByRole('link', { name: 'مهمة اليوم 1' })).toBeVisible();
+    await expect(strip.getByRole('link', { name: /^المهام: 1 من 1/ })).toBeVisible();
   });
 });
 
