@@ -18,6 +18,9 @@ export interface Block {
   /** Minutes of the day on the person's clock. */
   start: number;
   end: number;
+  /** Where the item itself ends: its end on the clock, or its start when it has none (`end` gives it a length
+   *  to draw). */
+  until: number;
   done: boolean;
   /** Where a press on the block leads: the item itself. */
   href: string;
@@ -116,6 +119,7 @@ export function layoutDay(items: readonly CalendarItem[], day: Day): DayLayout {
       title: item.title,
       start,
       end: Math.min(start + lengthOf(item, start), 24 * 60),
+      until: Math.max(start, toMinutes(item.end) ?? start),
       done: DONE.has(item.status),
       href: hrefOf(item),
     });
@@ -209,6 +213,14 @@ export interface MoreLane {
   lane: number;
   of: number;
   items: Block[];
+}
+
+/** The name of a «+N»: how many, and the span from its start to the latest real end of its items (`until`, not
+ *  the height they are drawn); one moment is «عند» (last fix before merge). */
+export function moreLabel(more: MoreLane): string {
+  const to = more.items.reduce((latest, b) => Math.max(latest, b.until), more.start);
+  const when = to > more.start ? `من ${hhmm(more.start)} إلى ${hhmm(to)}` : `عند ${hhmm(more.start)}`;
+  return `${more.items.length} أخرى ${when} · في التقويم`;
 }
 
 /** The lanes of `lanesOf`, folded to `maxLanes` (re-review of ae9b8270: no lane under a target). A run that fits

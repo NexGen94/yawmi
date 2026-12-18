@@ -373,11 +373,36 @@ describe('«خط اليوم» on a narrow line', () => {
     serve({ calendar: titles.map((title, i) => cal({ kind: 'focus', title, start: '09:00', end: '09:20', id: `s${i}`, source_ref: `s${i}` })) });
     await openBoard();
     const line = await region('خط اليوم');
-    const more = await within(line).findByRole('link', { name: /^3 أخرى عند 09:00/ });
+    const more = await within(line).findByRole('link', { name: /^3 أخرى من 09:00 إلى 09:20 · في التقويم$/ });
     expect(more.textContent?.trim()).toBe('+3');
     expect(more.getAttribute('href')).toBe(`/calendar?day=${DAY}`);
     expect(within(line).getByRole('link', { name: /^جلسة أ/ })).toBeTruthy();
     for (const hidden of titles.slice(1)) expect(within(line).queryByRole('link', { name: new RegExp(`^${hidden}`) })).toBeNull();
+  });
+
+  // last fix before merge: a «+N» spans its items, so its name gives the span, to the end of the last of them
+  it('«+N» over a span names where it starts and where its items end', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly cb: (entries: { contentRect: { width: number } }[]) => void) {}
+        observe(): void {
+          this.cb([{ contentRect: { width: 100 } }]);
+        }
+        disconnect(): void {}
+      },
+    );
+    serve({
+      calendar: [
+        cal({ kind: 'focus', title: 'جلسة أ', start: '09:00', end: '12:00', id: 's0', source_ref: 's0' }),
+        cal({ kind: 'focus', title: 'جلسة ب', start: '09:00', end: '12:00', id: 's1', source_ref: 's1' }),
+        cal({ kind: 'focus', title: 'جلسة ج', start: '10:30', end: '10:40', id: 's2', source_ref: 's2' }),
+      ],
+    });
+    await openBoard();
+    const line = await region('خط اليوم');
+    const more = await within(line).findByRole('link', { name: /^2 أخرى من 09:00 إلى 12:00 · في التقويم$/ });
+    expect(more.textContent?.trim()).toBe('+2');
   });
 
   // round 7 (SHOULD): a part of a pixel short of two lanes is one lane, not two
@@ -396,7 +421,7 @@ describe('«خط اليوم» on a narrow line', () => {
     serve({ calendar: titles.map((title, i) => cal({ kind: 'focus', title, start: '09:00', end: '09:20', id: `s${i}`, source_ref: `s${i}` })) });
     await openBoard();
     const line = await region('خط اليوم');
-    expect((await within(line).findByRole('link', { name: /^4 أخرى عند 09:00/ })).textContent?.trim()).toBe('+4');
+    expect((await within(line).findByRole('link', { name: /^4 أخرى من 09:00 إلى 09:20 · في التقويم$/ })).textContent?.trim()).toBe('+4');
   });
 
   // round 7 (NIT): without ResizeObserver the width is measured once, so the lanes are still capped
@@ -410,7 +435,7 @@ describe('«خط اليوم» on a narrow line', () => {
       serve({ calendar: titles.map((title, i) => cal({ kind: 'focus', title, start: '09:00', end: '09:20', id: `s${i}`, source_ref: `s${i}` })) });
       await openBoard();
       const line = await region('خط اليوم');
-      expect((await within(line).findByRole('link', { name: /^3 أخرى عند 09:00/ })).textContent?.trim()).toBe('+3');
+      expect((await within(line).findByRole('link', { name: /^3 أخرى من 09:00 إلى 09:20 · في التقويم$/ })).textContent?.trim()).toBe('+3');
     } finally {
       rect.mockRestore();
     }

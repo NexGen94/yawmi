@@ -6,7 +6,7 @@ import { Icon } from '../../ui/Icon';
 import { cal, circle, fwd, leaf, square, timer } from '../../ui/icons';
 import type { IconShape } from '../../ui/Icon';
 import { useCalendarItems } from '../calendar/data';
-import { type Block, foldLanes, hhmm, hourRange, lanesFor, layoutDay, liveLine, type MoreLane, newAtHour, type Shape } from './timeline';
+import { type Block, foldLanes, hhmm, hourRange, lanesFor, layoutDay, liveLine, moreLabel, type MoreLane, newAtHour, type Shape } from './timeline';
 
 const SHAPES: Readonly<Record<Shape, IconShape>> = { circle, square, cal, timer, leaf };
 
@@ -185,7 +185,7 @@ export function DayTimeline({ day, minute, between }: DayTimelineProps) {
                               class="tl-ev-slot"
                               style={{ '--s': b.start - hour * 60, '--d': b.end - b.start, '--lane': b.lane, '--lanes': b.of } as Record<string, number>}
                             >
-                              <a class="tl-ev tl-more" href={`/calendar?day=${day}`} aria-label={`${b.items.length} أخرى عند ${hhmm(b.start)} · في التقويم`}>
+                              <a class="tl-ev tl-more" href={`/calendar?day=${day}`} aria-label={moreLabel(b)}>
                                 {`+${b.items.length}`}
                               </a>
                             </li>

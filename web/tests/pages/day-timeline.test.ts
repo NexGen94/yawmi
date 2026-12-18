@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { components } from '../../src/api/schema';
-import { drawnEnd, foldLanes, hourRange, lanesFor, lanesOf, layoutDay, liveLine, newAtHour, toMinutes } from '../../src/pages/day/timeline';
+import { drawnEnd, foldLanes, hourRange, lanesFor, lanesOf, layoutDay, liveLine, moreLabel, newAtHour, toMinutes } from '../../src/pages/day/timeline';
 
 type CalendarItem = components['schemas']['CalendarItem'];
 
@@ -245,6 +245,22 @@ describe('the lanes folded to the width', () => {
     expect(out.more).toHaveLength(1);
     expect(out.more[0]).toMatchObject({ lane: 1, start: toMinutes('09:00'), end: toMinutes('12:00') });
     expect(out.more[0]!.items.map((b) => b.id)).toEqual(['x', 'y']);
+  });
+
+  // last fix before merge: the name of a «+N» is its span, from its start to the real end of the last item
+  // (an item with no end counts at its start); one moment is «عند»
+  describe('the name of «+N»', () => {
+    const fold = (list: ReturnType<typeof at>[]) => foldLanes(list, 1).more[0]!;
+    it('a span: from its start to the latest real end of its items', () => {
+      expect(moreLabel(fold([at('x', '09:00', '12:00'), at('y', '10:30', '10:40')]))).toBe('2 أخرى من 09:00 إلى 12:00 · في التقويم');
+    });
+    it('the real end, not the 44px a short item is drawn', () => {
+      expect(moreLabel(fold([at('x', '09:00', '09:05'), at('y', '09:00', '09:10')]))).toBe('2 أخرى من 09:00 إلى 09:10 · في التقويم');
+    });
+    it('items without an end count at their start: one moment is «عند»', () => {
+      const bare = (id: string) => ({ ...layoutDay([item({ kind: 'appointment', title: id, start: '09:00', end: null, source_ref: id })], DAY).blocks[0]!, id });
+      expect(moreLabel(fold([bare('x'), bare('y')]))).toBe('2 أخرى عند 09:00 · في التقويم');
+    });
   });
 
   it('folds each run on its own: a later run that fits is untouched', () => {
