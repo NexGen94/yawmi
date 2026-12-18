@@ -314,9 +314,8 @@ export default function BreathPage() {
               <StateFrame
                 state={sessionsQuery.state}
                 stale={sessionsQuery.stale}
-                empty={sessionsQuery.state !== 'loading' && sessions.length === 0}
-                emptyText="لا جلسات بعد."
-                emptyAction={<Button onClick={() => startRef.current?.focus()}>بدء جلسة</Button>}
+                // empty is the week itself: its seven days at zero, and what a first session takes (plan 3.10)
+                empty={false}
                 onRetry={sessionsQuery.reload}
                 skeleton={
                   <div class="week-skeleton">

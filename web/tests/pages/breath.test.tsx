@@ -221,7 +221,7 @@ describe('the choices are kept with PATCH /v1/settings (breath_prefs)', () => {
   it('a style that is not one of the six, or a rate outside the four, is not taken from the server', async () => {
     serve({ settings: { breath_prefs: { pattern: 'box' as 'calm', minutes: 5, rate: 9, sound: false } } });
     await openPage();
-    await screen.findByText('لا جلسات بعد.');
+    await screen.findByText('أول جلسة في دقيقتين');
     expect(checked('الأسلوب')).toBe('تركيز');
     expect(checked(RATE_GROUP)).toBe('6');
   });
@@ -560,7 +560,7 @@ describe('the weekly ring and the dots', () => {
     await writeCache(meditationQueryKey, [sess({ kind: 'meditation', pattern: 'silent', duration_seconds: 1800 })], scopeTicket());
     const server = serve();
     await openPage();
-    await screen.findByText('لا جلسات بعد.');
+    await screen.findByText('أول جلسة في دقيقتين');
     for (const call of server.of('GET', '/v1/breath/sessions')) expect(new URLSearchParams(call.search).get('kind')).toBe('breath');
   });
 
@@ -864,7 +864,7 @@ describe('the safety text and the four states', () => {
     );
     // loading: the first paint
     expect(screen.getByText(SAFETY)).toBeTruthy();
-    await screen.findByText(/لا جلسات/);
+    await screen.findByText('أول جلسة في دقيقتين');
     expect(screen.getByText(SAFETY)).toBeTruthy();
   });
 
@@ -876,10 +876,16 @@ describe('the safety text and the four states', () => {
     expect(screen.getByText(SAFETY)).toBeTruthy();
   });
 
-  it('empty: says what is missing', async () => {
+  it('empty: the seven days of the week at zero, and what a first session takes (plan 3.10)', async () => {
     serve();
     await openPage();
-    await screen.findByText('لا جلسات بعد.');
+    await screen.findByText('أول جلسة في دقيقتين');
+    const week = screen.getByRole('region', { name: 'هذا الأسبوع' });
+    const bars = week.querySelectorAll('.day-bar');
+    expect(bars).toHaveLength(7);
+    for (const bar of bars) expect((bar as HTMLElement).style.getPropertyValue('--p')).toBe('0');
+    expect(week.textContent).toMatch(/(^|\D)0 (دقائق|دقيقة)/);
+    expect(screen.queryByText('لا جلسات بعد.')).toBeNull();
     expect(screen.getByText(SAFETY)).toBeTruthy();
   });
 
