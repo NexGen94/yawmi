@@ -279,11 +279,30 @@ describe('the week tab: the four figures of the plan', () => {
     });
     await openWeek();
     const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
-    const text = (): string[] => within(card).getAllByRole('listitem').map((li) => li.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+    // the label and the figure of this week (the week before is a line of its own, below)
+    const text = (): string[] =>
+      within(card)
+        .getAllByRole('listitem')
+        .map((li) => `${li.querySelector('.review-figure-label')?.textContent ?? ''} ${li.querySelector('.review-figure-num')?.textContent ?? ''}`.trim());
     await waitFor(() => expect(text()[1]).toBe('التركيز 1.5 ساعة'));
     expect(text()[0]).toMatch(/^العادات \d+(٪|%)$/);
     await waitFor(() => expect(text()[2]).toBe('المزاج 4 من 5'));
     await waitFor(() => expect(text()[3]).toBe('التنفّس والتأمل 10 دقائق'));
+  });
+
+  it('each figure says the week before, read for its own seven days (2026-11-01 to 2026-11-07)', async () => {
+    const before = (search: string): boolean => search.includes('from=2026-11-01');
+    serve({
+      'GET /v1/focus/sessions': (c) => json({ items: [focus(before(c.search) ? 120 : 90)], next_cursor: null }),
+      'GET /v1/breath/sessions': (c) => json({ items: [{ ...breath, duration_seconds: before(c.search) ? 300 : 600 }], next_cursor: null }),
+      'GET /v1/mood': (c) => json({ logs: [{ day: before(c.search) ? '2026-11-05' : '2026-11-14', score: before(c.search) ? 3 : 4, feelings: [], activities: [] }] }),
+    });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
+    const prev = (i: number): string => within(card).getAllByRole('listitem')[i]?.querySelector('.review-figure-prev')?.textContent ?? '';
+    await waitFor(() => expect(prev(1)).toBe('الأسبوع السابق: 2 ساعة'));
+    await waitFor(() => expect(prev(2)).toBe('الأسبوع السابق: 3 من 5'));
+    await waitFor(() => expect(prev(3)).toBe('الأسبوع السابق: 5 دقائق'));
   });
 
   it('a figure whose read fails is a dash, and the others stay', async () => {
@@ -295,6 +314,27 @@ describe('the week tab: the four figures of the plan', () => {
     const card = await screen.findByRole('region', { name: 'أرقام الأسبوع الأربعة' });
     await waitFor(() => expect(within(card).getAllByRole('listitem')[1]?.textContent).toContain('—'));
     await waitFor(() => expect(within(card).getAllByRole('listitem')[3]?.textContent).toContain('10'));
+  });
+});
+
+// V3-09 criterion 3 (plan 3.12): «وتيرة الدورة»: the milestones of the cycle done against those due by today, and the
+// days of the cycle gone. Today 2026-11-14 is day 15 of 57 of cycle 1; one milestone was due (2026-11-08), none done.
+describe('the week tab: the pace of the cycle', () => {
+  it('says the milestones done of those due, the days gone, and that it is behind by one', async () => {
+    serve();
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
+    expect(card.textContent).toContain('المنجز: 0 من 1 محطة مستحقة حتى اليوم، من 3 في الدورة 1');
+    expect(card.textContent).toContain('مضى من الدورة 15 من 57 يوماً');
+    expect(card.textContent).toContain('متأخر بمحطة واحدة عن الوتيرة');
+  });
+
+  it('on pace when every milestone due is done', async () => {
+    serve({ 'GET /v1/goals': () => json(goals({ milestones: [milestone('late', 'مراجعة الميزانية', { due_date: '2026-11-08', done: true })] })) });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
+    expect(card.textContent).toContain('على الوتيرة');
+    expect(card.textContent).not.toContain('متأخر');
   });
 });
 

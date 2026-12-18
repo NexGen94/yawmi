@@ -5,6 +5,9 @@ import { fmt } from '../../lib/format';
 import { valueNum } from '../../lib/value';
 import { useWeekData } from '../../review/data';
 import { useFocusHours, useMoodAverage } from '../../review/figures';
+import { cyclePace } from '../../review/pace';
+import { fromOrdinal, toOrdinal } from '../../domain/days';
+import type { GoalsOut } from '../../goals/types';
 import { useWeekStart } from '../../review/log';
 import { type Criterion, type WeekSummary, weekBounds, weekSummary } from '../../review/week';
 import type { Day, WeekStart } from '../../domain/types';
@@ -55,16 +58,26 @@ const DASH = '—';
 
 /** «أرقام الأسبوع الأربعة» (V3-09, plan 3.12): the habits in %, the focus in hours, the mood out of 5 and the minutes of
  *  breathing and meditation. A figure whose read failed or has nothing is a dash; the others stay. */
+const hours = (h: number | undefined): string => (h === undefined ? DASH : `${valueNum(h)} ساعة`);
+const outOf5 = (m: number | null | undefined): string => (m == null ? DASH : `${valueNum(m)} من ${fmt.num(5)}`);
+const minutes = (m: number | undefined): string => (m === undefined ? DASH : fmt.count(m, 'minute'));
+
 function FourFigures({ summary, start, today, weekStart }: { summary: WeekSummary; start: Day; today: Day; weekStart: WeekStart }) {
+  // the week before: its own seven days, read on their own (a gentle comparison, plan 3.12)
+  const prevEnd = fromOrdinal(toOrdinal(start) - 1);
+  const prevStart = fromOrdinal(toOrdinal(start) - 7);
   const focus = useFocusHours(start, today);
   const mood = useMoodAverage(start, today);
   const mindful = useMindfulWeek(today, weekStart);
+  const focusBefore = useFocusHours(prevStart, prevEnd);
+  const moodBefore = useMoodAverage(prevStart, prevEnd);
+  const mindfulBefore = useMindfulWeek(prevEnd, weekStart);
   const { reached, total } = summary.adherence;
-  const rows: { key: string; label: string; value: string }[] = [
+  const rows: { key: string; label: string; value: string; before?: string }[] = [
     { key: 'habits', label: 'العادات', value: total > 0 ? fmt.pct(reached / total) : DASH },
-    { key: 'focus', label: 'التركيز', value: focus.data === undefined ? DASH : `${valueNum(focus.data)} ساعة` },
-    { key: 'mood', label: 'المزاج', value: mood.data == null ? DASH : `${valueNum(mood.data)} من ${fmt.num(5)}` },
-    { key: 'mindful', label: 'التنفّس والتأمل', value: mindful.data === undefined ? DASH : fmt.count(mindful.data, 'minute') },
+    { key: 'focus', label: 'التركيز', value: hours(focus.data), before: hours(focusBefore.data) },
+    { key: 'mood', label: 'المزاج', value: outOf5(mood.data), before: outOf5(moodBefore.data) },
+    { key: 'mindful', label: 'التنفّس والتأمل', value: minutes(mindful.data), before: minutes(mindfulBefore.data) },
   ];
   return (
     <Card title="أرقام الأسبوع الأربعة">
@@ -72,9 +85,27 @@ function FourFigures({ summary, start, today, weekStart }: { summary: WeekSummar
         {rows.map((r) => (
           <li key={r.key}>
             <span class="review-figure-label">{r.label}</span> <b class="review-figure-num num">{r.value}</b>
+            {r.before !== undefined && <small class="review-figure-prev">{`الأسبوع السابق: ${r.before}`}</small>}
           </li>
         ))}
       </ul>
+    </Card>
+  );
+}
+
+/** «وتيرة الدورة» (V3-09, plan 3.12): the milestones of the cycle done against those due by today, and the days gone.
+ *  Nothing when the plan cannot be read or today is in no cycle. */
+function CyclePaceCard({ goals, today }: { goals: GoalsOut | undefined; today: Day }) {
+  const pace = goals === undefined ? undefined : cyclePace(goals, today);
+  if (pace === undefined) return null;
+  const behind = pace.due - pace.doneDue;
+  return (
+    <Card title="وتيرة الدورة">
+      <p class="review-note">{`المنجز: ${fmt.num(pace.doneDue)} من ${fmt.num(pace.due)} محطة مستحقة حتى اليوم، من ${fmt.num(pace.total)} في الدورة ${fmt.num(pace.cycleNo)}.`}</p>
+      <p class="review-note">{`مضى من الدورة ${fmt.num(pace.day)} من ${fmt.num(pace.length)} يوماً.`}</p>
+      <p class="review-pace" data-behind={behind > 0 ? 'true' : 'false'}>
+        {behind <= 0 ? 'على الوتيرة' : behind === 1 ? 'متأخر بمحطة واحدة عن الوتيرة' : `متأخر عن الوتيرة بعدد ${fmt.num(behind)} من المحطات`}
+      </p>
     </Card>
   );
 }
@@ -196,6 +227,7 @@ export function WeeklyReview({ today }: { today: Day }) {
         </div>
         <div class="review-side">
           {/* the AI card keeps the place it had (D-118: the existing AI entry points stay as they are) */}
+          <CyclePaceCard goals={goals.data} today={today} />
           <WeeklyInsight today={today} stored={stored} maxLines={maxLines} />
           <ReviewList items={earlier} maxLines={maxLines} />
         </div>

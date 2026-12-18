@@ -442,3 +442,14 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.review-figure-prev {
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+/* «وتيرة الدورة»: the verdict in words; behind is said, never painted in alarm. */
+.review-pace {
+  margin: var(--sp-2) 0 0;
+  font-weight: 600;
+}
