@@ -14,7 +14,10 @@ import type { Cue } from './sound';
 import { type BreathEndedPayload, breathPayload, cycle, type Feeling, phaseAt } from './timing';
 
 export interface BreathRun {
+  /** Where the clock of the run starts: the real start moved on by the pauses that are over (every phase is read from it). */
   startedMs: number;
+  /** The real start. It never moves: it is the start the server is told, and the day of the session (D-175). */
+  beganMs: number;
   pattern: PatternCode;
   rate: number;
   minutes: number;
@@ -48,7 +51,8 @@ export function endedPayload(run: BreathRun, elapsedMs: number, feeling: Feeling
   return breathPayload({
     pattern: run.pattern,
     rate: run.rate,
-    startedMs: run.startedMs,
+    startedMs: run.beganMs,
+    stoodMs: run.startedMs - run.beganMs,
     elapsedMs,
     plannedSeconds: run.minutes * 60,
     feeling,
@@ -98,8 +102,9 @@ function phaseDetail(now: number): { text: string; progress: number } | null {
 }
 
 /** Begins the run. Null when another session runs (two never run at once). */
-export function startBreathRun(input: Omit<BreathRun, 'startedMs'>): BreathRun | null {
-  const run: BreathRun = { ...input, startedMs: Date.now() };
+export function startBreathRun(input: Omit<BreathRun, 'startedMs' | 'beganMs'>): BreathRun | null {
+  const begun = Date.now();
+  const run: BreathRun = { ...input, startedMs: begun, beganMs: begun };
   const started = startRun(
     { kind: 'breath', startedAt: new Date(run.startedMs).toISOString(), plannedMinutes: run.minutes },
     {

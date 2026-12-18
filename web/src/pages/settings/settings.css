@@ -176,21 +176,8 @@ kbd {
   gap: var(--sp-2);
 }
 
-/* Wide: two columns of cards, as design section 4 says for 1280 (the page was one 4,300 px column),
-   and a field no wider than a line of text. */
-@media (width >= 1100px) {
-  .settings-page .state-frame {
-    column-count: 2;
-    column-gap: var(--sp-6);
-  }
-
-  .settings-page .settings-card {
-    break-inside: avoid;
-    margin-block-start: 0;
-    margin-block-end: var(--sp-6);
-  }
-}
-
+/* Wide: the index of the four groups is the side column beside the cards (V3-09, below), in place of the two
+   columns of cards of design section 4; a field is no wider than a line of text. */
 .settings-page input.field-input {
   max-inline-size: min(100%, 22rem);
 }
@@ -264,3 +251,104 @@ kbd {
   gap: var(--sp-3);
 }
 
+
+/* ---------- The four groups and their index (V3-09) ---------- */
+
+/* A desktop: the index is a sticky column of 240px beside the cards. */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-6);
+}
+
+.settings-nav {
+  position: sticky;
+  inset-block-start: calc(var(--top) + var(--sp-4));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-2);
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-card);
+  background: var(--c-surface);
+}
+
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  min-inline-size: var(--hit);
+  padding-inline: var(--sp-3);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--c-ink-2);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.settings-nav-item[aria-current='true'] {
+  background: var(--c-blue-pale);
+  color: var(--c-ink);
+  font-weight: 600;
+}
+
+.settings-groups,
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-inline-size: 0;
+}
+
+.settings-groups {
+  gap: var(--sp-8);
+}
+
+/* A group, and every card in it, stops below the top bar and the index when brought into view, so its heading is
+   never under them (the phone's row of tabs is sticky too). */
+.settings-group,
+.settings-group [id] {
+  scroll-margin-block-start: calc(var(--top) + var(--sp-6));
+}
+
+.settings-group-title {
+  margin: 0;
+}
+
+/* A phone: the index is a row of tabs above the cards, sticky under the top bar; the headings stop below it. */
+@media (width < 900px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    z-index: 20;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: 4px;
+    border-radius: var(--radius-pill);
+    scrollbar-width: none;
+  }
+
+  .settings-nav-item {
+    flex: none;
+    justify-content: center;
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+  }
+
+  .settings-group,
+  .settings-group [id] {
+    scroll-margin-block-start: calc(var(--top) + var(--hit) + var(--sp-8));
+  }
+}
+
+/* The rest day's strip (V3-09): eight choices wrap onto rows on a phone, so the capsule is a rounded panel there. */
+.settings-days .segmented {
+  inline-size: 100%;
+  border-radius: var(--radius-card);
+}

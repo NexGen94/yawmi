@@ -326,6 +326,43 @@ test('meditate-session: the settle, the minutes and the question pass the checks
   await expect(page.getByRole('button', { name: 'بدء التأمل' })).toBeVisible();
 });
 
+// D-171 #15: a running focus session and a running breath have their own routes, reached by «بدء» on the start page
+// (a cold visit goes back to the start page), so their views get the checks on the way. The focus ends without a
+// record (it is discarded); the breath ends after the checks, so its question is answered with «تجاوز».
+// route: /focus/session
+test('focus-session: the running session and its wrap-up pass the checks', async ({ paired: page }) => {
+  await page.goto('/focus');
+  await settle(page, 'التركيز');
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page).toHaveURL(/\/focus\/session$/);
+  await expect(page.getByRole('timer')).toBeVisible();
+  await inspect(page, 'focus-session-running');
+  await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'حفظ الجلسة' })).toBeVisible();
+  await inspect(page, 'focus-session-wrapup');
+  await page.getByRole('button', { name: 'تجاهل الجلسة' }).click();
+  await expect(page).toHaveURL(/\/focus$/, { timeout: 15_000 });
+});
+
+// route: /breath/session
+test('breath-session: the running breath passes the checks, and its start page is where it ends', async ({ paired: page }) => {
+  await page.goto('/breath');
+  await settle(page, 'التنفّس');
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page).toHaveURL(/\/breath\/session$/);
+  await inspect(page, 'breath-session-running');
+  // under a second nothing happened (no session, no question), and the checks may take less. The plan is whole minutes
+  // (the saved one of this account, which another spec may have changed) and the clock rounds up, so a time left that
+  // is not a whole minute means a second is gone: ending it then is a session, and its question is on its page too
+  await expect(page.getByText(/^المتبقي \d+:(?!00)\d\d$/)).toBeVisible();
+  await page.getByRole('button', { name: 'إنهاء', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'الشعور بعد الجلسة' })).toBeVisible();
+  await expect(page).toHaveURL(/\/breath\/session$/);
+  await inspect(page, 'breath-session-question');
+  await page.getByRole('button', { name: 'تجاوز' }).click();
+  await expect(page).toHaveURL(/\/breath$/);
+});
+
 // W18, the pages of sign-in. They are shown without a session, so they have a test of their own: a fresh
 // browser, no pairing. The e2e build has no sign-in service (the key is a build variable), so the
 // login page is in its «not set up» state here, and the callback fails at once; the form with the

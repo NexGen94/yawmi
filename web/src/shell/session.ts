@@ -15,13 +15,15 @@ import { useEffect, useState } from 'preact/hooks';
 
 import { activeStartMs, loadEnding, loadSession, notifyStoredSessionChange, onStoredSessionChange, pauseStored, resumeStored } from '../focus/timer';
 import { onPersonChange } from '../sync/scope';
-import { claimRun, HEARTBEAT_MS, releaseRun, remoteRun, RUN_KEY, useRemoteRun } from './tabs';
+import { claimRun, HEARTBEAT_MS, onFocusSignal, releaseRun, remoteRun, RUN_KEY, signalFocus, useRemoteRun } from './tabs';
 
 export type SessionKind = 'focus' | 'breath' | 'meditate';
 
 export interface ShellSession {
   kind: SessionKind;
-  /** The ISO instant it began (moved forward by a pause that was resumed, so the clock needs no other fact). */
+  /** The ISO instant its clock starts from: the real start moved forward by the pauses that were resumed, so the clock
+   *  needs no other fact. Not the start a record is made with: the run keeps its real start itself (a pause across
+   *  midnight leaves the session on the day it began, D-175). */
   startedAt: string;
   /** The planned length in minutes, or null for a session with no end set. */
   plannedMinutes: number | null;
@@ -44,7 +46,8 @@ export interface RunHooks {
 }
 
 /** The page of each kind: where «العودة إلى الجلسة» leads. */
-export const SESSION_HREF: Record<SessionKind, string> = { focus: '/focus', breath: '/breath', meditate: '/meditate/session' };
+// Each session has its own page (D-171 #15), as the meditation has had since W14.
+export const SESSION_HREF: Record<SessionKind, string> = { focus: '/focus/session', breath: '/breath/session', meditate: '/meditate/session' };
 export const SESSION_TITLE: Record<SessionKind, string> = { focus: 'التركيز', breath: 'التنفّس', meditate: 'التأمل' };
 
 let live: ShellSession | null = null;
@@ -191,6 +194,10 @@ export function resetSession(): void {
 // Nothing of one person's runs on for the next: the sound is let go of, nothing is recorded.
 onPersonChange(resetSession);
 
+// Another tab paused, resumed or otherwise changed the stored focus session: whoever shows it here (the bar, the focus
+// page) reads it again now, not at the next poll (D-175).
+onFocusSignal(notifyStoredSessionChange);
+
 /** A running session paused: the clock stands, the sound is silenced. Pausing is the bar's. */
 export async function pauseSession(): Promise<void> {
   if (live !== null) {
@@ -201,7 +208,7 @@ export async function pauseSession(): Promise<void> {
     publish();
     return;
   }
-  await pauseStored();
+  if (await pauseStored()) signalFocus();
 }
 
 /** Resumed: the start moves forward by the time it stood, so every reading is as if it had not stopped. */
@@ -216,7 +223,7 @@ export async function resumeRun(): Promise<void> {
     publish();
     return;
   }
-  await resumeStored();
+  if (await resumeStored()) signalFocus();
 }
 
 /** The focus session on this device, running (not frozen at its end), or null. Read on mount, on every page the
@@ -318,9 +325,11 @@ export function secondsLeft(session: ShellSession, now: number): number | null {
   return Math.max(0, left);
 }
 
-/** Whether the path is the page of the session itself: for a meditation only the session's own page, not the start page. */
+/** Whether the path is the page of the session itself. For a meditation only the session's own page: its start page
+ *  says where the running one is. The start page of a focus or a breath goes on to the session's page by itself
+ *  while one runs (pages/focus, pages/breath), so it counts as the session's page too. */
 export function onOwnPage(kind: SessionKind, path: string): boolean {
-  if (kind === 'focus') return path === '/focus';
-  if (kind === 'breath') return path === '/breath';
+  if (kind === 'focus') return path === '/focus' || path === '/focus/session';
+  if (kind === 'breath') return path === '/breath' || path === '/breath/session';
   return path === '/meditate/session';
 }

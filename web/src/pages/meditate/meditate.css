@@ -114,6 +114,7 @@
 }
 
 .med-saved {
+  display: block;
   margin: 0;
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius-row);
@@ -166,6 +167,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .med-question {
@@ -268,6 +273,41 @@
 
 .med-sound-state {
   margin-inline-start: var(--sp-2);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+/* «كيف أتأمل؟» and «آخر الجلسات» (plan 3.11). */
+.med-guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: 0;
+  padding-inline-start: var(--sp-5);
+  color: var(--c-ink-2);
+  font-size: var(--fs-note);
+}
+
+.med-recent-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.med-recent-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-block: var(--sp-2);
+  border-block-end: 1px solid var(--c-line);
+}
+
+.med-recent-list li:last-child {
+  border-block-end: 0;
+}
+
+.med-not-treatment {
+  margin: var(--sp-2) 0 0;
   color: var(--c-ink-2);
   font-size: var(--fs-note);
 }

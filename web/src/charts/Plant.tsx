@@ -1,5 +1,4 @@
 import './focus-charts.css';
-import { useEffect, useState } from 'preact/hooks';
 
 import { fmt } from '../lib/format';
 import { x } from './rtl';
@@ -10,22 +9,9 @@ export interface PlantProps {
 }
 
 const SIZE = 120;
-const QUERY = '(prefers-reduced-motion: reduce)';
-
-/** Whether the person asked the system for less motion (and when that changes). */
-export function useReducedMotion(): boolean {
-  const media = (): MediaQueryList | null => (typeof matchMedia === 'function' ? matchMedia(QUERY) : null);
-  const [reduced, setReduced] = useState(() => media()?.matches ?? false);
-  useEffect(() => {
-    const list = media();
-    if (!list) return;
-    const update = (): void => setReduced(list.matches);
-    update();
-    list.addEventListener?.('change', update);
-    return () => list.removeEventListener?.('change', update);
-  }, []);
-  return reduced;
-}
+// Less motion: the system asks, or «تقليل الحركة» is on for this device (one hook for every moving thing).
+export { useReducedMotion } from '../breath/useClock';
+import { useReducedMotion } from '../breath/useClock';
 
 /** The plant of a focus session: it grows one part at a time as the session goes (design 9.5). It
  *  is drawn for the ink surface of the session card. The stage is also written in the label, so

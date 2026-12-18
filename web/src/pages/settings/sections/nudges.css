@@ -54,4 +54,5 @@
 
 .nudges-mark {
   flex: none;
+  color: var(--c-ink-2);
 }

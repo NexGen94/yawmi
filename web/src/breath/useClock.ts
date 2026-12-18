@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
+import { motionReduced, onMotionChange } from '../settings/motion';
+
 /** How often the display looks at the clock. The phase and the remaining time are computed from the
  *  timestamps each time, so this only decides how soon a change is shown. */
 export const TICK_MS = 200;
@@ -26,16 +28,20 @@ export function useNow(active: boolean): number {
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
 
-/** Whether the person asked the system for less motion (and when that changes). */
+/** Whether there should be less motion: the system asks for it, or «تقليل الحركة» is on for this device (and when
+ *  either changes). */
 export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.(REDUCED).matches) || false);
+  const [reduced, setReduced] = useState(() => motionReduced());
   useEffect(() => {
-    const query = window.matchMedia?.(REDUCED);
-    if (!query) return;
-    const change = (): void => setReduced(query.matches);
+    const change = (): void => setReduced(motionReduced());
     change();
-    query.addEventListener?.('change', change);
-    return () => query.removeEventListener?.('change', change);
+    const query = window.matchMedia?.(REDUCED);
+    query?.addEventListener?.('change', change);
+    const stop = onMotionChange(change);
+    return () => {
+      query?.removeEventListener?.('change', change);
+      stop();
+    };
   }, []);
   return reduced;
 }

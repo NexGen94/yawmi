@@ -24,6 +24,13 @@ export function sessionDays(sessions: readonly BreathSessionOut[], today: Day, w
   return [...new Set(counted(sessions, today, weekStart).map((s) => s.day))].sort((a, b) => a.localeCompare(b));
 }
 
+/** Whole minutes of the counted sessions of each day of that week (a day without one is absent). */
+export function dayMinutes(sessions: readonly BreathSessionOut[], today: Day, weekStart: WeekStart): Map<Day, number> {
+  const seconds = new Map<Day, number>();
+  for (const s of counted(sessions, today, weekStart)) seconds.set(s.day, (seconds.get(s.day) ?? 0) + (s.duration_seconds ?? 0));
+  return new Map([...seconds].map(([day, sec]) => [day, Math.floor(sec / 60 + 1e-9)]));
+}
+
 /** How many counted sessions the week holds. */
 export function weekSessionCount(sessions: readonly BreathSessionOut[], today: Day, weekStart: WeekStart): number {
   return counted(sessions, today, weekStart).length;
