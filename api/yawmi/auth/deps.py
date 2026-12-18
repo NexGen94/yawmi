@@ -147,9 +147,9 @@ class DeviceStore(Protocol):
         (D-186): when `old_hash` is exactly that previous hash, `new_hash` is the device's current
         hash (the successor the route derives from the token, `successor_refresh`), the device is
         live and not a service device and its current hash is younger than `REFRESH_REUSE_GRACE`,
-        `True` is returned without a rotation (the caller hands that successor out again) and the
-        grace is spent: the rotation is moved one grace into the past. Reuse detection (C-27): when
-        `old_hash` is exactly the previous hash past the grace (or after the grace was spent), the
+        `True` is returned without a rotation and without any change (the caller hands that
+        successor out again; idempotent). Reuse detection (C-27): when `old_hash` is exactly the
+        previous hash past the grace, the
         device is revoked (push subscriptions dropped, as `revoke` does) before `False` is
         returned. Any other wrong hash, the previous one inside the grace with another successor,
         and an expired but current hash only return `False`."""

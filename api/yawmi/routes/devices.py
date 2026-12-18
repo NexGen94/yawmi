@@ -265,8 +265,8 @@ async def refresh_tokens(
     # was in flight) gets the same successor back (D-186).
     secret = settings.jwt_secret.get_secret_value()
     new_raw, new_digest = successor_refresh(raw, device_id, secret)
-    # Atomic compare-and-swap: a replayed (already rotated) token is refused, but once inside the
-    # grace, and a token older than `refresh_ttl_days` is dead on the server even if a client kept
+    # Atomic compare-and-swap: a replayed (already rotated) token is refused, but inside the grace
+    # (where it gets the same successor), and a token older than `refresh_ttl_days` is dead on the server even if a client kept
     # it (I-3).
     max_age = timedelta(days=settings.refresh_ttl_days)
     if not await devices.rotate_refresh(device_id, hash_refresh(raw), new_digest, max_age=max_age):

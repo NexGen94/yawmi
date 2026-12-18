@@ -133,14 +133,13 @@ class InMemoryDeviceStore:
             if reused and device.kind != "service" and rotated_at is not None:
                 if rotated_at > now - REFRESH_REUSE_GRACE:
                     if hmac.compare_digest(device.refresh_hash, new_hash):
-                        # the token the last rotation replaced, once inside the grace, and the
-                        # current hash is the successor it issued: hand it out again and close the
-                        # grace (`_ACCEPT_REPLAY`, D-186)
-                        self._rotated_at[device_id] = rotated_at - REFRESH_REUSE_GRACE
+                        # the token the last rotation replaced, inside the grace, and the current
+                        # hash is the successor it issued: hand it out again, change nothing
+                        # (`_ACCEPT_REPLAY`, D-186)
                         log_grace_replay(device_id, rotated_at, now)
                         return True
                 else:
-                    # past the grace, or a second time: reuse, so revoke the device
+                    # past the grace: reuse, so revoke the device
                     # (`_REVOKE_REUSED`, C-27)
                     await self.revoke(device_id)
             return False  # any other wrong token changes nothing

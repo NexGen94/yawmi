@@ -230,7 +230,7 @@ async def test_pg_rotate_refresh_reports_whether_a_row_changed() -> None:
     assert args == (device_id, "old", "new", REFRESH_REUSE_GRACE)
     assert "prev_refresh_hash = $2 AND refresh_hash = $3" in sql  # its own successor, nothing else
     assert "refresh_rotated_at > now() - $4::interval" in sql  # inside the grace
-    assert "SET refresh_rotated_at = refresh_rotated_at - $4::interval" in sql  # spent: once
+    assert sql.lstrip().startswith("SELECT")  # idempotent: the grace changes nothing
     _, sql, args = miss.calls[4]
     assert args == (device_id, "old", REFRESH_REUSE_GRACE)
     assert "prev_refresh_hash = $2" in sql  # exactly the rotated token, never any wrong one

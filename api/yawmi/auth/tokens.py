@@ -21,10 +21,10 @@ DEVICE_KINDS = ("iphone", "watch", "web", "service")
 
 # Reuse detection (C-27): the token the device's last rotation replaced (its hash is kept as
 # `devices.prev_refresh_hash`, 0026), presented again for a live device whose hash was last rotated
-# longer ago than this, revokes the device. Inside the grace (D-186) it is accepted once and answers
-# with the successor that rotation issued (`successor_refresh`): a reload while the startup refresh
-# was in flight, or two refreshes racing with one token, must not sign the person out. A second
-# replay inside the grace is reuse too. Any other wrong token (random text with a known device id, a
+# longer ago than this, revokes the device. Inside the grace (D-186) it is accepted, as often as it
+# comes, and answers with the successor that rotation issued (`successor_refresh`): a reload while
+# the startup refresh was in flight, two reloads that both lost their reply, or refreshes racing
+# with one token, must not sign the person out. Any other wrong token (random text with a known device id, a
 # token two rotations old) is a plain 401 that changes nothing, whenever it comes: a device id alone
 # must never log anyone out. Every accepted replay is one `yawmi.auth` audit line.
 #

@@ -148,24 +148,30 @@ async def test_inside_the_grace_the_predecessor_once_gets_its_successor_back(wor
     assert await world.rotate(device_id, second) is not None  # the session goes on
 
 
-async def test_a_second_replay_inside_the_grace_is_reuse(world: World) -> None:
+async def test_replays_inside_the_grace_are_idempotent_and_reuse_past_it(world: World) -> None:
+    """HOLD (idempotent grace, was: a second replay inside the grace is reuse): every replay inside
+    the grace gets the same successor and changes nothing; past the grace it is reuse."""
     device_id, first = await world.device()
     second = await world.rotate(device_id, first)
     assert second is not None
-    assert await world.rotate(device_id, first) == second  # the one replay the grace allows
+    for _ in range(3):
+        assert await world.rotate(device_id, first) == second
+    assert not await world.revoked(device_id)
+    assert await world.push_count(device_id) == 1
 
-    assert await world.rotate(device_id, first) is None  # a second one, still inside the grace
+    await world.age(device_id, PAST_GRACE)
+    assert await world.rotate(device_id, first) is None
     assert await world.revoked(device_id)
     assert await world.push_count(device_id) == 0
-    assert await world.rotate(device_id, second) is None  # the successor is dead too
+    assert await world.rotate(device_id, second) is None
 
 
-async def test_an_accepted_replay_is_logged_and_a_second_one_is_still_reuse(
+async def test_every_accepted_replay_is_logged_and_one_past_the_grace_is_reuse(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Audit (security review of D-186): every replay the grace accepts is one `yawmi.auth` line
     with the device id and the times, never a token, a hash or an address. A plain rotation logs
-    nothing, and a second replay after the accepted one is still reuse."""
+    nothing, and a replay past the grace is still reuse (revoked, no audit line)."""
     device_id, first = await world.device()
     with caplog.at_level(logging.INFO, logger="yawmi.auth"):
         second = await world.rotate(device_id, first)
@@ -173,9 +179,10 @@ async def test_an_accepted_replay_is_logged_and_a_second_one_is_still_reuse(
         assert not [r for r in caplog.records if "grace" in r.getMessage()]  # a rotation: silent
 
         assert await world.rotate(device_id, first) == second
+        assert await world.rotate(device_id, first) == second
     accepted = [r for r in caplog.records if "grace replay accepted" in r.getMessage()]
-    assert len(accepted) == 1
-    assert accepted[0].name == "yawmi.auth"
+    assert len(accepted) == 2
+    assert {r.name for r in accepted} == {"yawmi.auth"}
     line = accepted[0].getMessage()
     assert str(device_id) in line
     assert "rotated_at=" in line
@@ -184,8 +191,9 @@ async def test_an_accepted_replay_is_logged_and_a_second_one_is_still_reuse(
         assert secret not in caplog.text
 
     caplog.clear()
+    await world.age(device_id, PAST_GRACE)
     with caplog.at_level(logging.INFO, logger="yawmi.auth"):
-        assert await world.rotate(device_id, first) is None  # the second replay: reuse
+        assert await world.rotate(device_id, first) is None
     assert await world.revoked(device_id)
     assert await world.push_count(device_id) == 0
     assert not [r for r in caplog.records if "grace replay accepted" in r.getMessage()]
@@ -509,26 +517,22 @@ async def test_through_the_route_two_racing_refreshes_share_one_successor(
     assert device.refresh_hash == hash_refresh(a.cookies["yawmi_rt"].split(".", 1)[1])
 
 
-async def test_three_rotations_racing_with_one_token_spend_the_grace_and_revoke(
+async def test_three_rotations_racing_with_one_token_all_get_the_same_successor(
     world: World,
 ) -> None:
-    """Three refreshes with the same token at once (current outcome, once-only grace): one rotates,
-    one gets the grace (the same successor), and the third comes after the grace is spent, which
-    is reuse: the device is revoked, so the successor the first two hold is dead too. The web's
-    Web Lock keeps one browser's tabs from racing like this; two reloads that both lost their
-    reply would."""
+    """HOLD (idempotent grace, was: the third is reuse and revokes): three refreshes with the same
+    token at once all get the same successor, the device's only live hash; nothing is revoked."""
     device_id, first = await world.device()
     results = await asyncio.gather(*(world.rotate(device_id, first) for _ in range(3)))
-    issued = [r for r in results if r is not None]
-    assert len(issued) == 2
-    assert issued[0] == issued[1]
-    assert results.count(None) == 1
-    assert await world.revoked(device_id)
-    assert await world.push_count(device_id) == 0
-    assert await world.rotate(device_id, issued[0]) is None
+    assert None not in results
+    assert len(set(results)) == 1
+    assert not await world.revoked(device_id)
+    device = await world.backend.devices.get_device(device_id)
+    assert device is not None
+    assert device.refresh_hash == hash_refresh(results[0])  # type: ignore[arg-type]
 
 
-async def test_through_the_route_three_racing_refreshes_end_in_revoked(
+async def test_through_the_route_three_racing_refreshes_share_one_successor(
     world: World, client: httpx.AsyncClient
 ) -> None:
     device_id, first = await world.device("web")
@@ -536,15 +540,6 @@ async def test_through_the_route_three_racing_refreshes_end_in_revoked(
     answers = await asyncio.gather(
         *(client.post("/v1/auth/refresh", headers=cookie) for _ in range(3))
     )
-    assert sorted(a.status_code for a in answers) == [200, 200, 401]
-    ok = [a for a in answers if a.status_code == 200]
-    assert ok[0].cookies["yawmi_rt"] == ok[1].cookies["yawmi_rt"]
-    refused = next(a for a in answers if a.status_code == 401)
-    assert "x-yawmi-session" not in refused.headers  # the reused token gets the plain 401
-    assert await world.revoked(device_id)
-    client.cookies.clear()
-    after = await client.post(
-        "/v1/auth/refresh", headers={"Cookie": f"yawmi_rt={ok[0].cookies['yawmi_rt']}"}
-    )
-    assert after.status_code == 401
-    assert after.headers["x-yawmi-session"] == "revoked"
+    assert [a.status_code for a in answers] == [200, 200, 200]
+    assert len({a.cookies["yawmi_rt"] for a in answers}) == 1
+    assert not await world.revoked(device_id)

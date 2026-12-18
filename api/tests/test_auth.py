@@ -1380,16 +1380,18 @@ async def test_only_a_revoked_device_is_told_so_at_refresh(
         response = await client.post("/v1/auth/refresh", json=body)
         assert response.status_code == 401
         assert "x-yawmi-session" not in response.headers
-    # A replay of a rotated token: the reply of a good refresh that never reached the device. Once
-    # inside the grace it gets the successor back (D-186); a second time it is reuse, which revokes
-    # the device, but the answer to the reused token itself is the plain 401.
+    # A replay of a rotated token: the reply of a good refresh that never reached the device. Inside
+    # the grace it gets the successor back, as often as it comes (D-186). Once the successor has
+    # rotated, the old token is a plain wrong one: 401, and never the revoked header.
     good = {"device_id": paired["device_id"], "refresh_token": paired["refresh_token"]}
-    assert (await client.post("/v1/auth/refresh", json=good)).status_code == 200
-    replay = await client.post("/v1/auth/refresh", json=good)
-    assert replay.status_code == 200
-    reused = await client.post("/v1/auth/refresh", json=good)
-    assert reused.status_code == 401
-    assert "x-yawmi-session" not in reused.headers
+    successor = (await client.post("/v1/auth/refresh", json=good)).json()["refresh_token"]
+    for _ in range(2):
+        assert (await client.post("/v1/auth/refresh", json=good)).status_code == 200
+    moved = {"device_id": paired["device_id"], "refresh_token": successor}
+    assert (await client.post("/v1/auth/refresh", json=moved)).status_code == 200
+    stale = await client.post("/v1/auth/refresh", json=good)
+    assert stale.status_code == 401
+    assert "x-yawmi-session" not in stale.headers
 
 
 async def test_web_refresh_after_revoke_is_unauthorized(

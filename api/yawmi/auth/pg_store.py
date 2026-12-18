@@ -5,9 +5,8 @@ UNTESTED AGAINST A DATABASE: written against the task 3 schema (`yawmi.devices`,
 the schema is loaded (see the PR notes).
 
 Every statement is atomic on its own (one `UPDATE ... RETURNING`), so concurrent refreshes with
-the same token cannot both rotate it: one rotates, the next is answered by the grace with the same
-successor (D-186), and any later one finds the grace spent and is reuse (`_REVOKE_REUSED`, the
-device is revoked). A pairing code cannot be consumed twice.
+the same token cannot both rotate it: one rotates, and the others are answered by the grace with
+the same successor (D-186). A pairing code cannot be consumed twice.
 """
 
 from collections.abc import Mapping
@@ -74,25 +73,21 @@ WHERE id = $1 AND refresh_hash = $2 AND revoked_at IS NULL
 # The grace (D-186): the token presented is exactly the one the device's last rotation replaced,
 # the current hash is the successor that rotation issued (`$3`, derived from the token by the
 # route: `successor_refresh`), the device is live and not a service device, and the rotation is
-# younger than the grace `$4`. The route hands that successor out again. The grace is then closed
-# by moving the rotation one grace into the past (the current hash lives 60 seconds less of its
-# 90 days), so a second replay matches `_REVOKE_REUSED` below: reuse. A concurrent replay waits
-# for this row and, once the grace is spent, no longer matches here and goes on to
-# `_REVOKE_REUSED`: a third request racing with the same token revokes the device. It returns the
-# rotation's own time and now for the audit line (`log_grace_replay`).
+# younger than the grace `$4`. The route hands that successor out again. A read: the grace is
+# idempotent, so every replay inside it (two lost replies, racing requests) gets the same
+# successor and nothing changes; only one past the grace is reuse (`_REVOKE_REUSED` below). It
+# returns the rotation's time and now for the audit line (`log_grace_replay`).
 _ACCEPT_REPLAY = """
-UPDATE yawmi.devices
-SET refresh_rotated_at = refresh_rotated_at - $4::interval
+SELECT refresh_rotated_at AS rotated_at, now() AS at
+FROM yawmi.devices
 WHERE id = $1 AND revoked_at IS NULL AND kind <> 'service'
   AND prev_refresh_hash = $2 AND refresh_hash = $3
   AND refresh_rotated_at > now() - $4::interval
-RETURNING refresh_rotated_at + $4::interval AS rotated_at, now() AS at
 """
 
 # Reuse detection (C-27): the token presented is exactly the one the device's last rotation
 # replaced (`prev_refresh_hash`, 0026), the device is live, and it was last rotated more than the
-# grace `$3` ago (`REFRESH_REUSE_GRACE`, or the grace was spent by `_ACCEPT_REPLAY`): a rotated
-# token came back, so the device is revoked. Any
+# grace `$3` ago (`REFRESH_REUSE_GRACE`): a rotated token came back, so the device is revoked. Any
 # other wrong token (random text with a known device id, a token two rotations old) matches nothing
 # here and is a plain 401; so is a current hash that is merely too old. A service device holds no
 # hash. A revoked device keeps neither hash.
@@ -307,7 +302,7 @@ class AsyncpgDeviceStore:
         if affected_rows(tag) == 1:
             return True
         async with self._pool.acquire() as conn, conn.transaction():
-            # refused: the previous token once inside the grace gets its successor back (D-186)
+            # refused: the previous token inside the grace gets its successor back (D-186)
             replay = await conn.fetchrow(
                 _ACCEPT_REPLAY, device_id, old_hash, new_hash, REFRESH_REUSE_GRACE
             )
