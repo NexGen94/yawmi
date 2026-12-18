@@ -154,6 +154,8 @@ describe('the modules only lazy pages import', () => {
   it.each([
     'src/ui/FavoriteToggle.tsx',
     'src/data/favorites-sync.ts',
+    // the sign-in, pairing and sign-out flows; the first load keeps data/session-core.ts (the wipe, the lock's retry)
+    'src/data/session.ts',
   ])('are in no chunk of the first load: %s', (module) => {
     const first = budgetLoad();
     const carriers = chunks.filter((c) => first.has(c.fileName) && c.moduleIds.some((id) => id.endsWith(`/${module}`))).map((c) => c.fileName);

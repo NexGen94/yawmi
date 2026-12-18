@@ -7,6 +7,8 @@ import { fmt } from '../src/lib/format';
 import * as horizons from '../src/goals/horizons';
 import * as enable from '../src/push/enable';
 import * as push from '../src/push/subscribe';
+import * as session from '../src/data/session';
+import * as sessionCore from '../src/data/session-core';
 import * as dueWord from '../src/tasks/due-word';
 import * as words from '../src/tasks/words';
 
@@ -23,6 +25,14 @@ describe('the small modules of the first load', () => {
     expect(patterns.PATTERNS).toBe(styles.PATTERNS);
     expect(patterns.isNamedStyle).toBe(styles.isNamedStyle);
     expect(patterns.isPatternCode).toBe(styles.isPatternCode);
+    // one wipe in progress, one lock state and one set of error classes, whichever module a caller names
+    expect(session.installUnauthorizedWipe).toBe(sessionCore.installUnauthorizedWipe);
+    expect(session.wipeSettled).toBe(sessionCore.wipeSettled);
+    expect(session.resolveSession).toBe(sessionCore.resolveSession);
+    expect(session.clearLocalSessionData).toBe(sessionCore.clearLocalSessionData);
+    expect(session.SessionUnresolved).toBe(sessionCore.SessionUnresolved);
+    expect(session.SwitchNotCompleted).toBe(sessionCore.SwitchNotCompleted);
+    expect(session.SESSION_UNRESOLVED).toBe(sessionCore.SESSION_UNRESOLVED);
   });
 
   it('keep the push subscription flow apart from what the home page and the session use', () => {
