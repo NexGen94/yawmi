@@ -215,6 +215,38 @@ describe('the lanes folded to the width', () => {
     expect(out.more[0]!.items).toHaveLength(2);
   });
 
+  // round 7 (MUST): a run is a chain of overlaps; only the items past the lanes while they are full fold, and a
+  // later item takes a lane that is free again
+  it('folds only while the lanes are full: a later item in the same run takes the lane that freed', () => {
+    const out = foldLanes([at('a', '09:00', '12:00'), at('b', '09:00', '09:20'), at('c', '09:10', '09:30'), at('d', '11:00', '11:30')], 2);
+    expect(out.placed.get('a')).toEqual({ lane: 0, of: 2 });
+    expect(out.placed.get('d')).toEqual({ lane: 1, of: 2 });
+    expect(out.more).toHaveLength(1);
+    expect(out.more[0]).toMatchObject({ lane: 1, of: 2, start: toMinutes('09:00'), end: toMinutes('09:10')! + 46 });
+    expect(out.more[0]!.items.map((b) => b.id)).toEqual(['b', 'c']);
+  });
+
+  it('gives each cluster over the lanes its own «+N», at its own start', () => {
+    const out = foldLanes(
+      [at('a', '09:00', '13:00'), at('b', '09:00', '09:20'), at('c', '09:10', '09:30'), at('d', '11:00', '11:20'), at('e', '11:10', '11:30')],
+      2,
+    );
+    expect([...out.placed.keys()]).toEqual(['a']);
+    expect(out.more.map((m) => [m.start, m.items.map((b) => b.id)])).toEqual([
+      [toMinutes('09:00'), ['b', 'c']],
+      [toMinutes('11:00'), ['d', 'e']],
+    ]);
+    expect(new Set(out.more.map((m) => m.id)).size).toBe(2);
+  });
+
+  it('a «+N» holds its lane for as long as its items last, so an item under it folds in', () => {
+    const out = foldLanes([at('a', '09:00', '12:00'), at('x', '09:00', '12:00'), at('y', '10:30', '10:40')], 2);
+    expect(out.placed.get('a')).toEqual({ lane: 0, of: 2 });
+    expect(out.more).toHaveLength(1);
+    expect(out.more[0]).toMatchObject({ lane: 1, start: toMinutes('09:00'), end: toMinutes('12:00') });
+    expect(out.more[0]!.items.map((b) => b.id)).toEqual(['x', 'y']);
+  });
+
   it('folds each run on its own: a later run that fits is untouched', () => {
     const late = at('z', '15:00', '15:30');
     const out = foldLanes([...six, late], 4);

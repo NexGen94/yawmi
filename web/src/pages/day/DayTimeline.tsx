@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import type { Day } from '../../domain/types';
 import { Icon } from '../../ui/Icon';
@@ -53,10 +53,14 @@ export function DayTimeline({ day, minute, between }: DayTimelineProps) {
   // each; the items past them fold into «+N» (re-review of ae9b8270). Not known yet (0): no cap.
   const ruler = useRef<HTMLDivElement>(null);
   const [laneWidth, setLaneWidth] = useState(0);
-  useEffect(() => {
+  // Measured before the first paint (no frame with every lane), then kept by the observer where there is one;
+  // a whole lane only, so a part of a pixel short of a target is not a lane (round 7).
+  useLayoutEffect(() => {
     const el = ruler.current;
-    if (el === null || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver((entries) => setLaneWidth(Math.round(entries[0]?.contentRect.width ?? 0)));
+    if (el === null) return;
+    setLaneWidth(Math.floor(el.getBoundingClientRect().width));
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => setLaneWidth(Math.floor(entries[0]?.contentRect.width ?? 0)));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
@@ -179,7 +183,7 @@ export function DayTimeline({ day, minute, between }: DayTimelineProps) {
                             <li
                               key={b.id}
                               class="tl-ev-slot"
-                              style={{ '--s': b.start - hour * 60, '--d': 0, '--lane': b.lane, '--lanes': b.of } as Record<string, number>}
+                              style={{ '--s': b.start - hour * 60, '--d': b.end - b.start, '--lane': b.lane, '--lanes': b.of } as Record<string, number>}
                             >
                               <a class="tl-ev tl-more" href={`/calendar?day=${day}`} aria-label={`${b.items.length} أخرى عند ${hhmm(b.start)} · في التقويم`}>
                                 {`+${b.items.length}`}

@@ -200,17 +200,22 @@ export function lanesFor(width: number): number {
   return width > 0 ? Math.max(1, Math.floor(width / LANE_PX)) : Number.POSITIVE_INFINITY;
 }
 
-/** «+N»: the items of a run that did not fit its lanes, drawn as one link in the last lane at the run start. */
+/** «+N»: the items that found every lane full, drawn as one link in the last lane from the start of the first of
+ *  them to the end of the last (`end`, on screen), so the lane is seen taken for as long as it is. */
 export interface MoreLane {
   id: string;
   start: number;
+  end: number;
   lane: number;
   of: number;
   items: Block[];
 }
 
-/** The lanes of `lanesOf`, folded to `maxLanes`: a run that needs more lanes keeps its first `maxLanes - 1`, and
- *  the items of the others fold into one «+N» in the last lane (re-review of ae9b8270: no lane under a target). */
+/** The lanes of `lanesOf`, folded to `maxLanes` (re-review of ae9b8270: no lane under a target). A run that fits
+ *  is as `lanesOf` draws it. A run that needs more lanes is laid again over `maxLanes` lanes: each item takes the
+ *  first lane free at its start; when none is free it folds into a «+N» in the last lane, which takes the item
+ *  that was there and holds the lane until its items end (round 7: only what overlaps while the lanes are full
+ *  folds, a later item takes a lane that freed, and each such cluster has its own «+N» at its own start). */
 export function foldLanes(blocks: readonly Block[], maxLanes: number): { placed: Map<string, { lane: number; of: number }>; more: MoreLane[] } {
   const placed = new Map<string, { lane: number; of: number }>();
   const more: MoreLane[] = [];
@@ -220,10 +225,36 @@ export function foldLanes(blocks: readonly Block[], maxLanes: number): { placed:
       for (const r of run) placed.set(r.block.id, { lane: r.lane, of: need });
       continue;
     }
-    const keep = Math.max(0, maxLanes - 1);
-    for (const r of run) if (r.lane < keep) placed.set(r.block.id, { lane: r.lane, of: maxLanes });
-    const items = run.filter((r) => r.lane >= keep).map((r) => r.block);
-    more.push({ id: `more-${run[0]!.block.id}`, start: run[0]!.block.start, lane: keep, of: maxLanes, items });
+    const last = maxLanes - 1;
+    // what holds each lane now: a block or a «+N», and where it ends on screen
+    const lanes: ({ end: number; block: Block } | { end: number; more: MoreLane })[] = [];
+    for (const { block } of run) {
+      let lane = 0;
+      while (lane < maxLanes && (lanes[lane]?.end ?? -1) > block.start) lane += 1;
+      if (lane < maxLanes) {
+        placed.set(block.id, { lane, of: maxLanes });
+        lanes[lane] = { end: drawnEnd(block), block };
+        continue;
+      }
+      const held = lanes[last]!;
+      if ('more' in held) {
+        held.more.items.push(block);
+        held.more.end = Math.max(held.more.end, drawnEnd(block));
+        held.end = held.more.end;
+        continue;
+      }
+      placed.delete(held.block.id);
+      const fold: MoreLane = {
+        id: `more-${held.block.id}`,
+        start: held.block.start,
+        end: Math.max(held.end, drawnEnd(block)),
+        lane: last,
+        of: maxLanes,
+        items: [held.block, block],
+      };
+      more.push(fold);
+      lanes[last] = { end: fold.end, more: fold };
+    }
   }
   return { placed, more };
 }

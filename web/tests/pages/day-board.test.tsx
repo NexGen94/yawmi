@@ -379,6 +379,42 @@ describe('«خط اليوم» on a narrow line', () => {
     expect(within(line).getByRole('link', { name: /^جلسة أ/ })).toBeTruthy();
     for (const hidden of titles.slice(1)) expect(within(line).queryByRole('link', { name: new RegExp(`^${hidden}`) })).toBeNull();
   });
+
+  // round 7 (SHOULD): a part of a pixel short of two lanes is one lane, not two
+  it('a width a fraction short of two lanes holds one', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly cb: (entries: { contentRect: { width: number } }[]) => void) {}
+        observe(): void {
+          this.cb([{ contentRect: { width: 95.6 } }]);
+        }
+        disconnect(): void {}
+      },
+    );
+    const titles = ['جلسة أ', 'جلسة ب', 'جلسة ج', 'جلسة د'];
+    serve({ calendar: titles.map((title, i) => cal({ kind: 'focus', title, start: '09:00', end: '09:20', id: `s${i}`, source_ref: `s${i}` })) });
+    await openBoard();
+    const line = await region('خط اليوم');
+    expect((await within(line).findByRole('link', { name: /^4 أخرى عند 09:00/ })).textContent?.trim()).toBe('+4');
+  });
+
+  // round 7 (NIT): without ResizeObserver the width is measured once, so the lanes are still capped
+  it('without ResizeObserver, the width is measured once and the lanes still fold', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { width: this.classList.contains('tl-ruler') ? 100 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    try {
+      const titles = ['جلسة أ', 'جلسة ب', 'جلسة ج', 'جلسة د'];
+      serve({ calendar: titles.map((title, i) => cal({ kind: 'focus', title, start: '09:00', end: '09:20', id: `s${i}`, source_ref: `s${i}` })) });
+      await openBoard();
+      const line = await region('خط اليوم');
+      expect((await within(line).findByRole('link', { name: /^3 أخرى عند 09:00/ })).textContent?.trim()).toBe('+3');
+    } finally {
+      rect.mockRestore();
+    }
+  });
 });
 
 describe('the five states', () => {

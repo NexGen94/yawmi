@@ -174,10 +174,22 @@ for (const width of [1100, 390]) {
       };
       const more = document.querySelector<HTMLElement>('a.tl-more')!;
       const folded = Number((more.textContent ?? '').replace('+', ''));
-      return { shown: links.length - 1, folded, bad: links.filter((el) => !whole(el)).map((el) => el.textContent?.trim() ?? '') };
+      // the items' area of the hour they are in, and that hour's row
+      const evs = more.closest<HTMLElement>('.tl-hour-evs')!.getBoundingClientRect();
+      const hour = more.closest<HTMLElement>('.tl-hour')!.getBoundingClientRect();
+      return {
+        shown: links.length - 1,
+        folded,
+        bad: links.filter((el) => !whole(el)).map((el) => el.textContent?.trim() ?? ''),
+        room: { left: evs.left - hour.left, right: hour.right - evs.right },
+      };
     });
     expect(result.bad, 'links without a whole 44×44 target').toEqual([]);
     expect(result.shown + result.folded, 'every item is drawn or counted in «+N»').toBe(kinds.length);
+    // round 7: the items' area leaves the hour label's gutter on one side and the «+» column on the other, each
+    // 44px or more (the two measures of ae9b8270, put back)
+    expect(result.room.left, 'room beside the items (left)').toBeGreaterThanOrEqual(44);
+    expect(result.room.right, 'room beside the items (right)').toBeGreaterThanOrEqual(44);
     await expectTargets44(page);
   });
 }
