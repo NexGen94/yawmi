@@ -120,6 +120,23 @@ describe('the day log: search and mood filter', () => {
     fireEvent.click(screen.getByRole('button', { name: 'بحث' }));
   };
 
+  it('the search of the log is its own landmark, named apart from every other search on the page (axe landmark-unique, V3-12)', async () => {
+    serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'سفر' })])) });
+    await openLog();
+    await entriesList();
+    const landmark = screen.getByRole('search', { name: 'بحث اليوميات' });
+    expect(within(landmark).getByRole('searchbox', { name: 'بحث في اليوميات' })).toBeTruthy();
+    const names: string[] = [];
+    screen.getAllByRole('search', {
+      name: (name) => {
+        names.push(name);
+        return true;
+      },
+    });
+    expect(names.length).toBeGreaterThan(1); // the header's search is on the page too: the check compares something
+    expect(new Set(names).size).toBe(names.length);
+  });
+
   it('log_search_sends_trimmed_q', async () => {
     const s = serveJournalTab({ 'GET /v1/journal/log': () => json(logPage([item(1, TODAY, 'morning', { note: 'سفر' })])) });
     await openLog();

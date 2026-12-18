@@ -30,6 +30,8 @@ export function LogControls(props: LogControlsProps) {
       <form
         class="review-search"
         role="search"
+        // a name of its own: the header's search is a landmark of the same role on the same page (axe landmark-unique)
+        aria-label="بحث اليوميات"
         onSubmit={(event) => {
           event.preventDefault();
           onSearch();
