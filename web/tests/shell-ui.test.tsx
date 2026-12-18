@@ -167,8 +167,8 @@ describe('the app shell', () => {
 
   it.each([
     ['/day', 'اليوم'],
-    ['/day/morning', 'اليوم'],
-    ['/day/evening', 'اليوم'],
+    ['/day/morning', 'يومية الصباح'],
+    ['/day/evening', 'يومية المساء'],
     ['/habits', 'العادات'],
     ['/habits/new', 'عادة جديدة'],
     ['/habits/first', 'العادة الأولى'],
@@ -231,7 +231,7 @@ describe('the app shell', () => {
   it('keeps focus on a control inside #main when moving from /day/morning to /day/evening (I-5)', async () => {
     go('/day/morning');
     render(<App />);
-    const heading = await screen.findByRole('heading', { level: 1, name: 'اليوم' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'يومية الصباح' });
     const main = screen.getByRole('main');
     const switcher = document.createElement('button');
     switcher.type = 'button';

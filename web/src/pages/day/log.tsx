@@ -13,12 +13,13 @@ import { useQuery } from '../../data/query';
 import { fmt } from '../../lib/format';
 import { useToday } from '../../lib/use-today';
 import { listPending, onOutboxChange, type OutboxEvent } from '../../sync/outbox';
-import { Card } from '../../ui/Card';
+import { Icon } from '../../ui/Icon';
+import { sunrise } from '../../ui/icons';
 import { Segmented } from '../../ui/Segmented';
 import { StateFrame } from '../../ui/StateFrame';
-import { EnthusiasmLine } from './EnthusiasmLine';
-import { wordOf } from './enthusiasm';
-import { daysPhrase, filterLog, type LogDay, type LogFilter, logDays, logSeries, parseFilter, SERIES_DAYS } from './log-data';
+import { EnthusiasmLine, levelTop } from './EnthusiasmLine';
+import { type Level, wordOf } from './enthusiasm';
+import { byMonth, daysPhrase, filterLog, type LogDay, type LogFilter, logDays, logSeries, monthOf, parseFilter, SERIES_DAYS, seriesSummary } from './log-data';
 import { addDays } from './part';
 import './log.css';
 
@@ -32,7 +33,7 @@ const FILTERS: readonly { value: LogFilter; label: string }[] = [
 ];
 
 const EMPTY: Record<LogFilter, string> = {
-  all: 'لا شيء مسجّل بعد. يُكتب الحماس والامتنان في يومية الصباح.',
+  all: 'لا تسجيلات حماس أو امتنان بعد',
   enth: 'لا حماس مسجّل في هذه المدة.',
   grat: 'لا امتنان مسجّل في هذه المدة.',
 };
@@ -61,7 +62,7 @@ function DayRow({ row, filter }: { row: LogDay; filter: LogFilter }) {
   const showGrat = filter !== 'enth' && row.gratitude.length > 0;
   return (
     <li class="log-day">
-      <h3 class="log-date">{fmt.day(row.day)}</h3>
+      <h4 class="log-date">{fmt.day(row.day)}</h4>
       {showEnth && (
         <p class="log-line-text">
           <span class="log-key">الحماس: </span>
@@ -97,41 +98,85 @@ export default function DayLogPage() {
   const series = logSeries(days, today);
   const seriesDays = Array.from({ length: SERIES_DAYS }, (_, i) => addDays(today, i - (SERIES_DAYS - 1)));
 
+  const morningLink = (
+    <a class="btn btn-quiet" href="/day/morning">
+      <Icon icon={sunrise} size={16} />
+      يومية الصباح
+    </a>
+  );
+
   return (
     <div class="log-page">
       <div class="log-head">
-        <h1>الحماس والامتنان</h1>
-        <Segmented
-          label="عرض"
-          options={FILTERS}
-          value={filter}
-          onChange={(next) => location.route(next === 'all' ? '/day/log' : `/day/log?show=${next}`, true)}
-        />
+        <div class="log-title">
+          <h1>الحماس والامتنان</h1>
+          <p class="log-sub">الحماس والامتنان من يوميات الصباح والمساء.</p>
+        </div>
+        {morningLink}
       </div>
-      <p class="log-sub">الحماس والامتنان من يوميات الصباح والمساء.</p>
-      <StateFrame state={journal.state} stale={journal.stale} emptyText={EMPTY.all} empty={days.length === 0} onRetry={journal.reload}>
-        {filter !== 'grat' && (
-          <Card title="الحماس في آخر ثلاثين يوماً" headingLevel={2} class="log-card">
+      <StateFrame
+        state={journal.state}
+        stale={journal.stale}
+        emptyText={EMPTY.all}
+        emptyAction={morningLink}
+        empty={days.length === 0}
+        onRetry={journal.reload}
+      >
+        {/* V3-05: the line is the page's, so it stays under every filter of the list */}
+        <section class="card log-card" aria-labelledby="log-30">
+          <div class="log-card-head">
+            <h2 id="log-30" class="card-title">
+              الحماس خلال آخر 30 يوماً
+            </h2>
+            <p class="log-summary">{seriesSummary(days, today)}</p>
+          </div>
+          <div class="log-chart">
+            <ol class="log-axis-y" aria-hidden="true">
+              {([5, 4, 3, 2, 1] as const).map((v) => (
+                <li key={v} class="log-y" style={{ insetBlockStart: `${levelTop(v)}%` }}>
+                  {fmt.num(v)}
+                </li>
+              ))}
+            </ol>
             <EnthusiasmLine values={series} days={seriesDays} />
-            <p class="log-axis" aria-hidden="true">
-              <span>{fmt.day(seriesDays[0] ?? today)}</span>
-              <span>اليوم</span>
-            </p>
-          </Card>
-        )}
+          </div>
+          <p class="log-axis" aria-hidden="true">
+            <span>{fmt.day(seriesDays[0] ?? today)}</span>
+            <span>اليوم</span>
+          </p>
+          <p class="log-key-line">
+            <span>{`${fmt.num(1)} ${wordOf(1 as Level)}`}</span>
+            <span>{`${fmt.num(5)} ${wordOf(5 as Level)}`}</span>
+          </p>
+        </section>
         <section class="log-list" aria-labelledby="log-days">
-          <h2 id="log-days" class="log-h">
-            الأيام
-          </h2>
+          <div class="log-list-head">
+            <h2 id="log-days" class="log-h">
+              يوماً بيوم
+            </h2>
+            <Segmented
+              label="عرض"
+              options={FILTERS}
+              value={filter}
+              onChange={(next) => location.route(next === 'all' ? '/day/log' : `/day/log?show=${next}`, true)}
+            />
+          </div>
           {shown.length === 0 ? (
             <p class="log-empty">{EMPTY[filter]}</p>
           ) : (
             <>
-              <ol class="log-days">
-                {shown.map((row) => (
-                  <DayRow key={row.day} row={row} filter={filter} />
-                ))}
-              </ol>
+              {byMonth(shown).map((group) => (
+                <section key={group.month} class="log-month" aria-labelledby={`log-m-${group.month}`}>
+                  <h3 id={`log-m-${group.month}`} class="log-month-h">
+                    {monthOf(group.month)}
+                  </h3>
+                  <ol class="log-days">
+                    {group.rows.map((row) => (
+                      <DayRow key={row.day} row={row} filter={filter} />
+                    ))}
+                  </ol>
+                </section>
+              ))}
               <p class="log-count">{`المعروض ${daysPhrase(shown.length)} من آخر ${daysPhrase(LOG_DAYS)}`}</p>
             </>
           )}

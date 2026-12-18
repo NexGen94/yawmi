@@ -10,6 +10,8 @@ import { showHomeCard } from './home-cards';
 // is the Arabic layout: K types «ن» and / types «ظ», and, since D-171, no key of either layout opens
 // anything: «سؤال» is a button, reached with Tab.
 
+/** The words of the evening's mood faces, 1 to 5 (`MOOD_FACES` in `src/pages/day/MoodScale.tsx`, D-177). */
+const MOOD_WORDS = ['صعب', 'منخفض', 'متوسط', 'جيد', 'رائع'] as const;
 const QUESTION = 'ما حالة أهدافي هذا الأسبوع؟';
 const FAKE_LINE = 'هذا رد ثابت من مزوّد وهمي للاختبار.';
 
@@ -83,8 +85,10 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/day\/evening$/);
   await expect(page.getByRole('heading', { name: 'يومية المساء' })).toBeVisible();
-  // A day that is already closed opens as a summary: «تعديل الإغلاق» opens the form, by keyboard too.
+  // A day that is already closed opens as a summary: «تعديل الإغلاق» opens the form, by keyboard too. V3-05:
+  // the h1 is there before the day is read, so wait for the form or the summary first.
   const reopen = page.getByRole('button', { name: 'تعديل الإغلاق' });
+  await expect(reopen.or(page.getByRole('button', { name: 'إغلاق اليوم' }))).toBeVisible();
   if (await reopen.isVisible()) {
     await tabTo(page, reopen);
     await page.keyboard.press('Enter');
@@ -94,7 +98,8 @@ test('pairing, a tick, the evening journal and a question, with the keyboard alo
   // inside it.
   const first = page.getByRole('radiogroup', { name: 'المزاج' }).locator('[role="radio"][tabindex="0"]');
   await tabTo(page, first);
-  const wanted = page.getByRole('radio', { name: String(mood), exact: true });
+  // V3-05: a face is named by its word (was by its number), from «صعب» (1) to «رائع» (5)
+  const wanted = page.getByRole('radio', { name: MOOD_WORDS[mood - 1], exact: true });
   for (const arrow of ['ArrowLeft', 'ArrowRight']) {
     for (let press = 0; press < 5 && !(await wanted.isChecked()); press += 1) await page.keyboard.press(arrow);
   }
