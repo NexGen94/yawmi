@@ -6,6 +6,8 @@ import { SAFETY_TEXT } from '../src/breath/patterns';
 import { NOTHING_DUE } from '../src/goals/horizons';
 import { PUSH_UNSUPPORTED_MESSAGE } from '../src/push/enable';
 import { EMPTY_TEXT } from '../src/tasks/words';
+import { ICON_NAMES, ICONS } from '../src/ui/icon-set';
+import * as PAGE_SHAPES from '../src/ui/page-icons';
 
 // The modules that only lazy pages share (the dialog, the fields, the switch, the chips, the
 // slider, the disclosure) used to be one tiny chunk each: a page that needs five of them fetched
@@ -143,6 +145,30 @@ describe('the page-only code of a shared module', () => {
     const first = budgetLoad();
     const carriers = chunks.filter((c) => first.has(c.fileName) && c.code.includes(text)).map((c) => c.fileName);
     expect(carriers).toEqual([]);
+  });
+});
+
+// The icons that only lazy pages (and the lazy cards of the home page) draw live in ui/page-icons.ts: a shape in
+// ui/icons.ts ships in the entry for every page that imports it, the first screen's or not.
+const PAGE_ICONS = [
+  'max', 'send', 'min', 'x', 'book', 'info', 'moon', 'sunrise', 'circle', 'square', 'face1', 'face2', 'face3',
+  'face4', 'face5', 'award', 'lock', 'shield', 'back', 'grip', 'monitor', 'quote',
+] as const;
+
+describe('the icons that only lazy pages draw', () => {
+  it('are the shapes of ui/page-icons.ts', () => {
+    expect(Object.keys(PAGE_SHAPES).sort()).toEqual([...PAGE_ICONS].sort());
+  });
+
+  it('are not in the first load', () => {
+    const firstShapes = new Set(
+      ICON_NAMES.filter((n) => !(PAGE_ICONS as readonly string[]).includes(n)).flatMap((n) => ICONS[n].map(([, a]) => String(a.d ?? ''))),
+    );
+    const marks = PAGE_ICONS.flatMap((n) => ICONS[n].map(([, a]) => String(a.d ?? ''))).filter((d) => d.length > 12 && !firstShapes.has(d));
+    expect(marks.length).toBeGreaterThan(15);
+    const first = budgetLoad();
+    const code = chunks.filter((c) => first.has(c.fileName)).map((c) => c.code).join('\n');
+    expect(marks.filter((d) => code.includes(d))).toEqual([]);
   });
 });
 

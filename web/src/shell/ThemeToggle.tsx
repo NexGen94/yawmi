@@ -2,7 +2,8 @@ import type { TargetedKeyboardEvent } from 'preact';
 
 import { type Theme, useTheme } from '../settings/theme';
 import { Icon, type IconShape } from '../ui/Icon';
-import { monitor, moon, sun } from '../ui/icons';
+import { sun } from '../ui/icons';
+import { monitor, moon } from '../ui/page-icons';
 
 const OPTIONS: readonly { value: Theme; label: string; icon: IconShape }[] = [
   { value: 'system', label: 'تلقائي', icon: monitor },

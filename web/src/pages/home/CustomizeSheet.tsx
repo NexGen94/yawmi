@@ -7,7 +7,7 @@ import { onPersonChange } from '../../sync/scope';
 import { Button } from '../../ui/Button';
 import { Drawer } from '../../ui/Drawer';
 import { Icon } from '../../ui/Icon';
-import { grip, lock } from '../../ui/icons';
+import { grip, lock } from '../../ui/page-icons';
 import { Segmented } from '../../ui/Segmented';
 import { Switch } from '../../ui/Switch';
 import { CARD_TITLE, cardNote } from './cards';
