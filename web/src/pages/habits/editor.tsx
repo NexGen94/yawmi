@@ -1,6 +1,7 @@
 import { useLocation } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
+import { scopeTicket, ticketHolds } from '../../data/cache';
 import { useQuery } from '../../data/query';
 import { DRAFT_FAILED, requestDraft } from '../../habits/draft';
 import { type EditorData, editorQueryKey, loadEditorData } from '../../habits/editorData';
@@ -150,14 +151,17 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
     if (next.target_per_period !== Number(targetText)) setTargetText(String(next.target_per_period));
   };
 
-  // A draft asked for by the link (the goal page): the form fills when it comes.
+  // A draft asked for by the link (the goal page): the form fills when it comes. A draft is the person's
+  // who asked for it (SEC-7): after a change of person in this tab it fills nothing and says nothing.
   useEffect(() => {
     if (!prefill) return;
     let cancelled = false;
     setDrafting(prefill.goal);
+    const ticket = scopeTicket();
     void requestDraft(prefill.goal, { kpi: prefill.kpi, period: prefill.period }).then((result) => {
       if (cancelled) return;
       setDrafting(null);
+      if (!ticketHolds(ticket)) return;
       if (result.ok) {
         const draft = fromDraft(result.draft);
         setForm((current) => {
@@ -177,8 +181,11 @@ function EditorForm({ initial, data, prefill, chooseGoal, notice }: EditorFormPr
   const pick = async (ref: string): Promise<void> => {
     setDrafting(ref);
     setDraftMessage(null);
+    const ticket = scopeTicket();
     const result = await requestDraft(ref);
     setDrafting(null);
+    // the draft of the person who picked it: after a change of person it fills nothing (SEC-7)
+    if (!ticketHolds(ticket)) return;
     if (!result.ok) {
       setDraftMessage(DRAFT_FAILED);
       return;

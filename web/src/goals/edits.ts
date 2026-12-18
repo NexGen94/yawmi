@@ -76,7 +76,7 @@ function refusal({ response, error }: Reply, conflict: string): EditError {
 type Send<T> = (signal: AbortSignal, fetch: ReturnType<typeof scopeFetch>) => Promise<Reply & { data?: T }>;
 
 /** Runs a request with a time limit; a lost network or a timeout becomes an `EditError`. */
-async function send<T>(request: Send<T>, conflict = FAILED_MESSAGE): Promise<T> {
+async function send<T>(request: Send<T>, conflict = FAILED_MESSAGE, bound?: ReturnType<typeof scopeFetch>): Promise<T> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new EditError(OFFLINE_NOTE);
   // The scope this request is for, taken before it goes out (SEC-5): every edit, creation and undo reply
   // passes through here, so a reply that comes back after the person changed, or the session ended,
@@ -86,8 +86,9 @@ async function send<T>(request: Send<T>, conflict = FAILED_MESSAGE): Promise<T> 
   // The ticket guards what is kept, never what is sent: a stale tab was just moved to the stored
   // person, and this page's input belongs to the previous one, so nothing goes out.
   if (!mayAct()) throw new EditError(FAILED_MESSAGE);
-  // The request is tied to the same person: a refresh that brings another person's token sends nothing.
-  const fetch = scopeFetch();
+  // The request is tied to the same person: a refresh that brings another person's token sends nothing. A caller
+  // whose requests belong together (a read, then the write it decides) passes the one `fetch` it took for them.
+  const fetch = bound ?? scopeFetch();
   try {
     const result = await request(AbortSignal.timeout(EDIT_TIMEOUT_MS), fetch);
     if (!ticketHolds(ticket)) throw new EditError(FAILED_MESSAGE);
@@ -143,14 +144,14 @@ export const linkOfHabit = (habit: { goal_ref?: string | null; outcome?: string 
 });
 
 /** `PATCH /v1/habits/{code}` with the link alone: the habit's other fields stay as they are. */
-export function linkHabit(code: string, link: HabitLink): Promise<unknown> {
-  return send((signal, fetch) => api.PATCH('/v1/habits/{code}', { params: { path: { code } }, body: link, signal, fetch }));
+export function linkHabit(code: string, link: HabitLink, bound?: ReturnType<typeof scopeFetch>): Promise<unknown> {
+  return send((signal, fetch) => api.PATCH('/v1/habits/{code}', { params: { path: { code } }, body: link, signal, fetch }), FAILED_MESSAGE, bound);
 }
 
 /** The link habit `code` has on the server now (`GET /v1/habits`; there is no read of one habit), or undefined when it
  *  is not there. */
-export async function currentLink(code: string): Promise<HabitLink | undefined> {
-  const habits = await send((signal, fetch) => api.GET('/v1/habits', { signal, fetch }));
+export async function currentLink(code: string, bound?: ReturnType<typeof scopeFetch>): Promise<HabitLink | undefined> {
+  const habits = await send((signal, fetch) => api.GET('/v1/habits', { signal, fetch }), FAILED_MESSAGE, bound);
   const habit = habits.find((h) => h.code === code);
   return habit === undefined ? undefined : linkOfHabit(habit);
 }
