@@ -289,6 +289,55 @@
   vertical-align: top;
 }
 
+/* On a phone the goals table is a list of cards (3.7.3): a row is a card, each cell under its column's name; the
+   head stays for screen readers only. */
+@media (width < 640px) {
+  .goals-table .table-scroll {
+    max-block-size: none;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .goals-table .data-table thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .goals-table .data-table tbody {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  .goals-table .data-table tr {
+    display: grid;
+    gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4);
+    border: 1px solid var(--hair);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+  }
+
+  .goals-table .data-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 8em) minmax(0, 1fr);
+    gap: var(--sp-3);
+    padding: 0;
+    border: 0;
+  }
+
+  .goals-table .data-table td::before {
+    content: attr(data-label);
+    color: var(--ink-3);
+    font-size: var(--fs-small);
+  }
+}
+
 .data-table th {
   position: sticky;
   inset-block-start: 0;

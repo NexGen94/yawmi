@@ -974,6 +974,26 @@ describe('«الأقرب استحقاقاً»: done and a new date in the row (V
   });
 });
 
+describe('the goals table on a phone (V3-07, 3.7.3)', () => {
+  it('each cell carries its column name, so a row can stand as a card; the table keeps its roles', async () => {
+    await open('/goals?view=table&table=milestones');
+    const table = document.querySelector('.goals-table .data-table') as HTMLElement;
+    await waitFor(() => expect(table.querySelectorAll('tbody tr').length).toBeGreaterThan(0));
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent);
+    const first = table.querySelector('tbody tr') as HTMLElement;
+    expect([...first.querySelectorAll('td')].map((td) => td.getAttribute('data-label'))).toEqual(heads);
+    expect(first.getAttribute('role')).toBe('row');
+    expect(first.querySelector('td')?.getAttribute('role')).toBe('cell');
+  });
+
+  it('under 640px the rows are cards: the head is hidden from sight and each cell shows its column name', () => {
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/goals/goals.css'), 'utf8');
+    const phone = css.split('@media (width < 640px)').slice(1).join('');
+    expect(phone).toMatch(/\.goals-table \.data-table tr\s*\{[^}]*display:\s*grid/);
+    expect(phone).toMatch(/\.goals-table \.data-table td::before\s*\{[^}]*content:\s*attr\(data-label\)/);
+  });
+});
+
 describe('«الجارية» narrows every view (V3-07)', () => {
   const plan = () => {
     const base = goals();

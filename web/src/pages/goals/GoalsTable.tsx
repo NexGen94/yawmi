@@ -112,22 +112,25 @@ export function GoalsTable({ goals, table, columns, online, columnsKnown, column
         <p class="goals-table-none">{`لا صفوف في جدول ${TABLE_LABELS[table]}.`}</p>
       ) : (
         <section class="table-scroll" aria-label={`جدول ${TABLE_LABELS[table]}، قابل للتمرير`}>
-          <table class="data-table">
+          {/* explicit roles: on a phone the rows are drawn as cards (display changes), and the table must stay a table */}
+          <table class="data-table" role="table">
             <caption class="visually-hidden">{`جدول ${TABLE_LABELS[table]}`}</caption>
-            <thead>
-              <tr>
+            <thead role="rowgroup">
+              <tr role="row">
                 {shown.map((key) => (
-                  <th key={key} scope="col">
+                  <th key={key} scope="col" role="columnheader">
                     {labelOf(table, key)}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody role="rowgroup">
               {rows.map((row) => (
-                <tr key={keyOf(row)}>
+                <tr key={keyOf(row)} role="row">
                   {shown.map((key) => (
-                    <td key={key}>{cellOf(table, row, key)}</td>
+                    <td key={key} role="cell" data-label={labelOf(table, key)}>
+                      {cellOf(table, row, key)}
+                    </td>
                   ))}
                 </tr>
               ))}
