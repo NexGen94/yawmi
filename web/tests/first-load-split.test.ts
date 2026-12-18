@@ -14,6 +14,9 @@ import * as target from '../src/goals/target';
 import * as guard from '../src/ai/guard';
 import * as motion from '../src/settings/motion';
 import * as theme from '../src/settings/theme';
+import * as progressState from '../src/progress/state';
+import * as habitAmount from '../src/habits/amount';
+import * as goalsData from '../src/goals/data';
 import * as dueWord from '../src/tasks/due-word';
 import * as words from '../src/tasks/words';
 
@@ -51,6 +54,10 @@ describe('the small modules of the first load', () => {
     // the first load applies the saved theme and motion (main.tsx); the controls that change them: *-choice.ts
     expect(Object.keys(theme).sort()).toEqual(['THEME_KEY', 'applyTheme', 'readTheme']);
     expect(Object.keys(motion).sort()).toEqual(['MOTION_KEY', 'applyMotion', 'readMotion']);
+    // the habits page's filter counts (progress/filter.ts), a habit's periods and challenge in words
+    // (habits/periods-text.ts), and the browser's online state the pages read (lib/use-online.ts)
+    const helpers = ['challengeText', 'countByFilter', 'matchesFilter', 'periodsText', 'useOnline'];
+    expect([progressState, habitAmount, goalsData].flatMap((m) => Object.keys(m)).filter((name) => helpers.includes(name))).toEqual([]);
   });
 
   it('keep the push subscription flow apart from what the home page and the session use', () => {

@@ -6,7 +6,7 @@ import { UNAVAILABLE_TEXT } from '../../ai/lines';
 import { InsightCard } from '../../ai/InsightCard';
 import { type AiResult, unwrapAi, useAi } from '../../ai/useAi';
 import { api } from '../../api/client';
-import { useOnline } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import type { Day } from '../../domain/types';
 import { OFFLINE_NOTE } from '../../lib/notes';
 import { storedLines } from '../../review/stored';

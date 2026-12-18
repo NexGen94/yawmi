@@ -15,7 +15,8 @@ import { type BreathEndedPayload, breathPayload, type Feeling } from '../../brea
 import { scopeTicket } from '../../data/cache';
 import { endBreath } from '../../data/events';
 import { clearFollowUp, takeFollowUp, useFollowUp } from '../../focus/start';
-import { useOnline, useToday } from '../../goals/data';
+import { useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import { navigate } from '../../lib/navigate';
 import { userToday } from '../../lib/today';
 import { fmt } from '../../lib/format';

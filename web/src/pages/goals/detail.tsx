@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 
 import { PaceLine, paceNum, shownEnd } from '../../charts/PaceLine';
-import { useOnline, useToday } from '../../goals/data';
+import { useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import {
   CHANGED_SINCE,
   currentLink,
