@@ -10,7 +10,7 @@ import { resolveGoal, titleOf } from '../../goals/target';
 import { STEP } from '../../habits/HabitRow';
 import { setHabitGoal } from '../../habits/save';
 import type { HabitOut } from '../../habits/types';
-import type { HabitTodayItem } from '../../habits/useHabitsToday';
+import { countsInRing, type HabitTodayItem } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -45,7 +45,7 @@ export function TodayCard({ item, live, canRest, restLine, onTick, onAdd, onUnti
   return (
     <Card title="اليوم">
       <div class="today-ring-row">
-        <Ring value={item.progress.completion} label={ringLabel} size={88} />
+        {countsInRing(habit) && <Ring value={item.progress.completion} label={ringLabel} size={88} />}
         <div class="today-ring-actions">
           <div class="detail-actions">
             {!done && (

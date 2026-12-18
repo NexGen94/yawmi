@@ -158,6 +158,13 @@ describe('habit detail v3: logging from the page', () => {
     expect(within(today).getByRole('img', { name: 'تقدّم اليوم: 22%' })).toBeTruthy();
   });
 
+  it('an abstain habit has no ring in «اليوم»: a clean day is not a share done (countsInRing)', async () => {
+    const sugar = habit('sugar', 'ترك السكر', { polarity: 'abstain', start_day: '2026-11-01' });
+    await open([sugar], 'sugar');
+    const today = screen.getByRole('region', { name: 'اليوم' });
+    expect(within(today).queryByRole('img', { name: /^تقدّم/ })).toBeNull();
+  });
+
   it('«+5 دقائق» adds to the day’s value of a duration habit', async () => {
     await open([ENGLISH], 'english', [{ habit_code: 'english', day: DAY, status: 'done', value: 10 }]);
     const today = screen.getByRole('region', { name: 'اليوم' });
