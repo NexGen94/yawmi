@@ -257,6 +257,13 @@ function HabitsBoard() {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  // the toast speaks for the rest note first, then the log note, then the grace note
+  const restAction = restNote?.undoable ? { label: 'تراجع', onAction: () => void undoRest() } : undefined;
+  const toastAction = restNote ? restAction : note.action;
+  let toastDismiss: (() => void) | undefined;
+  if (restNote) toastDismiss = () => setRestNote(null);
+  else if (note.message) toastDismiss = note.dismiss;
+  else if (grace.message) toastDismiss = grace.dismiss;
   return (
     <>
       <div class="habits-head">
@@ -352,8 +359,8 @@ function HabitsBoard() {
       />
       <Toast
         message={restNote?.message ?? (note.message || (grace.message ?? ''))}
-        action={restNote ? (restNote.undoable ? { label: 'تراجع', onAction: () => void undoRest() } : undefined) : note.action}
-        onDismiss={restNote ? () => setRestNote(null) : note.message ? note.dismiss : grace.message ? grace.dismiss : undefined}
+        action={toastAction}
+        onDismiss={toastDismiss}
       />
     </>
   );

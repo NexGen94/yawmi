@@ -249,7 +249,7 @@ describe('the route of the session', () => {
     const before = history.length;
     await startSession();
     await waitFor(() => expect(location.pathname).toBe('/focus/session'));
-    expect(history.length).toBe(before);
+    expect(history).toHaveLength(before);
     await at(10);
     press('إنهاء');
     fireEvent.click(await screen.findByRole('button', { name: 'حفظ الجلسة' }));
