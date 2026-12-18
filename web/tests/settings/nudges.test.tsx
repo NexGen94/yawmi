@@ -178,6 +178,25 @@ describe('the smart nudges section', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: '2' }).getAttribute('aria-checked')).toBe('true'));
   });
 
+  it('turned off on another device, the limit they had here still comes back after a reload', async () => {
+    render(<NudgesSection />);
+    fireEvent.click(screen.getByRole('radio', { name: '3' }));
+    await waitFor(async () => expect(await queued()).toHaveLength(1));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    // the other device turns them off; this one hears it
+    const value = { tone: 'calm', daily_limit: 0, quiet_from: '22:00', quiet_to: '07:00' };
+    const data = { quick_rail: null, favorites: null, home_layout: null, nudges: { value, updated_at: '2099-01-01T00:00:00.000Z' } };
+    applySynced(data as unknown as Parameters<typeof applySynced>[0], scopeTicket());
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' }).getAttribute('aria-checked')).toBe('false'));
+    await act(async () => {
+      cleanup();
+    });
+    render(<NudgesSection />);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    fireEvent.click(screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: '3' }).getAttribute('aria-checked')).toBe('true'));
+  });
+
   it('a newer value from another device is shown, and forgotten on a change of person', async () => {
     render(<NudgesSection />);
     const value = { tone: 'direct', daily_limit: 4, quiet_from: '21:00', quiet_to: '06:30' };

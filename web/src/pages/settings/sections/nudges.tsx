@@ -70,10 +70,11 @@ export function NudgesSection() {
       live = false;
     };
   }, []);
-  const turn = (next: boolean): void => {
-    if (!next) rememberLastOn(nudges.daily_limit);
-    change({ daily_limit: next ? lastOn.current : 0 });
-  };
+  // kept whenever it is in force, so an off that comes from another device still leaves it here
+  useEffect(() => {
+    if (on) rememberLastOn(nudges.daily_limit);
+  }, [on, nudges.daily_limit]);
+  const turn = (next: boolean): void => change({ daily_limit: next ? lastOn.current : 0 });
   const titleId = useId();
   const examplesId = useId();
   // a part of the notifications card, with its own link (`?section=nudges` focuses its heading)
