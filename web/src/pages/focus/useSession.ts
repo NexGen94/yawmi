@@ -264,6 +264,8 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
               setSession(null);
               setEndedAt(null);
               setDiscarding(false);
+              // the other tabs read the store again: their bars and pages let the session go at once
+              signalFocus();
             });
         }, discardWindow.ms);
       }),
@@ -323,6 +325,8 @@ export function useFocusSession(habits: UseHabitsToday, onChanged: () => Promise
         await clearSession();
         setSession(null);
         setEndedAt(null);
+        // the other tabs read the store again: their bars and pages let the session go at once
+        signalFocus();
         let habit: string | null = null;
         if (habitCode && minutes > 0) {
           if (!ticketHolds(ticket)) return;

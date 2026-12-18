@@ -14,6 +14,7 @@ import { allPlansQueryKey } from '../../src/pages/focus/plans';
 import { loadEnding, loadSession } from '../../src/focus/timer';
 import { resetCalendar, setCalendar } from '../../src/lib/calendar';
 import { setDigits } from '../../src/lib/format';
+import { FOCUS_KEY } from '../../src/shell/tabs';
 import FocusPage from '../../src/pages/focus/index';
 import { discardWindow } from '../../src/pages/focus/useSession';
 import { zoneName } from '../../src/settings/zones';
@@ -222,6 +223,44 @@ describe('ending a session', () => {
     const payload = (await ofType('focus_ended'))[0]?.payload ?? {};
     expect('focus_rating' in payload).toBe(false);
     expect('next_step' in payload).toBe(false);
+  });
+
+  // the other tabs read the store again when told: their bars and pages let the session go at once
+  const focusSignals = (setItem: { mock: { calls: unknown[][] } }): number => setItem.mock.calls.filter(([key]) => key === FOCUS_KEY).length;
+
+  it('a save tells the other tabs', async () => {
+    const setItem = vi.spyOn(localStorage, 'setItem');
+    routeFocus(fetchMock);
+    renderPage();
+    await start();
+    await moveClockTo(at(12));
+    click('إنهاء');
+    await screen.findByRole('button', { name: 'حفظ الجلسة' });
+    await waitFor(() => expect(focusSignals(setItem)).toBeGreaterThan(0)); // the end itself is told
+    const before = focusSignals(setItem);
+    click('حفظ الجلسة');
+    await waitFor(async () => expect(await ofType('focus_ended')).toHaveLength(1));
+    await waitFor(() => expect(focusSignals(setItem)).toBeGreaterThan(before));
+  });
+
+  it('a discard tells the other tabs once it is done', async () => {
+    const window0 = discardWindow.ms;
+    discardWindow.ms = 30;
+    try {
+      const setItem = vi.spyOn(localStorage, 'setItem');
+      routeFocus(fetchMock);
+      renderPage();
+      await start();
+      await moveClockTo(at(12));
+      click('إنهاء');
+      fireEvent.click(await screen.findByRole('button', { name: 'تجاهل الجلسة' }));
+      await screen.findByRole('button', { name: 'تراجع' });
+      const before = focusSignals(setItem);
+      await waitFor(async () => expect(await loadSession()).toBeNull());
+      await waitFor(() => expect(focusSignals(setItem)).toBeGreaterThan(before));
+    } finally {
+      discardWindow.ms = window0;
+    }
   });
 
   it('«تجاهل الجلسة» keeps the session for an undo window, and «تراجع» brings the wrap-up back with the same minutes', async () => {
