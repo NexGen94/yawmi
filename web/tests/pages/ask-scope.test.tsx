@@ -28,9 +28,9 @@ vi.mock('../../src/sync/outbox', async (original) => ({
 const QUESTION = 'ما سرّ أسبوع الأول؟';
 const ANSWER = 'القراءة أعلى في أيام المشي.';
 /** The lead line of the empty assistant (V3-10A): nothing asked, nothing answered. */
-const LEAD = 'سؤال عن الأيام المسجّلة والمهام والأهداف، بإجابات تذكر مصادرها.';
+const LEAD = 'سؤال عن الأيام المسجّلة والعادات والأهداف، بإجابات تذكر مصادرها.';
 /** What a turn says while the provider answers (was «جارٍ التحليل» before V3-10A). */
-const LOADING = 'جارٍ القراءة من المهام والعادات والأهداف';
+const LOADING = 'جارٍ القراءة من العادات والأهداف والأيام المسجّلة';
 
 beforeEach(() => {
   closeDb();

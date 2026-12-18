@@ -11,6 +11,8 @@ import { navigate } from '../../src/lib/navigate';
 import { userToday } from '../../src/lib/today';
 import { closeDb } from '../../src/sync/outbox';
 import { card, coded, consent, consentRequired, grounded, json, settings, stubServer, type Handler } from '../helpers/ai-fixtures';
+import { milestone, outcome } from '../helpers/goals-fixtures';
+import { due, habit, todayOut } from '../helpers/today-fixtures';
 
 // V3-10A (D-171 #4 phase A, #6): «مساعد يومي», opened by the header's «سؤال» (and the phone capsule's), a side panel over
 // the page and a full-width page at /ask. Read only: the browser sends the question and the range, nothing else.
@@ -36,7 +38,7 @@ afterEach(() => {
 const QUOTA = 'بلغ استخدام الذكاء اليوم حدّه: 3 من 3. يتجدّد الرصيد عند منتصف الليل بالتوقيت المحلي. وتبقى الكتابة والعادات والأهداف وملخص اليوم عند إغلاقه متاحةً كالمعتاد.';
 const RATE = 'طلبات الذكاء متقاربة جداً؛ يمكن المحاولة بعد دقيقة.';
 const LINE_2 = 'المحطة G-00000001 متأخرة يومين.';
-const LEAD = 'سؤال عن الأيام المسجّلة والمهام والأهداف، بإجابات تذكر مصادرها.';
+const LEAD = 'سؤال عن الأيام المسجّلة والعادات والأهداف، بإجابات تذكر مصادرها.';
 const DIALOG = 'مساعد يومي';
 
 // D-171: no key opens the assistant; the button does (and `openAsk()` for the pages that call it, such as the home card).
@@ -44,8 +46,27 @@ const ctrlK = (): boolean => fireEvent.keyDown(document, { code: 'KeyK', key: '�
 
 const me = (isOwner: boolean) => () => json({ id: '0193a000-0000-7000-8000-000000000001', email: null, is_owner: isOwner });
 
+/** The goals as `GET /v1/goals` gives them. */
+const goalsOut = (over: { outcomes?: unknown[]; milestones?: unknown[] } = {}) => ({ outcomes: [], milestones: [], cards: [], cycles: [], ...over });
+
+/** The habits of today: what the home page and the suggestions read (`GET /v1/today`, `/v1/habits`, `/v1/habit-logs`). */
+const habitRoutes = (habits: ReturnType<typeof habit>[]): Record<string, Handler> => ({
+  'GET /v1/today': () => json(todayOut(habits, { day: userToday(), habits_due: habits.map(due) })),
+  'GET /v1/habits': () => json(habits),
+  'GET /v1/habit-logs': () => json({ logs: [] }),
+});
+
+/** A day `n` days from today on the person's calendar (negative: before). */
+const shift = (n: number): string => {
+  const d = new Date(`${userToday()}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
 function serve(over: Record<string, Handler> = {}) {
   return stubServer({
+    'GET /v1/goals': () => json(goalsOut()),
+    ...habitRoutes([]),
     'GET /v1/settings': () => json(settings()),
     'GET /v1/ai/consent': () => json(consent({ granted: true })),
     'POST /v1/ask': () => json(grounded()),
@@ -75,17 +96,6 @@ async function openPage(): Promise<HTMLElement> {
   await screen.findByLabelText('السؤال');
   return screen.getByRole('main');
 }
-
-const task = (id: string, title: string, due: string | null, doneAt: string | null = null) => ({
-  id,
-  goal_ref: null,
-  title,
-  due_day: due,
-  done_at: doneAt,
-  position: 0,
-  archived: false,
-  note: null,
-});
 
 describe('the panel: opening and closing', () => {
   it('Ctrl+K and / open nothing (D-171): the button is the way', async () => {
@@ -219,7 +229,7 @@ describe('the panel moves to the full page and back', () => {
     serve({ 'POST /v1/ask': () => gate, 'GET /v1/ai/consent': () => json(consent()) });
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    await within(dialog).findByText('جارٍ القراءة من المهام والعادات والأهداف');
+    await within(dialog).findByText('جارٍ القراءة من العادات والأهداف والأيام المسجّلة');
     fireEvent.click(within(dialog).getByRole('button', { name: 'توسيع إلى صفحة كاملة' }));
     await waitFor(() => expect(location.pathname).toBe('/ask'));
     await act(async () => {
@@ -379,20 +389,52 @@ describe('the empty state', () => {
     expect(names[3]).toMatch(/^أي هدف يحتاج انتباهاً؟/);
   });
 
-  it('the suggestions read the live tasks: the open ones of today and the late ones', async () => {
-    const today = userToday();
+  // V3-10A fix round 1 (item 4): the answer reads habits, milestones, goals and the recorded days, never the task list
+  // (api/yawmi/ai/grounding.py, the source table). So the lines under the suggestions read the same: a count of tasks
+  // would promise what the answer cannot see.
+  it('the suggestions read what the answer reads: the late milestones, the habits of today, the nearest milestone', async () => {
     serve({
-      'GET /v1/tasks': () =>
-        json({
-          items: [task('t1', 'إرسال العرض', '2020-01-01'), task('t2', 'مكالمة', today), task('t3', 'قراءة', today), task('t4', 'تم', today, new Date().toISOString())],
-          next_cursor: null,
-        }),
+      'GET /v1/goals': () =>
+        json(
+          goalsOut({
+            outcomes: [outcome('G-00000001')],
+            milestones: [
+              milestone('m1', 'مراجعة الميزانية', { due_date: shift(-3) }),
+              milestone('m2', 'خطة التمرين', { due_date: shift(-1) }),
+              milestone('m3', 'منجزة قديمة', { due_date: shift(-5), done: true }),
+              milestone('m4', 'اختبار المستوى', { due_date: shift(4) }),
+              milestone('m5', 'بعيدة', { due_date: shift(30) }),
+            ],
+          }),
+        ),
+      ...habitRoutes([habit('walk', 'المشي'), habit('read', 'القراءة')]),
     });
     const dialog = await openPanel();
     const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
-    await waitFor(() => expect(list.textContent).toContain('المتأخر: مهمة واحدة، إرسال العرض'));
-    expect(list.textContent).toContain('المفتوح اليوم: مهمتان');
-    expect(list.textContent).toContain('المنجز في آخر 7 أيام: مهمة واحدة');
+    await waitFor(() => expect(list.textContent).toContain('المتأخر: محطتان، أولها مراجعة الميزانية'));
+    await waitFor(() => expect(list.textContent).toContain('عادات اليوم: 0 من 2'));
+    expect(list.textContent).toContain('أقرب محطة: اختبار المستوى');
+    expect(list.textContent).not.toMatch(/مهم(ة|تان|ات)/);
+  });
+
+  it('one late milestone is named alone, and none is said plainly', async () => {
+    serve({ 'GET /v1/goals': () => json(goalsOut({ outcomes: [outcome('G-00000001')], milestones: [milestone('m1', 'مراجعة الميزانية', { due_date: shift(-2) })] })) });
+    const dialog = await openPanel();
+    const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
+    await waitFor(() => expect(list.textContent).toContain('المتأخر: محطة واحدة، مراجعة الميزانية'));
+  });
+
+  it('an account with habits and goals but no task is not a first run: the four suggestions stay', async () => {
+    serve({
+      'GET /v1/tasks': () => json({ items: [], next_cursor: null }),
+      'GET /v1/goals': () => json(goalsOut({ outcomes: [outcome('G-00000001')] })),
+      ...habitRoutes([habit('walk', 'المشي')]),
+    });
+    const dialog = await openPanel();
+    const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
+    await waitFor(() => expect(list.textContent).toContain('عادات اليوم: 0 من 1'));
+    expect(within(list).getAllByRole('button')).toHaveLength(4);
+    expect(within(list).queryByRole('button', { name: /اقتراح أول عادة صغيرة/ })).toBeNull();
   });
 
   it('a new account with nothing yet gets the two first-run suggestions', async () => {
@@ -404,11 +446,21 @@ describe('the empty state', () => {
     expect(within(list).getByRole('button', { name: /ترتيب أول يوم/ })).toBeTruthy();
   });
 
+  it('the week card asks over the last seven days even when another range is chosen', async () => {
+    const s = serve();
+    const dialog = await openPanel();
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'آخر 30 يوماً' }));
+    const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
+    fireEvent.click(within(list).getByRole('button', { name: /^مراجعة هذا الأسبوع/ }));
+    await waitFor(() => expect(s.of('POST', '/v1/ask')).toHaveLength(1));
+    expect(s.of('POST', '/v1/ask')[0]?.body).toEqual({ question: 'كيف كان هذا الأسبوع؟', range: '7d' });
+  });
+
   it('a suggestion sends its fixed question, with the range and nothing of the data it shows', async () => {
-    const s = serve({ 'GET /v1/tasks': () => json({ items: [task('t1', 'إرسال العرض', '2020-01-01')], next_cursor: null }) });
+    const s = serve({ 'GET /v1/goals': () => json(goalsOut({ milestones: [milestone('m1', 'مراجعة الميزانية', { due_date: shift(-2) })] })) });
     const dialog = await openPanel();
     const list = within(dialog).getByRole('list', { name: 'مقترحات من بيانات اليوم' });
-    await waitFor(() => expect(list.textContent).toContain('إرسال العرض'));
+    await waitFor(() => expect(list.textContent).toContain('مراجعة الميزانية'));
     fireEvent.click(within(list).getByRole('button', { name: /^ما المتأخر الآن؟/ }));
     await waitFor(() => expect(s.of('POST', '/v1/ask')).toHaveLength(1));
     expect(s.of('POST', '/v1/ask')[0]?.body).toEqual({ question: 'ما المتأخر الآن؟', range: '7d' });
@@ -531,6 +583,20 @@ describe('the privacy line and the quota', () => {
     await waitFor(() => expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).toContain('«رسالتي» و«رؤيتي»'));
   });
 
+  it('a consent changed while the panel was closed (the settings, another tab) is read again when it opens', async () => {
+    let state = consent({ granted: true });
+    serve({ 'GET /v1/ai/consent': () => json(state) });
+    const dialog = await openPanel();
+    await waitFor(() => expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).toContain('إلى Anthropic'));
+    expect(within(dialog).getByText(/قد يخطئ المساعد/).textContent).not.toContain('رسالتي');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    state = consent({ granted: true, personal_text: true });
+    fireEvent.click(screen.getByRole('button', { name: 'سؤال' }));
+    const again = await screen.findByRole('dialog', { name: DIALOG });
+    await waitFor(() => expect(within(again).getByText(/قد يخطئ المساعد/).textContent).toContain('«رسالتي» و«رؤيتي»'));
+  });
+
   it('the line links to the AI settings, and from the panel the link closes it before going there', async () => {
     serve();
     const dialog = await openPanel();
@@ -562,12 +628,12 @@ describe('the states of a reply', () => {
     serve({ 'POST /v1/ask': () => new Promise<Response>((resolve) => (release = resolve)) });
     const dialog = await openPanel();
     await ask(dialog, 'س');
-    const busy = await within(dialog).findByText('جارٍ القراءة من المهام والعادات والأهداف');
+    const busy = await within(dialog).findByText('جارٍ القراءة من العادات والأهداف والأيام المسجّلة');
     expect(busy.closest('[aria-busy="true"]')).toBeTruthy();
     expect((within(dialog).getByRole('button', { name: 'إرسال' }) as HTMLButtonElement).disabled).toBe(true);
     release(json(grounded()));
     await within(dialog).findByText(LINE_2);
-    expect(within(dialog).queryByText('جارٍ القراءة من المهام والعادات والأهداف')).toBeNull();
+    expect(within(dialog).queryByText('جارٍ القراءة من العادات والأهداف والأيام المسجّلة')).toBeNull();
   });
 
   it('a 503 for an account that is not the owner is a calm «المساعد غير متاح», never the raw error', async () => {

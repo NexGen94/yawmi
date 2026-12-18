@@ -83,11 +83,13 @@ function SettingsLink({ onLeave, class: cls }: LeaveProps & { class: string }) {
   );
 }
 
-export const LEAD = 'سؤال عن الأيام المسجّلة والمهام والأهداف، بإجابات تذكر مصادرها.';
-const LOADING = 'جارٍ القراءة من المهام والعادات والأهداف';
+// What the answer reads (api/yawmi/ai/grounding.py): the habits, the milestones and goals, and the recorded days
+// (journal, mood, focus, breath). Never the task list, so no line here promises it.
+export const LEAD = 'سؤال عن الأيام المسجّلة والعادات والأهداف، بإجابات تذكر مصادرها.';
+const LOADING = 'جارٍ القراءة من العادات والأهداف والأيام المسجّلة';
 
 /** Two questions to follow an answer with: fixed texts, so nothing of the answer travels with them. */
-const FOLLOW_UPS = ['ما المتأخر الآن؟', 'أي هدف يحتاج انتباهاً؟', 'ما الترتيب المقترح لمهام اليوم؟'] as const;
+const FOLLOW_UPS = ['ما المتأخر الآن؟', 'أي هدف يحتاج انتباهاً؟', 'ما الترتيب المقترح لليوم؟'] as const;
 
 function settle(result: AiResult<GroundedInsight>, lines: 1 | 2): TurnPhase {
   switch (result.kind) {
@@ -281,7 +283,7 @@ export function AskBody({ onExpand, onLeave }: AskBodyProps) {
           <h3 class="ask-hello">{userHour() < 12 ? 'صباح الخير' : 'مساء الخير'}</h3>
           <p class="ask-lead">{LEAD}</p>
           <p class="ask-note">في هذه المرحلة: قراءة وإجابة فقط، دون تعديل على البيانات.</p>
-          <Suggestions disabled={busy} onAsk={(q) => asker.ask(q)} />
+          <Suggestions disabled={busy} onAsk={(q, range) => asker.ask(q, range)} />
         </div>
       ) : (
         <ol class="ask-turns" aria-label="المحادثة">
@@ -370,7 +372,7 @@ export function AskFoot({ place, onLeave }: AskFootProps) {
           value={s.draft}
           maxLength={QUESTION_MAX}
           disabled={closed}
-          placeholder="سؤال عن الأيام أو المهام أو الأهداف"
+          placeholder="سؤال عن الأيام أو العادات أو الأهداف"
           error={missing ? 'يلزم نص السؤال.' : undefined}
           onInput={(text) => {
             setDraft(text);
