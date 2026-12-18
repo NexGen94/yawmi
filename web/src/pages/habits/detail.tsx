@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 
 import { getWeekStart } from '../../lib/calendar';
 import { Heatmap } from '../../charts/Heatmap';
@@ -20,13 +20,13 @@ import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday
 import { IndicatorPanel } from '../../indicators/IndicatorPanel';
 import { useIndicators } from '../../indicators/data';
 import { fmt } from '../../lib/format';
-import { onPersonChange, type ScopeTicket, scopeTicket, ticketHolds } from '../../sync/scope';
 import { habitIndicator } from '../../progress/indicator';
 import type { HabitState } from '../../progress/state';
 import { LinkButton } from '../home/LinkButton';
 import { Badge } from '../../ui/Badge';
 import { goalOf, PlanCard, TodayCard } from './detail-parts';
 import { LogCard } from './LogCard';
+import { useMissedDay } from './useMissedDay';
 import { PatternsCard } from './PatternsCard';
 import { Button } from '../../ui/Button';
 import { Card } from '../../ui/Card';
@@ -188,6 +188,17 @@ function cycleLengthFor(goals: Parameters<typeof cycleLengthOf>[0] | undefined, 
   return goals === undefined || cycle == null ? undefined : cycleLengthOf(goals, cycle);
 }
 
+/** One live region: the note of an archive, else of a missed day, else of a log. */
+function toastOf(
+  archive: { done: { message: string; undo?: () => void } | null; dismiss(): void },
+  missed: ToastProps | null,
+  log: ToastProps,
+): ToastProps {
+  const { done } = archive;
+  if (done) return { message: done.message, action: done.undo && { label: 'تراجع', onAction: done.undo }, onDismiss: archive.dismiss };
+  return missed ?? log;
+}
+
 /** A rest or a skip is neutral: it is not counted, and the chain stays. */
 function restLineOf(item: HabitTodayItem | undefined): string | undefined {
   if (item?.statusToday === 'vacation') return 'يوم راحة اليوم: لا تُحسب، والسلسلة باقية.';
@@ -328,43 +339,10 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
     progress.reload();
     kept.reload();
   };
-  // A missed day just logged: said in the page's toast, with «تراجع» while it waits in the outbox.
-  // Its «تراجع» always carries the ticket of the person who logged it: one without the other cannot be made.
-  const [missed, setMissed] = useState<{ message: string; undo?: { eventId: string; ticket: ScopeTicket } } | null>(null);
-  // Its «تراجع» is the person's who logged it: a change of person drops it (SEC-7).
-  useEffect(() => onPersonChange(() => setMissed(null)), []);
+  // A past day logged from «السجل»: its note and «تراجع», each save under its own ticket (SEC-7).
+  const missed = useMissedDay(habits);
   // The part shown on a phone (A5-82); the two columns of a wide page show all three.
   const [part, setPart] = useState<Part>('overview');
-  // A log made since (a tick, a skip, a rest) has its own note: the missed day's goes.
-  useEffect(() => {
-    if (habits.last) setMissed(null);
-  }, [habits.last]);
-  const undoMissed = async (undo: { eventId: string; ticket: ScopeTicket }): Promise<void> => {
-    if (!ticketHolds(undo.ticket)) {
-      setMissed(null);
-      return;
-    }
-    const taken = await habits.undo(undo.eventId);
-    // the person may have changed during the undo: their page says nothing of it
-    if (!ticketHolds(undo.ticket)) {
-      setMissed(null);
-      return;
-    }
-    setMissed(taken ? null : { message: 'أُرسل التسجيل؛ التصحيح بتسجيل ذلك اليوم من جديد' });
-    habits.reload();
-  };
-
-  // One live region: the note of an archive, else of a missed day, else of a log.
-  const toastOf = (): ToastProps => {
-    const done = archive.done;
-    if (done) return { message: done.message, action: done.undo && { label: 'تراجع', onAction: done.undo }, onDismiss: archive.dismiss };
-    if (missed) {
-      const { undo } = missed;
-      const action = undo === undefined ? undefined : { label: 'تراجع', onAction: () => void undoMissed(undo) };
-      return { message: missed.message, action, onDismiss: () => setMissed(null) };
-    }
-    return { message: note.message, action: note.action, onDismiss: logDismiss };
-  };
 
   return (
     <>
@@ -475,16 +453,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                     logs={habits.logs}
                     today={habits.day}
                     inForce={inForce}
-                    onLog={async (input) => {
-                      // the person this log is for, taken by this save alone and checked before its note (SEC-7)
-                      const ticket = scopeTicket();
-                      const eventId = await habits.logPast(habit.code, input, ticket);
-                      if (eventId !== null && ticketHolds(ticket)) {
-                        setMissed({ message: `سُجّل ${fmt.day(input.day)}: ${habit.title_ar}`, undo: { eventId, ticket } });
-                        habits.reload();
-                      }
-                      return eventId;
-                    }}
+                    onLog={(input) => missed.log(habit.code, habit.title_ar, input)}
                   />
                 </div>
                 <div class="detail-part" data-part="plan">
@@ -525,7 +494,7 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
         )}
       </StateFrame>
       {/* One live region, kept mounted: the note of an archive, else of a missed day, else of a log. */}
-      <Toast {...toastOf()} />
+      <Toast {...toastOf(archive, missed.toast, { message: note.message, action: note.action, onDismiss: logDismiss })} />
     </>
   );
 }
