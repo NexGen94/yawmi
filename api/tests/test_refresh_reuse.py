@@ -507,3 +507,44 @@ async def test_through_the_route_two_racing_refreshes_share_one_successor(
     device = await world.backend.devices.get_device(device_id)
     assert device is not None
     assert device.refresh_hash == hash_refresh(a.cookies["yawmi_rt"].split(".", 1)[1])
+
+
+async def test_three_rotations_racing_with_one_token_spend_the_grace_and_revoke(
+    world: World,
+) -> None:
+    """Three refreshes with the same token at once (current outcome, once-only grace): one rotates,
+    one gets the grace (the same successor), and the third comes after the grace is spent, which
+    is reuse: the device is revoked, so the successor the first two hold is dead too. The web's
+    Web Lock keeps one browser's tabs from racing like this; two reloads that both lost their
+    reply would."""
+    device_id, first = await world.device()
+    results = await asyncio.gather(*(world.rotate(device_id, first) for _ in range(3)))
+    issued = [r for r in results if r is not None]
+    assert len(issued) == 2
+    assert issued[0] == issued[1]
+    assert results.count(None) == 1
+    assert await world.revoked(device_id)
+    assert await world.push_count(device_id) == 0
+    assert await world.rotate(device_id, issued[0]) is None
+
+
+async def test_through_the_route_three_racing_refreshes_end_in_revoked(
+    world: World, client: httpx.AsyncClient
+) -> None:
+    device_id, first = await world.device("web")
+    cookie = {"Cookie": f"yawmi_rt={device_id}.{first}"}
+    answers = await asyncio.gather(
+        *(client.post("/v1/auth/refresh", headers=cookie) for _ in range(3))
+    )
+    assert sorted(a.status_code for a in answers) == [200, 200, 401]
+    ok = [a for a in answers if a.status_code == 200]
+    assert ok[0].cookies["yawmi_rt"] == ok[1].cookies["yawmi_rt"]
+    refused = next(a for a in answers if a.status_code == 401)
+    assert "x-yawmi-session" not in refused.headers  # the reused token gets the plain 401
+    assert await world.revoked(device_id)
+    client.cookies.clear()
+    after = await client.post(
+        "/v1/auth/refresh", headers={"Cookie": f"yawmi_rt={ok[0].cookies['yawmi_rt']}"}
+    )
+    assert after.status_code == 401
+    assert after.headers["x-yawmi-session"] == "revoked"

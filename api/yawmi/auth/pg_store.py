@@ -4,9 +4,10 @@ UNTESTED AGAINST A DATABASE: written against the task 3 schema (`yawmi.devices`,
 `yawmi.pairing_codes`) and covered only by wiring tests with a fake pool. Run it for real once
 the schema is loaded (see the PR notes).
 
-Every statement is atomic on its own (one `UPDATE ... RETURNING`), so two concurrent refreshes
-with the same token cannot both rotate it (the loser is answered by the grace, with the same
-successor: D-186) and a pairing code cannot be consumed twice.
+Every statement is atomic on its own (one `UPDATE ... RETURNING`), so concurrent refreshes with
+the same token cannot both rotate it: one rotates, the next is answered by the grace with the same
+successor (D-186), and any later one finds the grace spent and is reuse (`_REVOKE_REUSED`, the
+device is revoked). A pairing code cannot be consumed twice.
 """
 
 from collections.abc import Mapping
@@ -76,8 +77,9 @@ WHERE id = $1 AND refresh_hash = $2 AND revoked_at IS NULL
 # younger than the grace `$4`. The route hands that successor out again. The grace is then closed
 # by moving the rotation one grace into the past (the current hash lives 60 seconds less of its
 # 90 days), so a second replay matches `_REVOKE_REUSED` below: reuse. A concurrent replay waits
-# for this row and then matches nothing here. It returns the rotation's own time and now for the
-# audit line (`log_grace_replay`).
+# for this row and, once the grace is spent, no longer matches here and goes on to
+# `_REVOKE_REUSED`: a third request racing with the same token revokes the device. It returns the
+# rotation's own time and now for the audit line (`log_grace_replay`).
 _ACCEPT_REPLAY = """
 UPDATE yawmi.devices
 SET refresh_rotated_at = refresh_rotated_at - $4::interval
