@@ -53,14 +53,25 @@ export const IMPERATIVE = new RegExp(
   String.raw`(^|[\s«(])(${IMPERATIVE_VERBS})(?=[\s»).,:؟؛،]|$)|^\s*(?:تنفّس|تنفس)(?=[\s»).,:؟؛،]|$)`,
 );
 
-// Second-person pronouns and verb endings, and the attached suffix on the nouns the app names. The
-// suffix is an explicit list: a blanket «ـك» would also match ذلك and تلك.
+/** An Arabic letter or a mark on it (harakat, shadda, tatweel): one letter of a word, with what sits on it. */
+const LETTER = '[\u0621-\u064A\u0640\u064B-\u0652]';
+
+// Second-person pronouns and verb endings, and the attached suffix on the nouns the app names. A blanket «ـك»
+// would also match ذلك, تلك, هناك, مبارك and يُترك, so the suffix is read two ways only: on the nouns of an
+// explicit list, and after an ending that a word whose root ends in «ك» does not have (V3-12 review: «في حسابك
+// فيتبعانك على أجهزتك» passed the scan): a dual or plural («يتبعانك», «يساعدونك», «تمارينك») or a feminine «ـة»
+// that turns into «ـت» before the suffix («أجهزتك», «رغبتك»).
+const ADDRESS_SUFFIX = `${LETTER}+(?:ان|ون|ين)كِ?|${LETTER}{2,}تكِ?`;
+
 const ADDRESS_WORDS = [
   'أنت|أنتِ|لك|لكِ|عليك|عليكِ|ضدك|ضدّك|بإمكانك|يمكنك|يمكنكِ|تستطيع|تستطيعين|هل تريد|هل تريدين',
+  // Prepositions that carry the reader («عندك», «معك»).
+  'عندك|عندكِ|معك|معكِ|منك|منكِ|عنك|عنكِ|إليك|إليكِ|فيك|فيكِ|بك|بكِ',
   // Present verbs of address that the app's own third person never says (V3-08 review: «أي جانب تبدأ به؟»).
   // «تحتاج» and the bare «تختار» are left out: «الأيام المحددة تحتاج يوماً» is a third person; «وقت تختاره» is not.
   'تبدأ به|تبدئين|تريد|تريده|تريدين|تحب|تحبين|تفضّل|تفضل|تفضلين|تفضّلين|تختاره|تختارينه|تختارها|تختارينها',
-  '[لبو]?(?:مزاجك|يومك|يوميتك|يومياتك|أسبوعك|عاداتك|عادتك|بياناتك|أهدافك|هدفك|ملاحظاتك|مراجعتك|وقتك|أيامك|مشاعرك|جلستك|تركيزك|نفسك|نفسكِ|رسالتك|رؤيتك|خطتك|شهرك|سؤالك|أسئلتك|إجابتك|كلماتك)',
+  '[لبوف]?(?:مزاجك|يومك|يوميتك|يومياتك|أسبوعك|عاداتك|عادتك|بياناتك|أهدافك|هدفك|ملاحظاتك|مراجعتك|وقتك|أيامك|مشاعرك|جلستك|تركيزك|نفسك|نفسكِ|رسالتك|رؤيتك|خطتك|شهرك|سؤالك|أسئلتك|إجابتك|كلماتك|حسابك|حسابكِ|جهازك|جهازكِ|أجهزتك|أجهزتكِ)',
+  ADDRESS_SUFFIX,
 ].join('|');
 export const ADDRESS = new RegExp(String.raw`(^|[\s«(])(${ADDRESS_WORDS})(?=[\s»).,:؟؛،]|$)`);
 

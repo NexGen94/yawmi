@@ -105,6 +105,20 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       // round 2: «في وقت تختاره» (the object form; the bare «تختار» stays a third person)
       'تذكير كل يوم في وقت تختاره',
       'في وقت تختارينه',
+      // V3-12 review: the customize sheet said «في حسابك فيتبعانك على أجهزتك». The nouns, and a verb or a noun
+      // that carries the reader as its attached «ـك» after a dual, a plural or a feminine ending.
+      'يُحفظ الترتيب والإظهار في حسابك فيتبعانك على أجهزتك، والكثافة لهذا الجهاز وحده.',
+      'في حسابك',
+      'على أجهزتك',
+      'لحسابك',
+      'فيتبعانك',
+      'يساعدونك على البدء',
+      'على جهازك',
+      'تمارينك',
+      'في مكانك',
+      'حسب رغبتك',
+      'عندك',
+      'معك',
     ]) {
       expect(ADDRESS.test(planted) || IMPERATIVE.test(planted), planted).toBe(true);
     }
@@ -158,6 +172,23 @@ describe('the scan catches what it is for (so a pass means something)', () => {
       'انتهاء الزفير',
       'حبس النفس',
       'بدء',
+      // Words that merely end in «ك» (V3-12): the suffix of address is read from its ending, not from the letter.
+      'ذلك',
+      'كذلك',
+      'هناك',
+      'وهناك',
+      'تلك',
+      'مبارك',
+      'مشترك',
+      'المالك',
+      'يُترك',
+      'فك',
+      'بنك',
+      'إدراك',
+      'تحريك',
+      'يشارك',
+      'أملاك',
+      'يُحفظ الترتيب والإظهار في الحساب فيظهران على كل الأجهزة، والكثافة لهذا الجهاز وحده.',
     ]) {
       expect(IMPERATIVE.test(fine) || ADDRESS.test(fine) || JUDGEMENT.test(fine), fine).toBe(false);
     }
