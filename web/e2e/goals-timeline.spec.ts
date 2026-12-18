@@ -227,3 +227,27 @@ test('on a phone the panel scrolls by itself and the categories stay at its side
   await expect(first).toBeFocused();
   await expectNoHorizontalScroll(page);
 });
+
+// V3-13 (D-188): at 390 the column of names is 132px, and a name such as «البطاقة التجريبية الأولى» was cut on one line.
+// As V3-00's `.rt-name` does, a name wraps: two lines inside its 44px row, drawn whole, the rows still beside their bars.
+test('at 390 the names beside the roadmap wrap inside their rows and are drawn whole', async ({ paired: page, projectName }) => {
+  test.skip(projectName !== 'desktop', 'the size is set in the test; one project runs it');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openRoadmap(page);
+  const names = page.locator('.rm-side-goal > .rm-side-name');
+  await expect(names.first()).toBeVisible();
+  const seen = await names.evaluateAll((els) =>
+    els.map((el) => {
+      const box = el.getBoundingClientRect();
+      const row = (el.parentElement as HTMLElement).getBoundingClientRect();
+      return { text: el.textContent ?? '', cutX: el.scrollWidth > el.clientWidth + 1, cutY: el.scrollHeight > el.clientHeight + 1, inRow: box.top >= row.top - 0.5 && box.bottom <= row.bottom + 0.5, row: Math.round(row.height) };
+    }),
+  );
+  expect(seen.length).toBeGreaterThan(0);
+  for (const s of seen) {
+    expect(s.cutX || s.cutY, `«${s.text}» is drawn whole`).toBe(false);
+    expect(s.inRow, `«${s.text}» stays inside its row`).toBe(true);
+    expect(s.row, `the row of «${s.text}» keeps the height of the plot's row`).toBe(44);
+  }
+  expect(seen.some((s) => s.text.includes('البطاقة التجريبية')), 'the seeded card with a long name is among them').toBe(true);
+});

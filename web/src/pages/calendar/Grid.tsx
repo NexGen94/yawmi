@@ -57,16 +57,18 @@ function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarIt
       {lineOf(item)}
     </>
   );
+  // a cell is narrow and cuts its line with an ellipsis, as V3-00 does: the whole words are the line's title (V3-13)
+  const whole = `${allDay(item) ? `${ALL_DAY} · ` : ''}${lineOf(item)}`;
   if (item.kind === 'task' && item.source_ref !== null) {
     return (
-      <a class={cls} href={`/tasks?task=${encodeURIComponent(item.source_ref)}`}>
+      <a class={cls} href={`/tasks?task=${encodeURIComponent(item.source_ref)}`} title={whole}>
         {words}
       </a>
     );
   }
   if (onOpen === undefined || item.kind !== 'appointment' || item.source_ref === null) {
     return (
-      <span class={allDay(item) ? 'cal-it cal-it-allday' : 'cal-it'} aria-hidden="true">
+      <span class={allDay(item) ? 'cal-it cal-it-allday' : 'cal-it'} aria-hidden="true" title={whole}>
         {words}
       </span>
     );
@@ -75,6 +77,7 @@ function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarIt
     <button
       type="button"
       class={cls}
+      title={whole}
       data-appointment={item.source_ref}
       aria-haspopup="dialog"
       onClick={() => onOpen(item)}

@@ -98,6 +98,8 @@ describe('the bars', () => {
     const side = document.querySelector('.rm-side') as HTMLElement;
     expect([...side.querySelectorAll('.rm-side-group')].map((g) => g.textContent)).toEqual([expect.stringContaining('الصحة'), expect.stringContaining('العمل')]);
     expect([...side.querySelectorAll('.rm-side-goal')].map((g) => g.textContent)).toEqual(['اللياقة', 'خطة الجري', 'النوم', 'الترقية']);
+    // V3-13: the name is its own box, so it wraps (two lines) inside the row, and its whole text is still its title
+    expect([...side.querySelectorAll('.rm-side-goal > .rm-side-name')].map((g) => g.textContent)).toEqual(['اللياقة', 'خطة الجري', 'النوم', 'الترقية']);
   });
 
   it('clicking a bar opens its goal', async () => {

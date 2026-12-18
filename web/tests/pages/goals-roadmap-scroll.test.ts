@@ -72,6 +72,20 @@ describe('the column of names', () => {
     expect(rule).toContain('inset-inline-start: 0;');
   });
 
+  // V3-13 (D-188): on a phone the column is 132px and a name was cut on one line with an ellipsis. As V3-00's `.rt-name`
+  // does, a name now wraps, two lines inside its 44px row (the rows of the plot keep their height).
+  it('a goal name wraps to two lines in its row instead of one cut line', () => {
+    const css = readFileSync(resolve('src/pages/goals/timeline/roadmap.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // the rule of the selector alone (not a list it shares with another)
+    const body = (sel: string): string => new RegExp(`(^|\\n)${sel.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css.replace(/,\s*\n/g, ', '))?.[2] ?? '';
+    const goal = body('.rm-side-goal');
+    expect(goal).toContain('white-space: normal;');
+    expect(goal).not.toContain('text-overflow: ellipsis');
+    const name = body('.rm-side-name');
+    expect(name).toContain('-webkit-line-clamp: 2;');
+    expect(name).toContain('line-height: 1.3;');
+  });
+
   it('a goal the browser scrolls to on Tab stops clear of it, not under it', () => {
     const css = readFileSync(resolve('src/pages/goals/timeline/roadmap.css'), 'utf8');
     const rule = css.slice(css.indexOf('.rm-board {'), css.indexOf('}', css.indexOf('.rm-board {')));
