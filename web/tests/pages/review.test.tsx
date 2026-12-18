@@ -326,7 +326,17 @@ describe('the week tab: the pace of the cycle', () => {
     const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
     expect(card.textContent).toContain('المنجز: 0 من 1 محطة مستحقة حتى اليوم، من 3 في الدورة 1');
     expect(card.textContent).toContain('مضى من الدورة 15 من 57 يوماً');
-    expect(card.textContent).toContain('متأخر بمحطة واحدة عن الوتيرة');
+    expect(card.textContent).toContain('التأخر عن الوتيرة: محطة واحدة');
+  });
+
+  it('two behind is said as a count of milestones, with the noun of the state', async () => {
+    serve({
+      'GET /v1/goals': () =>
+        json(goals({ milestones: [milestone('a', 'مراجعة الميزانية', { due_date: '2026-11-08' }), milestone('b', 'خطة الادخار', { due_date: '2026-11-10' })] })),
+    });
+    await openWeek();
+    const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
+    expect(card.textContent).toContain('التأخر عن الوتيرة: محطتان');
   });
 
   it('on pace when every milestone due is done', async () => {
@@ -334,7 +344,7 @@ describe('the week tab: the pace of the cycle', () => {
     await openWeek();
     const card = await screen.findByRole('region', { name: 'وتيرة الدورة' });
     expect(card.textContent).toContain('على الوتيرة');
-    expect(card.textContent).not.toContain('متأخر');
+    expect(card.textContent).not.toContain('التأخر');
   });
 });
 

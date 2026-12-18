@@ -104,7 +104,7 @@ function CyclePaceCard({ goals, today }: { goals: GoalsOut | undefined; today: D
       <p class="review-note">{`المنجز: ${fmt.num(pace.doneDue)} من ${fmt.num(pace.due)} محطة مستحقة حتى اليوم، من ${fmt.num(pace.total)} في الدورة ${fmt.num(pace.cycleNo)}.`}</p>
       <p class="review-note">{`مضى من الدورة ${fmt.num(pace.day)} من ${fmt.num(pace.length)} يوماً.`}</p>
       <p class="review-pace" data-behind={behind > 0 ? 'true' : 'false'}>
-        {behind <= 0 ? 'على الوتيرة' : behind === 1 ? 'متأخر بمحطة واحدة عن الوتيرة' : `متأخر عن الوتيرة بعدد ${fmt.num(behind)} من المحطات`}
+        {behind <= 0 ? 'على الوتيرة' : `التأخر عن الوتيرة: ${behind === 1 ? 'محطة واحدة' : fmt.count(behind, 'milestone')}`}
       </p>
     </Card>
   );
