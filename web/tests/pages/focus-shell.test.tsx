@@ -133,7 +133,9 @@ describe('a pause across midnight', () => {
     press('إيقاف الجلسة مؤقتاً');
     await waitFor(async () => expect((await loadSession())?.pausedAt).toBeDefined());
     await clock(5);
-    press('استئناف الجلسة');
+    // the store holds the pause before the bar has read it back (the bar reads it again once told): wait for the
+    // bar to say it, as a person waits for the button to turn into «استئناف»
+    fireEvent.click(await screen.findByRole('button', { name: 'استئناف الجلسة' }));
     await waitFor(async () => expect((await loadSession())?.pausedAt).toBeUndefined());
     // the start the session began at has not moved
     expect((await loadSession())?.startedAt).toBe(new Date(begun).toISOString());
