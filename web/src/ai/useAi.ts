@@ -14,7 +14,7 @@ import { OFFLINE_NOTE } from '../lib/notes';
 import { isAbortOrTimeout } from '../lib/timeout';
 import { ConsentDialog } from './ConsentDialog';
 import { consentChanged } from './consent-events';
-import { UNAVAILABLE_TEXT } from './guard';
+import { UNAVAILABLE_TEXT } from './lines';
 import type { Provider } from './providers';
 
 type ConsentOut = components['schemas']['ConsentOut'];

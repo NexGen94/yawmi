@@ -2,9 +2,10 @@ import { useLocation } from 'preact-iso';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { scopeTicket, ticketHolds } from '../../data/cache';
-import { useSyncFavorites } from '../../data/favorites';
+import { useSyncFavorites } from '../../data/favorites-sync';
 import type { Day } from '../../domain/types';
-import { useGoals, useOnline, useToday } from '../../goals/data';
+import { useGoals, useToday } from '../../goals/data';
+import { useOnline } from '../../lib/use-online';
 import { fmt } from '../../lib/format';
 import { escapeOnNotice } from '../../lib/notice-key';
 import { useCalendar } from '../../settings/calendar';

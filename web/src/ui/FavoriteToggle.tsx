@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
-import { type FavKind, MAX_FAVORITES, refreshFavoriteTitle, toggleFavorite, useFavorites } from '../data/favorites';
-import { fmt } from '../lib/format';
+import { type FavKind, FULL_NOTE, toggleFavorite, useFavorites } from '../data/favorites';
+import { refreshFavoriteTitle } from '../data/favorites-sync';
 
 export interface FavoriteToggleProps {
   kind: FavKind;
@@ -12,9 +12,6 @@ export interface FavoriteToggleProps {
   /** Where several stars share a page (a list of tasks): what this one is for, said after the action. */
   context?: string;
 }
-
-/** What a refused star says, beside the star (D-171 #8): nothing was dropped, and what to do is told without an order. */
-export const FULL_NOTE = (): string => `المفضلة ممتلئة (${fmt.num(MAX_FAVORITES)}). تتّسع لغيرها بعد إزالة بعضها`;
 
 const STAR = 'M12 4.2l2.45 5.05 5.55.75-4.05 3.9.98 5.5L12 16.8l-4.93 2.6.98-5.5L4 10l5.55-.75z';
 

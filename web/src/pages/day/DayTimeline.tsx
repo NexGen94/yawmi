@@ -3,7 +3,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'pr
 
 import type { Day } from '../../domain/types';
 import { Icon } from '../../ui/Icon';
-import { cal, circle, fwd, leaf, square, timer } from '../../ui/icons';
+import { cal, fwd, leaf, timer } from '../../ui/icons';
+import { circle, square } from '../../ui/page-icons';
 import type { IconShape } from '../../ui/Icon';
 import { useCalendarItems } from '../calendar/data';
 import { type Block, foldLanes, hhmm, hourRange, lanesFor, layoutDay, liveLine, moreLabel, type MoreLane, newAtHour, type Shape } from './timeline';

@@ -14,7 +14,7 @@ import { fmt } from '../../lib/format';
 import { useToday } from '../../lib/use-today';
 import { listPending, onOutboxChange, type OutboxEvent } from '../../sync/outbox';
 import { Icon } from '../../ui/Icon';
-import { sunrise } from '../../ui/icons';
+import { sunrise } from '../../ui/page-icons';
 import { Segmented } from '../../ui/Segmented';
 import { StateFrame } from '../../ui/StateFrame';
 import { EnthusiasmLine, levelTop } from './EnthusiasmLine';

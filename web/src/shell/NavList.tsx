@@ -1,7 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 
-import { FULL_NOTE } from '../ui/FavoriteToggle';
-import { SIDEBAR_FAVORITES, toggleFavorite, useFavorites, favoritesFull, MAX_FAVORITES } from '../data/favorites';
+import { FULL_NOTE, SIDEBAR_FAVORITES, toggleFavorite, useFavorites, favoritesFull, MAX_FAVORITES } from '../data/favorites';
 import { fmt } from '../lib/format';
 import { Drawer } from '../ui/Drawer';
 import { Icon } from '../ui/Icon';

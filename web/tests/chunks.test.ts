@@ -6,6 +6,8 @@ import { SAFETY_TEXT } from '../src/breath/patterns';
 import { NOTHING_DUE } from '../src/goals/horizons';
 import { PUSH_UNSUPPORTED_MESSAGE } from '../src/push/enable';
 import { EMPTY_TEXT } from '../src/tasks/words';
+import { ICON_NAMES, ICONS } from '../src/ui/icon-set';
+import * as PAGE_SHAPES from '../src/ui/page-icons';
 
 // The modules that only lazy pages share (the dialog, the fields, the switch, the chips, the
 // slider, the disclosure) used to be one tiny chunk each: a page that needs five of them fetched
@@ -139,10 +141,76 @@ describe('the page-only code of a shared module', () => {
     ['the horizon lines of the goals page (goals/horizons.ts)', NOTHING_DUE],
     ['the empty state of the tasks page (tasks/words.ts)', EMPTY_TEXT],
     ['the safety note of the breath page (breath/patterns.ts)', SAFETY_TEXT],
+    ['the instant reader of the goals pages (domain/day-key.ts)', 'instant must be ISO 8601 with Z or an offset'],
   ])('is not in the first load: %s', (_what, text) => {
     const first = budgetLoad();
     const carriers = chunks.filter((c) => first.has(c.fileName) && c.code.includes(text)).map((c) => c.fileName);
     expect(carriers).toEqual([]);
+  });
+});
+
+// Modules whose every export only lazy pages use, once the first-load part of them moved to a module of its own
+// (or to the module the first load already reads). Any first-load chunk that holds one carries page code.
+describe('the modules only lazy pages import', () => {
+  it.each([
+    'src/ui/FavoriteToggle.tsx',
+    'src/data/favorites-sync.ts',
+    // the sign-in, pairing and sign-out flows; the first load keeps data/session-core.ts (the wipe, the lock's retry)
+    'src/data/session.ts',
+  ])('are in no chunk of the first load: %s', (module) => {
+    const first = budgetLoad();
+    const carriers = chunks.filter((c) => first.has(c.fileName) && c.moduleIds.some((id) => id.endsWith(`/${module}`))).map((c) => c.fileName);
+    expect(carriers).toEqual([]);
+  });
+});
+
+// The cold start of a signed-in page (PR 214): the token lives in memory only, so on every load the route guard asks
+// the server who is signed in, and the first authed request renews the token (POST /v1/auth/refresh) through the
+// refresh cookie. That path must load with the entry, statically: never behind a lazy page, where a reload of `/`
+// would draw the saved copies with nobody renewing the session.
+describe('the startup session path', () => {
+  it.each([
+    'src/auth/guard.ts',
+    'src/auth/session.ts',
+    'src/auth/transition.ts',
+    'src/api/auth.ts',
+    'src/data/session-core.ts',
+    'src/shell/AppShell.tsx',
+  ])('is in a chunk the entry imports statically: %s', (module) => {
+    const first = firstLoad();
+    const carriers = chunks.filter((c) => first.has(c.fileName) && c.moduleIds.some((id) => id.endsWith(`/${module}`)));
+    expect(carriers.map((c) => c.fileName)).not.toEqual([]);
+  });
+
+  it('sends the refresh and asks who is signed in from the entry', () => {
+    const first = firstLoad();
+    const code = chunks.filter((c) => first.has(c.fileName)).map((c) => c.code).join('\n');
+    expect(code).toContain('/v1/auth/refresh');
+    expect(code).toContain('/v1/me');
+  });
+});
+
+// The icons that only lazy pages (and the lazy cards of the home page) draw live in ui/page-icons.ts: a shape in
+// ui/icons.ts ships in the entry for every page that imports it, the first screen's or not.
+const PAGE_ICONS = [
+  'max', 'send', 'min', 'x', 'book', 'info', 'moon', 'sunrise', 'circle', 'square', 'face1', 'face2', 'face3',
+  'face4', 'face5', 'award', 'lock', 'shield', 'back', 'grip', 'monitor', 'quote',
+] as const;
+
+describe('the icons that only lazy pages draw', () => {
+  it('are the shapes of ui/page-icons.ts', () => {
+    expect(Object.keys(PAGE_SHAPES).sort()).toEqual([...PAGE_ICONS].sort());
+  });
+
+  it('are not in the first load', () => {
+    const firstShapes = new Set(
+      ICON_NAMES.filter((n) => !(PAGE_ICONS as readonly string[]).includes(n)).flatMap((n) => ICONS[n].map(([, a]) => String(a.d ?? ''))),
+    );
+    const marks = PAGE_ICONS.flatMap((n) => ICONS[n].map(([, a]) => String(a.d ?? ''))).filter((d) => d.length > 12 && !firstShapes.has(d));
+    expect(marks.length).toBeGreaterThan(15);
+    const first = budgetLoad();
+    const code = chunks.filter((c) => first.has(c.fileName)).map((c) => c.code).join('\n');
+    expect(marks.filter((d) => code.includes(d))).toEqual([]);
   });
 });
 

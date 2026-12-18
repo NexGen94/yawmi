@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
-import { motionReduced, onMotionChange } from '../settings/motion';
+import { motionReduced, onMotionChange } from '../settings/motion-choice';
 
 /** How often the display looks at the clock. The phase and the remaining time are computed from the
  *  timestamps each time, so this only decides how soon a change is shown. */

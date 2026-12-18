@@ -1,7 +1,7 @@
 import { useId } from 'preact/hooks';
 
 import { Icon } from '../../ui/Icon';
-import { face1, face2, face3, face4, face5 } from '../../ui/icons';
+import { face1, face2, face3, face4, face5 } from '../../ui/page-icons';
 
 export interface MoodScaleProps {
   /** 1 to 5, or null before a choice. */

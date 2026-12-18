@@ -7,7 +7,8 @@ import { Switch } from '../../ui/Switch';
 import { ThemeToggle } from '../../shell/ThemeToggle';
 import { type Option, Segmented } from '../../ui/Segmented';
 import { sectionAnchor } from './sections';
-import { readMotion, setMotion, systemReducesMotion } from '../../settings/motion';
+import { readMotion } from '../../settings/motion';
+import { setMotion, systemReducesMotion } from '../../settings/motion-choice';
 import { useState } from 'preact/hooks';
 
 const OPTIONS: readonly Option<SettingsOut['digits']>[] = [
