@@ -22,6 +22,7 @@ import { RestToday } from './RestToday';
 import { Grid } from './Grid';
 import { isTime } from './alerts';
 import { flush } from '../../sync/outbox';
+import { mayAct, type ScopeTicket, scopeFetch, ticketHolds } from '../../data/cache';
 import { onPersonChange } from '../../sync/scope';
 import type { components } from '../../api/schema';
 import { uuidv7 } from '../../domain/uuidv7';
@@ -54,7 +55,8 @@ const NO_ITEMS: readonly CalendarItem[] = [];
 type AppointmentOut = components['schemas']['AppointmentOut'];
 /** An appointment the page holds: the calendar's row, and the stored appointment once it is read. */
 type Held = { item: CalendarItem; stored?: AppointmentOut };
-type Undo = { copy: AppointmentOut; id: string };
+/** A deleted copy «تراجع» puts back, under `id`, for the person who deleted it (`ticket`, SEC-7). */
+type Undo = { copy: AppointmentOut; id: string; ticket: ScopeTicket };
 
 /** The Gregorian label of the period on screen, from `fmt` alone: «نوفمبر 2026»,
  *  «8 نوفمبر – 14 نوفمبر 2026», «من 10 نوفمبر إلى 23 نوفمبر 2026». */
@@ -242,9 +244,22 @@ export default function CalendarPage() {
   };
   const putBack = (back: Undo): void => {
     if (restoring.current) return;
+    // a held page sends nothing and keeps «تراجع», as it keeps the rest of the page until it is reloaded
+    if (!mayAct()) {
+      say(EDIT_WORDS.restoreLost, back);
+      return;
+    }
+    // A's copy goes back into A's account only (SEC-7): after a change of person it is never sent, nor offered again
+    if (!ticketHolds(back.ticket)) {
+      say('');
+      return;
+    }
+    const fetch = scopeFetch();
     restoring.current = true;
-    void restoreAppointment(back.copy, timeZone, back.id).then((done) => {
+    void restoreAppointment(back.copy, timeZone, back.id, fetch).then((done) => {
       restoring.current = false;
+      // the person changed while it was out: nothing of the last person's is said or offered back
+      if (!ticketHolds(back.ticket)) return;
       if (done === 'back') {
         read.reload();
         say(`${EDIT_WORDS.restored}: ${back.copy.title}`);
@@ -400,10 +415,10 @@ export default function CalendarPage() {
           item={deleting.item}
           stored={deleting.stored}
           onClose={() => setDeleting(null)}
-          onDeleted={(title, copy) => {
+          onDeleted={(title, copy, ticket) => {
             setDeleting(null);
             read.reload();
-            say(`${DELETE_WORDS.deleted}: ${title}`, copy ? { copy, id: uuidv7() } : null);
+            say(`${DELETE_WORDS.deleted}: ${title}`, copy ? { copy, id: uuidv7(), ticket } : null);
           }}
         />
       )}
