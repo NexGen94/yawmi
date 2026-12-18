@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'preact/hooks';
 
+import { mayAct, type ScopeTicket, scopeTicket, ticketHolds } from '../../data/cache';
 import { toOrdinal } from '../../domain/days';
 import type { Day } from '../../domain/types';
 import { type DueItem, dueReport, relativeDays } from '../../goals/due';
@@ -10,6 +11,8 @@ import type { GoalChangeOut, MilestoneFull, MilestonePatch } from '../../goals/t
 import { lateWord } from '../../habits/amount';
 import { type HabitTodayItem, useHabitsToday } from '../../habits/useHabitsToday';
 import { fmt } from '../../lib/format';
+import { ScopeHeldError } from '../../sync/outbox';
+import { onPersonChange, scopeHeld } from '../../sync/scope';
 import { stateOf } from '../../tasks/save-task';
 import type { TaskItem, TaskState } from '../../tasks/types';
 import { type UseTasks, useTasks } from '../../tasks/useTasks';
@@ -39,7 +42,8 @@ interface RowKey {
 interface Moving {
   title: string;
   due: Day | null;
-  save(date: Day): Promise<boolean>;
+  /** `ticket`: the person the dialog was opened for; the change and its «تراجع» are theirs alone (SEC-7). */
+  save(date: Day, ticket: ScopeTicket): Promise<boolean>;
   /** The row it was opened from, and its list item: after the save the focus goes back to the row, wherever it was
    *  drawn anew, else on to the next one. */
   row: RowKey;
@@ -205,26 +209,41 @@ function LateTasks({
   const heading = useId();
   const now = toOrdinal(today);
 
-  const undoBy = (eventId: string, revert: () => Promise<unknown>) => async (): Promise<void> => {
+  // «تراجع» belongs to the person the change was made for (SEC-7): nothing of theirs is taken back or queued once
+  // another person is in force here, where it would go into that person's outbox and be sent as theirs.
+  const undoBy = (eventId: string, revert: () => Promise<unknown>, ticket: ScopeTicket) => async (): Promise<void> => {
     onNote(null);
+    // the page belongs to a person no longer in force here (another tab changed it): it says so, as any save does
+    if (!mayAct()) {
+      onNote({ message: FAILED_MESSAGE });
+      return;
+    }
+    if (!ticketHolds(ticket)) return;
     try {
       const left = await tasks.takeBack([eventId]);
+      if (!ticketHolds(ticket)) return;
       if (left.length > 0) await revert();
     } catch (failure: unknown) {
+      if (!ticketHolds(ticket)) return;
       onNote(failureOf(failure));
     }
   };
   const done = async (task: TaskItem, from: HTMLElement | null): Promise<void> => {
     const focus = focusNext(from);
+    const ticket = scopeTicket();
     try {
       const eventId = await tasks.tick(task, true);
+      if (!ticketHolds(ticket)) return;
       // the tick is cleared only while the task is still done: one opened again since is not written over
       const reopen = async (): Promise<void> => {
         const current = latest(task);
         if (!current.done) onNote({ message: CHANGED_SINCE, subject: task.title });
-        else await tasks.tick(current, false);
+        else {
+          if (!ticketHolds(ticket)) throw new ScopeHeldError();
+          await tasks.tick(current, false);
+        }
       };
-      onNote({ message: 'أُنجزت المهمة:', subject: task.title, undo: () => void undoBy(eventId, reopen)() });
+      onNote({ message: 'أُنجزت المهمة:', subject: task.title, undo: () => void undoBy(eventId, reopen, ticket)() });
       focus();
     } catch (failure: unknown) {
       onNote(failureOf(failure));
@@ -236,16 +255,20 @@ function LateTasks({
       due: task.due_day,
       row: { task: task.id },
       from,
-      save: async (date) => {
+      save: async (date, ticket) => {
         const back = task.due_day;
         const revert = async (): Promise<void> => {
           const payload = moveBack(latest(task), date, back);
           if (payload === null) onNote({ message: CHANGED_SINCE, subject: task.title });
-          else await tasks.save(payload);
+          else {
+            if (!ticketHolds(ticket)) throw new ScopeHeldError();
+            await tasks.save(payload);
+          }
         };
         try {
           const { eventId } = await tasks.save({ ...stateOf(task), due_day: date });
-          onNote({ message: `نُقل الموعد إلى ${fmt.day(date)}:`, subject: task.title, undo: () => void undoBy(eventId, revert)() });
+          if (!ticketHolds(ticket)) return true;
+          onNote({ message: `نُقل الموعد إلى ${fmt.day(date)}:`, subject: task.title, undo: () => void undoBy(eventId, revert, ticket)() });
           return true;
         } catch (failure: unknown) {
           onNote(failureOf(failure));
@@ -316,7 +339,22 @@ export function DueReport({
   const [dateError, setDateError] = useState('');
   const [busy, setBusy] = useState(false);
   const [refocus, setRefocus] = useState<{ row: RowKey; fallback: () => void } | null>(null);
+  // the person «نقل الموعد» was opened for: the row and the date are theirs (SEC-7)
+  const movingTicket = useRef<ScopeTicket | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  // A change of person: the note names the previous person's row and its «تراجع» is theirs, so it goes; the dialog
+  // too, unless the page is held (it keeps what was typed, and says its save failed, until it is reloaded). `held`
+  // is set just after the listeners run, so it is read a microtask later.
+  useEffect(
+    () =>
+      onPersonChange(() => {
+        setNote(null);
+        queueMicrotask(() => {
+          if (!scopeHeld()) setMoving(null);
+        });
+      }),
+    [],
+  );
 
   /** Where the focus goes once row `from` is done (it leaves the list): the next row, else the one before, else the
    *  first heading of the report. Taken before the change, given after it. */
@@ -336,8 +374,11 @@ export function DueReport({
 
   /** «تراجع» of a milestone's change: the change the edit made, undone through the log, so a newer change of the field
    *  is never overwritten (the server refuses with a 409, said as `NOT_UNDOABLE`). */
-  const undoEdit = async (change: Promise<GoalChangeOut | undefined>): Promise<void> => {
+  const undoEdit = async (change: Promise<GoalChangeOut | undefined>, ticket: ScopeTicket): Promise<void> => {
+    // the change is the person's it was made for: nothing is undone for anyone else (SEC-7)
+    if (!ticketHolds(ticket)) return;
     const found = await change;
+    if (!ticketHolds(ticket)) return;
     if (found === undefined) {
       setNote({ message: NOT_UNDOABLE });
       return;
@@ -353,7 +394,13 @@ export function DueReport({
   /** One PATCH of the milestone; the row on screen becomes what the server answered, and the plan is read again. A
    *  value the milestone already holds is no change: nothing is sent and no «تراجع» is offered (the server would log
    *  nothing, and the undo would find an earlier edit). */
-  const edit = async (m: MilestoneFull, patch: MilestonePatch, field: keyof MilestonePatch & keyof MilestoneFull, message: string): Promise<boolean> => {
+  const edit = async (
+    m: MilestoneFull,
+    patch: MilestonePatch,
+    field: keyof MilestonePatch & keyof MilestoneFull,
+    message: string,
+    ticket: ScopeTicket = scopeTicket(),
+  ): Promise<boolean> => {
     const value = patch[field] ?? null;
     if (JSON.stringify(value) === JSON.stringify(m[field] ?? null)) {
       setNote(null);
@@ -363,6 +410,8 @@ export function DueReport({
     try {
       written = await editLogged(m.page_id, patch, field, value);
     } catch (failure: unknown) {
+      // a change of person meanwhile: this page is the next person's, and the failure was not theirs to read
+      if (!ticketHolds(ticket)) return false;
       setNote(failureOf(failure));
       return false;
     }
@@ -374,10 +423,11 @@ export function DueReport({
       setNote({ message, subject: m.title });
       return true;
     }
-    setNote({ message, subject: m.title, undo: () => void undoEdit(change) });
+    setNote({ message, subject: m.title, undo: () => void undoEdit(change, ticket) });
     return true;
   };
   const openMove = (next: Moving): void => {
+    movingTicket.current = scopeTicket();
     setMoving(next);
     setDate(next.due ?? '');
     setDateError('');
@@ -397,7 +447,7 @@ export function DueReport({
               due: m.due_date,
               row: { due: m.page_id },
               from,
-              save: (day) => edit(m, { due_date: day }, 'due_date', `نُقل الموعد إلى ${fmt.day(day)}:`),
+              save: (day, ticket) => edit(m, { due_date: day }, 'due_date', `نُقل الموعد إلى ${fmt.day(day)}:`, ticket),
             }),
         });
   const saveDate = async (): Promise<void> => {
@@ -406,10 +456,16 @@ export function DueReport({
       setDateError('اختيار يوم داخل الخطة.');
       return;
     }
+    const ticket = movingTicket.current;
+    // a change of person since the dialog opened: its row is the previous person's, so nothing is sent
+    if (ticket === null || !ticketHolds(ticket)) {
+      setMoving(null);
+      return;
+    }
     setBusy(true);
     // where the focus goes if the row leaves the report (a task moved to a coming day): taken before the change
     const fallback = focusNext(moving.from);
-    const ok = await moving.save(date);
+    const ok = await moving.save(date, ticket);
     setBusy(false);
     if (!ok) return;
     setMoving(null);
