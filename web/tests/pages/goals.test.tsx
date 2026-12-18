@@ -960,6 +960,16 @@ describe('the pace of the whole cycle (V3-07, A7-10)', () => {
     expect(card.textContent).toContain('مضى 19%');
   });
 
+  it('the card plots the progress against the time gone: the share done fills the bar, a mark stands at the days gone', async () => {
+    await open('/goals');
+    const card = screen.getByRole('region', { name: 'الدورة 1' });
+    const chart = within(card).getByRole('img', { name: 'أُنجز 38% من محطات الدورة، ومضى 19% من أيامها' });
+    // from the inline start (the right in RTL): 3 of 8 milestones done fill 37.5%, the mark stands at day 11 of 57
+    expect(parseFloat(chart.querySelector('.bar-fill')?.getAttribute('width') ?? '')).toBeCloseTo(37.5, 1);
+    expect(parseFloat(chart.querySelector('.bar-fill')?.getAttribute('x') ?? '')).toBeCloseTo(100 - 37.5, 1);
+    expect(parseFloat(chart.querySelector('.pace-mark')?.getAttribute('x1') ?? '')).toBeCloseTo(100 - (100 * 11) / 57, 1);
+  });
+
   it('the pace of the cycle is the same with «الجارية» on', async () => {
     await open('/goals?active=1');
     const card = screen.getByRole('region', { name: 'الدورة 1' });

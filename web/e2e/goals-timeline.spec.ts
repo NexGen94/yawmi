@@ -69,6 +69,26 @@ async function expectTodayInSight(board: Locator): Promise<void> {
   expect(at!.x + at!.width, 'today is not under the column of names').toBeLessThanOrEqual(side!.x);
 }
 
+/** The labels of the axis, as drawn, never run into each other: within each row (the unit labels, their context, the
+ *  cycles' numbers) no two boxes overlap, and the label of today overlaps no other text of the axis. */
+async function expectLabelsApart(board: Locator, scale: string): Promise<void> {
+  const boxes = await board.locator('.rm-axis text, .rm-today-label').evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return { row: el.getAttribute('class') ?? '', text: el.textContent ?? '', left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }),
+  );
+  const meet = (a: (typeof boxes)[number], b: (typeof boxes)[number]): boolean =>
+    a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i]!;
+      const b = boxes[j]!;
+      expect(meet(a, b), `${scale}: «${a.text}» and «${b.text}» run into each other`).toBe(false);
+    }
+  }
+}
+
 /** A shot in the light scheme and one in the dark one, each after the checks of the page sweep (pages.spec.ts):
  *  accessibility, no sideways scroll of the page, no link in the browser's colour, the chosen option in sight,
  *  44 px targets. */
@@ -101,6 +121,7 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
   await expect(board.locator('[data-milestone] .rm-edge')).toHaveCount(1);
   await expect(page.getByRole('table', { name: 'الخارطة جدولاً' }).getByRole('row')).toHaveCount(6);
   await expectTodayInSight(board);
+  await expectLabelsApart(board, 'month');
   const size = projectName === 'desktop' ? 1440 : 390;
   await checkBothSchemes(page, `goals-roadmap-${size}`);
 
@@ -114,6 +135,7 @@ test('the roadmap: categories, bars, the scale in the address, the keyboard, bot
     await expect(board).toHaveAttribute('data-scale', scale);
     await settleAnimations(page);
     await expectTodayInSight(board);
+    await expectLabelsApart(board, scale);
     await expectNoHorizontalScroll(page);
     await shot(page, `goals-roadmap-${size}-${scale}`);
   }
