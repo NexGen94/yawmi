@@ -352,6 +352,15 @@ describe('«خط اليوم»', () => {
     expect(within(line).queryByRole('link', { name: 'موعد جديد عند 10:00' })).toBeNull();
     expect(within(line).getByRole('link', { name: 'موعد جديد عند 11:00' })).toBeTruthy();
   });
+
+  // D-191 (V3-13): a short item's title is cut on one line; its whole text is on it for the pointer
+  it('keeps the whole title of an item in the title of its line', async () => {
+    serve({ calendar: [cal({ title: 'مكالمة قصيرة مع فريق التصميم حول الأولويات', start: '10:30', end: '10:35', id: 'c5' })] });
+    await openBoard();
+    const line = await region('خط اليوم');
+    const item = await within(line).findByRole('link', { name: /مكالمة قصيرة مع فريق التصميم/ });
+    expect(item.querySelector('.tl-ev-t')?.getAttribute('title')).toBe('مكالمة قصيرة مع فريق التصميم حول الأولويات');
+  });
 });
 
 // Re-review of ae9b8270: a narrow line holds as many lanes as fit a whole target each; the items past the last
