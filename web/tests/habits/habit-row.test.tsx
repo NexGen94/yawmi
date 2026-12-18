@@ -430,6 +430,15 @@ describe('HabitRow: a compact row (V2-P5)', () => {
     expect(title).toMatch(/line-height:\s*1\.3;/);
   });
 
+  // D-191 (V3-13): on a phone (a card under 640px) the title wraps whole: the clamp is in the 640px container rule only
+  it('clamps no title outside the two columns of the home card, so a phone shows the whole title', () => {
+    const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    const outside = css.replace(block, '');
+    expect(block).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(outside).not.toMatch(/line-clamp/);
+    expect(outside).not.toMatch(/\.check-label[^{]*\{[^}]*white-space:\s*nowrap/);
+  });
+
   it('stacks the areas in the one column of a habits card on a wide page, so no second column is made', () => {
     // pages/habits/habits.css gives `.habits-card .habit-row` one column at 1024px and up; the two-column
     // areas of the row would add an implicit column there and squeeze the title (395px to 138px).
