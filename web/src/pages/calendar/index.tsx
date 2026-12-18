@@ -22,8 +22,8 @@ import { RestToday } from './RestToday';
 import { Grid } from './Grid';
 import { isTime } from './alerts';
 import { flush } from '../../sync/outbox';
-import { mayAct, type ScopeTicket, scopeFetch, ticketHolds } from '../../data/cache';
-import { onPersonChange } from '../../sync/scope';
+import { mayAct, type ScopeTicket, scopeFetch, scopeTicket, ticketHolds } from '../../data/cache';
+import { onPersonChange, scopeHeld } from '../../sync/scope';
 import type { components } from '../../api/schema';
 import { uuidv7 } from '../../domain/uuidv7';
 import { DELETE_WORDS, DeleteAppointment } from './DeleteAppointment';
@@ -53,8 +53,9 @@ import './calendar.css';
 const NO_ITEMS: readonly CalendarItem[] = [];
 
 type AppointmentOut = components['schemas']['AppointmentOut'];
-/** An appointment the page holds: the calendar's row, and the stored appointment once it is read. */
-type Held = { item: CalendarItem; stored?: AppointmentOut };
+/** An appointment the page holds: the calendar's row, the stored appointment once it is read, and the
+ *  ticket of the person it was opened for (SEC-7): the sheet and the question act for that person only. */
+type Held = { item: CalendarItem; stored?: AppointmentOut; ticket: ScopeTicket };
 /** A deleted copy «تراجع» puts back, under `id`, for the person who deleted it (`ticket`, SEC-7). */
 type Undo = { copy: AppointmentOut; id: string; ticket: ScopeTicket };
 
@@ -147,18 +148,26 @@ export default function CalendarPage() {
   const [deleting, setDeleting] = useState<Held | null>(null);
   /** The way back from «يوم راحة لهذا اليوم» while its logs are unsent (V3-06), offered as «تراجع». */
   const [restUndo, setRestUndo] = useState<RestUndo | null>(null);
-  // A change of person takes the notice and its «تراجع» away: they were the last person's.
+  /** The appointment open in the sheet («تعديل الموعد»). */
+  const [editing, setEditing] = useState<Required<Held> | null>(null);
+  // A change of person takes the notice and its «تراجع» away, and closes an open sheet or question: they
+  // were the last person's (SEC-7). A held page keeps them, as it keeps the rest of the page until it is
+  // reloaded; it sends nothing (`mayAct`), and their tickets never hold again.
   useEffect(
     () =>
       onPersonChange(() => {
         setNote('');
         setUndo(null);
         setRestUndo(null);
+        // `endScope` marks the page held right after it notifies, in the same step: read it once that step is over
+        queueMicrotask(() => {
+          if (scopeHeld()) return;
+          setDeleting(null);
+          setEditing(null);
+        });
       }),
     [],
   );
-  /** The appointment open in the sheet («تعديل الموعد»). */
-  const [editing, setEditing] = useState<Required<Held> | null>(null);
   // a second press while the first appointment is being read does nothing
   const opening = useRef(false);
   const today = useToday();
@@ -218,9 +227,12 @@ export default function CalendarPage() {
     if (opening.current) return;
     opening.current = true;
     if (!toastOn) setToastOn(true);
+    const ticket = scopeTicket();
     void loadAppointment(item).then((stored) => {
       opening.current = false;
-      if (stored) setEditing({ item, stored });
+      // read for the last person: their appointment never opens in the next person's page (SEC-7)
+      if (!ticketHolds(ticket)) return;
+      if (stored) setEditing({ item, stored, ticket });
       else say(stored === null ? EDIT_WORDS.openGone : EDIT_WORDS.openLost);
     });
   };
@@ -336,7 +348,7 @@ export default function CalendarPage() {
               onAdd={openNew}
               onNew={openNewOf}
               onOpen={openAppointment}
-              onDelete={(item) => setDeleting({ item })}
+              onDelete={(item) => setDeleting({ item, ticket: scopeTicket() })}
             />
           )}
         </div>
@@ -400,7 +412,7 @@ export default function CalendarPage() {
           editing={editing.stored}
           onDelete={(stored) => {
             setEditing(null);
-            setDeleting({ item: editing.item, stored });
+            setDeleting({ item: editing.item, stored, ticket: editing.ticket });
           }}
           onClose={() => setEditing(null)}
           onSaved={(_kind, said) => {
@@ -414,6 +426,7 @@ export default function CalendarPage() {
         <DeleteAppointment
           item={deleting.item}
           stored={deleting.stored}
+          ticket={deleting.ticket}
           onClose={() => setDeleting(null)}
           onDeleted={(title, copy, ticket) => {
             setDeleting(null);

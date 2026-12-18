@@ -63,7 +63,8 @@ function withServer(held?: string): void {
         return new Promise<Response>((resolve) => (hold = { release: resolve }));
       }
       if (request.method === 'GET') return json({ items: [STORED], next_cursor: null });
-      if (request.method === 'DELETE') return new Response(null, { status: 204 });
+      // B's account has no such appointment
+      if (request.method === 'DELETE') return new Response(null, { status: auth === A_AUTH ? 204 : 404 });
       const body = (await request.clone().json()) as object;
       return json({ ...body, tz: 'Asia/Riyadh', created_at: '2026-11-10T06:00:00Z', updated_at: '2026-11-10T06:00:00Z' }, 201);
     }),
@@ -144,6 +145,40 @@ describe('a delete whose person changes while it is out', () => {
     expect(screen.getByRole('button', { name: EDIT_WORDS.undo })).toBeTruthy();
     expect(calls.map((c) => c.method)).toEqual(['GET', 'DELETE']);
     expect(calls.every((c) => c.auth === A_AUTH)).toBe(true);
+  });
+});
+
+describe('a question left open across a change of person', () => {
+  it('the question of the last person’s appointment closes at the switch, so B deletes nothing and is offered nothing', async () => {
+    withServer();
+    await open();
+    fireEvent.click(await panel().findByRole('button', { name: /^طبيب/ }));
+    const box = await screen.findByRole('dialog', { name: EDIT_WORDS.title });
+    fireEvent.click(within(box).getByRole('button', { name: EDIT_WORDS.delete }));
+    const confirm = within(await screen.findByRole('dialog', { name: 'حذف الموعد؟' })).getByRole('button', { name: 'حذف الموعد' });
+    becomeB();
+    fireEvent.click(confirm);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const undo = screen.queryByRole('button', { name: EDIT_WORDS.undo });
+    if (undo) fireEvent.click(undo);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(question()).toBeNull();
+    expect(writes()).toEqual([]);
+    nothingOfA();
+  });
+});
+
+describe('opening an appointment across a change of person', () => {
+  it('a switch in this tab while the appointment is read opens no sheet with the last person’s appointment', async () => {
+    withServer('GET /v1/appointments');
+    await open();
+    fireEvent.click(await panel().findByRole('button', { name: /^طبيب/ }));
+    await holdThen(becomeB, json({ items: [STORED], next_cursor: null }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.queryByRole('dialog', { name: EDIT_WORDS.title })).toBeNull();
+    expect(screen.queryByDisplayValue('الملف الأزرق')).toBeNull();
   });
 });
 
