@@ -56,6 +56,12 @@ export const IMPERATIVE = new RegExp(
 /** An Arabic letter or a mark on it (harakat, shadda, tatweel): one letter of a word, with what sits on it. */
 const LETTER = '[\u0621-\u064A\u0640\u064B-\u0652]';
 
+/** A word matched whatever marks sit on its letters (V3-12 review: «متقدّم», with a shadda, passed a rule written
+ *  as «متقدم»): each letter may carry harakat, a shadda or a tatweel. */
+function loose(word: string): string {
+  return [...word].map((ch) => `${ch}[\u0640\u064B-\u0652]*`).join('');
+}
+
 // Second-person pronouns and verb endings, and the attached suffix on the nouns the app names. A blanket «ـك»
 // would also match ذلك, تلك, هناك, مبارك and يُترك, so the suffix is read two ways only: on the nouns of an
 // explicit list, and after an ending that a word whose root ends in «ك» does not have (V3-12 review: «في حسابك
@@ -81,7 +87,9 @@ export const GENDERED_THIRD = /(^|[\s«(])(?:ومن لديه|من لديه|وم�
 
 /** A sentence that opens with a masculine state of the reader («متأخر بمحطة…», V3-09 review): it says a man for
  *  everyone and reads as a verdict. A noun of the state is the way out («التأخر عن الوتيرة: …»). */
-export const GENDERED_STATE = /^\s*(?:متأخر|متقدم|مقصر|مقصّر)(?=[\s»).,:؟؛،]|$)/;
+export const GENDERED_STATE = new RegExp(
+  String.raw`^\s*(?:${['متأخر', 'متقدم', 'مقصر'].map(loose).join('|')})(?=[\s»).,:؟؛،]|$)`,
+);
 
 /** Praise and blame: the app says what happened and nothing more. */
 export const JUDGEMENT = /(^|[\s«(])(ممتاز|رائع|أحسنت|أحسنتِ|مبروك|برافو|فاشل|كسول|تقصير|مقصّر|إهمال|للأسف|لم تُكمل|لم تكمل)(?=[\s»).,:؟؛،]|$)/;
@@ -114,13 +122,21 @@ export const NOT_JUDGEMENT: readonly { file: string; text: string }[] = [
   { file: 'pages/day/MoodScale.tsx', text: 'رائع' },
 ];
 
+/** Strings spared the gendered-state rule only, as one exact string in one file: «متقدّم» there is not the reader. */
+export const NOT_GENDERED_STATE: readonly { file: string; text: string }[] = [
+  // The count of goals ahead of their pace on the cycle card, beside «على الوتيرة» and «خلف الوتيرة» (V3-12).
+  { file: 'pages/goals/CycleCard.tsx', text: 'متقدّم' },
+  // «Advanced»: the fold of the habit editor that holds the older period, the exact target and the schedule.
+  { file: 'pages/habits/editor.tsx', text: 'متقدّم' },
+];
+
 /** The first problem found in a string of `file` (a path from `src`), or `null`. */
 export function problem(text: string, file: string): string | null {
   if (NOT_IMPERATIVE.some((n) => n.file === file && n.text === text.trim())) return null;
   if (IMPERATIVE.test(text)) return 'imperative';
   if (ADDRESS.test(text)) return 'second person';
   if (GENDERED_THIRD.test(text)) return 'gendered third person';
-  if (GENDERED_STATE.test(text)) return 'gendered state';
+  if (GENDERED_STATE.test(text) && !NOT_GENDERED_STATE.some((n) => n.file === file && n.text === text.trim())) return 'gendered state';
   if (JUDGEMENT.test(text) && !NOT_JUDGEMENT.some((n) => n.file === file && n.text === text.trim())) return 'judgement';
   return null;
 }
