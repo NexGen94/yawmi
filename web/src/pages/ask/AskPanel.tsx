@@ -410,8 +410,7 @@ export function AskFoot({ place, onLeave }: AskFootProps) {
         </button>
       </div>
       <p class="ask-privacy">
-        {/* in a short window the text keeps one line: the whole of it stays in the title */}
-        <span class="ask-privacy-text" title={privacy}>
+        <span class="ask-privacy-text">
           {privacy}
         </span>{' '}
         <SettingsLink class="ask-privacy-link" onLeave={onLeave} />

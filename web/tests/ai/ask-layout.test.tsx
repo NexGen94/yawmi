@@ -153,12 +153,16 @@ describe('/ask in a short window: the composer is compact enough to fit under th
     expect(styleOf(root, '.ask-main .ask-composer .field-textarea').maxBlockSize).toBe(hit());
   });
 
-  it('the privacy text is one line, the full text kept in its title, and the settings link stays whole', () => {
+  // Review round 4: one line hid about half the disclosure, and a title is out of reach on touch and keyboard, so the
+  // privacy text wraps in full; the line beside it stays the settings link, whole.
+  it('the privacy text wraps in full (no ellipsis, no title) and the settings link stays whole', () => {
     const root = at(900, 400);
     const text = styleOf(root, '.ask-main .ask-privacy-text');
-    expect(text.whiteSpace).toBe('nowrap');
-    expect(text.textOverflow).toBe('ellipsis');
-    expect(one(root, '.ask-main .ask-privacy-text').getAttribute('title')).toContain('قد يخطئ المساعد');
+    expect(text.whiteSpace).not.toBe('nowrap');
+    expect(text.textOverflow).not.toBe('ellipsis');
+    expect(text.overflow).not.toBe('hidden');
+    expect(one(root, '.ask-main .ask-privacy-text').hasAttribute('title')).toBe(false);
+    expect(one(root, '.ask-main .ask-privacy-text').textContent).toContain('بيانات النطاق المختار');
     expect(styleOf(root, '.ask-main .ask-privacy-link').flexShrink).toBe('0');
   });
 

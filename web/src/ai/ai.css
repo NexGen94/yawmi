@@ -431,8 +431,7 @@ html.has-sess .ask-page {
     gap: var(--sp-2);
   }
 
-  /* the composer is compact: the range as a select on the field's row (AskFoot), the field one row tall, and one
-     line of privacy text */
+  /* the composer is compact: the range as a select on the field's row (AskFoot) and the field one row tall */
   .ask-main .ask-composer .field-textarea {
     max-block-size: var(--hit);
   }
@@ -443,12 +442,10 @@ html.has-sess .ask-page {
     gap: var(--sp-2);
   }
 
+  /* the disclosure wraps in full: a cut line with a hover-only title hid half of it from touch and keyboard */
   .ask-main .ask-privacy-text {
     flex: 1;
     min-inline-size: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .ask-main .ask-privacy-link {
