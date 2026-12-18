@@ -319,6 +319,23 @@ describe('the card on the pages', () => {
     // 85 of 285: S3 of the design
     expect(within(card).getByText('30%')).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'تخصيص وإضافة تذكير' })).toBeTruthy();
+    // V3-08 round 3: the one ring of the page is in «اليوم» (prototype V3-00); with no choice made, «المؤشر» is a number
+    expect(card.querySelector('.ring')).toBeNull();
+    expect(card.querySelector('.indicator-number')).not.toBeNull();
+  });
+
+  it('on a habit page a ring chosen by the person stays a ring', async () => {
+    const habits: HabitOut[] = [ENGLISH];
+    routeFetch(fetchMock, { habits, today: todayOut(habits), logs: [], progress: { english: PROGRESS } });
+    withIndicators(fetchMock, { habits, indicators: [indicator({ display: 'ring', measure: 'completion' })] });
+    history.replaceState(null, '', '/habits/english');
+    render(
+      <LocationProvider>
+        <HabitDetailPage params={{ code: 'english' }} />
+      </LocationProvider>,
+    );
+    const card = await screen.findByRole('region', { name: 'المؤشر' });
+    await waitFor(() => expect(card.querySelector('.indicator-ring')).not.toBeNull());
   });
 
   it('is on the detail page of a goal, as the server computed it, and opens the lazy dialog', async () => {

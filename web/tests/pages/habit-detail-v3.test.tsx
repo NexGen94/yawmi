@@ -166,7 +166,7 @@ describe('habit detail v3: logging from the page', () => {
     await open([ENGLISH], 'english', [{ habit_code: 'english', day: DAY, status: 'done', value: 10 }]);
     const today = screen.getByRole('region', { name: 'اليوم' });
     const ring = within(today).getByRole('img', { name: 'تقدّم اليوم: 22%' });
-    // the middle says the amount in its unit, not a second percentage (round 2: the «المؤشر» ring has the %)
+    // the middle says the amount in its unit, not a percentage (the page's one ring; «المؤشر» is a number by default)
     expect(ring.textContent).not.toContain('%');
     expect(today.querySelector('.today-ring-amount')?.textContent).toBe('10 من 45 دقيقة');
   });

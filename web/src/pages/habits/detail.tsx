@@ -405,7 +405,8 @@ export default function HabitDetailPage({ params }: HabitDetailProps) {
                       indicators.strength,
                       cycleStart,
                     )}
-                    display={config?.display ?? 'ring'}
+                    // the page's one ring is in «اليوم» (prototype V3-00): with no choice made the indicator is a number
+                    display={config?.display ?? 'number'}
                     online={online}
                     habit={habit}
                     config={config}
