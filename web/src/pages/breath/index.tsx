@@ -271,6 +271,7 @@ export default function BreathPage() {
                   <PatternPicker pattern={choice.pattern} rate={choice.rate} onChange={pickPattern} />
                   <SessionSheet
                     choice={choice}
+                    pattern={choice.pattern}
                     onChange={change}
                     disabled={busy}
                     online={online}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { MAX_MINUTES, MIN_MINUTES, type PatternCode, RATES } from '../../breath/patterns';
 import { cycle, phaseAt } from '../../breath/timing';
@@ -20,6 +20,8 @@ export interface SheetChoice {
 
 export interface SessionSheetProps {
   choice: SheetChoice;
+  /** The chosen style: the preview of the bubble breathes at its timing. */
+  pattern: PatternCode;
   onChange(patch: Partial<SheetChoice>): void;
   /** Another session or a test is running: the start is not offered. */
   disabled: boolean;
@@ -35,9 +37,25 @@ const SOUND_LABEL = 'نغمة عند تبدّل المرحلة';
 
 /** The sheet of one session before it starts: the rate, the length and the sound. «بدء» is the one
  *  prominent button of the page. */
-export function SessionSheet({ choice, onChange, disabled, online, saveFailed, onStart, startRef }: SessionSheetProps) {
+/** A quiet preview of the bubble before the start (plan 3.10, section 8): it breathes at the timing of the chosen style
+ *  and rate, from when it was drawn, and is still under reduced motion. Decoration only, hidden from assistive tech:
+ *  the style is named in words beside it. */
+function PreviewBubble({ pattern, rate }: { pattern: PatternCode; rate: number }) {
+  const reduced = useReducedMotion();
+  const [since] = useState(() => Date.now());
+  const now = useNow(!reduced);
+  const position = phaseAt(cycle(pattern, rate), reduced ? 0 : Math.max(0, now - since) / 1000);
+  return (
+    <div class="breath-preview" aria-hidden="true">
+      <BreathBubble phase={position.phase} phaseSeconds={position.phaseSeconds} secondsLeft={position.secondsLeft} breaths={position.breaths} reduced={reduced} />
+    </div>
+  );
+}
+
+export function SessionSheet({ choice, pattern, onChange, disabled, online, saveFailed, onStart, startRef }: SessionSheetProps) {
   return (
     <div class="session-sheet">
+      <PreviewBubble pattern={pattern} rate={choice.rate} />
       <Segmented
         label="الوتيرة (نفس في الدقيقة)"
         showLabel

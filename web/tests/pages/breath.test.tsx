@@ -437,6 +437,29 @@ describe('reduced motion and sound', () => {
     }));
   }
 
+  // Plan 3.10 / section 8: a quiet preview of the bubble before the start, following the timing of the chosen style,
+  // still under reduced motion. It is decoration (hidden from assistive tech): the style is named in words.
+  it('before the start, a preview of the bubble follows the chosen style, and is still with reduced motion', async () => {
+    media(false);
+    serve();
+    await openPage();
+    const preview = document.querySelector('.breath-preview') as HTMLElement;
+    expect(preview).not.toBeNull();
+    expect(preview.getAttribute('aria-hidden')).toBe('true');
+    expect(preview.querySelector('[data-phase]')?.getAttribute('data-phase')).toBe('inhale');
+    expect(preview.querySelector('[data-motion]')?.getAttribute('data-motion')).toBe('full');
+    start();
+    await screen.findByRole('img', { name: /فقاعة التنفّس/ });
+    expect(document.querySelector('.breath-preview')).toBeNull();
+  });
+
+  it('the preview is still under prefers-reduced-motion', async () => {
+    media(true);
+    serve();
+    await openPage();
+    expect(document.querySelector('.breath-preview [data-motion]')?.getAttribute('data-motion')).toBe('reduced');
+  });
+
   it('with prefers-reduced-motion the phase is text, «شهيق 4 ث», and the bubble does not move', async () => {
     media(true);
     serve();
