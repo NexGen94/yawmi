@@ -277,7 +277,8 @@ describe('home v3: the cards under the core ones (HOME.md §5)', () => {
 
   it('«خطة اليوم» drops a timed task as soon as it is done here, and adds one made here', async () => {
     const appointment = { id: 'c1', kind: 'appointment', title: 'موعد الطبيب', day: DAY, start: '17:30', end: null, status: 'open', category: null, goal_ref: null, minutes: null, part: null, source_ref: 'c1' };
-    const task = { ...appointment, id: TASKS[0]!.id, kind: 'task', title: 'مهمة اليوم', start: '15:00', source_ref: null };
+    // as the API sends it (agenda/assemble.py): a composite id, and the task's own id in source_ref
+    const task = { ...appointment, id: `task:${TASKS[0]!.id}:${DAY}`, kind: 'task', title: 'مهمة اليوم', start: '15:00', source_ref: TASKS[0]!.id };
     const local = { id: 'a0000000-0000-7000-8000-000000000009', title: 'مهمة بموعد', due_day: DAY, due_time: '16:00', goal_ref: null, note: null, done: false, done_at: null, archived: false, position: 3 };
     // the task is in both cards under one title: wait for it in the tasks card, not on the whole page
     serve({ tasks: [{ ...TASKS[0]!, due_time: '15:00' }, TASKS[1], local], extra: { '/v1/calendar': { from: DAY, to: DAY, days: 1, items: [task, appointment] } } });
@@ -288,6 +289,8 @@ describe('home v3: the cards under the core ones (HOME.md §5)', () => {
     await waitFor(() => expect(card.querySelector('.plan-next .plan-title')?.textContent).toBe('مهمة اليوم'));
     // a task the calendar does not have yet (made here, waiting to be sent) is in the plan at its time
     expect(within(card).getByText('مهمة بموعد')).toBeTruthy();
+    // the calendar's row and the one known here are the same task: it is in the plan once
+    expect(within(card).getAllByText('مهمة اليوم')).toHaveLength(1);
     fireEvent.click(within(tasksCard()).getByRole('button', { name: 'إنجاز: مهمة اليوم' }));
     await waitFor(() => expect(card.querySelector('.plan-next .plan-title')?.textContent).toBe('مهمة بموعد'));
     expect(within(card).queryByText('مهمة اليوم')).toBeNull();

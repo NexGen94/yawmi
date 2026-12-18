@@ -54,14 +54,15 @@ export function withLocalTasks(items: readonly CalendarItem[], tasks: readonly T
   const live = (task: TaskItem): boolean => !task.done && !task.archived && task.due_day === day;
   const out: CalendarItem[] = [];
   for (const item of items) {
-    const task = item.kind === 'task' ? byId.get(item.id) : undefined;
+    // A task's calendar row has a composite id (`task:<id>:<day>`); the task itself is its `source_ref`.
+    const task = item.kind === 'task' && item.source_ref !== null ? byId.get(item.source_ref) : undefined;
     if (task === undefined) out.push(item);
     else if (live(task)) out.push({ ...item, title: task.title, start: task.due_time === undefined ? item.start : task.due_time });
   }
-  const shown = new Set(items.map((item) => item.id));
+  const shown = new Set(items.filter((item) => item.kind === 'task').map((item) => item.source_ref));
   for (const task of tasks) {
     if (shown.has(task.id) || !live(task) || !task.due_time) continue;
-    out.push({ id: task.id, kind: 'task', title: task.title, day, start: task.due_time, end: null, status: 'open', category: null, goal_ref: task.goal_ref, minutes: null, part: null, source_ref: null });
+    out.push({ id: `task:${task.id}:${day}`, kind: 'task', title: task.title, day, start: task.due_time, end: null, status: 'open', category: null, goal_ref: task.goal_ref, minutes: null, part: null, source_ref: task.id });
   }
   return out;
 }
