@@ -7,7 +7,7 @@ import CalendarPage from '../../src/pages/calendar';
 import { CUSTOM_WORDS } from '../../src/pages/calendar/AlertSelect';
 import { EDIT_WORDS, NEW_WORDS } from '../../src/pages/calendar/NewSheet';
 import { endScope, startScope } from '../../src/sync/scope';
-import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
+import { APPOINTMENT, APPOINTMENT_ID, item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 
 // V2-F10: an appointment opens in the sheet from its row (day panel, agenda) or its line in a week cell;
 // the sheet sends what changed and offers «حذف الموعد», and the toast after a delete offers «تراجع».
@@ -16,21 +16,10 @@ import { item, json, useCalendarHarness } from '../helpers/calendar-fixtures';
 
 const server = useCalendarHarness();
 
-const ID = '0190f0f0-0000-7000-8000-000000000001';
+const ID = APPOINTMENT_ID;
 /** A second appointment of the same day (`second: true`). */
 const ID_B = '0190f0f0-0000-7000-8000-000000000002';
-const STORED = {
-  id: ID,
-  title: 'طبيب',
-  starts_at: '2026-11-10T09:00:00+03:00',
-  ends_at: '2026-11-10T10:00:00+03:00',
-  all_day: false,
-  tz: 'Asia/Riyadh',
-  note: 'الملف الأزرق',
-  alert_minutes: [30],
-  created_at: '2026-11-01T06:00:00Z',
-  updated_at: '2026-11-01T06:00:00Z',
-};
+const STORED = APPOINTMENT;
 
 interface Call {
   method: string;

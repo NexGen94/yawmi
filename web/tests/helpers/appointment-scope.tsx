@@ -5,24 +5,12 @@ import { LocationProvider } from 'preact-iso';
 import { expect, vi } from 'vitest';
 
 import CalendarPage from '../../src/pages/calendar';
-import { type Harness, item, json } from './calendar-fixtures';
+import { APPOINTMENT, APPOINTMENT_ID, type Harness, item, json } from './calendar-fixtures';
 import { A_AUTH, holdOnce, type Hold, type Sent, sentOf } from './scope-switch';
 
 export { A_AUTH };
 
-export const ID = '0190f0f0-0000-7000-8000-000000000001';
-export const STORED = {
-  id: ID,
-  title: 'طبيب',
-  starts_at: '2026-11-10T09:00:00+03:00',
-  ends_at: '2026-11-10T10:00:00+03:00',
-  all_day: false,
-  tz: 'Asia/Riyadh',
-  note: 'الملف الأزرق',
-  alert_minutes: [30],
-  created_at: '2026-11-01T06:00:00Z',
-  updated_at: '2026-11-01T06:00:00Z',
-};
+export { APPOINTMENT as STORED, APPOINTMENT_ID as ID };
 
 const state: { calls: Sent[]; hold: Hold<Response> } = { calls: [], hold: holdOnce() };
 /** The appointments calls the page made, in order. */
@@ -35,7 +23,7 @@ export const writes = (): Sent[] => state.calls.filter((c) => c.method !== 'GET'
 export function withServer(server: Harness, held?: string): void {
   state.calls = [];
   state.hold = holdOnce();
-  server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: ID, status: 'open', start: '09:00' }), end: '10:00' }];
+  server.items = [{ ...item({ kind: 'appointment', day: '2026-11-10', title: 'طبيب', source: APPOINTMENT_ID, status: 'open', start: '09:00' }), end: '10:00' }];
   const calendar = server.fetchMock as unknown as (input: RequestInfo | URL) => Promise<Response>;
   let waited = false;
   vi.stubGlobal(
@@ -48,11 +36,11 @@ export function withServer(server: Harness, held?: string): void {
         waited = true;
         return state.hold.wait();
       }
-      if (sent.method === 'GET') return json({ items: [STORED], next_cursor: null });
+      if (sent.method === 'GET') return json({ items: [APPOINTMENT], next_cursor: null });
       // B's account has no such appointment
       if (sent.method === 'DELETE') return new Response(null, { status: sent.auth === A_AUTH ? 204 : 404 });
       const body = (await request.clone().json()) as object;
-      return json({ ...STORED, ...body, updated_at: '2026-11-10T06:00:00Z' }, sent.method === 'POST' ? 201 : 200);
+      return json({ ...APPOINTMENT, ...body, updated_at: '2026-11-10T06:00:00Z' }, sent.method === 'POST' ? 201 : 200);
     }),
   );
 }
