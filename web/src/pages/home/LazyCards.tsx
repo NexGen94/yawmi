@@ -7,6 +7,7 @@ import type { HomeCardId } from '../../home/layout';
 import type { DomainCardsProps } from '../../goals/DomainCards';
 import type { EmptyStartProps } from '../../habits/EmptyStart';
 import type { DayCardsProps } from './DayCards';
+import type { GoalsCardProps, PlanCardProps } from './DayPlanCards';
 import type { DaySummaryProps } from './DaySummary';
 import type { QuickAccessProps } from './QuickAccess';
 
@@ -50,6 +51,7 @@ const quickChunk = chunkOf(() => import('./QuickAccess'));
 const installChunk = chunkOf(() => import('./InstallCard'));
 const domainsChunk = chunkOf(() => import('./DomainsCard'));
 const emptyChunk = chunkOf(() => import('./EmptyStartCard'));
+const planChunk = chunkOf(() => import('./DayPlanCards'));
 export const sheetChunk = chunkOf(() => import('./CustomizeSheet'));
 
 /** Asks for the chunks of the cards that are on the board, once the page mounts (a failure is left for the card to
@@ -60,6 +62,7 @@ export function preloadHomeCards(visible: readonly HomeCardId[]): void {
   if (visible.includes('entries')) asked.push(entriesChunk);
   if (visible.includes('quick')) asked.push(quickChunk);
   if (visible.includes('domains')) asked.push(domainsChunk);
+  if (visible.includes('plan') || visible.includes('goals')) asked.push(planChunk);
   for (const chunk of asked) chunk.start().catch(() => undefined);
 }
 
@@ -179,4 +182,20 @@ export function LazyEmptyStart(props: EmptyStartProps) {
     );
   }
   return <Skeleton blockSize="160px" />;
+}
+
+export function LazyPlanCard(props: PlanCardProps) {
+  const chunk = useChunk(planChunk);
+  if (chunk.state.status === 'failed') return <Failed title="خطة اليوم" cls="home-plan" onRetry={chunk.retry} />;
+  if (chunk.state.status === 'loading') return <Placeholder title="خطة اليوم" size="120px" cls="home-plan" />;
+  const { PlanCard } = chunk.state.module;
+  return <PlanCard {...props} />;
+}
+
+export function LazyGoalsCard(props: GoalsCardProps) {
+  const chunk = useChunk(planChunk);
+  if (chunk.state.status === 'failed') return <Failed title="أهدافي الجارية" cls="home-goals" onRetry={chunk.retry} />;
+  if (chunk.state.status === 'loading') return <Placeholder title="أهدافي الجارية" size="120px" cls="home-goals" />;
+  const { GoalsCard } = chunk.state.module;
+  return <GoalsCard {...props} />;
 }
