@@ -155,6 +155,8 @@ export async function toggleFavorite(f: Favorite): Promise<boolean> {
  */
 function amend(change: (list: Favorite[]) => Favorite[] | null): void {
   const ticket = scopeTicket();
+  // a page held for the person another tab signed in knows only its own person's items: it changes nothing of theirs
+  if (!mayAct()) return;
   const run = (): void => {
     if (!ticketHolds(ticket)) return;
     const next = change([...current]);

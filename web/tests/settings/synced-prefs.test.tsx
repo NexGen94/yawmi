@@ -17,7 +17,7 @@ import { useSettings } from '../../src/settings/data';
 import { applySynced } from '../../src/settings/synced-merge';
 import { clearOutbox, closeDb, enqueue, listPending } from '../../src/sync/outbox';
 import { loadScope, setCurrentUser, syncScope } from '../../src/sync/scope';
-import { keysNamed, readNamed } from '../helpers/idb-named';
+import { keysNamed, readNamed, seedNamed } from '../helpers/idb-named';
 import { freshDevice } from '../helpers/scope-fixtures';
 import { USER_A, USER_B } from '../helpers/tokens';
 
@@ -597,5 +597,22 @@ describe("a page held for another person keeps none of this one's preferences", 
     }
     expect(await keysNamed(A_DB, 'outbox')).toEqual([]);
     expect(await keysNamed(B_DB, 'outbox')).toEqual([]);
+  });
+
+  // Re-review of PR 212: a page held for B that tells which of its items are live (A's habits) would drop B's
+  // favorites, or rename them, in B's kv with no stamp, so the server never repairs it.
+  it("a page held for B that syncs or renames its favorites leaves B's list as it is", async () => {
+    const theirs = [{ kind: 'habit', ref: 'theirs', title: 'theirs' }];
+    await seedNamed(B_DB, 'kv', 'favorites', theirs);
+    await fav.restoreFavorites();
+    localStorage.setItem('yawmi.user', USER_B);
+    syncScope();
+
+    // A's page knows none of B's habits, and names one of its own
+    fav.syncFavorites('habit', () => undefined);
+    fav.refreshFavoriteTitle('habit', 'theirs', 'renamed by A');
+    await new Promise((resolve) => setTimeout(resolve, 60));
+
+    expect(await readNamed(B_DB, 'kv', 'favorites')).toEqual(theirs);
   });
 });
