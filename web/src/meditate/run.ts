@@ -3,7 +3,7 @@
 // the bar, coming back finds it where it was, and its end is recorded by the shell when nobody is looking. The
 // bell is placed ahead on the audio clock, so it rings on whichever page the person is.
 
-import { mayAct, scopeTicket, ticketHolds } from '../data/cache';
+import { mayAct, type ScopeTicket, scopeTicket, ticketHolds } from '../data/cache';
 import { endMeditation } from '../data/events';
 import type { BreathSessionOut } from '../breath/calc';
 import { userToday } from '../lib/calendar';
@@ -40,12 +40,13 @@ function localSession(id: string, payload: MeditationEndedPayload, startedMs: nu
   };
 }
 
-/** The session is queued; once it is, the person is told it was saved and it joins the week of this visit. */
-export function recordMeditation(plan: StartPlan, finished: Finished, feeling: Feeling | null): void {
-  // The person this session is recorded for is decided here (SEC-7): a page that no longer belongs to its
-  // person (this tab signed out, or it followed another tab) shows, queues and remembers nothing.
-  const ticket = scopeTicket();
-  if (!mayAct()) return;
+/** The session is queued; once it is, the person is told it was saved and it joins the week of this visit.
+ *  `ticket`: the person the session ended for, when it waited for its question; by default the person now. */
+export function recordMeditation(plan: StartPlan, finished: Finished, feeling: Feeling | null, ticket: ScopeTicket = scopeTicket()): void {
+  // The person this session is recorded for is the one it ended for (SEC-7): a page that no longer belongs to its
+  // person (this tab signed out, it followed another tab, or another person signed in over this tab while the
+  // question was open) shows, queues and remembers nothing.
+  if (!ticketHolds(ticket) || !mayAct()) return;
   const payload = meditationPayload({
     startedMs: finished.startedMs,
     stoodMs: finished.stoodMs,
