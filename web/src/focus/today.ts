@@ -6,7 +6,6 @@
 import type { components } from '../api/schema';
 import type { Day } from '../domain/types';
 import { eventDayAt } from '../lib/calendar';
-import { fmt } from '../lib/format';
 import type { OutboxEvent } from '../sync/outbox';
 
 export type FocusSessionOut = components['schemas']['FocusSessionOut'];
@@ -75,19 +74,6 @@ export function applyPendingFocus(sessions: FocusSessionOut[], events: OutboxEve
     });
   }
   return out;
-}
-
-/** Said when there is no target to measure the minutes against. */
-export const NO_TARGET = 'لا هدف يومي للتركيز بعد';
-
-/** «45 من 90 دقيقة · للوعي الذاتي»: what a score stands for. It is an estimate, not a grade. */
-export function scoreDetail(minutes: number, target: number): string {
-  return `${fmt.num(minutes)} من ${fmt.count(target, 'minute')} · للوعي الذاتي`;
-}
-
-/** «50 · 45 من 90 دقيقة · للوعي الذاتي». */
-export function scoreLine(score: number, minutes: number, target: number): string {
-  return `${fmt.num(score)} · ${scoreDetail(minutes, target)}`;
 }
 
 /** The custom duration: from 5 to 180 minutes, in steps of 5. The server takes 5 to 240, so this is

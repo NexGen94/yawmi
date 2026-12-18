@@ -13,7 +13,8 @@ import { getWeekStart } from '../../lib/calendar';
 import { fmt } from '../../lib/format';
 import { Card } from '../../ui/Card';
 import { Icon } from '../../ui/Icon';
-import { back, fwd } from '../../ui/icons';
+import { fwd } from '../../ui/icons';
+import { back } from '../../ui/page-icons';
 import { Segmented } from '../../ui/Segmented';
 import { overviewOf, type OverviewSpan, periodOf } from './overview';
 

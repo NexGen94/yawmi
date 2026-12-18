@@ -17,7 +17,8 @@ const B_DB = `yawmi-user-${USER_B}`;
 async function boot() {
   vi.resetModules();
   return {
-    fav: await import('../../src/data/favorites'),
+    // the pages' part of the favorites is a module of its own (the first-load budget); one object holds both here
+    fav: { ...(await import('../../src/data/favorites')), ...(await import('../../src/data/favorites-sync')) },
     scope: await import('../../src/sync/scope'),
     outbox: await import('../../src/sync/outbox'),
   };

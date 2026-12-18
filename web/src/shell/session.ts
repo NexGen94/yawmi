@@ -15,7 +15,7 @@ import { useEffect, useState } from 'preact/hooks';
 
 import { activeStartMs, loadEnding, loadSession, notifyStoredSessionChange, onStoredSessionChange, pauseStored, resumeStored } from '../focus/timer';
 import { onPersonChange } from '../sync/scope';
-import { claimRun, HEARTBEAT_MS, onFocusSignal, releaseRun, remoteRun, RUN_KEY, signalFocus, useRemoteRun } from './tabs';
+import { claimRun, HEARTBEAT_MS, onFocusSignal, releaseRun, remoteRun, RUN_KEY, signalFocus } from './tabs';
 
 export type SessionKind = 'focus' | 'breath' | 'meditate';
 
@@ -287,19 +287,6 @@ export function useActiveSession(path: string): ActiveSession {
     };
   }, []);
   return { session: live ?? stored, minimised };
-}
-
-/** The words under a start button while another session (a breath, a meditation, a focus) runs: two never run at
- *  once, and the one that runs is on the bar under the page. */
-export const OTHER_RUNNING = 'جلسة أخرى جارية الآن، وتُستكمل من الشريط أسفل الصفحة';
-
-/** Whether a session of another kind than `kind` runs (the shell's run or the focus on this device): a start page
- *  of `kind` offers no start then. */
-export function useOtherRunning(kind: SessionKind, path: string): boolean {
-  const { session } = useActiveSession(path);
-  const remote = useRemoteRun();
-  // a focus session of another tab is the stored one, which the focus page shows itself
-  return (session !== null && session.kind !== kind) || (remote !== null && !(kind === 'focus' && remote.kind === 'focus'));
 }
 
 /** The run a page of `kind` shows (its start moves on a resume, its pause is the person's): null when another kind

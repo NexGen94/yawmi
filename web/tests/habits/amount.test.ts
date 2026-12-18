@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { amount, challengeText, periodsText } from '../../src/habits/amount';
+import { amount } from '../../src/habits/amount';
+import { challengeText, periodsText } from '../../src/habits/periods-text';
 
 describe('amount: a quantity in the unit of the habit (R-handover m-5)', () => {
   it('writes one with its numeral and two as the dual alone: never «2 جلستان»', () => {

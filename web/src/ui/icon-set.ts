@@ -1,7 +1,11 @@
 // The whole set of v3 line icons, in the prototype's order. Only tests and tools import this file: a screen
-// imports the shapes it draws from './icons' by name, so the first load carries those and no others.
-import * as SHAPES from './icons';
+// imports the shapes it draws from './icons' (or './page-icons', the ones only lazy pages draw) by name, so the
+// first load carries those and no others.
+import * as FIRST_SHAPES from './icons';
 import type { Shape } from './icons';
+import * as PAGE_SHAPES from './page-icons';
+
+const SHAPES = { ...FIRST_SHAPES, ...PAGE_SHAPES } as const;
 
 export const ICON_NAMES = [
   'mark',

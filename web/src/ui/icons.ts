@@ -30,10 +30,6 @@ export const sun = [
   ['path', { d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41' }],
 ] as const satisfies readonly Shape[];
 
-export const moon = [
-  ['path', { d: 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z' }],
-] as const satisfies readonly Shape[];
-
 export const cal = [
   ['path', { d: 'M8 2v4M16 2v4' }],
   ['rect', { width: 18, height: 18, x: 3, y: 4, rx: 2 }],
@@ -113,10 +109,6 @@ export const more = [
   ['circle', { cx: 5, cy: 12, r: 1 }],
 ] as const satisfies readonly Shape[];
 
-export const x = [
-  ['path', { d: 'M18 6 6 18M6 6l12 12' }],
-] as const satisfies readonly Shape[];
-
 export const fwd = [
   ['path', { d: 'm15 18-6-6 6-6' }],
 ] as const satisfies readonly Shape[];
@@ -127,10 +119,6 @@ export const down = [
 
 export const star = [
   ['path', { d: 'M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z' }],
-] as const satisfies readonly Shape[];
-
-export const book = [
-  ['path', { d: 'M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z' }],
 ] as const satisfies readonly Shape[];
 
 export const feet = [
@@ -161,11 +149,6 @@ export const smile = [
 export const phone = [
   ['rect', { width: 14, height: 20, x: 5, y: 2, rx: 2 }],
   ['path', { d: 'M12 18h.01' }],
-] as const satisfies readonly Shape[];
-
-export const monitor = [
-  ['rect', { width: 20, height: 14, x: 2, y: 3, rx: 2 }],
-  ['path', { d: 'M8 21h8M12 17v4' }],
 ] as const satisfies readonly Shape[];
 
 export const bed = [
@@ -220,17 +203,8 @@ export const history = [
   ['path', { d: 'M3 3v5h5M12 7v5l4 2' }],
 ] as const satisfies readonly Shape[];
 
-export const max = [
-  ['path', { d: 'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7' }],
-] as const satisfies readonly Shape[];
-
 export const up = [
   ['path', { d: 'm5 12 7-7 7 7M12 19V5' }],
-] as const satisfies readonly Shape[];
-
-export const lock = [
-  ['rect', { width: 18, height: 11, x: 3, y: 11, rx: 2 }],
-  ['path', { d: 'M7 11V7a5 5 0 0 1 10 0v4' }],
 ] as const satisfies readonly Shape[];
 
 export const undo = [
@@ -247,19 +221,6 @@ export const leaf = [
   ['path', { d: 'M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12' }],
 ] as const satisfies readonly Shape[];
 
-export const square = [
-  ['rect', { width: 16, height: 16, x: 4, y: 4, rx: 3 }],
-] as const satisfies readonly Shape[];
-
-export const circle = [
-  ['circle', { cx: 12, cy: 12, r: 8 }],
-] as const satisfies readonly Shape[];
-
-export const shield = [
-  ['path', { d: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z' }],
-  ['path', { d: 'm9 12 2 2 4-4' }],
-] as const satisfies readonly Shape[];
-
 export const ext = [
   ['path', { d: 'M9 3H3v6M14 14 3 3M6 13v6a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-6' }],
 ] as const satisfies readonly Shape[];
@@ -273,40 +234,6 @@ export const hourglass = [
   ['path', { d: 'M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2' }],
 ] as const satisfies readonly Shape[];
 
-export const back = [
-  ['path', { d: 'm9 18 6-6-6-6' }],
-] as const satisfies readonly Shape[];
-
-export const face1 = [
-  ['circle', { cx: 12, cy: 12, r: 10 }],
-  ['path', { d: 'M16 16.5s-1.5-2-4-2-4 2-4 2M9 9h.01M15 9h.01' }],
-] as const satisfies readonly Shape[];
-
-export const face2 = [
-  ['circle', { cx: 12, cy: 12, r: 10 }],
-  ['path', { d: 'M9 16c.8-.6 1.9-1 3-1s2.2.4 3 1M9 9h.01M15 9h.01' }],
-] as const satisfies readonly Shape[];
-
-export const face3 = [
-  ['circle', { cx: 12, cy: 12, r: 10 }],
-  ['path', { d: 'M8 15h8M9 9h.01M15 9h.01' }],
-] as const satisfies readonly Shape[];
-
-export const face4 = [
-  ['circle', { cx: 12, cy: 12, r: 10 }],
-  ['path', { d: 'M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01' }],
-] as const satisfies readonly Shape[];
-
-export const face5 = [
-  ['circle', { cx: 12, cy: 12, r: 10 }],
-  ['path', { d: 'M18 13a6 6 0 0 1-6 5 6 6 0 0 1-6-5h12ZM9 9h.01M15 9h.01' }],
-] as const satisfies readonly Shape[];
-
-export const award = [
-  ['circle', { cx: 12, cy: 8, r: 6 }],
-  ['path', { d: 'M15.477 12.89 17 22l-5-3-5 3 1.523-9.11' }],
-] as const satisfies readonly Shape[];
-
 export const volume = [
   ['path', { d: 'M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298zM16 9a5 5 0 0 1 0 6M19.364 18.364a9 9 0 0 0 0-12.728' }],
 ] as const satisfies readonly Shape[];
@@ -314,19 +241,6 @@ export const volume = [
 export const pause = [
   ['rect', { x: 14, y: 4, width: 4, height: 16, rx: 1 }],
   ['rect', { x: 6, y: 4, width: 4, height: 16, rx: 1 }],
-] as const satisfies readonly Shape[];
-
-export const grip = [
-  ['circle', { cx: 9, cy: 12, r: 1 }],
-  ['circle', { cx: 9, cy: 5, r: 1 }],
-  ['circle', { cx: 9, cy: 19, r: 1 }],
-  ['circle', { cx: 15, cy: 12, r: 1 }],
-  ['circle', { cx: 15, cy: 5, r: 1 }],
-  ['circle', { cx: 15, cy: 19, r: 1 }],
-] as const satisfies readonly Shape[];
-
-export const min = [
-  ['path', { d: 'm14 10 7-7M20 10h-6V4M3 21l7-7M4 14h6v6' }],
 ] as const satisfies readonly Shape[];
 
 export const bell = [
@@ -370,10 +284,6 @@ export const eyeoff = [
   ['path', { d: 'M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49M14.084 14.158a3 3 0 0 1-4.242-4.242M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143M2 2l20 20' }],
 ] as const satisfies readonly Shape[];
 
-export const sunrise = [
-  ['path', { d: 'M12 2v8M4.93 10.93l1.41 1.41M2 18h2M20 18h2M19.07 10.93l-1.41 1.41M22 22H2M8 6l4-4 4 4M16 18a4 4 0 0 0-8 0' }],
-] as const satisfies readonly Shape[];
-
 export const user = [
   ['path', { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' }],
   ['circle', { cx: 12, cy: 7, r: 4 }],
@@ -386,10 +296,6 @@ export const inbox = [
 
 export const filter = [
   ['path', { d: 'M22 3H2l8 9.46V19l4 2v-8.54z' }],
-] as const satisfies readonly Shape[];
-
-export const send = [
-  ['path', { d: 'M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11zM21.854 2.147l-10.94 10.939' }],
 ] as const satisfies readonly Shape[];
 
 export const copy = [
@@ -427,15 +333,6 @@ export const download = [
 
 export const logout = [
   ['path', { d: 'm16 17 5-5-5-5M21 12H9M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }],
-] as const satisfies readonly Shape[];
-
-export const info = [
-  ['circle', { cx: 12, cy: 12, r: 10 }],
-  ['path', { d: 'M12 16v-4M12 8h.01' }],
-] as const satisfies readonly Shape[];
-
-export const quote = [
-  ['path', { d: 'M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2zM5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z' }],
 ] as const satisfies readonly Shape[];
 
 export const trend = [

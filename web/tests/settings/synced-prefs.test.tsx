@@ -11,7 +11,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { kvSet, scopeTicket } from '../../src/data/cache';
 import * as fav from '../../src/data/favorites';
-import { defaultLayout, hideCard, layoutSaved, loadLayout, saveLayout } from '../../src/home/layout';
+import * as favSync from '../../src/data/favorites-sync';
+import { defaultLayout, layoutSaved, loadLayout, saveLayout } from '../../src/home/layout';
+import { hideCard } from '../../src/home/layout-edit';
 import { type HomeLayoutState, useHomeLayout } from '../../src/pages/home/useHomeLayout';
 import { useSettings } from '../../src/settings/data';
 import { applySynced } from '../../src/settings/synced-merge';
@@ -127,7 +129,7 @@ describe('the favorites across devices', () => {
   it('a page that prunes or renames does not queue anything (every device does that itself)', async () => {
     await kvSet('favorites', [{ kind: 'habit', ref: 'gone', title: 'قديمة' }, { kind: 'habit', ref: 'read', title: 'قراءة' }]);
     await fav.restoreFavorites();
-    fav.syncFavorites('habit', (ref) => (ref === 'read' ? 'القراءة' : undefined));
+    favSync.syncFavorites('habit', (ref) => (ref === 'read' ? 'القراءة' : undefined));
     await waitFor(async () => expect(await readNamed(A_DB, 'kv', 'favorites')).toEqual([{ kind: 'habit', ref: 'read', title: 'القراءة' }]));
     expect(await pending('favorites')).toHaveLength(0);
   });
@@ -609,8 +611,8 @@ describe("a page held for another person keeps none of this one's preferences", 
     syncScope();
 
     // A's page knows none of B's habits, and names one of its own
-    fav.syncFavorites('habit', () => undefined);
-    fav.refreshFavoriteTitle('habit', 'theirs', 'renamed by A');
+    favSync.syncFavorites('habit', () => undefined);
+    favSync.refreshFavoriteTitle('habit', 'theirs', 'renamed by A');
     await new Promise((resolve) => setTimeout(resolve, 60));
 
     expect(await readNamed(B_DB, 'kv', 'favorites')).toEqual(theirs);

@@ -13,19 +13,8 @@ import { amount } from '../../habits/amount';
 import type { UseHabitsToday } from '../../habits/useHabitsToday';
 import { plantStage } from '../../focus/calc';
 import { beginFocus, type StartInput } from '../../focus/start';
-import {
-  activeStartMs,
-  clearSession,
-  elapsedMinutes,
-  type FocusSessionState,
-  loadEnding,
-  loadSession,
-  onStoredSessionChange,
-  recordedMinutes,
-  resumeStored,
-  saveEnding,
-  saveSession,
-} from '../../focus/timer';
+import { activeStartMs, clearSession, type FocusSessionState, loadEnding, loadSession, onStoredSessionChange, resumeStored, saveEnding, saveSession } from '../../focus/timer';
+import { elapsedMinutes, recordedMinutes } from '../../focus/clock';
 import { fmt } from '../../lib/format';
 import { userToday } from '../../lib/today';
 import { signalFocus } from '../../shell/tabs';

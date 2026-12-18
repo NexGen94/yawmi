@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from 'preact/hooks';
 
+import { fmt } from '../lib/format';
 import { kvGet, kvSetFor, mayAct, scopeTicket, ticketHolds } from './cache';
 import { keepChange, keepCopy, onServerValue, readStamp, type ServerValue, stampOf } from '../settings/synced';
 import { onPersonChange } from '../sync/scope';
@@ -27,6 +28,9 @@ const KEY = 'favorites';
 const MORE = 'favorites-more';
 /** The most a person keeps, and the most the server takes (api/yawmi/prefs/synced.py). */
 export const MAX_FAVORITES = 50;
+/** What a refused star says, beside the star and in the «عرض الكل» sheet (D-171 #8): nothing was dropped, and what to
+ *  do is told without an order. */
+export const FULL_NOTE = (): string => `المفضلة ممتلئة (${fmt.num(MAX_FAVORITES)}). تتّسع لغيرها بعد إزالة بعضها`;
 /** How many the side panel lists; «عرض الكل» opens the rest. */
 export const SIDEBAR_FAVORITES = 10;
 
@@ -38,7 +42,8 @@ let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
 const KINDS: readonly string[] = ['goal', 'habit', 'task'];
-const same = (a: Favorite, kind: FavKind, ref: string): boolean => a.kind === kind && a.ref === ref;
+/** Whether a favorite is the item of `kind` and `ref`. */
+export const same = (a: Favorite, kind: FavKind, ref: string): boolean => a.kind === kind && a.ref === ref;
 
 /** A saved value cleaned: only whole entries, no doubles, at most `max`. */
 function clean(value: unknown, max = MAX_FAVORITES): Favorite[] {
@@ -151,9 +156,9 @@ export async function toggleFavorite(f: Favorite): Promise<boolean> {
 /**
  * Changes the list in force once it is known, and keeps the result: `change` gets the list and returns the
  * new one, or null for "nothing to change". The scope is taken at the call, so a person changed since
- * gets nothing of it.
+ * gets nothing of it. Exported for data/favorites-sync.ts, the pages' part of the favorites.
  */
-function amend(change: (list: Favorite[]) => Favorite[] | null): void {
+export function amendFavorites(change: (list: Favorite[]) => Favorite[] | null): void {
   const ticket = scopeTicket();
   // a page held for the person another tab signed in knows only its own person's items: it changes nothing of theirs
   if (!mayAct()) return;
@@ -170,53 +175,6 @@ function amend(change: (list: Favorite[]) => Favorite[] | null): void {
     return;
   }
   void restoreFavorites().then(run);
-}
-
-/**
- * A page that holds all the items of one kind tells what is still there: `live(ref)` is the item's title
- * now, or undefined when it no longer exists or is done or archived. Favorites of that kind that are not
- * live are dropped, and a title that changed is stored anew. A blank live title keeps the stored one.
- */
-export function syncFavorites(kind: FavKind, live: (ref: string) => string | undefined): void {
-  amend((list) => {
-    let changed = false;
-    const next: Favorite[] = [];
-    for (const f of list) {
-      if (f.kind !== kind) {
-        next.push(f);
-        continue;
-      }
-      const title = live(f.ref);
-      if (title === undefined) {
-        changed = true;
-        continue;
-      }
-      if (title !== '' && title !== f.title) {
-        changed = true;
-        next.push({ ...f, title });
-        continue;
-      }
-      next.push(f);
-    }
-    return changed ? next : null;
-  });
-}
-
-/** A star on screen knows its item's title: the stored one follows a rename. Never adds a favorite. */
-export function refreshFavoriteTitle(kind: FavKind, ref: string, title: string): void {
-  if (title === '') return;
-  amend((list) => {
-    if (!list.some((f) => same(f, kind, ref) && f.title !== title)) return null;
-    return list.map((f) => (same(f, kind, ref) ? { ...f, title } : f));
-  });
-}
-
-/** `syncFavorites` for a page: runs when the page's items change, and not while they are not all known
- *  (`live` null: still loading, a saved copy, or an error). */
-export function useSyncFavorites(kind: FavKind, live: ((ref: string) => string | undefined) | null): void {
-  useEffect(() => {
-    if (live !== null) syncFavorites(kind, live);
-  }, [kind, live]);
 }
 
 // A newer list from another device: taken once this device's copy is known, the ids as refs.

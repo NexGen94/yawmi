@@ -3,7 +3,7 @@
 // and shown only: no nudge is sent from them yet.
 
 import { kvGet, kvSetFor, scopeTicket, ticketHolds } from '../../../data/cache';
-import { syncedStore } from '../../../settings/synced';
+import { syncedStore } from '../../../settings/synced-store';
 
 export type NudgeTone = 'calm' | 'direct';
 
