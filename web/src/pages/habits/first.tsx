@@ -214,7 +214,7 @@ export default function FirstHabitPage() {
         </div>
       </Card>
       <p class="first-note">
-        <a class="link-inline" href="/habits/new">
+        <a class="link-inline first-editor-link" href="/habits/new">
           المحرر الكامل
         </a>
       </p>

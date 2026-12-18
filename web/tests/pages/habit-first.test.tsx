@@ -8,6 +8,9 @@ import { IDBFactory } from 'fake-indexeddb';
 import { LocationProvider, Route, Router } from 'preact-iso';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { setDigits } from '../../src/lib/format';
 import FirstHabitPage from '../../src/pages/habits/first';
 import { closeDb } from '../../src/sync/outbox';
@@ -189,5 +192,17 @@ describe('«العادة الأولى»: three steps', () => {
     } finally {
       Reflect.deleteProperty(navigator, 'serviceWorker');
     }
+  });
+});
+
+// V3-08 round 4 (e2e pages.spec «targets»): «المحرر الكامل» is a 44px target, not a 19px line of text
+describe('«العادة الأولى»: the way to the full editor', () => {
+  it('is a link with its own class, and that class is at least the hit size', async () => {
+    mount();
+    const link = await screen.findByRole('link', { name: 'المحرر الكامل' });
+    expect(link.getAttribute('href')).toBe('/habits/new');
+    expect(link.classList.contains('first-editor-link')).toBe(true);
+    const css = readFileSync(resolve(import.meta.dirname, '../../src/pages/habits/habits.css'), 'utf8');
+    expect(css).toMatch(/\.first-editor-link\s*\{[^}]*min-block-size:\s*var\(--hit\)/);
   });
 });

@@ -97,7 +97,8 @@ export function HabitsOverview({ habits, logs, today }: HabitsOverviewProps) {
       {rows.length === 0 ? (
         <p class="detail-note">لا عادات سارية في هذه الفترة.</p>
       ) : (
-        <div class={span === 'month' ? 'ov-scroll ov-month' : 'ov-scroll'} tabIndex={span === 'month' ? 0 : undefined} role={span === 'month' ? 'region' : undefined} aria-label={span === 'month' ? 'شبكة الشهر' : undefined}>
+        // the grid may scroll in any span (a phone's week too): a named region the keyboard reaches (axe scrollable-region-focusable)
+        <div class={span === 'month' ? 'ov-scroll ov-month' : 'ov-scroll'} tabIndex={0} role="region" aria-label={span === 'month' ? 'شبكة الشهر' : 'شبكة الأسبوع'}>
           <table class="ov-grid" aria-label={`العادات والأيام: ${range}`}>
             <thead>
               <tr>

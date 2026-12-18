@@ -958,6 +958,18 @@ li.goal-item.goal-off {
   overflow-x: auto;
 }
 
+/* the scroll box takes the focus: its ring is drawn inside, where the overflow cannot clip it */
+.ov-scroll:focus-visible {
+  outline-offset: -3px;
+}
+
+/* «المحرر الكامل» under the wizard: a 44px target, not a line of text (e2e pages.spec «targets») */
+.first-editor-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--hit);
+}
+
 .ov-grid {
   inline-size: 100%;
   border-collapse: collapse;

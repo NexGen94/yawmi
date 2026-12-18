@@ -951,6 +951,17 @@ describe('habits list: V3-08 «نظرة على العادات» holds only what 
     expect(back.disabled).toBe(true);
   });
 
+  // round 4 (axe «scrollable-region-focusable»): the grid's scroll box is reached by keyboard in every span
+  it('the grid scrolls in a named region that takes the focus, week and month', async () => {
+    await open('/habits?status=all');
+    const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
+    const week = within(card).getByRole('region', { name: 'شبكة الأسبوع' });
+    expect(week.classList.contains('ov-scroll')).toBe(true);
+    expect(week.getAttribute('tabindex')).toBe('0');
+    fireEvent.click(within(within(card).getByRole('radiogroup', { name: 'المدى' })).getByRole('radio', { name: 'شهر' }));
+    expect(within(card).getByRole('region', { name: 'شبكة الشهر' }).getAttribute('tabindex')).toBe('0');
+  });
+
   it('a period the page read whole has no such note', async () => {
     await open('/habits?status=all');
     const card = await screen.findByRole('region', { name: 'نظرة على العادات' });
