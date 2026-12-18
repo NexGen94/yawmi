@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { expectNoSeriousA11y } from './a11y';
 import { expect, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
 import { expectNoHorizontalScroll, shot } from './shots';
@@ -105,8 +107,31 @@ test('no view of the goals page, nor the tasks and mission pages, scrolls sidewa
   }
 });
 
-test('the tasks, goals and mission pages fill the width at 1440 and 1920: no empty band at the side', async ({ paired: page, projectName }) => {
+test('the tasks, goals and mission pages fill the width at 1440 and 1920: no empty band at the side', async ({ paired: page, api, projectName }) => {
   test.skip(projectName !== 'desktop', 'a desktop width');
+  // the tasks page draws its two columns only with a task to list (with none it shows its empty state): one of its
+  // own, so the check does not hang on an earlier spec having added one to the shared database
+  const today = riyadhToday();
+  await api.send('POST', '/v1/events', {
+    events: [
+      {
+        id: randomUUID(),
+        type: 'task_saved',
+        occurred_at: `${today}T08:00:00+03:00`,
+        payload: {
+          task_id: randomUUID(),
+          title: `مهمة للعرض ${stamp()}`,
+          due_day: null,
+          due_time: null,
+          goal_ref: null,
+          note: null,
+          alert_minutes: null,
+          done: false,
+          archived: false,
+        },
+      },
+    ],
+  });
   for (const width of [1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     for (const [path, name, block] of [
