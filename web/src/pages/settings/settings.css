@@ -323,7 +323,7 @@ kbd {
 /* A group, and every card in it, stops below the top bar and the index when brought into view, so its heading is
    never under them (the phone's row of tabs is sticky too). */
 .settings-group,
-.settings-group > [id] {
+.settings-group [id] {
   scroll-margin-block-start: calc(var(--top) + var(--sp-6));
 }
 
@@ -353,7 +353,7 @@ kbd {
   }
 
   .settings-group,
-  .settings-group > [id] {
+  .settings-group [id] {
     scroll-margin-block-start: calc(var(--top) + var(--hit) + var(--sp-8));
   }
 }
