@@ -11,7 +11,7 @@ import { bell } from '../../../ui/icons';
 import { type Option, Segmented } from '../../../ui/Segmented';
 import { Switch } from '../../../ui/Switch';
 import { sectionAnchor } from '../sections';
-import { isClock, MAX_NUDGES_PER_DAY, type Nudges, type NudgeTone, nudgeExamples, useNudges } from './nudges-store';
+import { isClock, MAX_NUDGES_PER_DAY, type Nudges, type NudgeTone, nudgeExamples, rememberLastOn, restoreLastOn, useNudges } from './nudges-store';
 import './nudges.css';
 
 const TONES: readonly Option<NudgeTone>[] = [
@@ -55,9 +55,25 @@ export function NudgesSection() {
   const { nudges, update } = useNudges();
   const change = (patch: Partial<Nudges>): void => update({ ...nudges, ...patch });
   const on = nudges.daily_limit > 0;
-  // the limit they had while on: turning them on again brings it back
+  // the limit they had while on: turning them on again brings it back, also after a reload (kept on this device)
   const lastOn = useRef(on ? nudges.daily_limit : DEFAULT_ON_LIMIT);
   if (on) lastOn.current = nudges.daily_limit;
+  const onNow = useRef(on);
+  onNow.current = on;
+  useEffect(() => {
+    let live = true;
+    // while they are on, the limit in force is the one to bring back; the kept one is for when they are off
+    void restoreLastOn().then((saved) => {
+      if (live && saved !== undefined && !onNow.current) lastOn.current = saved;
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+  const turn = (next: boolean): void => {
+    if (!next) rememberLastOn(nudges.daily_limit);
+    change({ daily_limit: next ? lastOn.current : 0 });
+  };
   const titleId = useId();
   const examplesId = useId();
   // a part of the notifications card, with its own link (`?section=nudges` focuses its heading)
@@ -67,7 +83,7 @@ export function NudgesSection() {
         تنبيهات ذكية
       </h3>
       <p class="settings-note">كيف تبدو التنبيهات ومتى تصمت. للمعاينة فقط، فلا يُرسل منها شيء بعد.</p>
-      <Switch label="تشغيل التنبيهات الذكية" checked={on} onChange={(next) => change({ daily_limit: next ? lastOn.current : 0 })} />
+      <Switch label="تشغيل التنبيهات الذكية" checked={on} onChange={turn} />
       <Segmented label="النبرة" showLabel options={TONES} value={nudges.tone} onChange={(tone) => change({ tone })} />
       {on && (
         <div class="nudges-limit">

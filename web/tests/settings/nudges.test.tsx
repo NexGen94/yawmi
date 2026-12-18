@@ -145,6 +145,39 @@ describe('the smart nudges section', () => {
     expect(list.hasAttribute('aria-label')).toBe(false);
   });
 
+  it('the limit they had comes back after the page is opened again (it is kept on this device, per person)', async () => {
+    render(<NudgesSection />);
+    fireEvent.click(screen.getByRole('radio', { name: '3' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' }));
+    await waitFor(async () => expect(await queued()).toHaveLength(2));
+    // the page is left and opened again (a reload): the section is drawn anew, off
+    await act(async () => {
+      cleanup();
+    });
+    render(<NudgesSection />);
+    const toggle = screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    fireEvent.click(toggle);
+    await waitFor(async () => expect(await queued()).toHaveLength(3));
+    expect(((await queued())[2]?.payload as { value: { daily_limit: number } }).value.daily_limit).toBe(3);
+    // another person on this device does not get it
+    setCurrentUser(USER_B);
+    await act(async () => {
+      cleanup();
+    });
+    render(<NudgesSection />);
+    fireEvent.click(screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' }));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    await act(async () => {
+      cleanup();
+    });
+    render(<NudgesSection />);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    fireEvent.click(screen.getByRole('switch', { name: 'تشغيل التنبيهات الذكية' }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: '2' }).getAttribute('aria-checked')).toBe('true'));
+  });
+
   it('a newer value from another device is shown, and forgotten on a change of person', async () => {
     render(<NudgesSection />);
     const value = { tone: 'direct', daily_limit: 4, quiet_from: '21:00', quiet_to: '06:30' };
