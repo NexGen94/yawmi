@@ -108,8 +108,14 @@ export function UnderGoal({ target, linked, items, tasks, plan, online, newHabit
   const save = async (): Promise<void> => {
     if (link === null || chosen === '' || busy) return;
     const ticket = linkTicket.current;
-    // a change of person since the dialog opened: the habit picked is the previous person's, so nothing is sent
-    if (ticket === null || !mayAct() || !ticketHolds(ticket)) {
+    // the page belongs to a person no longer in force here (another tab changed it): the dialog stays with what was
+    // picked, and says the link was not made, as any edit there does
+    if (!mayAct()) {
+      setError(FAILED_MESSAGE);
+      return;
+    }
+    // a change of person in this tab since the dialog opened: the habit picked is the previous person's
+    if (ticket === null || !ticketHolds(ticket)) {
       setLinking(false);
       return;
     }

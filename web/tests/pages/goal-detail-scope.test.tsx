@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken, setAccessToken } from '../../src/api/auth';
 import GoalDetailPage from '../../src/pages/goals/detail';
 import { clearOutbox, closeDb } from '../../src/sync/outbox';
-import { setCurrentUser } from '../../src/sync/scope';
+import { FAILED_MESSAGE } from '../../src/goals/edits';
+import { endScope, setCurrentUser } from '../../src/sync/scope';
 import { HABITS, type Server, serve } from '../helpers/goal-detail-fixtures';
 import { NOON_RIYADH } from '../helpers/goals-fixtures';
 import { becomeB, freshDevice } from '../helpers/scope-fixtures';
@@ -136,6 +137,27 @@ describe('«تراجع» of a habit link across a change of person', () => {
 
     expect(patches()).toEqual([]);
     expect(screen.queryByText(/نُقلت العادة إلى هذا الهدف/)).toBeNull();
+  });
+
+  it('a held page (the session ended) keeps the dialog, says the link was not made, and sends nothing', async () => {
+    history.replaceState(null, '', '/goals/G-00000001');
+    render(
+      <LocationProvider>
+        <GoalDetailPage params={{ ref: 'G-00000001' }} />
+      </LocationProvider>,
+    );
+    await screen.findByRole('heading', { level: 1, name: /الصحة الجسدية/ });
+    fireEvent.click(within(under()).getByRole('button', { name: 'إضافة' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ربط عادة قائمة' }));
+    const dialog = await screen.findByRole('dialog', { name: 'ربط عادة قائمة' });
+    fireEvent.click(await within(dialog).findByRole('radio', { name: /التأمل/ }));
+    endScope();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'ربط' }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(patches()).toEqual([]);
+    expect(screen.getByRole('dialog', { name: 'ربط عادة قائمة' })).toBeTruthy();
+    expect(within(dialog).getByText(FAILED_MESSAGE)).toBeTruthy();
   });
 
   it('control: with A in force «تراجع» reads and PATCHes the old link back under A', async () => {

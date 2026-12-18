@@ -457,9 +457,11 @@ export function DueReport({
       return;
     }
     const ticket = movingTicket.current;
-    // a change of person since the dialog opened: its row is the previous person's, so nothing is sent
+    // a change of person since the dialog opened: its row is the previous person's, so nothing is sent. A held page
+    // keeps the dialog and says the date was not saved, as any save there does; any other closes it.
     if (ticket === null || !ticketHolds(ticket)) {
-      setMoving(null);
+      if (scopeHeld()) setNote({ message: FAILED_MESSAGE });
+      else setMoving(null);
       return;
     }
     setBusy(true);
