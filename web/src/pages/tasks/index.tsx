@@ -12,6 +12,9 @@ import { useCalendar } from '../../settings/calendar';
 import { ScopeHeldError } from '../../sync/outbox';
 import { Badge } from '../../ui/Badge';
 import { Button } from '../../ui/Button';
+import { Card } from '../../ui/Card';
+import { Icon } from '../../ui/Icon';
+import { inbox } from '../../ui/icons';
 import { Segmented } from '../../ui/Segmented';
 import { Skeleton } from '../../ui/Skeleton';
 import { StateFrame } from '../../ui/StateFrame';
@@ -350,7 +353,18 @@ export default function TasksPage() {
     </Button>
   );
 
-  const list =
+  // V3-13 (D-159): with no task at all the page keeps its whole frame, as V3-00 (`?screen=tasks&state=empty`) does; the
+  // empty words are a card in the list's own column, beside the summary, under the scopes and the quick add.
+  const nothing = (
+    <Card class="task-empty">
+      <span class="state-icon" aria-hidden="true">
+        <Icon icon={inbox} size={24} />
+      </span>
+      <p class="state-title">{EMPTY_TITLE}</p>
+      <p class="state-text">{EMPTY_TEXT}</p>
+    </Card>
+  );
+  const filled =
     rows.length === 0 ? (
       <div class="task-nothing">
         <p>
@@ -403,6 +417,7 @@ export default function TasksPage() {
         ))}
       </div>
     );
+  const list = none ? nothing : filled;
 
   const filterName = goalFilter === undefined ? null : goalFilter === 'free' ? 'بلا هدف فقط' : (goalName(goalFilter) ?? 'الهدف');
 
@@ -422,14 +437,7 @@ export default function TasksPage() {
         stale={tasks.stale}
         cachedAt={tasks.cachedAt}
         failedText={REFRESH_FAILED}
-        empty={none}
         emptyText={EMPTY_TITLE}
-        emptyAction={
-          <>
-            <p class="state-text">{EMPTY_TEXT}</p>
-            {quick}
-          </>
-        }
         onRetry={tasks.reload}
         skeleton={<ListSkeleton />}
       >

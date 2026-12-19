@@ -202,6 +202,20 @@
   margin: 0;
 }
 
+/* No task at all (V3-13, D-159): the empty words in a card of the list's column, the frame of the page kept round it. */
+.task-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding-block: 36px;
+  text-align: center;
+}
+
+.task-empty .state-text {
+  max-inline-size: 42ch;
+}
+
 /* ---------- a row ---------- */
 
 .task-list {

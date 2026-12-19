@@ -88,7 +88,7 @@ function SideColumn({ map, side }: { map: Roadmap; side: RefObject<HTMLDivElemen
           </div>
         ) : (
           <div key={row.id} class={row.depth === 1 ? 'rm-side-goal rm-side-card' : 'rm-side-goal'} title={row.title}>
-            {row.title}
+            <span class="rm-side-name">{row.title}</span>
           </div>
         ),
       )}

@@ -51,6 +51,13 @@ describe('HabitRow: an abstain habit', () => {
     expect(document.querySelector('.habit-abstain-mark')?.tagName).toBe('SPAN');
   });
 
+  // V3-13 review of PR 220: the home card clamps the title to two lines; an abstain row draws its own label (no
+  // CheckRow), so its whole title is on that label too
+  it('keeps its whole title on its label, as a check row does', () => {
+    renderRow(abstainItem(null));
+    expect(document.querySelector('.habit-abstain-body .check-label')?.getAttribute('title')).toBe('ترك السكر');
+  });
+
   it('says «نظيف اليوم» when nothing is logged and the day is kept', () => {
     renderRow(abstainItem(null));
     expect(screen.getByText('نظيف اليوم')).toBeTruthy();
@@ -417,10 +424,35 @@ describe('HabitRow: a compact row (V2-P5)', () => {
     expect(block).toMatch(/\.home-habits \.habit-list > \.habit-row > \.habit-actions\s*\{[^}]*padding-inline-start:\s*0/);
   });
 
-  it('keeps a long title and its note to one line each in the home card, cut with an ellipsis (72px headroom)', () => {
-    const block = /@container \(min-width: 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+  // D-189 (V3-13): the title wraps to two lines instead of being cut on one; the note keeps its one line, cut.
+  // Review of PR 220: the title rule follows the window (640px and up: a tablet and a desk), not the card's two columns.
+  // At 768 the card is one column under 640px, and its title fell back to the paragraph's line height: 72.5px with
+  // no note, 111.5px with an identity line (caps 72 and 106).
+  it('wraps a long title to two lines in the home card, and keeps its note to one line cut with an ellipsis', () => {
+    const block = /@media \(width >= 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
     const cut = /\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap/;
-    expect(block).toMatch(new RegExp(`\\.home-habits \\.habit-row :is\\(\\.check-label, \\.check-note\\)\\s*${cut.source}`));
+    expect(block).toMatch(new RegExp(`\\.home-habits \\.habit-row \\.check-note\\s*${cut.source}`));
+    const title = /\.home-habits \.habit-row \.check-label\s*\{([^}]*)\}/.exec(block)?.[1] ?? '';
+    expect(title).toMatch(/-webkit-line-clamp:\s*2;/);
+    expect(title).toMatch(/white-space:\s*normal;/);
+    expect(title).not.toMatch(/nowrap/);
+    // two lines set a little closer than a paragraph, so a row of a two-line title still keeps within 72px
+    expect(title).toMatch(/line-height:\s*1\.3;/);
+  });
+
+  // V3-13 (review of PR 220): a title of one long word (168 letters, no space) broke the page out sideways at 390 and
+  // 768; it breaks anywhere in its line, in every habit row (an abstain row's own label too)
+  it('breaks a title with no space anywhere in its line, so it never runs out of the row', () => {
+    expect(css).toMatch(/\.habit-row \.check-label\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+
+  // D-191 (V3-13): on a phone (a card under 640px) the title wraps whole: the clamp is in the 640px container rule only
+  it('clamps no title under a window of 640px, so a phone shows the whole title', () => {
+    const block = /@media \(width >= 640px\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    const outside = css.replace(block, '');
+    expect(block).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(outside).not.toMatch(/line-clamp/);
+    expect(outside).not.toMatch(/\.check-label[^{]*\{[^}]*white-space:\s*nowrap/);
   });
 
   it('stacks the areas in the one column of a habits card on a wide page, so no second column is made', () => {

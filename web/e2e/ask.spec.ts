@@ -148,6 +148,51 @@ test('the ask panel: the button, the consent dialog, then the answer of the prov
   await api.send('DELETE', '/v1/ai/consent');
 });
 
+// V3-13: on a phone the panel is a sheet over the floating tabs and the round «+». Its surface is solid (V3-00's
+// assistant is `var(--surface)`): a glass one let the blue of the tabs grey the bottom of the sheet, and «إعدادات
+// الذكاء» fell to 4.14:1 there. axe cannot see through a backdrop filter, so the colours are read here.
+test('at 390 the ask sheet is solid over the floating tabs, and «إعدادات الذكاء» keeps 4.5:1 on it', async ({ paired: page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'الرئيسية' })).toBeVisible();
+  await expect(page.locator('.bar-tabs')).toBeVisible();
+  await page.getByRole('banner').getByRole('button', { name: 'سؤال' }).click();
+  const panel = page.getByRole('dialog', { name: 'مساعد يومي' });
+  await expect(panel).toBeVisible();
+  const link = panel.locator('.ask-privacy-link');
+  await expect(link).toBeVisible();
+  const seen = await panel.evaluate((drawer) => {
+    const rgba = (c: string): number[] => (c.match(/[\d.]+/g) ?? []).map(Number);
+    const own = getComputedStyle(drawer);
+    const before = getComputedStyle(drawer, '::before');
+    const linkEl = drawer.querySelector('.ask-privacy-link') as HTMLElement;
+    return {
+      surface: rgba(own.backgroundColor),
+      glass: before.content !== 'none' ? rgba(before.backgroundColor) : [0, 0, 0, 0],
+      blur: before.content !== 'none' ? before.backdropFilter : 'none',
+      ink: rgba(getComputedStyle(linkEl).color),
+    };
+  });
+  const alpha = (c: number[]): number => (c.length > 3 ? (c[3] as number) : 1);
+  expect(alpha(seen.surface), `the sheet's own colour is solid (${seen.surface.join(',')})`).toBe(1);
+  expect(alpha(seen.glass), 'no translucent glass layer is drawn on the sheet').toBe(0);
+  expect(seen.blur, 'no backdrop blur under the sheet').toBe('none');
+  const lum = (c: number[]): number => {
+    const [r, g, b] = c.slice(0, 3).map((v) => {
+      const s = v / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [hi, lo] = [lum(seen.surface), lum(seen.ink)].sort((a, b) => b - a) as [number, number];
+  expect((hi + 0.05) / (lo + 0.05), '«إعدادات الذكاء» on the sheet').toBeGreaterThanOrEqual(4.5);
+  // the tabs and the «+» are still under the sheet, where the audit saw them through it
+  const tabs = await page.locator('.bar-tabs').boundingBox();
+  const sheet = await panel.boundingBox();
+  expect(tabs && sheet && tabs.y < sheet.y + sheet.height, 'the floating tabs are under the sheet').toBe(true);
+});
+
 test('a slow refresh after the reload: the app waits for the token, sends no 401 try, and the provider is still asked once', async ({
   paired: page,
   api,

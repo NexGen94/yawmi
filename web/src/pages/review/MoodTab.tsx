@@ -71,6 +71,7 @@ export function MoodTab({ today }: { today: Day }) {
       stale={data.query.stale}
       empty={data.mood.length === 0}
       emptyText="لا مزاج مسجَّل بعد"
+      emptyCard
       emptyAction={<LinkButton href="/day/evening">إغلاق اليوم</LinkButton>}
       onRetry={data.query.reload}
       skeleton={<MoodSkeleton />}

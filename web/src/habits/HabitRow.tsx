@@ -217,7 +217,7 @@ export function HabitRow({ item, onTick, onAdd, onUntick, onSkip, showState = fa
     <div class="habit-abstain-body">
       <span class={markClass} aria-hidden="true" />
       <span class="check-text">
-        <span class="check-label">
+        <span class="check-label" title={habit.title_ar}>
           <bdi>{habit.title_ar}</bdi>
         </span>
         {habit.identity_text && <span class="check-note habit-identity">{habit.identity_text}</span>}

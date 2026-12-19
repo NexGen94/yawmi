@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { pairFreshUser } from './account';
 import { expectNoSeriousA11y } from './a11y';
 import { expect, riyadhToday, SYNC_TIMEOUT, test, type Api } from './fixtures';
 import { expectNoHorizontalScroll } from './shots';
@@ -163,3 +164,33 @@ test('with the keyboard alone: G then T does nothing, Tab reaches the scopes, th
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
 });
+
+// V3-13 (D-159): a person with no task sees the whole frame of the page at every desk and tablet width, as V3-00
+// (`?screen=tasks&state=empty`): the scopes, the quick add across the content and the summary beside the list, not a
+// centred column of about 400px. Both «اليوم» and «المنجزة».
+for (const width of [768, 1440, 1920]) {
+  test(`no task at ${width}: the page keeps its frame across the width`, async ({ page, request }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'desk and tablet widths: the desktop project');
+    await page.setViewportSize({ width, height: 900 });
+    await pairFreshUser(page, request);
+    for (const search of ['', '?scope=done']) {
+      await openTasks(page, search);
+      await expect(page.locator('main .skeleton')).toHaveCount(0);
+      await expect(page.locator('.tasks-main').getByText('لا مهام بعد', { exact: true })).toBeVisible();
+      await expect(page.getByRole('radiogroup', { name: 'القسم' })).toBeVisible();
+      await expect(page.getByRole('complementary', { name: 'ملخص المهام وترشيحها' })).toBeVisible();
+      const m = await page.evaluate(() => {
+        const main = document.querySelector('main') as HTMLElement;
+        const style = getComputedStyle(main);
+        const box = main.getBoundingClientRect();
+        const room = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const quick = (document.querySelector('.task-quick') as HTMLElement).getBoundingClientRect().width;
+        const layout = (document.querySelector('.tasks-layout') as HTMLElement).getBoundingClientRect().width;
+        return { room, quick, layout };
+      });
+      expect(m.quick, `the quick add takes the width of the content at ${width}${search}`).toBeGreaterThanOrEqual(m.room * 0.9);
+      expect(m.layout, `the list and the summary take the width of the content at ${width}${search}`).toBeGreaterThanOrEqual(m.room * 0.9);
+      await expectNoHorizontalScroll(page);
+    }
+  });
+}

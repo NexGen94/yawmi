@@ -943,8 +943,10 @@ input[type='checkbox']:disabled {
   margin-block-start: var(--sp-2);
 }
 
-.state-error {
-  max-inline-size: 28rem;
+/* A card across its frame, as V3-00's `.card.err-card` is: a failed page, or one offline with no saved copy, keeps its
+   width (D-159, V3-13, D-188). */
+.state-error,
+.state-offline {
   padding: var(--sp-6);
   border: 1px solid var(--hair);
   border-radius: var(--r-card);
@@ -1017,6 +1019,24 @@ input[type='checkbox']:disabled {
   /* Where the toast dock stands, from the bottom of the window: 24px on a wide window, above the bottom bar on
      a phone, above the footer of a layer while one is open (the last two are set below). */
   --dock-offset: var(--sp-6);
+
+  /* The running session's bar (layout.css .sess-bar): a 44px control between two 8px paddings and its border. */
+  --sess-bar-h: calc(var(--hit) + 2 * var(--sp-2) + 2px);
+
+  /* How far up the dock stands while the floating bar's quick-add menu is open: NewMenu sets it on <html> from the
+     menu's top edge; unset (initial), the dock keeps --dock-offset (V3-13). */
+  --dock-lift: initial;
+  /* How far NewMenu lifts the floating bar's menu so it stands clear above a running session's bar; set on the menu
+     itself, which goes when it closes (layout.css .pop-up). */
+  --pop-lift: initial;
+  /* The most the floating bar's menu may take, so it keeps below the top bar of a short window (NewMenu, on the menu). */
+  --pop-max: initial;
+}
+
+/* While a session runs (SessionBar sets html.has-sess) its bar stands where the dock would: the dock stands above it,
+   with a gap, so a notice never covers the bar (V3-13). The phone's value is set in the block under 640px below. */
+html.has-sess {
+  --dock-offset: calc(var(--sp-6) + var(--sess-bar-h) + var(--sp-3));
 }
 
 .layer {
@@ -1265,6 +1285,18 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
   z-index: 29;
 }
 
+/* The menu of the floating bar opens upward, over where the notice stands: while it is open the dock stands above the
+   menu (NewMenu sets --dock-lift to the height of its top edge), so the notice and its «تراجع» stay whole (V3-13). */
+html:has(.bar-plus[aria-expanded='true']) .toast-dock {
+  inset-block-end: var(--dock-lift, var(--dock-offset));
+}
+
+/* A short window (390×390) has no room for the notice above the open menu: NewMenu marks it, and the notice yields while
+   the menu is open (only then, so a mark left behind cannot hide it); it comes back when the menu closes (PR 220). */
+html.dock-yields:has(.bar-plus[aria-expanded='true']) .toast-dock {
+  visibility: hidden;
+}
+
 /* The one live region of a toast (Toast.tsx): empty it has no height; it is moved between the dock and a layer's host. */
 .toast-live {
   display: flex;
@@ -1366,6 +1398,11 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
     --dock-offset: calc(64px + var(--sp-3) + env(safe-area-inset-bottom));
   }
 
+  /* the session bar stands 84px up, above the floating tabs (layout.css): the dock stands above it */
+  html.has-sess {
+    --dock-offset: calc(84px + var(--sess-bar-h) + var(--sp-3) + env(safe-area-inset-bottom));
+  }
+
   .layer-drawer {
     place-items: end stretch;
     padding: 0;
@@ -1391,6 +1428,19 @@ html:has([data-quick-log-opener][aria-expanded='true']) .toast-dock {
     border-block-end: 0;
     border-radius: var(--r-panel) var(--r-panel) 0 0;
     animation-name: sheet-in;
+  }
+
+  /* A sheet stands over the floating tabs and the round «+»: its surface is solid, as V3-00's drawer and assistant
+     are, so their colours never grey the words at its foot (V3-13: «إعدادات الذكاء» fell to 4.14:1 through the glass).
+     A dialog is a sheet here too (`.layer:not(.layer-drawer) .dialog` above), so it is solid as well (D-189). */
+  .dialog,
+  .drawer {
+    background: var(--glass-solid);
+  }
+
+  .dialog::before,
+  .drawer::before {
+    content: none;
   }
 
   .drawer::after {

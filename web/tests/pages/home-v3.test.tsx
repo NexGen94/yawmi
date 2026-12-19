@@ -150,6 +150,13 @@ describe('home v3: the five indicators are links (§8: tasks in place of health)
     expect(tasks.getAttribute('aria-label')).toBe('المهام: 0 من 2، 2 متبقية · 1 متأخرة');
   });
 
+  // D-189 (V3-13): the line under the number may be cut on one line (as in V3-00); its whole text is on it for the pointer
+  it('keeps the whole line under the number in the title of that line', async () => {
+    await renderHome();
+    const tasks = within(screen.getByRole('list', { name: 'المؤشرات' })).getAllByRole('link')[0] as HTMLElement;
+    expect(tasks.querySelector('.kpi-sub')?.getAttribute('title')).toBe('2 متبقية · 1 متأخرة');
+  });
+
   it('counts breathing against its weekly target and meditation beside it, in minutes, from the sessions', async () => {
     const session = (id: string, kind: 'breath' | 'meditation', pattern: string, seconds: number) => ({
       id, kind, pattern, day: DAY, started_at: `${DAY}T05:00:00Z`, ended_at: null, duration_seconds: seconds, completed: true, breaths_per_min: null, feeling: null,

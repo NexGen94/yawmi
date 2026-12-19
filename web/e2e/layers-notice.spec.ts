@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { settleAnimations } from './a11y';
 import { expect, SYNC_TIMEOUT, test, type Api } from './fixtures';
+import { addAndTick, openTasks } from './quick-task';
 
 // The toast dock against the real layers (V3-03 review). Three things a unit test cannot see: the notice
 // «تراجع» is reachable by mouse and by keyboard while a dialog or a sheet is open, it never covers the buttons of
@@ -36,11 +37,8 @@ const overlaps = (a: { x: number; y: number; width: number; height: number }, b:
 /** A task ticked on the tasks page, so the page says «أُنجزت: …» with «تراجع», and the tick has reached the server. */
 async function tickedWithNotice(page: Page, api: Api, name: string): Promise<string> {
   const title = `مهمة الإشعار ${name} ${Date.now().toString(36)}`;
-  await page.goto('/tasks');
-  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
-  await page.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
-  await page.getByRole('button', { name: 'إضافة', exact: true }).click();
-  await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
+  await openTasks(page);
+  await addAndTick(page, title);
   await expect(page.locator('.toast-message')).toContainText(title);
   await expect(page.getByRole('button', { name: 'تراجع' })).toBeVisible();
   // the task is stored AND it has a completion time: a task not stored yet reads as undefined, which is not null either
@@ -328,4 +326,61 @@ test('at 390 the quick-add menu opened over a notice takes its own click: «تس
   expect(hit, 'nothing is drawn over «تسجيل عادة»').toBe(true);
   await item.click();
   await expect(page.getByRole('dialog', { name: 'تسجيل عادة' })).toBeVisible();
+});
+
+// V3-13 (D-188): the menu takes its click (above) and the notice stays readable: while the quick-add menu of the floating
+// bar is open the dock stands above the menu, so neither covers the other, and the notice is still inside the window.
+test('at 390 the quick-add menu opened with a notice leaves the notice whole: the notice stands above the menu', async ({ paired: page, api }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await tickedWithNotice(page, api, 'menu-clear');
+  const notice = page.locator('.toast-dock .toast');
+  await expect(notice).toBeVisible();
+  await page.locator('.bar-plus').click();
+  const menu = page.getByRole('menu', { name: 'جديد' });
+  await expect(menu).toBeVisible();
+  await settleAnimations(page);
+  const [t, m, top] = await Promise.all([notice.boundingBox(), menu.boundingBox(), page.locator('.topbar').first().boundingBox()]);
+  if (!t || !m) throw new Error('the notice or the menu is not drawn');
+  const meet = t.x < m.x + m.width && m.x < t.x + t.width && t.y < m.y + m.height && m.y < t.y + t.height;
+  expect(meet, `the notice (${JSON.stringify(t)}) meets the menu (${JSON.stringify(m)})`).toBe(false);
+  expect(t.y + t.height, 'the notice is above the menu').toBeLessThanOrEqual(m.y);
+  expect(t.y, 'the notice is below the top bar').toBeGreaterThanOrEqual(top ? top.y + top.height : 0);
+  // and its «تراجع» is the thing drawn at its own centre
+  const undo = notice.getByRole('button', { name: 'تراجع' });
+  const onTop = await undo.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return hit !== null && (hit === el || el.contains(hit));
+  });
+  expect(onTop, 'nothing is drawn over «تراجع»').toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+});
+
+// D-189 (V3-13): on a phone a dialog is a sheet over the floating tabs too, so it is solid as the drawer is: no glass
+// layer and no blur, so the colours of the tabs never grey the words at its foot.
+test('at 390 a dialog sheet is solid over the floating tabs', async ({ paired: page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/tasks');
+  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+  await page.locator('.bar-plus').click();
+  await page.getByRole('menuitem', { name: 'مهمة', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'مهمة جديدة' });
+  await expect(dialog).toBeVisible();
+  await settleAnimations(page);
+  const seen = await dialog.evaluate((el) => {
+    const sheet = (el.closest('.dialog') ?? el) as HTMLElement;
+    const before = getComputedStyle(sheet, '::before');
+    const alpha = (c: string): number => {
+      const parts = (c.match(/[\d.]+/g) ?? []).map(Number);
+      return parts.length > 3 ? (parts[3] as number) : 1;
+    };
+    return { surface: alpha(getComputedStyle(sheet).backgroundColor), glass: before.content, blur: before.backdropFilter, bottom: sheet.getBoundingClientRect().bottom };
+  });
+  expect(seen.surface, 'the sheet is drawn on a solid colour').toBe(1);
+  expect(seen.glass, 'no glass layer is drawn under it').toBe('none');
+  expect(Math.round(seen.bottom), 'it is a sheet at the foot of the window').toBe(844);
 });

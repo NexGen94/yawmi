@@ -437,9 +437,12 @@
 /* ---------- The habits: two columns when the card is wide, folded groups ---------- */
 
 @container (min-width: 640px) {
+  /* each row keeps its own height at the top of its grid row: stretched, a row with no note took its neighbour's
+     (86px, 105.5px at 1440, over the 72px cap; review 2 of PR 220) */
   .home-habits .habit-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
     column-gap: var(--sp-4);
   }
 }

@@ -206,7 +206,7 @@ export function DayTimeline({ day, minute, between }: DayTimelineProps) {
                             <a class={cls} href={b.href} aria-label={`${b.title} · ${KIND_WORD[b.kind] ?? ''} · ${hhmm(b.start)}–${hhmm(b.end)}${b.done ? ' · أُنجز' : ''}`}>
                               <Icon icon={SHAPES[b.shape]} size={16} />
                               <span class="tl-ev-body">
-                                <span class="tl-ev-t" dir="auto">
+                                <span class="tl-ev-t" dir="auto" title={b.title}>
                                   {b.title}
                                 </span>
                                 {!short && <span class="tl-ev-m">{`${hhmm(b.start)} – ${hhmm(b.end)}`}</span>}

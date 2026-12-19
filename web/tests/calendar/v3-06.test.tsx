@@ -464,17 +464,33 @@ describe('v3_06_review_minors', () => {
     expect(lines.querySelector('.cal-it-more')?.textContent).toBe('+1 أخرى');
   });
 
-  // V3-06 review round 2 (5): the week cell put an all-day appointment among the timed ones, and its tasks
-  // did not open
-  it('a week cell sets the all-day appointments apart, first, and its task lines open the task', async () => {
+  /** A week with a timed appointment (its title given) and an all-day one on the 12th, and a task on the 11th, drawn. */
+  const weekWithAllDay = async (timed: string): Promise<void> => {
     server.items = [
-      item({ kind: 'appointment', day: '2026-11-12', title: 'طبيب', source: 'a1', status: 'open', start: '09:00' }),
+      item({ kind: 'appointment', day: '2026-11-12', title: timed, source: 'a1', status: 'open', start: '09:00' }),
       item({ kind: 'appointment', day: '2026-11-12', title: 'إجازة', source: 'a3', status: 'open', start: null }),
       item({ kind: 'task', day: '2026-11-11', title: 'تقرير', source: 't1' }),
     ];
     await open('?view=week&day=2026-11-10');
     await screen.findByRole('table');
     await waitFor(() => expect(cellOf('2026-11-12').querySelectorAll('.cal-it')).toHaveLength(2));
+  };
+
+  // V3-13 (D-188): a cell is narrow, and V3-00 cuts a line there with an ellipsis (`.ce > span:last-child`, `.wb b`); the
+  // line then carries its whole words as its title, so the cut is never the only place they are.
+  it('a line of a month or week cell carries its whole words as its title', async () => {
+    await weekWithAllDay('المحطة التجريبية الثانية في خانة ضيقة');
+    expect([...cellOf('2026-11-12').querySelectorAll<HTMLElement>('.cal-it')].map((el) => el.getAttribute('title'))).toEqual([
+      'طوال اليوم · إجازة',
+      '09:00 المحطة التجريبية الثانية في خانة ضيقة',
+    ]);
+    expect(within(cellOf('2026-11-11')).getByRole('link', { name: /تقرير/ }).getAttribute('title')).toBe('تقرير');
+  });
+
+  // V3-06 review round 2 (5): the week cell put an all-day appointment among the timed ones, and its tasks
+  // did not open
+  it('a week cell sets the all-day appointments apart, first, and its task lines open the task', async () => {
+    await weekWithAllDay('طبيب');
     const [first, second] = [...cellOf('2026-11-12').querySelectorAll<HTMLElement>('.cal-it')];
     expect(first!.classList.contains('cal-it-allday')).toBe(true);
     expect(first!.textContent).toContain('طوال اليوم');

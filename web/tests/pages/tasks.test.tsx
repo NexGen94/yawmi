@@ -684,6 +684,37 @@ describe('the five states', () => {
     expect(screen.getByRole('textbox', { name: 'إضافة سريعة' })).toBeTruthy();
   });
 
+  // V3-13 (D-159): an empty list keeps the whole frame of the page, as V3-00 (`?screen=tasks&state=empty`) does: the
+  // scopes, «تجميع بالهدف», the quick add and the side column stay, and the empty words sit in the list's own column.
+  it('empty keeps the frame: the scopes, the side column and the quick add, the empty words inside the list column', async () => {
+    served = [];
+    await open();
+    const title = await screen.findByText('لا مهام بعد');
+    expect(screen.getByRole('group', { name: 'ترشيح المهام' })).toBeTruthy();
+    expect(screen.getByRole('radiogroup', { name: 'القسم' })).toBeTruthy();
+    expect(document.querySelector('.tasks-layout .tasks-aside')).not.toBeNull();
+    expect(title.closest('.tasks-main')).not.toBeNull();
+    expect(document.querySelector('.state-empty')).toBeNull();
+  });
+
+  it('empty in «المنجزة» keeps the frame too', async () => {
+    served = [];
+    await open('?scope=done');
+    await screen.findByText('لا مهام بعد');
+    expect(radio(/^المنجزة/).getAttribute('aria-checked')).toBe('true');
+    expect(document.querySelector('.tasks-layout .tasks-aside')).not.toBeNull();
+  });
+
+  it('offline with an empty saved copy keeps the frame, with the badge', async () => {
+    await writeCache('tasks:all', [], scopeTicket());
+    mode = 'network';
+    await open();
+    expect(await screen.findByText('نسخة محفوظة · بلا اتصال')).toBeTruthy();
+    expect(screen.getByText('لا مهام بعد').closest('.tasks-main')).not.toBeNull();
+    expect(screen.getByRole('radiogroup', { name: 'القسم' })).toBeTruthy();
+    expect(document.querySelector('.tasks-layout .tasks-aside')).not.toBeNull();
+  });
+
   it('each scope with nothing in it says so in its own line', async () => {
     served = [GIFT];
     await ready();

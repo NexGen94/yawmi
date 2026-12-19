@@ -59,6 +59,37 @@ describe('StateFrame', () => {
     expect((skeletons[0] as HTMLElement).style.blockSize).toBe('120px');
   });
 
+  // V3-13 (D-159, D-188): a page with nothing to show keeps its frame, as V3-00 does: the empty words in a card across the
+  // content (`<section class="card"><div class="empty">`), and a failed load in a card across it too (`.card.err-card`).
+  it('empty with emptyCard: the empty words are a card of the page, not a bare centred column', () => {
+    const { container } = render(
+      <StateFrame state="ready" empty emptyCard emptyText="لا عادات بعد" onRetry={noop}>
+        <p>المحتوى</p>
+      </StateFrame>,
+    );
+    const block = container.querySelector('.state-empty');
+    expect(block?.classList.contains('card')).toBe(true);
+    expect(block?.textContent).toContain('لا عادات بعد');
+  });
+
+  it('empty without emptyCard (inside a card, a dialog, a menu) stays a bare block', () => {
+    const { container } = render(
+      <StateFrame state="ready" empty emptyText="لا عادات بعد" onRetry={noop}>
+        <p>المحتوى</p>
+      </StateFrame>,
+    );
+    expect(container.querySelector('.state-empty')?.classList.contains('card')).toBe(false);
+  });
+
+  /** The rule that draws the error (and the offline message with no copy) as a card. */
+  const cardRule = (): string => /\.state-error,\s*\.state-offline\s*\{([^}]*)\}/.exec(css('components.css'))?.[1] ?? '';
+
+  it('an error with no copy is a card across its frame, not a narrow one at the start of the line', () => {
+    const rule = cardRule();
+    expect(rule).toMatch(/background:\s*var\(--surface\)/);
+    expect(rule).not.toMatch(/max-inline-size/);
+  });
+
   it('ready: the content, not busy', () => {
     const { container } = render(
       <StateFrame state="ready" emptyText="لا عادات بعد" onRetry={noop}>
@@ -117,6 +148,9 @@ describe('StateFrame', () => {
     );
     expect(screen.getByText('لا نسخة محفوظة بعد')).toBeTruthy();
     expect(screen.queryByText('المحتوى')).toBeNull();
+    // V3-13 (D-188): drawn as the error is, a card across the frame, so an offline page keeps its width too
+    expect(screen.getByText('لا نسخة محفوظة بعد').closest('.state-message')?.classList.contains('state-offline')).toBe(true);
+    expect(cardRule()).toMatch(/background:\s*var\(--surface\)/);
   });
 
   it('keeps the same outer element from loading to ready, so nothing remounts or jumps', () => {
@@ -334,6 +368,17 @@ describe('CheckRow', () => {
     render(<CheckRow checked={false} label="قراءة 20 صفحة" badge={<Badge>O1</Badge>} onToggle={() => undefined} />);
     const row = screen.getByRole('button', { name: 'قراءة 20 صفحة O1' });
     expect(row.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  // V3-13: in the two columns of the home card a title past its width is cut with an ellipsis (e2e/home-board.spec.ts
+  // keeps a row within 72px); the whole title is then on the label itself, shown on hover, and the name is unchanged.
+  it('the label carries its whole text as its title, and the name stays the words on the row', () => {
+    const title = 'دقائق تجريبية (الحاسوب)';
+    render(<CheckRow checked={false} label={title} note="10 من 30" onToggle={() => undefined} />);
+    const row = screen.getByRole('button', { name: `${title} 10 من 30` });
+    const label = row.querySelector('.check-label');
+    expect(label?.getAttribute('title')).toBe(title);
+    expect(row.getAttribute('title')).toBeNull();
   });
 
   it('visually distinguishes a disabled row from an enabled one', () => {
