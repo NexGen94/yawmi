@@ -523,4 +523,31 @@ test.describe('a long title with a note', () => {
       }
     });
   }
+  // Review 2 of PR 220: in the two columns at 1440 a row with no note stood beside a row with a note and, stretched to its
+  // neighbour, measured 86px and 105.5px (cap 72). Each row keeps its own height.
+  for (const [name, habit, limit] of [
+    ['the progress note', counted, 86],
+    ['an identity line', identity, 106],
+  ] as const) {
+    test(`at 1440, a row with no note beside a row with ${name} keeps its own height`, async ({ page, request }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'sizes are set in the test; one project runs it');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await freshBoard(page, request, { groups: { after_wake: 0, free: 3, before_sleep: 0 }, tasks: 1, firstTitle: long, firstHabit: habit });
+      const rows = page.locator('.home-habits .habit-row');
+      const noted = rows.filter({ hasText: long.slice(0, 20) });
+      const plain = rows.filter({ hasText: 'عادة free 2' });
+      await expect(noted).toHaveCount(1);
+      await expect(plain).toHaveCount(1);
+      await expect(plain.locator('.check-note')).toHaveCount(0);
+      await expect(noted.locator('.check-note').last()).toBeVisible();
+      const [a, b] = await Promise.all([noted.boundingBox(), plain.boundingBox()]);
+      if (!a || !b) throw new Error('a habit row is not drawn');
+      testInfo.annotations.push({ type: 'measured', description: `with a note ${a.height}px, beside it with none ${b.height}px` });
+      // side by side: the same grid row, two columns
+      expect(Math.abs(a.y - b.y), 'the two rows start on the same line').toBeLessThan(1);
+      expect(Math.abs(a.x - b.x), 'the two rows are in two columns').toBeGreaterThan(a.width / 2);
+      expect(b.height, 'the row with no note is at most 72px').toBeLessThanOrEqual(72);
+      expect(a.height, `the row with ${name} is at most ${limit}px`).toBeLessThanOrEqual(limit);
+    });
+  }
 });

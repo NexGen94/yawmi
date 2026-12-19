@@ -146,4 +146,12 @@ describe('home board css', () => {
     expect(ruleBody('.home-more')).toMatch(/min-block-size:\s*var\(--hit\)/);
     expect(ruleBody('.home-more')).toMatch(/min-inline-size:\s*var\(--hit\)/);
   });
+
+  // V3-13 (review 2 of PR 220): in the two columns of the habits card a row with no note took the height of its neighbour
+  // with a note (86px, 105.5px at 1440; the cap is 72): each row keeps its own height at the top of its grid row.
+  it('a habit row in the two columns keeps its own height, not its neighbour\'s', () => {
+    const at = css.indexOf('.home-habits .habit-list');
+    expect(enclosing(css, at + 1)).toContain('@container (min-width: 640px)');
+    expect(ruleBody('.home-habits .habit-list')).toMatch(/align-items:\s*start/);
+  });
 });
