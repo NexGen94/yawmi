@@ -537,16 +537,21 @@ test.describe('a long title with a note', () => {
     test(`at 1440, a row with no note beside a row with ${name} keeps its own height`, async ({ page, request }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'sizes are set in the test; one project runs it');
       await page.setViewportSize({ width: 1440, height: 900 });
-      await freshBoard(page, request, { groups: { after_wake: 0, free: 3, before_sleep: 0 }, tasks: 1, firstTitle: long, firstHabit: habit });
+      await freshBoard(page, request, { groups: { after_wake: 0, free: 4, before_sleep: 0 }, tasks: 1, firstTitle: long, firstHabit: habit });
       const rows = page.locator('.home-habits .habit-row');
       const noted = rows.filter({ hasText: long.slice(0, 20) });
-      const plain = rows.filter({ hasText: 'عادة free 2' });
       await expect(noted).toHaveCount(1);
-      await expect(plain).toHaveCount(1);
-      await expect(plain.locator('.check-note')).toHaveCount(0);
       await expect(noted.locator('.check-note').last()).toBeVisible();
-      const [a, b] = await Promise.all([noted.boundingBox(), plain.boundingBox()]);
-      if (!a || !b) throw new Error('a habit row is not drawn');
+      const a = await noted.boundingBox();
+      if (!a) throw new Error('the row with a note is not drawn');
+      // its neighbour: the row with no note in the same grid row (the sort may put the noted habit anywhere)
+      let b: { x: number; y: number; width: number; height: number } | null = null;
+      for (const row of await rows.all()) {
+        if ((await row.locator('.check-note').count()) > 0) continue;
+        const box = await row.boundingBox();
+        if (box && Math.abs(box.y - a.y) < 1) b = box;
+      }
+      if (!b) throw new Error('no row with no note shares the line of the row with a note');
       testInfo.annotations.push({ type: 'measured', description: `with a note ${a.height}px, beside it with none ${b.height}px` });
       // side by side: the same grid row, two columns
       expect(Math.abs(a.y - b.y), 'the two rows start on the same line').toBeLessThan(1);
