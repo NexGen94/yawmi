@@ -355,7 +355,7 @@ export default function TasksPage() {
 
   // V3-13 (D-159): with no task at all the page keeps its whole frame, as V3-00 (`?screen=tasks&state=empty`) does; the
   // empty words are a card in the list's own column, beside the summary, under the scopes and the quick add.
-  const list = none ? (
+  const nothing = (
     <Card class="task-empty">
       <span class="state-icon" aria-hidden="true">
         <Icon icon={inbox} size={24} />
@@ -363,7 +363,9 @@ export default function TasksPage() {
       <p class="state-title">{EMPTY_TITLE}</p>
       <p class="state-text">{EMPTY_TEXT}</p>
     </Card>
-  ) : rows.length === 0 ? (
+  );
+  const filled =
+    rows.length === 0 ? (
       <div class="task-nothing">
         <p>
           {goalFilter !== undefined
@@ -415,6 +417,7 @@ export default function TasksPage() {
         ))}
       </div>
     );
+  const list = none ? nothing : filled;
 
   const filterName = goalFilter === undefined ? null : goalFilter === 'free' ? 'بلا هدف فقط' : (goalName(goalFilter) ?? 'الهدف');
 

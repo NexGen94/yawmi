@@ -77,14 +77,10 @@ function clock(iso: string): { text: string; iso: string } | undefined {
   return { text, iso: at.toISOString() };
 }
 
-/** The four states every page draws (design section 4). The outer element stays the same in
- *  every state, so moving from loading to ready changes only what is inside it. */
-export function StateFrame(props: StateFrameProps) {
-  const { state, empty, emptyText, emptyAction, emptyCard, stale, onRetry: retryNow, children, skeleton, staleLabel, icon, emptyTitle, cachedAt, failedText } = props;
-
-  // Focus after «إعادة المحاولة»: while the request runs the button stays where it is (a page that keeps a copy keeps the
-  // banner, so does the frame in `error` with `stale`). When the answer replaces what the button was in, the focus must
-  // not fall to <body>: it goes to the heading of the content that came, or, if it failed again, to the new retry button.
+// Focus after «إعادة المحاولة»: while the request runs the button stays where it is (a page that keeps a copy keeps the
+// banner, so does the frame in `error` with `stale`). When the answer replaces what the button was in, the focus must
+// not fall to <body>: it goes to the heading of the content that came, or, if it failed again, to the new retry button.
+function useRetryFocus(state: StateFrameProps['state'], stale: boolean | undefined, retryNow: () => void) {
   const frame = useRef<HTMLDivElement>(null);
   const retried = useRef<{ from: StateFrameProps['state']; loaded: boolean } | null>(null);
   const onRetry = (): void => {
@@ -111,17 +107,30 @@ export function StateFrame(props: StateFrameProps) {
     if (!target.hasAttribute('tabindex') && !(target instanceof HTMLButtonElement)) target.setAttribute('tabindex', '-1');
     target.focus();
   });
+  return { frame, onRetry };
+}
 
-  const emptyBlock = (
-    <div class={`state-message state-empty${emptyCard ? ' card' : ''}`}>
+/** The words of an empty page: an icon, a title, a line, and the action that fills it. */
+function EmptyBlock({ card, icon, title, text, action }: { card?: boolean; icon?: IconShape; title?: string; text?: string; action?: ComponentChildren }) {
+  return (
+    <div class={card ? 'state-message state-empty card' : 'state-message state-empty'}>
       <span class="state-icon" aria-hidden="true">
         <Icon icon={icon ?? inbox} size={24} />
       </span>
-      {emptyTitle && <p class="state-title">{emptyTitle}</p>}
-      {emptyText && <p class="state-text">{emptyText}</p>}
-      {emptyAction && <div class="state-action">{emptyAction}</div>}
+      {title && <p class="state-title">{title}</p>}
+      {text && <p class="state-text">{text}</p>}
+      {action && <div class="state-action">{action}</div>}
     </div>
   );
+}
+
+/** The four states every page draws (design section 4). The outer element stays the same in
+ *  every state, so moving from loading to ready changes only what is inside it. */
+export function StateFrame(props: StateFrameProps) {
+  const { state, empty, emptyText, emptyAction, emptyCard, stale, onRetry: retryNow, children, skeleton, staleLabel, icon, emptyTitle, cachedAt, failedText } = props;
+  const { frame, onRetry } = useRetryFocus(state, stale, retryNow);
+
+  const emptyBlock = <EmptyBlock card={emptyCard} icon={icon} title={emptyTitle} text={emptyText} action={emptyAction} />;
 
   let body: ComponentChildren;
   switch (state) {

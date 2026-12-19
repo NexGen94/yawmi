@@ -58,7 +58,7 @@ function LineOf({ item, onOpen }: { item: CalendarItem; onOpen?(item: CalendarIt
     </>
   );
   // a cell is narrow and cuts its line with an ellipsis, as V3-00 does: the whole words are the line's title (V3-13)
-  const whole = `${allDay(item) ? `${ALL_DAY} · ` : ''}${lineOf(item)}`;
+  const whole = allDay(item) ? `${ALL_DAY} · ${lineOf(item)}` : lineOf(item);
   if (item.kind === 'task' && item.source_ref !== null) {
     return (
       <a class={cls} href={`/tasks?task=${encodeURIComponent(item.source_ref)}`} title={whole}>

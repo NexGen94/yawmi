@@ -1632,9 +1632,6 @@ html.has-sess .shell .page:has(.toast) {
   block-size: 22px;
   border: 2px solid var(--c-line);
   border-radius: 50%;
-}
-
-.quick-mark {
   position: relative;
 }
 

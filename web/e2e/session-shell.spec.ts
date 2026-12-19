@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { type Api, expect, riyadhToday, SYNC_TIMEOUT, test } from './fixtures';
 import { settleAnimations } from './a11y';
+import { addAndTick, openTasks } from './quick-task';
 import { shot } from './shots';
 
 // V3-02 (D-171 #13): a breath, a meditation and a focus session live in the shell. Leaving their page puts them aside on
@@ -32,6 +33,21 @@ async function open(page: Page, path: string, heading: string): Promise<void> {
 }
 
 const bar = (page: Page) => page.getByRole('region', { name: 'جلسة جارية' });
+
+/** A focus session started, then put aside on /tasks by the app's own navigation (a load would end the page's run); the
+ *  same at every width, with or without the side panel. The session bar is drawn there. */
+async function focusThenTasks(page: Page): Promise<void> {
+  await page.goto('/focus');
+  await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
+  await page.getByRole('button', { name: 'بدء', exact: true }).click();
+  await expect(page.getByRole('timer')).toBeVisible();
+  await page.evaluate(() => {
+    history.pushState(null, '', '/tasks');
+    dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
+  await expect(bar(page)).toBeVisible();
+}
 const side = (page: Page, name: string) => page.locator('.sidebar').getByRole('link', { name, exact: true });
 
 test.describe('the session bar over the pages', () => {
@@ -234,22 +250,9 @@ test.describe('the session bar over the pages', () => {
   for (const width of [390, 768, 1440, 1920]) {
     test(`at ${width} a notice while a session runs stands clear of the session bar`, async ({ paired: page }) => {
       await page.setViewportSize({ width, height: width < 640 ? 844 : 900 });
-      await page.goto('/focus');
-      await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
-      await page.getByRole('button', { name: 'بدء', exact: true }).click();
-      await expect(page.getByRole('timer')).toBeVisible();
-      // away by the app's own navigation (a load would end the page's run); the same at every width, with or without
-      // the side panel
-      await page.evaluate(() => {
-        history.pushState(null, '', '/tasks');
-        dispatchEvent(new PopStateEvent('popstate'));
-      });
-      await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
-      await expect(bar(page)).toBeVisible();
+      await focusThenTasks(page);
       const title = `مهمة فوق الجلسة ${width} ${Date.now().toString(36)}`;
-      await page.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
-      await page.getByRole('button', { name: 'إضافة', exact: true }).click();
-      await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
+      await addAndTick(page, title);
       const notice = page.locator('.toast-dock .toast');
       await expect(notice).toContainText(title);
       await settleAnimations(page);
@@ -270,19 +273,8 @@ test.describe('the session bar over the pages', () => {
 
 /** A focus session put aside on /tasks, then a task ticked there, so the page has its notice too. */
 async function sessionAndNotice(page: Page, label: string, title = `مهمة فوق الجلسة ${label} ${Date.now().toString(36)}`): Promise<string> {
-  await page.goto('/focus');
-  await expect(page.getByRole('heading', { level: 1, name: 'التركيز' })).toBeVisible();
-  await page.getByRole('button', { name: 'بدء', exact: true }).click();
-  await expect(page.getByRole('timer')).toBeVisible();
-  await page.evaluate(() => {
-    history.pushState(null, '', '/tasks');
-    dispatchEvent(new PopStateEvent('popstate'));
-  });
-  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
-  await expect(bar(page)).toBeVisible();
-  await page.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
-  await page.getByRole('button', { name: 'إضافة', exact: true }).click();
-  await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
+  await focusThenTasks(page);
+  await addAndTick(page, title);
   await expect(page.locator('.toast-dock .toast')).toContainText(title.slice(0, 40));
   return title;
 }
@@ -330,11 +322,8 @@ test('at 390 the «+» menu opened with a session and a notice: each item can be
 
 /** A task ticked on /tasks with no session, so the page has its notice. */
 async function noticeOnly(page: Page, title = `مهمة في نافذة قصيرة ${Date.now().toString(36)}`): Promise<string> {
-  await page.goto('/tasks');
-  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
-  await page.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
-  await page.getByRole('button', { name: 'إضافة', exact: true }).click();
-  await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
+  await openTasks(page);
+  await addAndTick(page, title);
   await expect(page.locator('.toast-dock .toast')).toContainText(title.slice(0, 40));
   return title;
 }

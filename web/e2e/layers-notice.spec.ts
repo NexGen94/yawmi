@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { settleAnimations } from './a11y';
 import { expect, SYNC_TIMEOUT, test, type Api } from './fixtures';
+import { addAndTick, openTasks } from './quick-task';
 
 // The toast dock against the real layers (V3-03 review). Three things a unit test cannot see: the notice
 // «تراجع» is reachable by mouse and by keyboard while a dialog or a sheet is open, it never covers the buttons of
@@ -36,11 +37,8 @@ const overlaps = (a: { x: number; y: number; width: number; height: number }, b:
 /** A task ticked on the tasks page, so the page says «أُنجزت: …» with «تراجع», and the tick has reached the server. */
 async function tickedWithNotice(page: Page, api: Api, name: string): Promise<string> {
   const title = `مهمة الإشعار ${name} ${Date.now().toString(36)}`;
-  await page.goto('/tasks');
-  await expect(page.getByRole('heading', { level: 1, name: 'المهام' })).toBeVisible();
-  await page.getByRole('textbox', { name: 'إضافة سريعة' }).fill(title);
-  await page.getByRole('button', { name: 'إضافة', exact: true }).click();
-  await page.getByRole('button', { name: `إنجاز: ${title}`, exact: true }).click();
+  await openTasks(page);
+  await addAndTick(page, title);
   await expect(page.locator('.toast-message')).toContainText(title);
   await expect(page.getByRole('button', { name: 'تراجع' })).toBeVisible();
   // the task is stored AND it has a completion time: a task not stored yet reads as undefined, which is not null either
