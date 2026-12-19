@@ -104,11 +104,47 @@ def test_repr_does_not_leak_database_password(monkeypatch: pytest.MonkeyPatch) -
         assert fake_password not in text
 
 
-def test_vapid_subject_must_be_mailto(required_env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_non_mailto_vapid_subject_turns_push_off_instead_of_stopping_the_api(
+    required_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-19: a bad subject stopped the whole API for 4.5 minutes; it now costs push only
     monkeypatch.setenv("YAWMI_PUSH_ENABLED", "true")
     monkeypatch.setenv("YAWMI_VAPID_SUBJECT", "https://x")
-    with pytest.raises(ValidationError, match="mailto:"):
-        Settings()
+    s = Settings()
+    assert s.push_enabled is False
+    assert s.push_off_reason == "vapid_subject must start with 'mailto:'"
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "\u200fmailto:owner@example.com",  # RLM pasted from Arabic text
+        "\u200emailto:owner@example.com\u200e",  # LRM
+        "\ufeffmailto:owner@example.com",  # BOM
+        "\u200bmailto:owner@example.com",  # zero-width space
+        "  mailto:owner@example.com \t",
+        '"mailto:owner@example.com"',
+        "'mailto:owner@example.com'",
+        "MAILTO:owner@example.com",
+        ' \u200f"Mailto:owner@example.com"\u200f ',
+    ],
+)
+def test_vapid_subject_drops_invisible_marks_spaces_and_quotes(
+    required_env: None, monkeypatch: pytest.MonkeyPatch, raw: str
+) -> None:
+    monkeypatch.setenv("YAWMI_PUSH_ENABLED", "true")
+    monkeypatch.setenv("YAWMI_VAPID_SUBJECT", raw)
+    s = Settings()
+    assert s.vapid_subject == "mailto:owner@example.com"
+    assert s.push_enabled is True
+    assert s.push_off_reason is None
+
+
+def test_a_subject_of_only_invisible_marks_is_unset(
+    required_env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("YAWMI_VAPID_SUBJECT", " \u200f ")
+    assert Settings().vapid_subject is None
 
 
 def test_a_mistyped_vapid_subject_does_not_stop_an_api_with_push_off(

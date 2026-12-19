@@ -1152,12 +1152,27 @@ async def test_vapid_public_key_is_503_when_push_is_disabled(client: httpx.Async
 # --- settings and the lifespan ------------------------------------------------------------------
 
 
-def test_an_empty_vapid_subject_means_none_and_a_non_mailto_one_is_refused() -> None:
+def test_an_empty_vapid_subject_means_none_and_a_non_mailto_one_turns_push_off() -> None:
     assert settings(vapid_subject="").vapid_subject is None
-    with pytest.raises(ValueError):
-        settings(push_enabled=True, vapid_subject="https://example.com")
+    # push is refused, not the whole API (2026-12-19 outage)
+    refused = settings(push_enabled=True, vapid_subject="https://example.com")
+    assert refused.push_enabled is False
+    assert refused.push_off_reason is not None
     # with push off a mistyped subject must not stop the API (Minor 8)
     assert settings(vapid_subject="https://example.com").push_enabled is False
+
+
+def test_push_turned_off_by_settings_is_logged_once_at_start(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    from yawmi.main import log_push_off
+
+    with caplog.at_level(logging.ERROR, logger="yawmi"):
+        log_push_off(settings(push_enabled=True, vapid_subject="https://example.com"))
+        log_push_off(settings(push_enabled=True, vapid_subject="mailto:a@example.com"))
+        log_push_off(settings())
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines == ["push is off: vapid_subject must start with 'mailto:'"]
 
 
 def test_with_push_disabled_the_app_never_imports_the_push_stack() -> None:
