@@ -489,6 +489,11 @@ test.describe('a long title with a note', () => {
       // would make the row shorter and pass the cap (review of PR 220)
       if (c.noteLines > 0) await expect(note.last(), 'the progress of the period').toContainText('من 3');
       if (c.habit && 'identity_text' in c.habit) await expect(row.locator('.habit-identity'), 'the identity line').toHaveText(String(c.habit.identity_text));
+      // and each line is drawn to be seen, not only present: a line hidden with `visibility: hidden` keeps its text and its
+      // height (review 2 of PR 220)
+      await expect(label, 'the title is visible').toBeVisible();
+      if (c.noteLines > 0) await expect(note.last(), 'the progress line is visible').toBeVisible();
+      if (c.habit && 'identity_text' in c.habit) await expect(row.locator('.habit-identity'), 'the identity line is visible').toBeVisible();
       const m = await row.evaluate((el) => {
         const lines = (sel: string): number => {
           const n = el.querySelector<HTMLElement>(sel);
