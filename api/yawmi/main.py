@@ -247,6 +247,12 @@ async def database_ready(app: FastAPI) -> bool:
     return await ping(READY_TIMEOUT_SECONDS)
 
 
+def log_push_off(config: Settings) -> None:
+    """Say once, at start, that settings turned push off and why (no value is logged)."""
+    if config.push_off_reason is not None:
+        logging.getLogger("yawmi").error("push is off: %s", config.push_off_reason)
+
+
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool = None
@@ -254,6 +260,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     if app.state.use_db:
         config: Settings = app.state.settings or load_settings()
         init_error_tracking(config)  # C-48: a no-op while YAWMI_ERROR_DSN_FILE is unset
+        log_push_off(config)
         if app.state.jwks is None:
             app.state.jwks = jwks_for(config)  # one key cache for the process
         if config.database_url:

@@ -6,13 +6,21 @@ No `.env` file is read: values come from the container environment or the secret
 """
 
 import json
+import unicodedata
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    Field,
+    PrivateAttr,
+    SecretStr,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from yawmi import limits
@@ -21,6 +29,7 @@ from yawmi.push.hosts import DEFAULT_PUSH_HOSTS, valid_push_host
 MIN_JWT_SECRET_LENGTH = 32
 _LOCAL_HOSTS = ("localhost", "127.0.0.1")  # the only hosts a Supabase URL may reach over http
 _MALFORMED = "?"  # stands for a non-string entry of push_hosts; never a valid host
+PUSH_OFF_SUBJECT = "vapid_subject must start with 'mailto:'"
 
 AiProviderName = Literal["anthropic", "deepseek", "groq"]
 # Groq: only gpt-oss takes strict json_schema with reasoning_effort and include_reasoning
@@ -103,6 +112,28 @@ class Settings(BaseSettings):
     push_hosts: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: list(DEFAULT_PUSH_HOSTS)
     )
+    # Why settings turned push off (a bad subject); None while push is as configured. Private, so
+    # no environment variable can set it.
+    _push_off_reason: str | None = PrivateAttr(default=None)
+
+    @property
+    def push_off_reason(self) -> str | None:
+        return self._push_off_reason
+
+    @field_validator("vapid_subject", mode="before")
+    @classmethod
+    def _clean_subject(cls, value: object) -> object:
+        # A value pasted from Arabic text can carry invisible marks (RLM, LRM, BOM, zero-width),
+        # spaces or quotes around `mailto:`; on 2026-12-19 one of them stopped the API. Drop every
+        # format character (Unicode Cf), trim, unquote, and lower-case the scheme.
+        if not isinstance(value, str):
+            return value
+        text = "".join(ch for ch in value if unicodedata.category(ch) != "Cf").strip()
+        if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
+            text = text[1:-1].strip()
+        if text[:7].lower() == "mailto:":
+            text = "mailto:" + text[7:]
+        return text or None  # only marks or spaces: unset, like an empty value
 
     @field_validator(
         "vapid_private_key_file",
@@ -262,10 +293,13 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _vapid_subject_is_mailto(self) -> Self:
-        # Checked only when push is on: a mistyped subject must not stop an API that has push off.
+        # Checked only when push is on. A subject that is still not `mailto:` after cleaning turns
+        # push off (the lifespan logs why) instead of refusing to start: it must cost the
+        # notifications, never the whole API.
         subject = self.vapid_subject
         if self.push_enabled and subject is not None and not subject.startswith("mailto:"):
-            raise ValueError("vapid_subject must start with 'mailto:'")
+            self.push_enabled = False
+            self._push_off_reason = PUSH_OFF_SUBJECT
         return self
 
 
